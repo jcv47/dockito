@@ -2,6 +2,8 @@
 //! app, y al soltar Alt se pasa a la elegida.
 
 use super::{settings::*, top::Pane, *};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::Relaxed};
+use windows::Win32::System::Threading::GetCurrentThreadId;
 
 const PAD: f32 = 18.0;
 /// Aire entre un icono y el borde de su celda.
@@ -10,11 +12,70 @@ const NAME: f32 = 26.0;
 /// Alrededor, para la sombra.
 const AIR: f32 = 26.0;
 
-/// Atajos fijos y los que solo existen con el panel abierto.
-pub const NEXT: usize = 2;
+// Números de atajo; el 1 es el de la búsqueda.
+const NEXT: usize = 2;
 const PREV: usize = 3;
 const SAME: usize = 4;
-const HELD: [(usize, VIRTUAL_KEY); 3] = [(5, VK_ESCAPE), (6, VK_LEFT), (7, VK_RIGHT)];
+const CANCEL: usize = 5;
+
+/// Windows no cede Alt + Tab como atajo normal: hay que tomar la tecla antes de
+/// que le llegue. Va en su propio hilo, que duerme: así escribir nunca espera
+/// por el dock. Solo mira combinaciones con Alt; el resto pasa de largo.
+#[derive(Default)]
+pub struct Keys(Option<u32>);
+
+static DOCK: AtomicIsize = AtomicIsize::new(0);
+static OPEN: AtomicBool = AtomicBool::new(false);
+
+impl Keys {
+    fn set(&mut self, dock: HWND, on: bool) {
+        if on == self.0.is_some() {
+            return;
+        }
+        if let Some(id) = self.0.take() {
+            let _ = unsafe { PostThreadMessageW(id, WM_QUIT, WPARAM(0), LPARAM(0)) };
+            return;
+        }
+        DOCK.store(dock.0 as isize, Relaxed);
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || unsafe {
+            let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(pressed), None, 0);
+            let _ = tx.send(hook.is_ok().then(|| GetCurrentThreadId()));
+            let Ok(hook) = hook else { return };
+            let mut msg = MSG::default();
+            while GetMessageW(&mut msg, None, 0, 0).as_bool() {}
+            let _ = UnhookWindowsHookEx(hook);
+        });
+        self.0 = rx.recv().ok().flatten();
+    }
+}
+
+unsafe extern "system" fn pressed(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    unsafe {
+        let k = &*(lp.0 as *const KBDLLHOOKSTRUCT);
+        if code >= 0 && k.flags.contains(LLKHF_ALTDOWN) {
+            let held = |k: VIRTUAL_KEY| GetAsyncKeyState(k.0 as i32) < 0;
+            let id = match VIRTUAL_KEY(k.vkCode as u16) {
+                VK_TAB if held(VK_SHIFT) => PREV,
+                VK_TAB => NEXT,
+                VK_ESCAPE if OPEN.load(Relaxed) => CANCEL,
+                VK_LEFT if OPEN.load(Relaxed) => PREV,
+                VK_RIGHT if OPEN.load(Relaxed) => NEXT,
+                // La tecla que está encima de Tab, sea cual sea el idioma del teclado.
+                _ if k.scanCode == 0x29 => SAME,
+                _ => 0,
+            };
+            // Con Control es otro atajo de Windows, o AltGr.
+            if id != 0 && !held(VK_CONTROL) {
+                if [WM_KEYDOWN, WM_SYSKEYDOWN].contains(&(wp.0 as u32)) {
+                    let _ = PostMessageW(Some(HWND(DOCK.load(Relaxed) as *mut _)), WM_HOTKEY, WPARAM(id), LPARAM(0));
+                }
+                return LRESULT(1);
+            }
+        }
+        CallNextHookEx(None, code, wp, lp)
+    }
+}
 
 pub struct Switch {
     pub pane: Pane,
@@ -33,30 +94,19 @@ pub struct Switch {
 }
 
 impl App {
-    /// Con algo a pantalla completa, Alt + Tab vuelve a ser el de Windows: el
-    /// panel no puede dibujarse encima de un juego.
-    pub fn hotkeys(&self) {
-        let on = self.cfg.switch && !self.fullscreen;
-        unsafe {
-            let hwnd = Some(self.hwnd);
-            for id in [NEXT, PREV, SAME] {
-                let _ = UnregisterHotKey(hwnd, id as i32);
-            }
-            if on {
-                let _ = RegisterHotKey(hwnd, NEXT as i32, MOD_ALT, VK_TAB.0 as u32);
-                let _ = RegisterHotKey(hwnd, PREV as i32, MOD_ALT | MOD_SHIFT, VK_TAB.0 as u32);
-                // La tecla que está encima de Tab, sea cual sea el idioma del teclado.
-                let _ = RegisterHotKey(hwnd, SAME as i32, MOD_ALT, MapVirtualKeyW(0x29, MAPVK_VSC_TO_VK));
-            }
-        }
+    /// En un juego o a pantalla completa Alt + Tab vuelve a ser el de Windows:
+    /// el panel no puede dibujarse encima, y ahí no se toca el teclado.
+    pub fn hotkeys(&mut self) {
+        let on = self.cfg.switch && !self.fullscreen && self.game.is_none();
+        self.keys.set(self.hwnd, on);
     }
 
     pub fn hotkey(&mut self, id: usize) {
         // Sin otra tecla de por medio, soltar Alt abriría el menú de la app de delante.
         shell::keys(&[VIRTUAL_KEY(0xe8)]);
         match id {
-            NEXT | 7 => self.switch_apps(1),
-            PREV | 6 => self.switch_apps(-1),
+            NEXT => self.switch_apps(1),
+            PREV => self.switch_apps(-1),
             SAME => {
                 let fg = unsafe { GetForegroundWindow() };
                 if let Some(&[_, .., last]) = self.items.iter().map(|i| i.wins.as_slice()).find(|w| w.contains(&fg)) {
@@ -98,11 +148,9 @@ impl App {
         let mut cursor = POINT::default();
         unsafe {
             let _ = GetCursorPos(&mut cursor);
-            for (id, key) in HELD {
-                let _ = RegisterHotKey(Some(self.hwnd), id as i32, MOD_ALT, key.0 as u32);
-            }
         }
         let glass = if self.cfg.blur { Glass::new().ok() } else { None };
+        OPEN.store(true, Relaxed);
         self.switch = Some(Switch { pane, glass, texts: Texts::new(), apps, sel, at: sel as f32, icon, shown: 0.0, born: Instant::now(), leaving: false, cursor });
     }
 
@@ -110,9 +158,7 @@ impl App {
         let Some(s) = self.switch.as_mut().filter(|s| !s.leaving) else { return };
         s.leaving = true;
         let h = s.apps[s.sel].2;
-        for (id, _) in HELD {
-            let _ = unsafe { UnregisterHotKey(Some(self.hwnd), id as i32) };
-        }
+        OPEN.store(false, Relaxed);
         if go {
             self.focus(h);
         }
