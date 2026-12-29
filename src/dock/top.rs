@@ -3,6 +3,7 @@
 
 use super::{settings::*, *};
 use crate::media::{Cmd, Media, Song};
+use std::sync::Arc;
 
 const BAR: f32 = 28.0;
 /// Lienzo del notch: lo transparente deja pasar los clics.
@@ -40,7 +41,9 @@ pub struct Top {
     level: f32,
     /// Ancho recogido, que depende del título.
     width: f32,
-    title: String,
+    /// La canción a la vista y, mientras se funden, la anterior.
+    shown: Option<Arc<Song>>,
+    old: Option<Arc<Song>>,
     /// 0 al cambiar de canción, 1 cuando la nueva ya se ve entera.
     fresh: f32,
     born: Instant,
@@ -116,7 +119,7 @@ impl Ui<'_> {
         Rect { x: x * self.s, y: y * self.s, w: w * self.s, h: h * self.s }
     }
 
-    fn notch(&mut self, song: Option<&Song>, t: &Look) {
+    fn notch(&mut self, song: Option<&Song>, old: Option<&Song>, t: &Look) {
         let e = t.open;
         let mix = |a: f32, b: f32| a + (b - a) * e;
         let (w, h) = (mix(t.width, OPEN.0), mix(BAR, if song.is_some() { OPEN.1 } else { 64.0 }));
@@ -133,18 +136,25 @@ impl Ui<'_> {
             return self.text("No hay nada reproduciéndose", mid, 42.0, 0.5, 13.0, 400, GRAY);
         };
         let tint = song.art.as_ref().map_or(WHITE, |a| a.tint);
-        if let Some(art) = song.art.as_ref().filter(|_| large > 0.0) {
-            self.c.glow(&art.blur, shape, 0.55 * large * t.fresh);
+        // La canción anterior se funde con la nueva.
+        let both = || old.map(|s| (s, 1.0 - t.fresh)).into_iter().chain([(song, t.fresh)]);
+        for (art, k) in both().filter_map(|(s, k)| Some((s.art.as_ref()?, k))) {
+            self.c.glow(&art.blur, shape, 0.55 * large * k);
         }
 
         // La carátula y el ecualizador son los mismos en los dos estados: viajan.
         let (ax, ay, an) = (x + mix(10.0, 24.0), mix(4.0, 22.0), mix(20.0, 68.0));
         let r = self.exact(ax, ay, an, an);
-        match &song.art {
-            Some(a) => self.c.image(if an < 40.0 { &a.small } else { &a.big }, r, t.fresh),
-            None => {
-                self.c.rrect(r, an * 0.18 * self.s, 0x2c2c2f, 1.0, 0.0);
-                self.text("\u{e8d6}", ax + an / 2.0, ay + an / 2.0, 0.5, if e < 0.5 { 11.0 } else { 26.0 }, 400, GRAY);
+        for (i, (s, _)) in both().enumerate() {
+            // La nueva aparece encima de la anterior, que no se transparenta.
+            let k = if i == 0 && old.is_some() { 1.0 } else { t.fresh };
+            match &s.art {
+                Some(a) => self.c.image(if an < 40.0 { &a.small } else { &a.big }, r, k),
+                None => {
+                    self.a = k;
+                    self.c.rrect(r, an * 0.18 * self.s, 0x2c2c2f, k, 0.0);
+                    self.text("\u{e8d6}", ax + an / 2.0, ay + an / 2.0, 0.5, if e < 0.5 { 11.0 } else { 26.0 }, 400, GRAY);
+                }
             }
         }
         let k = mix(1.0, 1.45);
@@ -160,19 +170,23 @@ impl Ui<'_> {
         }
 
         if small > 0.0 {
-            self.a = small * t.fresh;
-            self.fit(&song.title, mid + 1.0, BAR / 2.0, 0.5, 12.0, 600, WHITE, t.width - 78.0);
+            for (s, k) in both() {
+                self.a = small * k;
+                self.fit(&s.title, mid + 1.0, BAR / 2.0, 0.5, 12.0, 600, WHITE, t.width - 78.0);
+            }
         }
         if large == 0.0 {
             return;
         }
-        let (left, right) = (mid - OPEN.0 / 2.0 + 24.0, mid + OPEN.0 / 2.0 - 24.0);
+        let (left, right) = (x + 24.0, x + w - 24.0);
         // Sube los últimos píxeles mientras aparece.
         let dy = (1.0 - large) * 8.0;
-        self.a = large * t.fresh;
-        let max = right - left - 82.0 - 46.0;
-        self.fit(&song.title, left + 82.0, 45.0 + dy, 0.0, 16.0, 600, WHITE, max);
-        self.fit(&song.artist, left + 82.0, 67.0 + dy, 0.0, 13.0, 400, 0xc8c8ce, max);
+        let max = OPEN.0 - 48.0 - 82.0 - 46.0;
+        for (s, k) in both() {
+            self.a = large * k;
+            self.fit(&s.title, left + 82.0, 45.0 + dy, 0.0, 16.0, 600, WHITE, max);
+            self.fit(&s.artist, left + 82.0, 67.0 + dy, 0.0, 13.0, 400, 0xc8c8ce, max);
+        }
 
         self.a = large;
         let ready = e > 0.8;
@@ -214,6 +228,11 @@ impl Ui<'_> {
                     }
                 }
             }
+        }
+        if e < 0.999 {
+            // Aún no caben: que no asomen por fuera mientras se abre.
+            let r = self.exact(x - 12.0, 0.0, w + 24.0, h);
+            self.c.crop(r);
         }
     }
 
@@ -281,7 +300,7 @@ impl App {
         let glass = if bar.is_some() && self.cfg.blur { Glass::new().ok() } else { None };
         // Múltiplo de 4: la versión pequeña es un cuarto.
         let media = Media::new(island.hwnd, WM_MEDIA, (24.0 * s).ceil() as u32 * 4);
-        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), hover: false, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, title: String::new(), fresh: 1.0, born: Instant::now(), drawn: Instant::now(), said: String::new() });
+        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), hover: false, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, shown: None, old: None, fresh: 1.0, born: Instant::now(), drawn: Instant::now(), said: String::new() });
         self.draw_top();
     }
 
@@ -323,10 +342,17 @@ impl App {
         let Some(t) = self.top.as_mut().filter(|_| !self.fullscreen) else { return false };
         let song = t.media.song();
         let playing = song.as_ref().is_some_and(|s| s.playing);
-        let title = song.as_ref().map_or("", |s| &s.title);
-        if t.title != title {
-            t.title = title.into();
-            t.fresh = 0.0;
+        // La carátula a veces llega después que el título: también cuenta.
+        let face = |s: &Option<Arc<Song>>| s.as_ref().map(|s| (s.title.clone(), s.art.as_ref().map(|a| a.blur.px.clone())));
+        if song.as_ref().map(Arc::as_ptr) != t.shown.as_ref().map(Arc::as_ptr) {
+            let same = face(&song) == face(&t.shown);
+            let last = std::mem::replace(&mut t.shown, song.clone());
+            if !same {
+                (t.old, t.fresh) = (last, 0.0);
+            }
+        }
+        if t.fresh == 1.0 {
+            t.old = None;
         }
         let wide = match &song {
             // La carátula, el ecualizador y, entre medias, lo que quepa del título.
@@ -375,12 +401,11 @@ impl App {
                 }
             }
             if t.island.dirty {
-                let song = t.media.song();
                 t.drawn = Instant::now();
                 let at = POINT { x: (scr.left + scr.right - t.island.size.cx) / 2, y: scr.top };
                 let look = Look { open: t.open, width: t.width, level: t.level, fresh: t.fresh, secs: t.born.elapsed().as_secs_f64() };
                 let rows = if t.open == 0.0 { REST } else { AREA.1 };
-                t.island.paint(self, &mut t.texts, WHITE, at, (rows * self.dpi) as i32, |ui| ui.notch(song.as_deref(), &look));
+                t.island.paint(self, &mut t.texts, WHITE, at, (rows * self.dpi) as i32, |ui| ui.notch(t.shown.as_deref(), t.old.as_deref(), &look));
             }
         }
         self.top = Some(t);

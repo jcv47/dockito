@@ -77,16 +77,24 @@ pub fn is_game(exe: &str) -> bool {
 
 /// De una carátula: sus colores muy desenfocados (8x8) y uno vivo para resaltar.
 pub fn palette(px: &[u32], n: usize) -> (Img, u32) {
+    let range = |c: &[u32; 3]| (c[0].max(c[1]).max(c[2]), c[0].min(c[1]).min(c[2]));
     let mut sum = [[0u32; 4]; 64];
     for (i, p) in px.iter().enumerate() {
         let cell = &mut sum[i / n * 8 / n * 8 + i % n * 8 / n];
-        for (c, s) in [16, 8, 0].into_iter().enumerate() {
-            cell[c] += (p >> s) & 255;
+        let c = [p >> 16 & 255, p >> 8 & 255, p & 255];
+        // El blanco, el gris y el negro pesan poco: ensucian el fondo.
+        let weight = 4 + range(&c).0 - range(&c).1;
+        for i in 0..3 {
+            cell[i] += c[i] * weight;
         }
-        cell[3] += 1;
+        cell[3] += weight;
     }
-    let avg = sum.map(|c| [0, 1, 2].map(|i| c[i] / c[3].max(1)));
-    let range = |c: &[u32; 3]| (c.iter().max().copied().unwrap_or(0), c.iter().min().copied().unwrap_or(0));
+    // Cada celda se mezcla con sus vecinas, dos a cada lado.
+    let avg: [[u32; 3]; 64] = std::array::from_fn(|i| {
+        let near = (0..64).filter(|j| (i % 8).abs_diff(j % 8) <= 2 && (i / 8).abs_diff(j / 8) <= 2);
+        let c = near.fold([0u64; 4], |a, j| std::array::from_fn(|k| a[k] + sum[j][k] as u64));
+        [0, 1, 2].map(|k| (c[k] / c[3].max(1)) as u32)
+    });
     let best = avg.iter().max_by_key(|c| range(c).0 - range(c).1).copied().unwrap_or_default();
     let (max, min) = range(&best);
     let pack = |c: [u32; 3]| c[0] << 16 | c[1] << 8 | c[2];
@@ -194,6 +202,17 @@ impl Canvas<'_> {
                 let bot = scale(p(sx, sy + 1), 256 - fx) + scale(p(sx + 1, sy + 1), fx);
                 let c = scale(scale(top, 256 - fy) + scale(bot, fy), k * (*dst >> 24) / 255);
                 *dst += c & 0x00ffffff;
+            }
+        }
+    }
+
+    /// Borra lo que se haya salido de `r`.
+    pub fn crop(&mut self, r: Rect) {
+        let (x0, y0, x1, y1) = self.clip(r);
+        for (i, p) in self.px.iter_mut().enumerate() {
+            let (x, y) = (i as i32 % self.w, i as i32 / self.w);
+            if x < x0 || x >= x1 || y < y0 || y >= y1 {
+                *p = 0;
             }
         }
     }
