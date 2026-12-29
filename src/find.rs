@@ -1,6 +1,6 @@
 //! Busca apps y archivos en un hilo aparte: escribir nunca espera por el disco.
 
-use crate::{draw::Img, query::{self, Ask, Job, PLACES, TYPES, bytes, calc, encode, score}, shell, tidy};
+use crate::{draw::Img, lang::{self, tr}, query::{self, Ask, Job, PLACES, TYPES, bytes, calc, encode, score}, shell, tidy};
 use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::{Arc, Mutex, mpsc::{Receiver, RecvTimeoutError, Sender, channel}}, thread, time::{Duration, Instant, UNIX_EPOCH}};
 use windows::{
     Win32::{
@@ -112,18 +112,18 @@ fn work(rx: &Receiver<String>, n: i32, publish: impl Fn(Found)) {
             continue;
         }
         let mut hits = vec![];
-        if let Some(v) = calc(&query) {
-            hits.push(Hit { kind: Kind::Sum, name: format!("= {v}"), detail: "Enter para copiar".into(), path: v, icon: None });
+        if let Some(v) = calc(&query, lang::en()) {
+            hits.push(Hit { kind: Kind::Sum, name: format!("= {v}"), detail: tr("Enter para copiar", "Press Enter to copy").into(), path: v, icon: None });
         }
         let now = Now::get();
         let ask = Ask::parse(&query, now.local);
         match ask.as_ref().and_then(|a| a.job) {
             Some(Job::Space) => hits.extend(disks()),
-            Some(Job::Tidy(p)) => hits.extend(folder(p).map(|dir| tidy_hit(PLACES[p], &dir))),
+            Some(Job::Tidy(p)) => hits.extend(folder(p).map(|dir| tidy_hit(PLACES[p][lang::en() as usize], &dir))),
             Some(Job::Undo) => {
                 let ready = notes().exists();
-                let name = if ready { "Deshacer lo último que se ordenó" } else { "No hay nada que deshacer" };
-                let detail = if ready { "Cada archivo vuelve a donde estaba" } else { "Aquí se vuelve atrás después de ordenar una carpeta" };
+                let name = if ready { tr("Deshacer lo último que se ordenó", "Undo the last tidy-up") } else { tr("No hay nada que deshacer", "Nothing to undo") };
+                let detail = if ready { tr("Cada archivo vuelve a donde estaba", "Every file goes back to where it was") } else { tr("Aquí se vuelve atrás después de ordenar una carpeta", "After tidying up a folder, this is where you undo it") };
                 hits.push(Hit { kind: Kind::Undo, name: name.into(), detail: detail.into(), path: String::new(), icon: None });
             }
             None => {}
@@ -134,7 +134,7 @@ fn work(rx: &Receiver<String>, n: i32, publish: impl Fn(Found)) {
         found.sort();
         hits.extend(found.into_iter().take(4).map(|(_, (name, path))| {
             let icon = icons.get(path).cloned().flatten();
-            Hit { kind: Kind::App, name: name.clone(), detail: "Aplicación".into(), path: path.clone(), icon }
+            Hit { kind: Kind::App, name: name.clone(), detail: tr("Aplicación", "App").into(), path: path.clone(), icon }
         }));
         // Primero los nombres: sacar un icono por primera vez toma su tiempo.
         publish(Found { query: query.clone(), hits: hits.clone(), ..Default::default() });
@@ -171,11 +171,15 @@ fn work(rx: &Receiver<String>, n: i32, publish: impl Fn(Found)) {
         if let Some(a) = &smart {
             let mut files = asked(a, &now);
             files.retain(|f| !noise(&f.0));
-            let more = if files.len() >= COUNTED { "más de " } else { "" };
-            let s = if files.len() == 1 { "" } else { "s" };
-            note = if files.is_empty() { "ningún archivo".into() } else { format!("{more}{} archivo{s} · {}", files.len(), bytes(files.iter().map(|f| f.1).sum())) };
+            let size = bytes(files.iter().map(|f| f.1).sum());
+            note = match files.len() {
+                0 => tr("ningún archivo", "no files").into(),
+                1 => say!("1 archivo · {size}", "1 file · {size}"),
+                n if n >= COUNTED => say!("más de {n} archivos · {size}", "more than {n} files · {size}"),
+                n => say!("{n} archivos · {size}", "{n} files · {size}"),
+            };
             if a.count {
-                hits.insert(0, Hit { kind: Kind::Sum, name: note.clone(), detail: "En total. Enter para copiar".into(), path: note.clone(), icon: None });
+                hits.insert(0, Hit { kind: Kind::Sum, name: note.clone(), detail: tr("En total. Enter para copiar", "In total. Press Enter to copy").into(), path: note.clone(), icon: None });
             }
             files.retain(|f| !hits.iter().any(|h| h.path == f.0));
             for (path, size) in files.into_iter().take(MANY) {
@@ -185,7 +189,7 @@ fn work(rx: &Receiver<String>, n: i32, publish: impl Fn(Found)) {
         }
         if hits.is_empty() || plain {
             let path = format!("https://www.google.com/search?q={}", encode(&query));
-            hits.push(Hit { kind: Kind::Web, name: format!("Buscar “{query}” en la web"), detail: "Se abre en tu navegador".into(), path, icon: None });
+            hits.push(Hit { kind: Kind::Web, name: say!("Buscar “{query}” en la web", "Search the web for “{query}”"), detail: tr("Se abre en tu navegador", "Opens in your browser").into(), path, icon: None });
         }
         // Igual que con las apps: primero la lista y luego los iconos, por tandas.
         for i in 0..hits.len() {
@@ -240,22 +244,27 @@ fn disks() -> Vec<Hit> {
             GetDiskFreeSpaceExW(PCWSTR(root.as_ptr()), Some(&mut free), Some(&mut total), None).ok()?;
         }
         let used = 100 - free * 100 / total.max(1);
-        let name = format!("{} libres en el disco {}", bytes(free), &path[..2]);
-        Some(Hit { kind: Kind::File, name, detail: format!("{used} % ocupado de {}", bytes(total)), path, icon: None })
+        let name = say!("{} libres en el disco {}", "{} free on drive {}", bytes(free), &path[..2]);
+        Some(Hit { kind: Kind::File, name, detail: say!("{used} % ocupado de {}", "{used}% used of {}", bytes(total)), path, icon: None })
     };
     (0..26).filter(|i| mask >> i & 1 == 1).filter_map(one).collect()
 }
 
 fn tidy_hit(place: &str, dir: &Path) -> Hit {
-    let plan = tidy::plan(dir);
-    let counts = TYPES.iter().map(|k| k.0).chain(["Otros"]).filter_map(|k| {
-        let n = plan.iter().filter(|p| p.1 == k).count();
-        (n > 0).then(|| format!("{n} en {k}"))
-    });
+    let plan = tidy::plan(dir, lang::en());
+    let mut counts: Vec<(&str, usize)> = vec![];
+    for (_, kind) in &plan {
+        match counts.iter_mut().find(|c| c.0 == *kind) {
+            Some(c) => c.1 += 1,
+            None => counts.push((kind, 1)),
+        }
+    }
+    counts.sort_by_key(|c| std::cmp::Reverse(c.1));
+    let counts: Vec<_> = counts.iter().map(|(k, n)| say!("{n} en {k}", "{n} in {k}")).collect();
     let (name, detail, path) = if plan.is_empty() {
-        (format!("{place} ya está en orden"), "No hay archivos sueltos".into(), String::new())
+        (say!("{place} ya está en orden", "{place} is already tidy"), tr("No hay archivos sueltos", "There are no loose files").into(), String::new())
     } else {
-        (format!("Ordenar {place} en carpetas por tipo"), counts.collect::<Vec<_>>().join(", "), dir.to_string_lossy().into_owned())
+        (say!("Ordenar {place} en carpetas por tipo", "Sort {place} into folders by type"), counts.join(", "), dir.to_string_lossy().into_owned())
     };
     Hit { kind: Kind::Tidy, name, detail, path, icon: None }
 }

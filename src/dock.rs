@@ -1,6 +1,6 @@
 //! El dock: estado, entrada, animación y menús.
 
-use crate::{config::{Config, Edge, Pin}, desk, draw::*, glass::Glass, install, shell::{self, wide}, update};
+use crate::{config::{Config, Edge, Pin}, desk, draw::*, glass::Glass, install, lang::{self, tr}, shell::{self, wide}, update};
 pub mod finder;
 mod guide;
 mod motion;
@@ -255,6 +255,10 @@ impl App {
 
     /// Aplica una configuración nueva desde cero.
     fn apply(&mut self) {
+        shell::speak(&self.cfg);
+        if let Some(s) = &self.settings {
+            let _ = unsafe { SetWindowTextW(s.hwnd, &HSTRING::from(tr("Ajustes de Dockito", "Dockito Settings"))) };
+        }
         self.light = match self.cfg.theme.as_str() {
             "claro" => true,
             "oscuro" => false,
@@ -408,8 +412,8 @@ impl App {
 
     fn name_of(&mut self, i: usize) -> String {
         match self.items[i].kind {
-            Kind::Start => "Inicio".into(),
-            Kind::Trash => "Papelera".into(),
+            Kind::Start => tr("Inicio", "Start").into(),
+            Kind::Trash => tr("Papelera", "Recycle Bin").into(),
             Kind::App => {
                 let path = self.items[i].path.clone();
                 if self.cfg.finder && is_explorer(&path) {
@@ -980,28 +984,28 @@ impl App {
             if !it.wins.is_empty() {
                 m.sep(root);
             }
-            m.add(root, if it.wins.is_empty() { "Abrir" } else { "Nueva ventana" }, false, Act::Launch(it.path.clone()));
+            m.add(root, if it.wins.is_empty() { tr("Abrir", "Open") } else { tr("Nueva ventana", "New Window") }, false, Act::Launch(it.path.clone()));
             if it.pinned {
-                m.add(root, "Quitar del dock", false, Act::Unpin(it.path.clone()));
+                m.add(root, tr("Quitar del dock", "Remove from Dock"), false, Act::Unpin(it.path.clone()));
             } else {
-                m.add(root, "Mantener en el dock", false, Act::Pin(it.path.clone()));
+                m.add(root, tr("Mantener en el dock", "Keep in Dock"), false, Act::Pin(it.path.clone()));
             }
             if !it.wins.is_empty() {
-                m.add(root, if it.wins.len() > 1 { "Cerrar todas" } else { "Cerrar" }, false, Act::Close(it.wins.clone()));
+                m.add(root, if it.wins.len() > 1 { tr("Cerrar todas", "Close All") } else { tr("Cerrar", "Close") }, false, Act::Close(it.wins.clone()));
             }
             m.sep(root);
         } else if hit.is_some_and(|i| self.items[i].kind == Kind::Trash) {
-            m.add(root, "Vaciar papelera", false, Act::EmptyTrash);
+            m.add(root, tr("Vaciar papelera", "Empty Recycle Bin"), false, Act::EmptyTrash);
             m.sep(root);
         }
-        m.add(root, "Wi-Fi, volumen y batería", false, Act::Quick);
-        m.add(root, "Notificaciones", false, Act::Notices);
-        m.add(root, "Apps en segundo plano…", false, Act::Background);
+        m.add(root, tr("Wi-Fi, volumen y batería", "Wi-Fi, Volume and Battery"), false, Act::Quick);
+        m.add(root, tr("Notificaciones", "Notifications"), false, Act::Notices);
+        m.add(root, tr("Apps en segundo plano…", "Background Apps…"), false, Act::Background);
         m.sep(root);
 
-        m.add(root, "Ajustes…", false, Act::Settings);
-        m.add(root, "Manual de uso", false, Act::Guide);
-        m.add(root, "Salir de Dockito", false, Act::Quit);
+        m.add(root, tr("Ajustes…", "Settings…"), false, Act::Settings);
+        m.add(root, tr("Manual de uso", "User Guide"), false, Act::Guide);
+        m.add(root, tr("Salir de Dockito", "Quit Dockito"), false, Act::Quit);
 
         let chosen = unsafe {
             let mut p = POINT::default();
@@ -1219,6 +1223,7 @@ pub fn run() {
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        shell::speak(&shell::config());
         match std::env::args().nth(1).as_deref() {
             Some("--finder") => return finder::run(),
             Some("--restaurar") => return shell::restore_taskbar(),

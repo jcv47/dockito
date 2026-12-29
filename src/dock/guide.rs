@@ -3,7 +3,7 @@
 
 use super::{settings::*, *};
 
-/// En español y en inglés. Los nombres de los ajustes van siempre como se ven.
+/// En español y en inglés.
 type Both = [&'static str; 2];
 
 /// Lo que se hace, para qué sirve y a dónde lleva el clic.
@@ -58,10 +58,10 @@ const TOPICS: [Topic; 7] = [
         rows: &[
             (["Abrirla", "Open it"], ["Pulsa Alt + Espacio, o la lupa de la barra superior.", "Press Alt + Space, or the magnifying glass on the top bar."], Do::Nothing),
             (["Una app", "An app"], ["Escribe parte del nombre o sus iniciales. Enter la abre.", "Type part of its name or its initials. Enter opens it."], Do::Nothing),
-            (["Un archivo", "A file"], ["“pdf de ayer”, “fotos de marzo”, “documentos que digan factura”.", "By name. Phrases are in Spanish: “pdf de ayer” is yesterday's PDFs."], Do::Nothing),
+            (["Un archivo", "A file"], ["“pdf de ayer”, “fotos de marzo”, “documentos que digan factura”.", "“yesterday's pdfs”, “photos from march”, “documents that mention invoice”."], Do::Nothing),
             (["Una cuenta", "Quick math"], ["“200 * 15%” muestra el resultado al momento.", "“200 * 15%” shows the result right away."], Do::Nothing),
-            (["Tu computador", "Your computer"], ["“cuántas fotos tengo” o “cuánto espacio me queda”.", "“cuánto espacio me queda” tells you how much space is left."], Do::Nothing),
-            (["Ordenar", "Tidy up"], ["“ordenar descargas” separa los archivos por tipo; “deshacer” los devuelve.", "“ordenar descargas” sorts Downloads by file type; “deshacer” undoes it."], Do::Nothing),
+            (["Tu computador", "Your computer"], ["“cuántas fotos tengo” o “cuánto espacio me queda”.", "“how many photos do I have” or “how much space is left”."], Do::Nothing),
+            (["Ordenar", "Tidy up"], ["“ordenar descargas” separa los archivos por tipo; “deshacer” los devuelve.", "“sort downloads” puts the files in folders by type; “undo” brings them back."], Do::Nothing),
             (["Teclas", "Keys"], ["Flechas para elegir, Ctrl + Enter abre su carpeta, Esc cierra.", "Arrows to choose, Ctrl + Enter opens its folder, Esc closes."], Do::Nothing),
         ],
     },
@@ -91,14 +91,14 @@ const TOPICS: [Topic; 7] = [
     Topic {
         name: ["Ajustes y dudas", "Settings and help"], hint: ["Personalizar, actualizar, salir o desinstalar.", "Customize, update, quit or uninstall."], glyph: "\u{e713}", rgb: 0x30b158, try_it: None,
         rows: &[
-            (["Cambiar colores, tamaño y zoom", "Change colors, size and zoom"], ["En Apariencia.", "In “Apariencia”."], Do::Tab(0)),
-            (["Mover u ocultar el dock", "Move or hide the dock"], ["En Comportamiento.", "In “Comportamiento”."], Do::Tab(1)),
-            (["Quitar lo que no uses", "Turn off what you don't use"], ["En Elementos.", "In “Elementos”."], Do::Tab(2)),
-            (["Cambiar el icono de una app", "Change an app's icon"], ["En Apps fijadas.", "In “Apps fijadas”."], Do::Tab(3)),
-            (["Cerrar lo que quedó abierto de fondo", "Close what is still running"], ["En Segundo plano.", "In “Segundo plano”."], Do::Tab(BACK)),
-            (["Tener la última versión", "Get the latest version"], ["Se actualiza solo. En Actualizaciones puedes buscar ya.", "It updates itself. In “Actualizaciones” you can check now."], Do::Tab(UPDATES)),
+            (["Cambiar colores, tamaño y zoom", "Change colors, size and zoom"], ["En Apariencia.", "In Appearance."], Do::Tab(0)),
+            (["Mover u ocultar el dock", "Move or hide the dock"], ["En Comportamiento.", "In Behavior."], Do::Tab(1)),
+            (["Quitar lo que no uses", "Turn off what you don't use"], ["En Elementos.", "In Items."], Do::Tab(2)),
+            (["Cambiar el icono de una app", "Change an app's icon"], ["En Apps fijadas.", "In Pinned Apps."], Do::Tab(3)),
+            (["Cerrar lo que quedó abierto de fondo", "Close what is still running"], ["En Segundo plano.", "In Background."], Do::Tab(BACK)),
+            (["Tener la última versión", "Get the latest version"], ["Se actualiza solo. En Actualizaciones puedes buscar ya.", "It updates itself. In Updates you can check now."], Do::Tab(UPDATES)),
             (["Desapareció la barra de arriba", "The top bar disappeared"], ["Se quita sola en los juegos y vuelve al cerrarlos.", "It hides during games and comes back when you close them."], Do::Nothing),
-            (["Volver a la barra de Windows", "Go back to the Windows taskbar"], ["Clic derecho en el dock > Salir de Dockito.", "Right-click the dock > “Salir de Dockito”."], Do::Nothing),
+            (["Volver a la barra de Windows", "Go back to the Windows taskbar"], ["Clic derecho en el dock > Salir de Dockito.", "Right-click the dock > Quit Dockito."], Do::Nothing),
             (["Desinstalar", "Uninstall"], ["Configuración de Windows > Aplicaciones > Dockito.", "Windows Settings > Apps > Dockito."], Do::Nothing),
         ],
     },
@@ -106,7 +106,8 @@ const TOPICS: [Topic; 7] = [
 
 impl Ui<'_> {
     /// Fila con título y explicación. `left`: espacio para el dibujo de la izquierda.
-    fn tip(&mut self, (what, why, act): &Row, lang: usize, left: f32) {
+    fn tip(&mut self, (what, why, act): &Row, left: f32) {
+        let lang = lang::en() as usize;
         let (x, cy) = (SIDE + 40.0 + left, self.y + ROW / 2.0);
         if !matches!(act, Do::Nothing) {
             if self.zone(SIDE + 24.0, self.y, W - SIDE - 48.0, ROW, act.clone()) {
@@ -120,27 +121,23 @@ impl Ui<'_> {
     }
 
     pub fn guide(&mut self, page: Option<usize>) {
-        let lang = match self.cfg.guide.as_str() {
-            "es" => 0,
-            "en" => 1,
-            _ => !shell::spanish() as usize,
-        };
+        let lang = lang::en() as usize;
         let Some((n, t)) = page.and_then(|n| Some((n, TOPICS.get(n)?))) else {
             self.title(["Manual de uso", "User guide"][lang]);
-            self.languages(lang, W - 24.0);
+            self.languages(W - 24.0);
             self.card(TOPICS.len());
             for (i, t) in TOPICS.iter().enumerate() {
                 let cy = self.y + ROW / 2.0;
-                self.tip(&(t.name, t.hint, Do::Guide(Some(i))), lang, 40.0);
+                self.tip(&(t.name, t.hint, Do::Guide(Some(i))), 40.0);
                 self.fill(SIDE + 38.0, cy - 14.0, 28.0, 28.0, 7.0, t.rgb, 1.0);
                 self.text(t.glyph, SIDE + 52.0, cy, 0.5, 14.0, 400, 0xffffff);
             }
-            let how = ["También lo abres con clic derecho en el dock > Manual de uso.", "You can also open it by right-clicking the dock > “Manual de uso”."];
+            let how = ["También lo abres con clic derecho en el dock > Manual de uso.", "You can also open it by right-clicking the dock > User Guide."];
             self.text(how[lang], SIDE + 24.0, H - 34.0, 0.0, 11.5, 400, self.dim());
             return;
         };
         self.title(t.name[lang]);
-        self.languages(lang, W - 24.0 - 132.0);
+        self.languages(W - 24.0 - 132.0);
         self.button(["Todos los temas", "All topics"][lang], W - 24.0 - 120.0, 38.0, 120.0, self.fg, Do::Guide(None));
         if n == 0 {
             self.map();
@@ -148,7 +145,7 @@ impl Ui<'_> {
         self.card(t.rows.len());
         for (i, row) in t.rows.iter().enumerate() {
             let cy = self.y + ROW / 2.0;
-            self.tip(row, lang, if n == 0 { 36.0 } else { 0.0 });
+            self.tip(row, if n == 0 { 36.0 } else { 0.0 });
             if n == 0 {
                 self.badge(i, SIDE + 52.0, cy);
             }
@@ -160,15 +157,14 @@ impl Ui<'_> {
         }
         let flags: [(Both, Both, &str); 5] = [
             (["Ocultar automáticamente", "Hide automatically"], ["Aparece al llevar el mouse al borde de la pantalla.", "It shows up when the mouse reaches the edge of the screen."], "auto_ocultar"),
-            (["Barra superior", "Top bar"], ["", ""], ""),
+            (["", ""], ["", ""], ""),
             (["Buscar con Alt + Espacio", "Search with Alt + Space"], ["Apágalo si otra app usa ese atajo.", "Turn it off if another app uses that shortcut."], "atajo_buscar"),
             (["Usar Finder", "Use Finder"], ["Apagado, las carpetas se abren en el Explorador de Windows.", "When off, folders open in Windows File Explorer."], "finder"),
             (["Cambiar de app como en Mac", "Switch apps like on a Mac"], ["Apagado, queda el Alt + Tab de Windows.", "When off, you get the Windows Alt + Tab."], "cambiar_apps"),
         ];
         if let Some((label, hint, key)) = n.checked_sub(1).and_then(|n| flags.get(n)) {
             if key.is_empty() {
-                let [full, only, no] = [["Completa", "Full"], ["Solo notch", "Notch only"], ["No", "Off"]].map(|t| t[lang]);
-                self.segments(label[lang], "barra_superior", [(full, "completa"), (only, "notch"), (no, "no")]);
+                self.top_bar();
             } else {
                 self.flag(label[lang], hint[lang], key);
             }
@@ -180,16 +176,17 @@ impl Ui<'_> {
         self.button(&label, W - 24.0 - 230.0, H - 34.0, 230.0, self.fg, Do::Guide(next));
     }
 
-    /// Selector de idioma; `right` es donde termina.
-    fn languages(&mut self, lang: usize, right: f32) {
+    /// Selector de idioma de toda la app; `right` es donde termina.
+    fn languages(&mut self, right: f32) {
         self.fill(right - 72.0, 24.0, 72.0, 28.0, 7.0, self.fg, 0.1);
         for (i, (name, v)) in [("ES", "es"), ("EN", "en")].into_iter().enumerate() {
             let x = right - 72.0 + i as f32 * 36.0;
-            self.zone(x, 24.0, 36.0, 28.0, Do::Pick("idioma_manual", v.into()));
-            if i == lang {
+            self.zone(x, 24.0, 36.0, 28.0, Do::Pick("idioma", v.into()));
+            let on = i == lang::en() as usize;
+            if on {
                 self.fill(x + 2.0, 26.0, 32.0, 24.0, 6.0, ACCENT, 1.0);
             }
-            self.text(name, x + 18.0, 38.0, 0.5, 12.5, 400, if i == lang { 0xffffff } else { self.fg });
+            self.text(name, x + 18.0, 38.0, 0.5, 12.5, 400, if on { 0xffffff } else { self.fg });
         }
     }
 

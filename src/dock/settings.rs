@@ -13,7 +13,15 @@ pub const ACCENT: u32 = 0x0a84ff;
 pub const BACK: usize = 4;
 pub const UPDATES: usize = 5;
 pub const GUIDE: usize = 6;
-const TABS: [(&str, u32); 7] = [("Apariencia", 0x0a84ff), ("Comportamiento", 0x8e8e93), ("Elementos", 0xff9f0a), ("Apps fijadas", 0x30b158), ("Segundo plano", 0x32ade6), ("Actualizaciones", 0xbf5af2), ("Manual", 0xff375f)];
+const TABS: [([&str; 2], u32); 7] = [
+    (["Apariencia", "Appearance"], 0x0a84ff),
+    (["Comportamiento", "Behavior"], 0x8e8e93),
+    (["Elementos", "Items"], 0xff9f0a),
+    (["Apps fijadas", "Pinned Apps"], 0x30b158),
+    (["Segundo plano", "Background"], 0x32ade6),
+    (["Actualizaciones", "Updates"], 0xbf5af2),
+    (["Manual", "Guide"], 0xff375f),
+];
 const COLORS: [u32; 8] = [0x000000, 0x1e1e2e, 0x0b2545, 0x12372a, 0x4a1d5c, 0x6b1a2a, 0xf5e6d3, 0xffffff];
 /// Filas de apps que caben a la vez.
 const VISIBLE: usize = 8;
@@ -268,15 +276,15 @@ impl Ui<'_> {
             if i == GUIDE {
                 self.text("?", x + 11.0, y + 11.0, 0.5, 14.0, 700, 0xffffff);
             }
-            self.text(name, 54.0, y + 11.0, 0.0, 14.0, 400, if i == tab { 0xffffff } else { self.fg });
+            self.text(name[lang::en() as usize], 54.0, y + 11.0, 0.0, 14.0, 400, if i == tab { 0xffffff } else { self.fg });
         }
-        self.button("Restablecer ajustes", 20.0, H - 34.0, SIDE - 40.0, self.fg, Do::Reset);
+        self.button(tr("Restablecer ajustes", "Reset Settings"), 20.0, H - 34.0, SIDE - 40.0, self.fg, Do::Reset);
     }
 
     fn appearance(&mut self) {
-        self.title("Apariencia");
+        self.title(tr("Apariencia", "Appearance"));
         self.card(5);
-        self.segments("Tema", "tema", [("Automático", "auto"), ("Claro", "claro"), ("Oscuro", "oscuro")]);
+        self.segments(tr("Tema", "Theme"), "tema", [(tr("Automático", "Automatic"), "auto"), (tr("Claro", "Light"), "claro"), (tr("Oscuro", "Dark"), "oscuro")]);
 
         let cy = self.row("Color");
         let n = COLORS.len() + 2;
@@ -305,21 +313,24 @@ impl Ui<'_> {
                 self.text("A", x + 12.0, cy, 0.5, 12.0, 600, self.fg);
             }
         }
-        self.slider("Opacidad", "opacidad", (0.05, 1.0, 0.05), |v| format!("{:.0} %", v * 100.0));
-        self.slider("Esquinas redondeadas", "redondeo", (0.0, 40.0, 1.0), |v| format!("{v:.0} px"));
-        self.flag("Efecto vidrio", "Desenfoca el fondo. Se nota más con poca opacidad.", "desenfoque");
+        self.slider(tr("Opacidad", "Opacity"), "opacidad", (0.05, 1.0, 0.05), |v| percent(v));
+        self.slider(tr("Esquinas redondeadas", "Rounded corners"), "redondeo", (0.0, 40.0, 1.0), |v| format!("{v:.0} px"));
+        self.flag(tr("Efecto vidrio", "Glass effect"), tr("Desenfoca el fondo. Se nota más con poca opacidad.", "Blurs what is behind. Easier to see with low opacity."), "desenfoque");
         self.y += 16.0;
         self.card(3);
-        self.slider("Tamaño de los iconos", "tamano", (24.0, 96.0, 2.0), |v| format!("{v:.0} px"));
-        self.slider("Zoom al pasar el mouse", "zoom", (1.0, 2.0, 0.05), |v| if v <= 1.0 { "No".into() } else { format!("{:.0} %", v * 100.0) });
-        self.slider("Espacio entre iconos", "espaciado", (0.0, 40.0, 1.0), |v| format!("{v:.0} px"));
+        self.slider(tr("Tamaño de los iconos", "Icon size"), "tamano", (24.0, 96.0, 2.0), |v| format!("{v:.0} px"));
+        self.slider(tr("Zoom al pasar el mouse", "Zoom on hover"), "zoom", (1.0, 2.0, 0.05), |v| if v <= 1.0 { tr("No", "Off").into() } else { percent(v) });
+        self.slider(tr("Espacio entre iconos", "Space between icons"), "espaciado", (0.0, 40.0, 1.0), |v| format!("{v:.0} px"));
+        self.y += 16.0;
+        self.card(1);
+        self.segments(tr("Idioma", "Language"), "idioma", [(tr("Automático", "Automatic"), "auto"), ("Español", "es"), ("English", "en")]);
     }
 
     fn behavior(&mut self) {
-        self.title("Comportamiento");
+        self.title(tr("Comportamiento", "Behavior"));
         self.fill(SIDE + 24.0, self.y, W - SIDE - 48.0, 134.0, 10.0, self.card, 1.0);
-        self.text("Posición en la pantalla", SIDE + 40.0, self.y + 20.0, 0.0, 14.0, 400, self.fg);
-        for (i, (t, v, e)) in [("Izquierda", "izquierda", Edge::Left), ("Abajo", "abajo", Edge::Bottom), ("Derecha", "derecha", Edge::Right)].into_iter().enumerate() {
+        self.text(tr("Posición en la pantalla", "Position on screen"), SIDE + 40.0, self.y + 20.0, 0.0, 14.0, 400, self.fg);
+        for (i, (t, v, e)) in [(tr("Izquierda", "Left"), "izquierda", Edge::Left), (tr("Abajo", "Bottom"), "abajo", Edge::Bottom), (tr("Derecha", "Right"), "derecha", Edge::Right)].into_iter().enumerate() {
             let (x, y) = (SIDE + 24.0 + 26.0 + i as f32 * 162.0, self.y + 38.0);
             let on = self.cfg.edge == e;
             let hot = self.zone(x, y, 136.0, 88.0, Do::Pick("posicion", v.into()));
@@ -338,49 +349,53 @@ impl Ui<'_> {
         }
         self.y += 146.0;
         self.card(6);
-        self.segments("Animación al minimizar", "animacion", [("Genie", "genie"), ("Escala", "escala"), ("Ninguna", "no")]);
-        self.slider("Distancia al borde", "margen", (0.0, 60.0, 1.0), |v| format!("{v:.0} px"));
-        self.flag("Ocultar automáticamente", "Aparece al llevar el mouse al borde de la pantalla.", "auto_ocultar");
-        self.flag("Reservar espacio", "Las ventanas maximizadas no quedan debajo del dock.", "reservar_espacio");
-        self.flag("Ocultar la barra de Windows", "Vuelve sola al salir de Dockito.", "ocultar_barra_windows");
-        self.switch("Abrir al iniciar Windows", "", shell::autostart(), Do::Autostart);
+        self.segments(tr("Animación al minimizar", "Minimize animation"), "animacion", [("Genie", "genie"), (tr("Escala", "Scale"), "escala"), (tr("Ninguna", "None"), "no")]);
+        self.slider(tr("Distancia al borde", "Distance from the edge"), "margen", (0.0, 60.0, 1.0), |v| format!("{v:.0} px"));
+        self.flag(tr("Ocultar automáticamente", "Hide automatically"), tr("Aparece al llevar el mouse al borde de la pantalla.", "It shows up when the mouse reaches the edge of the screen."), "auto_ocultar");
+        self.flag(tr("Reservar espacio", "Reserve space"), tr("Las ventanas maximizadas no quedan debajo del dock.", "Maximized windows do not go under the dock."), "reservar_espacio");
+        self.flag(tr("Ocultar la barra de Windows", "Hide the Windows taskbar"), tr("Vuelve sola al salir de Dockito.", "It comes back when you quit Dockito."), "ocultar_barra_windows");
+        self.switch(tr("Abrir al iniciar Windows", "Open when Windows starts"), "", shell::autostart(), Do::Autostart);
+    }
+
+    pub fn top_bar(&mut self) {
+        self.segments(tr("Barra superior", "Top bar"), "barra_superior", [(tr("Completa", "Full"), "completa"), (tr("Solo notch", "Notch only"), "notch"), (tr("No", "Off"), "no")]);
     }
 
     fn elements(&mut self) {
-        self.title("Elementos");
+        self.title(tr("Elementos", "Items"));
         self.card(9);
-        self.segments("Barra superior", "barra_superior", [("Completa", "completa"), ("Solo notch", "notch"), ("No", "no")]);
-        self.flag("Buscar con Alt + Espacio", "Abre la búsqueda desde cualquier app, sin usar la lupa.", "atajo_buscar");
-        self.flag("Cambiar de app como en Mac", "Alt + Tab muestra una fila con el icono de cada app.", "cambiar_apps");
-        self.flag("Finder", "Las carpetas se abren en una ventana estilo macOS.", "finder");
-        self.flag("Botón de inicio", "Abre el menú Inicio de Windows.", "inicio");
-        self.flag("Papelera", "Clic derecho para vaciarla.", "papelera");
-        self.flag("Reloj", "Hora y fecha. Al hacer clic abre las notificaciones.", "reloj");
-        self.flag("Nombres", "Muestra el nombre de la app al pasar el mouse.", "etiquetas");
-        self.flag("Botón de escritorio", "En la esquina inferior derecha. Muestra el escritorio y vuelve.", "escritorio");
+        self.top_bar();
+        self.flag(tr("Buscar con Alt + Espacio", "Search with Alt + Space"), tr("Abre la búsqueda desde cualquier app, sin usar la lupa.", "Opens the search from any app, without the magnifying glass."), "atajo_buscar");
+        self.flag(tr("Cambiar de app como en Mac", "Switch apps like on a Mac"), tr("Alt + Tab muestra una fila con el icono de cada app.", "Alt + Tab shows a row with the icon of each app."), "cambiar_apps");
+        self.flag("Finder", tr("Las carpetas se abren en una ventana estilo macOS.", "Folders open in a macOS-style window."), "finder");
+        self.flag(tr("Botón de inicio", "Start button"), tr("Abre el menú Inicio de Windows.", "Opens the Windows Start menu."), "inicio");
+        self.flag(tr("Papelera", "Recycle Bin"), tr("Clic derecho para vaciarla.", "Right-click to empty it."), "papelera");
+        self.flag(tr("Reloj", "Clock"), tr("Hora y fecha. Al hacer clic abre las notificaciones.", "Time and date. Click it to open your notifications."), "reloj");
+        self.flag(tr("Nombres", "Names"), tr("Muestra el nombre de la app al pasar el mouse.", "Shows the name of the app on hover."), "etiquetas");
+        self.flag(tr("Botón de escritorio", "Desktop button"), tr("En la esquina inferior derecha. Muestra el escritorio y vuelve.", "In the bottom right corner. Shows the desktop and comes back."), "escritorio");
     }
 
     fn updates(&mut self) {
         use update::State::*;
-        self.title("Actualizaciones");
+        self.title(tr("Actualizaciones", "Updates"));
         self.card(2);
         let cy = self.y + ROW / 2.0;
         let state = match update::state() {
-            _ if update::REPO.is_none() => "Esta copia no está conectada a las actualizaciones.".into(),
-            _ if !install::is_installed() => "Instala Dockito para recibir actualizaciones.".into(),
-            Idle => "Se buscan solas cada 6 horas.".into(),
-            Busy => "Buscando…".into(),
-            Latest => "Tienes la última versión.".into(),
-            Ready(v) => format!("Versión {v} lista. Se aplicará al cerrar esta ventana."),
-            Failed(e) => format!("No se pudo actualizar: {e}."),
+            _ if update::REPO.is_none() => tr("Esta copia no está conectada a las actualizaciones.", "This copy is not connected to updates.").into(),
+            _ if !install::is_installed() => tr("Instala Dockito para recibir actualizaciones.", "Install Dockito to get updates.").into(),
+            Idle => tr("Se buscan solas cada 6 horas.", "Checked automatically every 6 hours.").into(),
+            Busy => tr("Buscando…", "Checking…").into(),
+            Latest => tr("Tienes la última versión.", "You have the latest version.").into(),
+            Ready(v) => say!("Versión {v} lista. Se aplicará al cerrar esta ventana.", "Version {v} is ready. It will be applied when you close this window."),
+            Failed(e) => say!("No se pudo actualizar: {e}.", "Could not update: {e}."),
         };
         self.text(&format!("Dockito {}", update::VERSION), SIDE + 40.0, cy - 8.0, 0.0, 14.0, 600, self.fg);
         self.text(&state, SIDE + 40.0, cy + 10.0, 0.0, 11.5, 400, self.dim());
         if update::available() {
-            self.button("Buscar ahora", W - 40.0 - 110.0, cy, 110.0, self.fg, Do::Update);
+            self.button(tr("Buscar ahora", "Check Now"), W - 40.0 - 110.0, cy, 110.0, self.fg, Do::Update);
         }
         self.y += ROW;
-        self.flag("Actualizar automáticamente", "Descarga e instala las versiones nuevas sin preguntar.", "actualizar");
+        self.flag(tr("Actualizar automáticamente", "Update automatically"), tr("Descarga e instala las versiones nuevas sin preguntar.", "Downloads and installs new versions without asking."), "actualizar");
     }
 
     fn icon(&mut self, icon: Option<&Img>, cy: f32) {
@@ -398,10 +413,10 @@ impl Ui<'_> {
     }
 
     fn background(&mut self, first: usize, all: &[Back]) {
-        self.title("En segundo plano");
+        self.title(tr("En segundo plano", "Running in the Background"));
         if all.is_empty() {
             self.card(1);
-            self.row("No hay apps en segundo plano.");
+            self.row(tr("No hay apps en segundo plano.", "There are no apps in the background."));
         } else {
             self.card(all.len().min(VISIBLE));
         }
@@ -411,26 +426,26 @@ impl Ui<'_> {
             self.icon(b.icon.as_deref(), cy);
             self.fit(&b.name, SIDE + 80.0, cy - 8.0, 0.0, 14.0, 400, self.fg, 300.0);
             self.text(&megas(b.mem), SIDE + 80.0, cy + 10.0, 0.0, 11.5, 400, self.dim());
-            self.button("Cerrar", W - 40.0 - 80.0, cy, 80.0, 0xff453a, Do::Quit(b.path.clone(), b.name.clone()));
+            self.button(tr("Cerrar", "Close"), W - 40.0 - 80.0, cy, 80.0, 0xff453a, Do::Quit(b.path.clone(), b.name.clone()));
             self.y += ROW;
         }
         self.scrollbar(top, first, all.len());
         let sum = match all.len() {
             0 => String::new(),
             1 => format!("1 app, {}.", megas(all[0].mem)),
-            n => format!("{n} apps, {} en total.", megas(all.iter().map(|b| b.mem).sum())),
+            n => say!("{n} apps, {} en total.", "{n} apps, {} in total.", megas(all.iter().map(|b| b.mem).sum())),
         };
         self.text(&sum, SIDE + 24.0, H - 40.0, 0.0, 11.5, 400, self.dim());
-        self.text("Siguen abiertas aunque no veas su ventana. Las que sí tienen ventana están en el dock.", SIDE + 24.0, H - 22.0, 0.0, 11.5, 400, self.dim());
+        self.text(tr("Siguen abiertas aunque no veas su ventana. Las que sí tienen ventana están en el dock.", "Still open even though you see no window. Apps with a window are in the dock."), SIDE + 24.0, H - 22.0, 0.0, 11.5, 400, self.dim());
     }
 
     fn apps(&mut self, first: usize, rows: &[(String, Option<Rc<Img>>)]) {
-        self.title("Apps fijadas");
-        self.button("Agregar app…", W - 24.0 - 120.0, 38.0, 120.0, self.fg, Do::Add);
+        self.title(tr("Apps fijadas", "Pinned Apps"));
+        self.button(tr("Agregar app…", "Add App…"), W - 24.0 - 120.0, 38.0, 120.0, self.fg, Do::Add);
         let total = self.cfg.pins.len();
         if total == 0 {
             self.card(1);
-            self.row("No hay apps fijadas.");
+            self.row(tr("No hay apps fijadas.", "There are no pinned apps."));
         } else {
             self.card(rows.len());
         }
@@ -445,7 +460,7 @@ impl Ui<'_> {
             }
             self.text(&name, SIDE + 80.0, cy, 0.0, 14.0, 400, self.fg);
             let own = self.cfg.pins[i].icon.is_some();
-            self.button(if own { "Icono original" } else { "Cambiar icono" }, W - 262.0, cy, 104.0, self.fg, Do::Icon(i));
+            self.button(if own { tr("Icono original", "Original Icon") } else { tr("Cambiar icono", "Change Icon") }, W - 262.0, cy, 104.0, self.fg, Do::Icon(i));
             for (k, act) in [(0.0, Do::Move(i, i.saturating_sub(1))), (1.0, Do::Move(i, (i + 1).min(total - 1))), (2.0, Do::Remove(i))] {
                 let x = W - 150.0 + k * 34.0;
                 self.button(["↑", "↓", "×"][k as usize], x, cy, 30.0, if k == 2.0 { 0xff453a } else { self.fg }, act);
@@ -453,8 +468,8 @@ impl Ui<'_> {
             self.y += ROW;
         }
         self.scrollbar(top, first, total);
-        self.text("También puedes soltar apps o archivos en el dock, y arrastrar sus iconos para ordenarlos.", SIDE + 24.0, H - 40.0, 0.0, 11.5, 400, self.dim());
-        self.text("Para una app de la Store: ábrela, clic derecho en su icono y “Mantener en el dock”.", SIDE + 24.0, H - 22.0, 0.0, 11.5, 400, self.dim());
+        self.text(tr("También puedes soltar apps o archivos en el dock, y arrastrar sus iconos para ordenarlos.", "You can also drop apps or files on the dock, and drag their icons to rearrange them."), SIDE + 24.0, H - 40.0, 0.0, 11.5, 400, self.dim());
+        self.text(tr("Para una app de la Store: ábrela, clic derecho en su icono y “Mantener en el dock”.", "For a Store app: open it, right-click its icon and choose “Keep in Dock”."), SIDE + 24.0, H - 22.0, 0.0, 11.5, 400, self.dim());
     }
 }
 
@@ -495,7 +510,7 @@ impl App {
             let (ww, wh) = (r.right - r.left, r.bottom - r.top);
             let (dc, bmp, px) = shell::dib(w, h).ok_or_else(Error::from_thread)?;
             let (x, y) = ((scr.left + scr.right - ww) / 2, ((scr.top + scr.bottom - wh) / 2 - (40.0 * s) as i32).max(scr.top));
-            let hwnd = CreateWindowExW(WINDOW_EX_STYLE(0), class, w!("Ajustes de Dockito"), style, x, y, ww, wh, None, None, Some(inst.into()), None)?;
+            let hwnd = CreateWindowExW(WINDOW_EX_STYLE(0), class, &HSTRING::from(tr("Ajustes de Dockito", "Dockito Settings")), style, x, y, ww, wh, None, None, Some(inst.into()), None)?;
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, dc.0 as isize);
             DragAcceptFiles(hwnd, true);
             let mut s = Settings {
@@ -682,12 +697,12 @@ impl App {
             }
             Do::Guide(page) => self.settings.iter_mut().for_each(|s| s.page = page),
             Do::Quit(path, name) => {
-                let text = format!("¿Cerrar {name}?\n\nDejará de avisarte, sincronizar o sonar hasta que la vuelvas a abrir. Lo que no hayas guardado en ella se pierde.");
+                let text = say!("¿Cerrar {name}?\n\nDejará de avisarte, sincronizar o sonar hasta que la vuelvas a abrir. Lo que no hayas guardado en ella se pierde.", "Close {name}?\n\nIt will stop notifying you, syncing or playing until you open it again. Anything you have not saved in it is lost.");
                 let ok = unsafe { MessageBoxW(owner, PCWSTR(wide(&text).as_ptr()), w!("Dockito"), MB_OKCANCEL | MB_ICONQUESTION) };
                 if ok == IDOK {
                     std::thread::spawn(move || {
                         if !shell::quit(&path) {
-                            install::ask(&format!("Windows no dejó cerrar {name}. Suele pasar si se abrió como administrador."), MB_ICONWARNING);
+                            install::ask(&say!("Windows no dejó cerrar {name}. Suele pasar si se abrió como administrador.", "Windows did not let {name} be closed. This usually happens if it was opened as administrator."), MB_ICONWARNING);
                         }
                     });
                 }
@@ -741,10 +756,10 @@ impl App {
             }
             Do::Reset => {
                 let ok = unsafe {
-                    MessageBoxW(owner, w!("¿Volver a los ajustes originales? Tus apps fijadas se conservan."), w!("Dockito"), MB_OKCANCEL | MB_ICONQUESTION)
+                    MessageBoxW(owner, &HSTRING::from(tr("¿Volver a los ajustes originales? Tus apps fijadas se conservan.", "Go back to the original settings? Your pinned apps are kept.")), w!("Dockito"), MB_OKCANCEL | MB_ICONQUESTION)
                 };
                 if ok == IDOK {
-                    self.cfg = Config { pins: std::mem::take(&mut self.cfg.pins), ..Default::default() };
+                    self.cfg = Config { pins: std::mem::take(&mut self.cfg.pins), lang: self.cfg.lang.clone(), ..Default::default() };
                     self.save_config();
                     self.apply();
                 }
@@ -755,7 +770,11 @@ impl App {
 
 fn megas(bytes: u64) -> String {
     let mb = bytes as f64 / 1048576.0;
-    if mb < 1000.0 { format!("{mb:.0} MB") } else { format!("{:.1} GB", mb / 1024.0).replace('.', ",") }
+    if mb < 1000.0 { format!("{mb:.0} MB") } else { crate::lang::decimals(format!("{:.1} GB", mb / 1024.0)) }
+}
+
+fn percent(v: f32) -> String {
+    say!("{:.0} %", "{:.0}%", v * 100.0)
 }
 
 /// Sin colas de decimales: 1.6500001 -> "1.65".

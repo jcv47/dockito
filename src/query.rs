@@ -41,13 +41,14 @@ pub fn score(name: &str, query: &str) -> Option<usize> {
 }
 
 /// Resultado de una cuenta como `12,5 * (3 + 1)` o `200 * 15%`, ya escrito.
-pub fn calc(text: &str) -> Option<String> {
+/// En inglés, la coma de "1,500" separa los miles.
+pub fn calc(text: &str, en: bool) -> Option<String> {
     let s: Vec<char> = text.trim().trim_end_matches('=').chars().filter(|c| !c.is_whitespace()).collect();
     // Sin una operación no es una cuenta: "2024" o "-5" se buscan.
     if !s.first()?.is_ascii_digit() && !['(', '-', '.', ','].contains(s.first()?) || !s[1..].iter().any(|c| "+-*/x×÷^%".contains(*c)) {
         return None;
     }
-    let mut p = Parser { s: &s, i: 0, depth: 0 };
+    let mut p = Parser { s: &s, i: 0, depth: 0, en };
     let v = p.sum()?;
     if p.i != s.len() || !v.is_finite() || v.abs() >= 1e15 {
         return None;
@@ -61,13 +62,14 @@ pub fn calc(text: &str) -> Option<String> {
     if out == "-0" {
         out = "0".into();
     }
-    Some(if text.contains('.') { out } else { out.replace('.', ",") })
+    Some(if en || text.contains('.') { out } else { out.replace('.', ",") })
 }
 
 struct Parser<'a> {
     s: &'a [char],
     i: usize,
     depth: u32,
+    en: bool,
 }
 
 impl Parser<'_> {
@@ -114,7 +116,10 @@ impl Parser<'_> {
         } else {
             let from = self.i;
             while self.take("0123456789.,").is_some() {}
-            self.s[from..self.i].iter().map(|&c| if c == ',' { '.' } else { c }).collect::<String>().parse().ok()?
+            let n: String = self.s[from..self.i].iter().collect();
+            let whole = n.split('.').next()?;
+            let thousands = self.en && whole.contains(',') && whole.split(',').enumerate().all(|(i, g)| if i == 0 { (1..4).contains(&g.len()) } else { g.len() == 3 });
+            n.replace(',', if thousands { "" } else { "." }).parse().ok()?
         };
         while self.take("%").is_some() {
             v /= 100.0;
@@ -123,28 +128,30 @@ impl Parser<'_> {
     }
 }
 
-/// Tipos de archivo: carpeta en la que se ordenan, cómo se piden y extensiones.
-pub const TYPES: [(&str, &str, &str); 6] = [
-    ("Imágenes", "imagen imagenes foto fotos fotografia fotografias", "jpg jpeg png gif webp bmp heic svg tif tiff avif ico"),
-    ("Videos", "video videos pelicula peliculas", "mp4 mkv avi mov wmv webm m4v"),
-    ("Música", "musica cancion canciones audio audios", "mp3 wav flac m4a ogg opus aac wma"),
-    ("Documentos", "documento documentos", "pdf doc docx odt rtf txt md epub xls xlsx csv ods ppt pptx odp"),
-    ("Comprimidos", "comprimido comprimidos zips", "zip rar 7z tar gz"),
-    ("Instaladores", "instalador instaladores", "exe msi msix msixbundle appx iso"),
+/// Tipos de archivo: carpeta en la que se ordenan (en español y en inglés), cómo se piden y extensiones.
+pub const TYPES: [([&str; 2], &str, &str); 6] = [
+    (["Imágenes", "Images"], "imagen imagenes foto fotos fotografia fotografias image images photo photos picture pictures", "jpg jpeg png gif webp bmp heic svg tif tiff avif ico"),
+    (["Videos", "Videos"], "video videos pelicula peliculas movie movies", "mp4 mkv avi mov wmv webm m4v"),
+    (["Música", "Music"], "musica cancion canciones audio audios music song songs", "mp3 wav flac m4a ogg opus aac wma"),
+    (["Documentos", "Documents"], "documento documentos document documents docs", "pdf doc docx odt rtf txt md epub xls xlsx csv ods ppt pptx odp"),
+    (["Comprimidos", "Archives"], "comprimido comprimidos zips archive archives", "zip rar 7z tar gz"),
+    (["Instaladores", "Installers"], "instalador instaladores installer installers", "exe msi msix msixbundle appx iso"),
 ];
 /// Otras formas de pedir unas extensiones.
 const MORE: [(&str, &str); 4] = [
     ("pdfs", "pdf"),
     ("word", "doc docx odt rtf"),
-    ("excel hoja hojas", "xls xlsx csv ods"),
-    ("powerpoint presentacion presentaciones diapositivas", "ppt pptx odp"),
+    ("excel hoja hojas spreadsheet spreadsheets", "xls xlsx csv ods"),
+    ("powerpoint presentacion presentaciones diapositivas presentation presentations slides", "ppt pptx odp"),
 ];
 /// Carpetas del usuario, en el orden de `find::folder`.
-pub const PLACES: [&str; 6] = ["Escritorio", "Documentos", "Descargas", "Imágenes", "Música", "Videos"];
-const MONTHS: [&str; 12] = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+pub const PLACES: [[&str; 2]; 6] = [["Escritorio", "Desktop"], ["Documentos", "Documents"], ["Descargas", "Downloads"], ["Imágenes", "Pictures"], ["Música", "Music"], ["Videos", "Videos"]];
+const MONTHS: [&str; 12] = ["enero january", "febrero february", "marzo march", "abril april", "mayo may", "junio june", "julio july", "agosto august", "septiembre september", "octubre october", "noviembre november", "diciembre december"];
 /// Palabras de relleno al pedir archivos.
 const FILLER: &str = "a al busca buscar buscame con cual cuales dame de del el ella en encuentra encontrar es esta estan este hay la las lo los me mi mis mostrar \
-    muestra muestrame mayor mayores mas o para pesa pesan por que quiero son tengo todas todos tipo un una unas unos ver y carpeta espacio donde peso tamano";
+    muestra muestrame mayor mayores mas o para pesa pesan por que quiero son tengo todas todos tipo ultima un una unas unos ver y carpeta espacio donde peso tamano \
+    about above all an and any are at before bigger by day did do does find folder for from get give got greater had has have heavier how i in is it kind larger last least list \
+    made modified more my of on or over past previous show size space taken than that the there these this to type was were what where which with";
 
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum Job {
@@ -206,7 +213,7 @@ pub fn bytes(n: u64) -> String {
         u += 1;
     }
     let decimals = (u > 0 && v < 10.0) as usize;
-    format!("{v:.decimals$} {}", ["bytes", "KB", "MB", "GB", "TB"][u]).replace('.', ",")
+    crate::lang::decimals(format!("{v:.decimals$} {}", ["bytes", "KB", "MB", "GB", "TB"][u]))
 }
 
 fn has(list: &str, w: &str) -> bool {
@@ -217,14 +224,16 @@ impl Ask {
     /// `None` si no pide nada más que un nombre.
     pub fn parse(text: &str, now: i64) -> Option<Self> {
         let text = fold(text);
-        let t: Vec<&str> = text.split_whitespace().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric())).filter(|w| !w.is_empty()).collect();
+        let clean = |w: &'_ str| { let w = w.trim_matches(|c: char| !c.is_alphanumeric()); w.strip_suffix("'s").or(w.strip_suffix("’s")).unwrap_or(w).to_string() };
+        let t: Vec<String> = text.split_whitespace().map(clean).filter(|w| !w.is_empty()).collect();
+        let t: Vec<&str> = t.iter().map(String::as_str).collect();
         let mut a = Ask { exts: vec![], since: None, until: None, min: 0, max: u64::MAX, place: None, words: vec![], inside: vec![], largest: false, count: false, job: None };
-        let place = |w: &str| PLACES.iter().position(|p| fold(p) == w);
-        let verb = has("ordena ordenar organiza organizar", t.first()?);
+        let place = |w: &str| PLACES.iter().position(|p| p.iter().any(|p| fold(p) == w));
+        let verb = has("ordena ordenar organiza organizar organize organise sort tidy", t.first()?);
         a.job = match t.as_slice() {
-            ["deshacer" | "deshaz"] => Some(Job::Undo),
+            ["deshacer" | "deshaz" | "undo"] => Some(Job::Undo),
             // Solo donde los archivos caen sueltos.
-            [.., last] if verb => place(last).filter(|p| *p < 3).map(Job::Tidy),
+            [.., last, "folder"] | [.., last] if verb => place(last).filter(|p| *p < 3).map(Job::Tidy),
             _ => None,
         };
         if a.job.is_some() {
@@ -242,21 +251,24 @@ impl Ask {
             let (next, before) = (t.get(i + 1).copied().unwrap_or(""), if i > 0 { t[i - 1] } else { "" });
             i += 1;
             let past = has("pasada pasado", next);
-            let this = has("esta este ultima ultimo", before);
+            let last = past || has("last previous", before);
+            let this = has("esta este ultima ultimo this", before);
             // "en mis documentos" es la carpeta; "documentos de ayer", el tipo.
-            let inside_of = has("en", before) || (i > 2 && t[i - 3] == "en" && has("mi mis la el los las carpeta", before));
+            let inside_of = has("en in", before) || (i > 2 && has("en in on from", t[i - 3]) && has("mi mis la el los las carpeta my the", before));
+            // "github desktop" es una app, no el escritorio.
+            let place = place(w).filter(|p| inside_of || *p == 2 || (*p == 0 && (w != "desktop" || before == "my")));
             let digits = w.len() - w.trim_start_matches(|c: char| c.is_ascii_digit() || c == ',' || c == '.').len();
             let number: Option<f64> = w[..digits].replace(',', ".").parse().ok();
             let unit = |u: &str| match u {
                 "kb" => Some(1u64 << 10),
-                "mb" | "mega" | "megas" => Some(1 << 20),
-                "gb" | "giga" | "gigas" => Some(1 << 30),
+                "mb" | "mega" | "megas" | "megabytes" => Some(1 << 20),
+                "gb" | "giga" | "gigas" | "gigabytes" => Some(1 << 30),
                 _ => None,
             };
             if let Some(n) = number {
                 let split = digits == w.len();
                 let size = unit(if split { next } else { &w[digits..] });
-                let span = if split { [("dia dias", 1), ("semana semanas", 7), ("mes meses", 30)].iter().find(|s| has(s.0, next)) } else { None };
+                let span = if split { [("dia dias day days", 1), ("semana semanas week weeks", 7), ("mes meses month months", 30)].iter().find(|s| has(s.0, next)) } else { None };
                 if let Some(u) = size {
                     let n = (n * u as f64) as u64;
                     if less { a.max = n } else { a.min = n }
@@ -275,7 +287,7 @@ impl Ask {
                     continue;
                 }
             }
-            if let Some(p) = place(w).filter(|p| inside_of || *p == 0 || *p == 2) {
+            if let Some(p) = place {
                 a.place = Some(p);
             } else if let Some(k) = TYPES.iter().find(|k| has(k.1, w)) {
                 a.exts.extend(k.2.split(' '));
@@ -283,35 +295,38 @@ impl Ask {
                 a.exts.extend(k.1.split(' '));
             } else if let Some(e) = TYPES.iter().flat_map(|k| k.2.split(' ')).find(|e| *e == w) {
                 a.exts.push(e);
-            } else if w == "hoy" {
+            } else if has("hoy today", w) {
                 range(today, None);
-            } else if w == "ayer" {
-                range(today - 1, Some(today));
-            } else if has("anteayer antier", w) {
+            } else if has("anteayer antier", w) || (w == "yesterday" && before == "before") {
                 range(today - 2, Some(today - 1));
-            } else if w == "semana" && (past || this) {
+            } else if has("ayer yesterday", w) {
+                range(today - 1, Some(today));
+            } else if let Some(k) = ["semana week", "mes month", "ano year"].iter().position(|u| has(u, w)).filter(|_| last || this || before == "past") {
                 // El 1 de enero de 1970 fue jueves; la semana empieza el lunes.
                 let monday = today - (today + 3).rem_euclid(7);
-                if past { range(monday - 7, Some(monday)) } else { range(monday, None) }
+                let (from, to) = [(monday - 7, monday), (days(y, m - 1, 1), days(y, m, 1)), (days(y - 1, 1, 1), days(y, 1, 1))][k];
+                if last {
+                    range(from, Some(to));
+                } else if this {
+                    range(to, None);
+                } else {
+                    range(today - [7, 30, 365][k], None); // "the past week"
+                }
                 i += past as usize;
-            } else if w == "mes" && (past || this) {
-                if past { range(days(y, m - 1, 1), Some(days(y, m, 1))) } else { range(days(y, m, 1), None) }
-                i += past as usize;
-            } else if w == "ano" && (past || this) {
-                if past { range(days(y - 1, 1, 1), Some(days(y, 1, 1))) } else { range(days(y, 1, 1), None) }
-                i += past as usize;
-            } else if has("grande grandes pesado pesados pesadas ocupa ocupan", w) {
+            } else if has("grande grandes pesado pesados pesadas ocupa ocupan biggest largest heaviest", w) || (has("takes taking uses using", w) && t.contains(&"space")) {
                 a.largest = true;
-            } else if has("archivo archivos reciente recientes ultimo ultimos ultimas", w) {
-            } else if has("cuanto cuantos cuanta cuantas", w) {
+            } else if has("archivo archivos reciente recientes ultimo ultimos ultimas file files recent latest newest", w) {
+            } else if has("cuanto cuantos cuanta cuantas", w) || (has("many much", w) && before == "how") {
                 a.count = true;
                 continue;
-            } else if has("diga digan dice dicen contenga contengan contiene contienen mencione mencionen menciona mencionan", w) && before == "que" {
+            } else if has("diga digan dice dicen contenga contengan contiene contienen mencione mencionen menciona mencionan", w) && before == "que"
+                || has("say says contain contains mention mentions", w) && has("that which", before)
+                || has("saying containing mentioning", w) {
                 in_text = true;
             } else {
-                match MONTHS.iter().position(|x| *x == w) {
+                match MONTHS.iter().position(|x| has(x, w)) {
                     Some(p) => month = Some(p as i64 + 1),
-                    None if has("menos menor menores", w) => less = true,
+                    None if has("menos menor menores less smaller under below", w) => less = true,
                     None if has(FILLER, w) => {}
                     None => {
                         let to = if in_text { &mut a.inside } else { &mut a.words };
@@ -322,7 +337,9 @@ impl Ask {
             }
             sure = true;
         }
-        if t.contains(&"espacio") && a.exts.is_empty() && !a.largest && a.place.is_none() {
+        // En inglés "space" solo puede ser parte de un nombre: "space invaders".
+        let room = t.contains(&"espacio") || (t.contains(&"space") && ["much", "left", "free", "disk", "available"].iter().any(|w| t.contains(w)));
+        if room && a.exts.is_empty() && !a.largest && a.place.is_none() {
             a.job = Some(Job::Space);
             return Some(a);
         }
@@ -375,11 +392,14 @@ mod tests {
     #[test]
     fn sums() {
         for (q, a) in [("2+2", "4"), ("0,1 + 0,2", "0,3"), ("0.1+0.2", "0.3"), ("2+3*4^2", "50"), ("(1+2)x-3=", "-9"), ("10/4", "2,5"), ("200*15%", "30"), ("-2^2", "-4"), ("1000000*3", "3000000"), ("2^-1", "0,5")] {
-            assert_eq!(calc(q).as_deref(), Some(a), "{q}");
+            assert_eq!(calc(q, false).as_deref(), Some(a), "{q}");
+        }
+        for (q, a) in [("10/4", "2.5"), ("1,500*2", "3000"), ("1,234.5+1", "1235.5"), ("0,1+0,2", "0.3"), ("12,34*1", "12.34")] {
+            assert_eq!(calc(q, true).as_deref(), Some(a), "{q}");
         }
         let nested = "(".repeat(5000) + "1+1";
         for q in ["", "2024", "-5", "1/0", "2+", "word-2", "1.2.3+1", "c++", "9^999", "2024-informe", &nested] {
-            assert_eq!(calc(q), None, "{q}");
+            assert_eq!(calc(q, false), None, "{q}");
         }
     }
 
@@ -411,8 +431,21 @@ mod tests {
             ("archivos de los últimos 7 días", (2026, 12, 22), None),
             ("pdf de marzo", (2026, 3, 1), Some((2026, 4, 1))),
             ("documentos de diciembre de 2025", (2025, 12, 1), Some((2026, 1, 1))),
+            ("fotos de la última semana", (2026, 12, 28), None),
+            ("yesterday's pdfs", (2026, 12, 28), Some((2026, 12, 29))),
+            ("pdfs from the day before yesterday", (2026, 12, 27), Some((2026, 12, 28))),
+            ("files from today", (2026, 12, 29), None),
+            ("photos from this week", (2026, 12, 28), None),
+            ("photos from last week", (2026, 12, 21), Some((2026, 12, 28))),
+            ("photos from the past week", (2026, 12, 22), None),
+            ("last month's videos", (2026, 11, 1), Some((2026, 12, 1))),
+            ("spreadsheets from last year", (2025, 1, 1), Some((2026, 1, 1))),
+            ("files from the last 7 days", (2026, 12, 22), None),
+            ("photos from march", (2026, 3, 1), Some((2026, 4, 1))),
+            ("documents from december 2025", (2025, 12, 1), Some((2026, 1, 1))),
         ] {
             assert_eq!(when(q), Some((Some(from), to)), "{q}");
+            assert_eq!(ask(q).unwrap().words, [""; 0], "{q}");
         }
         let a = ask("¿Cuáles son los videos más grandes en mis descargas?").unwrap();
         assert!(a.largest && a.place == Some(2) && a.exts.contains(&"mkv") && a.words.is_empty());
@@ -428,8 +461,24 @@ mod tests {
         assert_eq!((job("ordenar descargas"), job("organiza mi escritorio"), job("deshacer")), (Some(Job::Tidy(2)), Some(Job::Tidy(0)), Some(Job::Undo)));
         assert_eq!((job("cuánto espacio me queda"), job("qué ocupa más espacio"), job("ordenar musica")), (Some(Job::Space), None, None));
         assert!(ask("qué ocupa más espacio").unwrap().largest);
+        // Lo mismo en inglés.
+        let a = ask("What are the biggest videos in my downloads?").unwrap();
+        assert!(a.largest && a.place == Some(2) && a.exts.contains(&"mkv") && a.words.is_empty());
+        let a = ask("word contract larger than 1.5 mb").unwrap();
+        assert_eq!((a.min, a.words, a.exts.contains(&"docx")), (1572864, vec!["contract".to_string()], true));
+        assert_eq!((ask("photos under 100kb").unwrap().max, ask("videos over 1 gb").unwrap().min), (102400, 1 << 30));
+        for q in ["pdfs that mention electricity bill", "pdf containing electricity bill"] {
+            let a = ask(q).unwrap();
+            assert_eq!((a.inside, a.words), (vec!["electricity".to_string(), "bill".into()], vec![]), "{q}");
+        }
+        let a = ask("how many photos do I have").unwrap();
+        assert!(a.count && a.words.is_empty() && a.exts.contains(&"jpg"));
+        assert_eq!((ask("music in documents").unwrap().place, ask("photos on my desktop").unwrap().place, ask("documents").unwrap().place), (Some(1), Some(0), None));
+        assert_eq!((job("sort downloads"), job("tidy up my desktop folder"), job("undo")), (Some(Job::Tidy(2)), Some(Job::Tidy(0)), Some(Job::Undo)));
+        assert_eq!((job("how much space is left"), job("free disk space"), job("what takes up the most space")), (Some(Job::Space), Some(Job::Space), None));
+        assert!(ask("what takes up the most space").unwrap().largest);
         // Nombres normales: nada que filtrar.
-        for q in ["", "¿?", "informe 2024", "chrome", "marzo", "2025", "semana 3", "cuanto", "deshacer cambios", "100", "ñandú 5x"] {
+        for q in ["", "¿?", "informe 2024", "chrome", "marzo", "2025", "semana 3", "cuanto", "deshacer cambios", "100", "ñandú 5x", "github desktop", "space invaders", "undo tree", "march", "week 3", "the last of us", "big hero"] {
             assert_eq!(ask(q), None, "{q}");
         }
     }

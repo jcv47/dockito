@@ -1,6 +1,6 @@
 //! Instalación para el usuario actual, sin permisos de administrador.
 
-use crate::shell::{self, wide};
+use crate::{lang::tr, shell::{self, wide}};
 use std::{env, fs, io, path::{Path, PathBuf}};
 use windows::{
     Win32::{Foundation::*, System::{Com::*, Registry::*, Threading::*}, UI::{Shell::*, WindowsAndMessaging::*}},
@@ -35,9 +35,9 @@ pub fn offer() -> bool {
     }
     let update = exe.exists();
     let text = if update {
-        "¿Actualizar Dockito a esta versión?\n\nTus ajustes y apps fijadas se conservan."
+        tr("¿Actualizar Dockito a esta versión?\n\nTus ajustes y apps fijadas se conservan.", "Update Dockito to this version?\n\nYour settings and pinned apps are kept.")
     } else {
-        "¿Instalar Dockito en tu PC?\n\nQuedará en el menú Inicio y se abrirá solo al encender el equipo.\n\nSi eliges No, se abrirá esta vez sin instalarse."
+        tr("¿Instalar Dockito en tu PC?\n\nQuedará en el menú Inicio y se abrirá solo al encender el equipo.\n\nSi eliges No, se abrirá esta vez sin instalarse.", "Install Dockito on your PC?\n\nIt will be in the Start menu and open by itself when you turn on your computer.\n\nIf you choose No, it will open this time without installing.")
     };
     match ask(text, MB_YESNOCANCEL | MB_ICONQUESTION) {
         IDYES => {}
@@ -52,7 +52,7 @@ pub fn offer() -> bool {
             true
         }
         Err(e) => {
-            ask(&format!("No se pudo instalar: {e}\n\nDockito se abrirá sin instalarse."), MB_ICONWARNING);
+            ask(&say!("No se pudo instalar: {e}\n\nDockito se abrirá sin instalarse.", "Could not install: {e}\n\nDockito will open without installing."), MB_ICONWARNING);
             false
         }
     }
@@ -79,7 +79,7 @@ fn register(exe: &Path) -> io::Result<()> {
     unsafe {
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
         link.SetPath(PCWSTR(path.as_ptr()))?;
-        link.SetDescription(w!("Dock estilo macOS"))?;
+        link.SetDescription(PCWSTR(wide(tr("Dock estilo macOS", "macOS-style dock")).as_ptr()))?;
         link.cast::<IPersistFile>()?.Save(PCWSTR(wide(&shortcut().to_string_lossy()).as_ptr()), true)?;
     }
     let quoted = format!("\"{}\" --desinstalar", exe.display());
@@ -107,7 +107,7 @@ pub fn finish_update() {
 }
 
 pub fn uninstall() {
-    if ask("¿Desinstalar Dockito?\n\nLa barra de Windows volverá a la normalidad.", MB_OKCANCEL | MB_ICONQUESTION) != IDOK {
+    if ask(tr("¿Desinstalar Dockito?\n\nLa barra de Windows volverá a la normalidad.", "Uninstall Dockito?\n\nThe Windows taskbar will go back to normal."), MB_OKCANCEL | MB_ICONQUESTION) != IDOK {
         return;
     }
     close_running();
@@ -123,7 +123,7 @@ pub fn uninstall() {
     if let Some(dir) = exe.parent() {
         let _ = fs::remove_dir_all(dir);
     }
-    ask("Dockito se desinstaló.", MB_ICONINFORMATION);
+    ask(tr("Dockito se desinstaló.", "Dockito was uninstalled."), MB_ICONINFORMATION);
 }
 
 /// Las ventanas de archivos son el mismo .exe, que abierto no se puede reemplazar.

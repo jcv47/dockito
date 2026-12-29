@@ -269,7 +269,7 @@ fn places() -> Vec<Place> {
     add(shell::TRASH.into(), "\u{e74d}");
     let end = out.len() - 1;
     for r in remote {
-        out.insert(end, Place { name: format!("Red ({})", &r[..2]), glyph: "\u{e8ce}", path: r, item: None });
+        out.insert(end, Place { name: say!("Red ({})", "Network ({})", &r[..2]), glyph: "\u{e8ce}", path: r, item: None });
     }
     out
 }
@@ -377,7 +377,7 @@ impl Finder {
             let place = self.m.borrow().places.iter().position(|p| p.item.as_ref().is_some_and(|p| same(p, &item)));
             let mut m = self.m.borrow_mut();
             m.crumbs = crumbs;
-            m.free = if ok { format!("{} disponibles", crate::query::bytes(free)) } else { String::new() };
+            m.free = if ok { say!("{} disponibles", "{} available", crate::query::bytes(free)) } else { String::new() };
             m.place = place;
             if !std::mem::take(&mut m.moving) {
                 let keep = if m.trail.is_empty() { 0 } else { m.at + 1 };
@@ -393,7 +393,7 @@ impl Finder {
                 let _ = unsafe { ShowWindow(self.edit, SW_HIDE) };
             }
         }
-        let title = if asking { format!("Buscando “{}”", self.asked()) } else { name };
+        let title = if asking { say!("Buscando “{}”", "Searching “{}”", self.asked()) } else { name };
         unsafe {
             let _ = SetWindowTextW(self.hwnd, PCWSTR(wide(&title).as_ptr()));
             // El contenido va llegando: se cuenta unas cuantas veces y ya.
@@ -463,12 +463,13 @@ impl Finder {
     fn new_folder(&self) {
         let here = self.m.borrow().crumbs.last().map(|c| PathBuf::from(called(&c.1, SIGDN_FILESYSPATH)));
         let Some(here) = here.filter(|h| h.is_absolute()) else { return };
-        let names = (1..1000).map(|i| if i == 1 { "Nueva carpeta".into() } else { format!("Nueva carpeta {i}") });
+        let new = tr("Nueva carpeta", "New folder");
+        let names = (1..1000).map(|i| if i == 1 { new.into() } else { format!("{new} {i}") });
         for path in names.map(|n| here.join(n)) {
             match fs::create_dir(&path) {
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
                 Err(e) => {
-                    install::ask(&format!("No se pudo crear la carpeta: {e}"), MB_ICONWARNING);
+                    install::ask(&say!("No se pudo crear la carpeta: {e}", "Could not create the folder: {e}"), MB_ICONWARNING);
                     return;
                 }
                 Ok(()) => {
@@ -848,7 +849,7 @@ fn give_back(h: HWND) {
 }
 
 fn open_window(start: Option<IShellItem>, pick: Option<IShellItem>, from: Option<HWND>) -> Result<()> {
-    let cfg = fs::read(shell::dir().join("config.ini")).map(|b| Config::parse(&String::from_utf8_lossy(&b))).unwrap_or_default();
+    let cfg = shell::config();
     let light = match cfg.theme.as_str() {
         "claro" => true,
         "oscuro" => false,
@@ -941,14 +942,14 @@ impl Ui<'_> {
         }
 
         let mut y = TOP + 4.0;
-        self.text("Favoritos", 18.0, y + 8.0, 0.0, 11.0, 600, self.dim());
+        self.text(tr("Favoritos", "Favorites"), 18.0, y + 8.0, 0.0, 11.0, 600, self.dim());
         y += 20.0;
         for (i, p) in m.places.iter().enumerate() {
             if y + 26.0 > h {
                 break;
             }
             if p.name.is_empty() {
-                self.text("Ubicaciones", 18.0, y + 18.0, 0.0, 11.0, 600, self.dim());
+                self.text(tr("Ubicaciones", "Locations"), 18.0, y + 18.0, 0.0, 11.0, 600, self.dim());
                 y += 30.0;
                 continue;
             }
@@ -999,18 +1000,19 @@ impl Ui<'_> {
             self.zone(right + FIND - 28.0, cy - 14.0, 28.0, 28.0, Do::Finder(Cmd::Clear));
             self.text("\u{e711}", right + FIND - 15.0, cy, 0.5, 9.0, 400, self.dim());
         } else {
-            self.text("Buscar", right + 32.0, cy, 0.0, 13.0, 400, self.dim());
+            self.text(tr("Buscar", "Search"), right + 32.0, cy, 0.0, 13.0, 400, self.dim());
         }
         self.fill(SIDE, TOP - line, w - SIDE, line, 0.0, self.fg, 0.12);
 
         // Ruta, y a la derecha cuántos hay y cuánto espacio queda.
         let cy = h - FOOT / 2.0;
         self.fill(SIDE, h - FOOT, w - SIDE, line, 0.0, self.fg, 0.12);
-        let many = |n: i32, a: &str, b: &str| format!("{n} {}", if n == 1 { a } else { b });
         let mut said = match m.count {
             (-1, _) => String::new(),
-            (n, 0) => many(n, "elemento", "elementos"),
-            (n, k) => format!("{k} de {} ", n) + if k == 1 { "seleccionado" } else { "seleccionados" },
+            (1, 0) => tr("1 elemento", "1 item").into(),
+            (n, 0) => say!("{n} elementos", "{n} items"),
+            (n, 1) => say!("1 de {n} seleccionado", "1 of {n} selected"),
+            (n, k) => say!("{k} de {n} seleccionados", "{k} of {n} selected"),
         };
         if !m.free.is_empty() && !said.is_empty() {
             said += &format!(", {}", m.free);
