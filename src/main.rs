@@ -18,6 +18,8 @@ mod media;
 mod query;
 #[cfg(windows)]
 mod shell;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod tidy;
 #[cfg(windows)]
 mod update;
 

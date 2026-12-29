@@ -21,7 +21,7 @@ fn shortcut() -> PathBuf {
     shell::dir().with_file_name(r"Microsoft\Windows\Start Menu\Programs\Dockito.lnk")
 }
 
-fn ask(text: &str, buttons: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
+pub fn ask(text: &str, buttons: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
     unsafe { MessageBoxW(None, PCWSTR(wide(text).as_ptr()), w!("Dockito"), buttons | MB_SETFOREGROUND) }
 }
 

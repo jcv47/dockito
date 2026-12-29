@@ -1,11 +1,12 @@
 //! Busca apps y archivos en un hilo aparte: escribir nunca espera por el disco.
 
-use crate::{draw::Img, query::{calc, encode, score}, shell};
-use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::{Arc, Mutex, mpsc::{Receiver, RecvTimeoutError, Sender, channel}}, thread, time::{Duration, Instant}};
+use crate::{draw::Img, query::{self, Ask, Job, PLACES, TYPES, bytes, calc, encode, score}, shell, tidy};
+use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::{Arc, Mutex, mpsc::{Receiver, RecvTimeoutError, Sender, channel}}, thread, time::{Duration, Instant, UNIX_EPOCH}};
 use windows::{
     Win32::{
         Foundation::*,
-        System::{Com::*, Variant::VARIANT},
+        Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives},
+        System::{Com::*, SystemInformation::GetLocalTime, Variant::VARIANT},
         UI::{Shell::*, WindowsAndMessaging::PostMessageW},
     },
     core::*,
@@ -17,6 +18,10 @@ pub enum Kind {
     App,
     File,
     Web,
+    /// Ordenar la carpeta `path`.
+    Tidy,
+    /// Volver atrás lo último que se ordenó.
+    Undo,
 }
 
 #[derive(Clone)]
@@ -33,6 +38,8 @@ pub struct Hit {
 pub struct Found {
     pub query: String,
     pub hits: Vec<Hit>,
+    /// Cuántos archivos cumplen lo pedido y cuánto ocupan.
+    pub note: String,
     /// Ya no van a llegar más.
     pub done: bool,
 }
@@ -42,8 +49,17 @@ pub struct Finder {
     found: Arc<Mutex<Found>>,
 }
 
-/// Resultados que caben, contando el de la web.
+/// Resultados que se ven a la vez.
 pub const MAX: usize = 8;
+/// Resultados cuando se filtran archivos; se recorren con las flechas o la rueda.
+const MANY: usize = 60;
+/// Los que se cuentan.
+const COUNTED: usize = 5000;
+
+/// Dónde se anota lo que se ordena, para poder deshacerlo.
+pub fn notes() -> PathBuf {
+    shell::dir().join("ordenado.txt")
+}
 
 impl Finder {
     /// `n`: tamaño de los iconos. Con cada resultado envía `msg` a `hwnd`.
@@ -99,6 +115,21 @@ fn work(rx: &Receiver<String>, n: i32, publish: impl Fn(Found)) {
         if let Some(v) = calc(&query) {
             hits.push(Hit { kind: Kind::Sum, name: format!("= {v}"), detail: "Enter para copiar".into(), path: v, icon: None });
         }
+        let now = Now::get();
+        let ask = Ask::parse(&query, now.local);
+        match ask.as_ref().and_then(|a| a.job) {
+            Some(Job::Space) => hits.extend(disks()),
+            Some(Job::Tidy(p)) => hits.extend(folder(p).map(|dir| tidy_hit(PLACES[p], &dir))),
+            Some(Job::Undo) => {
+                let ready = notes().exists();
+                let name = if ready { "Deshacer lo último que se ordenó" } else { "No hay nada que deshacer" };
+                let detail = if ready { "Cada archivo vuelve a donde estaba" } else { "Aquí se vuelve atrás después de ordenar una carpeta" };
+                hits.push(Hit { kind: Kind::Undo, name: name.into(), detail: detail.into(), path: String::new(), icon: None });
+            }
+            None => {}
+        }
+        let plain = ask.is_none();
+        let smart = ask.filter(|a| a.job.is_none());
         let mut found: Vec<_> = apps.iter().filter_map(|a| Some((score(&a.0, &query)?, a))).collect();
         found.sort();
         hits.extend(found.into_iter().take(4).map(|(_, (name, path))| {
@@ -106,13 +137,13 @@ fn work(rx: &Receiver<String>, n: i32, publish: impl Fn(Found)) {
             Hit { kind: Kind::App, name: name.clone(), detail: "Aplicación".into(), path: path.clone(), icon }
         }));
         // Primero los nombres: sacar un icono por primera vez toma su tiempo.
-        publish(Found { query: query.clone(), hits: hits.clone(), done: false });
+        publish(Found { query: query.clone(), hits: hits.clone(), ..Default::default() });
         let mut with_icon = |mut h: Hit| {
-            h.icon = icons.entry(h.path.clone()).or_insert_with(|| shell::icon(&h.path, n, false).map(Arc::new)).clone();
+            h.icon = icons.entry(h.path.clone()).or_insert_with(|| shell::icon(&h.path, n, h.kind == Kind::File && picture(&h.path)).map(Arc::new)).clone();
             h
         };
         hits = hits.into_iter().map(|h| if h.kind == Kind::App { with_icon(h) } else { h }).collect();
-        publish(Found { query: query.clone(), hits: hits.clone(), done: false });
+        publish(Found { query: query.clone(), hits: hits.clone(), ..Default::default() });
 
         // Los archivos esperan a una pausa al escribir.
         match rx.recv_timeout(Duration::from_millis(80)) {
@@ -123,21 +154,116 @@ fn work(rx: &Receiver<String>, n: i32, publish: impl Fn(Found)) {
             Err(RecvTimeoutError::Disconnected) => return,
             Err(RecvTimeoutError::Timeout) => {}
         }
-        let mut files: Vec<_> = indexed(&query).unwrap_or_else(|_| walk(&query)).into_iter().filter_map(|p| {
-            let name = Path::new(&p).file_name()?.to_string_lossy().into_owned();
-            // Los accesos directos ya están entre las apps.
-            let noise = name.ends_with(".lnk") || p.contains(r"\AppData\") || p.contains(r"\$Recycle.Bin\");
-            (!noise).then_some((score(&name, &query)? / 1000, name, p))
+        // Los accesos directos ya están entre las apps.
+        let noise = |p: &str| p.ends_with(".lnk") || p.contains(r"\.") || p.contains(r"\node_modules\") || p.contains(r"\AppData\") || p.contains(r"\$Recycle.Bin\");
+        let name_of = |p: &str| Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned());
+        let folder_of = |p: &str| Path::new(p).parent().unwrap_or(Path::new("")).to_string_lossy().into_owned();
+        let mut files: Vec<_> = named(&query).into_iter().filter_map(|(p, _)| {
+            let name = name_of(&p).filter(|_| !noise(&p))?;
+            Some((score(&name, &query)? / 1000, name, p))
         }).collect();
         files.sort_by_key(|f| f.0); // Estable: a igual parecido, el más reciente.
-        for (_, name, path) in files.into_iter().take(MAX - 1 - hits.len()) {
-            let detail = Path::new(&path).parent().unwrap_or(Path::new("")).to_string_lossy().into_owned();
-            hits.push(with_icon(Hit { kind: Kind::File, name, detail, path, icon: None }));
+        let room = if smart.is_some() { 3 } else { MAX - 1 - hits.len().min(MAX - 1) };
+        for (_, name, path) in files.into_iter().take(room) {
+            hits.push(Hit { kind: Kind::File, name, detail: folder_of(&path), path, icon: None });
         }
-        let path = format!("https://www.google.com/search?q={}", encode(&query));
-        hits.push(Hit { kind: Kind::Web, name: format!("Buscar “{query}” en la web"), detail: "Se abre en tu navegador".into(), path, icon: None });
-        publish(Found { query, hits, done: true });
+        let mut note = String::new();
+        if let Some(a) = &smart {
+            let mut files = asked(a, &now);
+            files.retain(|f| !noise(&f.0));
+            let more = if files.len() >= COUNTED { "más de " } else { "" };
+            let s = if files.len() == 1 { "" } else { "s" };
+            note = if files.is_empty() { "ningún archivo".into() } else { format!("{more}{} archivo{s} · {}", files.len(), bytes(files.iter().map(|f| f.1).sum())) };
+            if a.count {
+                hits.insert(0, Hit { kind: Kind::Sum, name: note.clone(), detail: "En total. Enter para copiar".into(), path: note.clone(), icon: None });
+            }
+            files.retain(|f| !hits.iter().any(|h| h.path == f.0));
+            for (path, size) in files.into_iter().take(MANY) {
+                let Some(name) = name_of(&path) else { continue };
+                hits.push(Hit { kind: Kind::File, name, detail: format!("{}  ·  {}", bytes(size), folder_of(&path)), path, icon: None });
+            }
+        }
+        if hits.is_empty() || plain {
+            let path = format!("https://www.google.com/search?q={}", encode(&query));
+            hits.push(Hit { kind: Kind::Web, name: format!("Buscar “{query}” en la web"), detail: "Se abre en tu navegador".into(), path, icon: None });
+        }
+        // Igual que con las apps: primero la lista y luego los iconos, por tandas.
+        for i in 0..hits.len() {
+            if i % MAX == 0 {
+                publish(Found { query: query.clone(), hits: hits.clone(), note: note.clone(), done: true });
+                next = rx.try_recv().ok();
+                if next.is_some() {
+                    break;
+                }
+            }
+            if hits[i].kind == Kind::File && hits[i].icon.is_none() {
+                hits[i] = with_icon(hits[i].clone());
+            }
+        }
+        if next.is_none() {
+            publish(Found { query, hits, note, done: true });
+        }
     }
+}
+
+/// La hora local (segundos desde 1970) y cuánto le lleva a la universal.
+struct Now {
+    local: i64,
+    ahead: i64,
+}
+
+impl Now {
+    /// ponytail: la diferencia de hoy vale para todo el año; con horario de verano puede fallar en una hora.
+    fn get() -> Self {
+        let t = unsafe { GetLocalTime() };
+        let local = query::days(t.wYear as i64, t.wMonth as i64, t.wDay as i64) * 86400 + t.wHour as i64 * 3600 + t.wMinute as i64 * 60;
+        let utc = shell::now() / 10_000_000 - 11_644_473_600;
+        Self { local, ahead: (local - utc + 450).div_euclid(900) * 900 }
+    }
+}
+
+/// Carpeta número `i` de `PLACES`.
+fn folder(i: usize) -> Option<PathBuf> {
+    let id = [FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Pictures, FOLDERID_Music, FOLDERID_Videos][i];
+    owned(unsafe { SHGetKnownFolderPath(&id, KF_FLAG_DEFAULT, None) }).map(PathBuf::from)
+}
+
+fn disks() -> Vec<Hit> {
+    let mask = unsafe { GetLogicalDrives() };
+    let one = |i: u32| {
+        let path = format!("{}:\\", (b'A' + i as u8) as char);
+        let (root, mut free, mut total) = (shell::wide(&path), 0, 0);
+        unsafe {
+            if GetDriveTypeW(PCWSTR(root.as_ptr())) != 3 {
+                return None; // Solo discos fijos: uno de red puede tardar en responder.
+            }
+            GetDiskFreeSpaceExW(PCWSTR(root.as_ptr()), Some(&mut free), Some(&mut total), None).ok()?;
+        }
+        let used = 100 - free * 100 / total.max(1);
+        let name = format!("{} libres en el disco {}", bytes(free), &path[..2]);
+        Some(Hit { kind: Kind::File, name, detail: format!("{used} % ocupado de {}", bytes(total)), path, icon: None })
+    };
+    (0..26).filter(|i| mask >> i & 1 == 1).filter_map(one).collect()
+}
+
+fn tidy_hit(place: &str, dir: &Path) -> Hit {
+    let plan = tidy::plan(dir);
+    let counts = TYPES.iter().map(|k| k.0).chain(["Otros"]).filter_map(|k| {
+        let n = plan.iter().filter(|p| p.1 == k).count();
+        (n > 0).then(|| format!("{n} en {k}"))
+    });
+    let (name, detail, path) = if plan.is_empty() {
+        (format!("{place} ya está en orden"), "No hay archivos sueltos".into(), String::new())
+    } else {
+        (format!("Ordenar {place} en carpetas por tipo"), counts.collect::<Vec<_>>().join(", "), dir.to_string_lossy().into_owned())
+    };
+    Hit { kind: Kind::Tidy, name, detail, path, icon: None }
+}
+
+/// De una foto se muestra la foto.
+fn picture(path: &str) -> bool {
+    let ext = path.rsplit('.').next().unwrap_or("").to_lowercase();
+    TYPES[0].2.split(' ').any(|e| e == ext)
 }
 
 fn owned(p: Result<PWSTR>) -> Option<String> {
@@ -168,26 +294,85 @@ fn installed() -> Vec<(String, String)> {
     apps
 }
 
-/// Archivos según el índice de búsqueda de Windows, del más reciente al más viejo.
-fn indexed(query: &str) -> Result<Vec<String>> {
+fn quoted(words: &[String]) -> String {
+    words.iter().map(|w| format!("\"{w}*\"")).collect::<Vec<_>>().join(" AND ")
+}
+
+/// Archivos y carpetas con ese nombre, del más reciente al más viejo.
+fn named(query: &str) -> Vec<(String, u64)> {
     // Solo letras y números: nada de lo escrito puede salirse de la consulta.
-    let words: Vec<String> = query.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(|w| format!("\"{w}*\"")).collect();
+    let words: Vec<String> = query.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(String::from).collect();
     if words.is_empty() {
-        return Ok(vec![]);
+        return vec![];
     }
-    let sql = format!(
-        "SELECT TOP 100 System.ItemUrl FROM SYSTEMINDEX WHERE SCOPE='file:' AND CONTAINS(System.FileName, '{}') ORDER BY System.DateModified DESC",
-        words.join(" AND "),
-    );
+    let sql = format!("SCOPE='file:' AND CONTAINS(System.FileName, '{}') ORDER BY System.DateModified DESC", quoted(&words));
+    known(100, &sql).unwrap_or_else(|| walk((0..PLACES.len()).filter_map(folder).collect(), 200, |name, _| score(name, query).is_some()))
+}
+
+/// Archivos que cumplen lo pedido, en orden.
+fn asked(a: &Ask, now: &Now) -> Vec<(String, u64)> {
+    let place = a.place.and_then(folder);
+    let scope = place.as_ref().map_or(String::new(), |p| p.to_string_lossy().replace('\\', "/").replace('\'', "''"));
+    let mut sql = format!("SCOPE='file:{scope}' AND System.ItemType <> 'Directory'");
+    if !a.exts.is_empty() {
+        let any: Vec<_> = a.exts.iter().map(|e| format!("System.FileExtension = '.{e}'")).collect();
+        sql += &format!(" AND ({})", any.join(" OR "));
+    }
+    for (op, t) in [(">=", a.since), ("<", a.until)] {
+        if let Some(t) = t.map(|t| t - now.ahead) {
+            let ((y, m, d), s) = (query::date(t.div_euclid(86400)), t.rem_euclid(86400));
+            sql += &format!(" AND System.DateModified {op} '{y}-{m:02}-{d:02} {:02}:{:02}:00'", s / 3600, s / 60 % 60);
+        }
+    }
+    if a.min > 0 {
+        sql += &format!(" AND System.Size >= {}", a.min);
+    }
+    if a.max < u64::MAX {
+        sql += &format!(" AND System.Size <= {}", a.max);
+    }
+    if !a.words.is_empty() {
+        sql += &format!(" AND CONTAINS(System.FileName, '{}')", quoted(&a.words));
+    }
+    if !a.inside.is_empty() {
+        sql += &format!(" AND CONTAINS(System.Search.Contents, '{}')", quoted(&a.inside));
+    }
+    sql += if a.largest { " ORDER BY System.Size DESC" } else { " ORDER BY System.DateModified DESC" };
+    known(COUNTED, &sql).unwrap_or_else(|| {
+        if !a.inside.is_empty() {
+            return vec![]; // ponytail: el contenido solo se busca con el índice de Windows encendido.
+        }
+        let roots = place.map_or_else(|| (0..PLACES.len()).filter_map(folder).collect(), |p| vec![p]);
+        let time = |m: &fs::Metadata| m.modified().ok().and_then(|t| Some(t.duration_since(UNIX_EPOCH).ok()?.as_secs() as i64)).unwrap_or(0);
+        let mut found = vec![];
+        walk(roots, COUNTED, |name, f| {
+            // En Windows esto no toca el disco: viene con la lista de la carpeta.
+            let Some(m) = f.metadata().ok().filter(|m| m.is_file() && a.matches(name, m.len(), time(m) + now.ahead)) else { return false };
+            found.push((if a.largest { m.len() as i64 } else { time(&m) }, f.path().to_string_lossy().into_owned(), m.len()));
+            true
+        });
+        found.sort_by_key(|f| -f.0);
+        found.into_iter().map(|f| (f.1, f.2)).collect()
+    })
+}
+
+/// Lo que sabe el índice. Si no sabe nada puede que esté apagado, a medio hacer
+/// o que no cubra esa carpeta: toca mirar en el disco.
+fn known(top: usize, filter: &str) -> Option<Vec<(String, u64)>> {
+    indexed(top, filter).ok().filter(|v| !v.is_empty())
+}
+
+/// Rutas y tamaños según el índice de búsqueda de Windows.
+fn indexed(top: usize, filter: &str) -> Result<Vec<(String, u64)>> {
+    let sql = format!("SELECT TOP {top} System.ItemUrl, System.Size FROM SYSTEMINDEX WHERE {filter}");
     unsafe {
         let db: IDispatch = CoCreateInstance(&CLSIDFromProgID(w!("ADODB.Connection"))?, None, CLSCTX_INPROC_SERVER)?;
         call(&db, w!("Open"), vec!["Provider=Search.CollatorDSO;Extended Properties='Application=Windows';".into()])?;
         let rows = IDispatch::try_from(&call(&db, w!("Execute"), vec![sql.as_str().into()])?)?;
         // Sin filas, GetString falla: no hay resultados, pero el índice responde.
-        let text = call(&rows, w!("GetString"), vec![2i32.into(), (-1i32).into(), "".into(), "\n".into(), "".into()]);
+        let text = call(&rows, w!("GetString"), vec![2i32.into(), (-1i32).into(), "\t".into(), "\n".into(), "".into()]);
         let text = text.and_then(|t| BSTR::try_from(&t)).map(|t| t.to_string()).unwrap_or_default();
         // `file:C:/Users/…`: la ruta "bonita" viene traducida y no se puede abrir.
-        Ok(text.lines().filter_map(|l| l.strip_prefix("file:")).map(|l| l.trim_start_matches("///").replace('/', "\\")).collect())
+        Ok(text.lines().filter_map(|l| l.strip_prefix("file:")?.split_once('\t')).map(|(p, n)| (p.trim_start_matches("///").replace('/', "\\"), n.parse().unwrap_or(0))).collect())
     }
 }
 
@@ -205,12 +390,8 @@ unsafe fn call(object: &IDispatch, method: PCWSTR, mut args: Vec<VARIANT>) -> Re
 
 /// Sin el índice de Windows (hay quien lo apaga), se recorren las carpetas del usuario.
 /// ponytail: tope de un segundo por búsqueda; con muchísimos archivos no llega a todos.
-fn walk(query: &str) -> Vec<String> {
+fn walk(mut dirs: Vec<PathBuf>, max: usize, mut wanted: impl FnMut(&str, &fs::DirEntry) -> bool) -> Vec<(String, u64)> {
     let end = Instant::now() + Duration::from_secs(1);
-    let mut dirs: Vec<PathBuf> = [FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Pictures, FOLDERID_Music, FOLDERID_Videos]
-        .iter()
-        .filter_map(|id| owned(unsafe { SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None) }).map(PathBuf::from))
-        .collect();
     let mut out = vec![];
     // Por niveles: lo que está más a mano sale primero.
     while !dirs.is_empty() {
@@ -220,14 +401,14 @@ fn walk(query: &str) -> Vec<String> {
                 if name.starts_with('.') || name == "node_modules" {
                     continue;
                 }
-                if score(&name, query).is_some() {
-                    out.push(f.path().to_string_lossy().into_owned());
+                if wanted(&name, &f) {
+                    out.push((f.path().to_string_lossy().into_owned(), 0));
                 }
                 if f.file_type().is_ok_and(|t| t.is_dir()) {
                     dirs.push(f.path());
                 }
             }
-            if Instant::now() > end || out.len() > 200 {
+            if Instant::now() > end || out.len() >= max {
                 return out;
             }
         }

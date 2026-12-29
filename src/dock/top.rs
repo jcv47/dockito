@@ -49,6 +49,9 @@ pub struct Top {
     born: Instant,
     drawn: Instant,
     said: String,
+    net: (&'static str, bool),
+    /// Cuándo se volverá a mirar la red.
+    net_at: Instant,
 }
 
 /// Estado visible del notch en un cuadro.
@@ -236,7 +239,7 @@ impl Ui<'_> {
         }
     }
 
-    fn strip(&mut self, w: f32, app: &str, battery: Option<(u8, bool)>, bg: u32) {
+    fn strip(&mut self, w: f32, app: &str, battery: Option<(u8, bool)>, net: (&str, bool), bg: u32) {
         let cy = BAR / 2.0;
         self.fill(0.0, 0.0, w, BAR, 0.0, bg, self.cfg.opacity);
         let hover = |ui: &mut Self, x: f32, w: f32, act| {
@@ -268,6 +271,10 @@ impl Ui<'_> {
             let rgb = if plugged { 0x30d158 } else if level <= 20 { 0xff453a } else { self.fg };
             self.fill(bx + 2.0, cy - 3.5, 18.0 * level as f32 / 100.0, 7.0, 1.5, rgb, 1.0);
         }
+        x -= 40.0;
+        hover(self, x, 36.0, Do::Network);
+        // Sin conexión queda apagado, como en el Mac.
+        self.text(net.0, x + 18.0, cy, 0.5, 14.0, 400, if net.1 { self.fg } else { self.dim() });
         x -= 40.0;
         hover(self, x, 36.0, Do::Search);
         self.text("\u{e721}", x + 18.0, cy, 0.5, 13.5, 400, self.fg);
@@ -303,7 +310,7 @@ impl App {
         let glass = if bar.is_some() && self.cfg.blur { Glass::new().ok() } else { None };
         // Múltiplo de 4: la versión pequeña es un cuarto.
         let media = Media::new(island.hwnd, WM_MEDIA, (24.0 * s).ceil() as u32 * 4);
-        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), hover: false, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, shown: None, old: None, fresh: 1.0, born: Instant::now(), drawn: Instant::now(), said: String::new() });
+        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), hover: false, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, shown: None, old: None, fresh: 1.0, born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
         self.draw_top();
     }
 
@@ -321,7 +328,11 @@ impl App {
     pub fn check_top(&mut self) {
         let name = self.active_name();
         let Some(t) = &mut self.top else { return };
-        let said = format!("{name}{:?}{:?}", shell::clock(), shell::battery());
+        if t.bar.is_some() && t.net_at <= Instant::now() {
+            t.net = shell::network();
+            t.net_at = Instant::now() + Duration::from_secs(4);
+        }
+        let said = format!("{name}{:?}{:?}{:?}", shell::clock(), shell::battery(), t.net);
         if let Some(b) = t.bar.as_mut().filter(|_| t.said != said) {
             b.dirty = true;
         }
@@ -398,7 +409,7 @@ impl App {
             let (scr, bg) = (Self::screen(), self.background());
             if let Some(b) = t.bar.as_mut().filter(|b| b.dirty) {
                 let w = b.size.cx as f32 / self.dpi;
-                b.paint(self, &mut t.texts, ink(bg), POINT { x: scr.left, y: scr.top }, b.size.cy, |ui| ui.strip(w, &name, shell::battery(), bg));
+                b.paint(self, &mut t.texts, ink(bg), POINT { x: scr.left, y: scr.top }, b.size.cy, |ui| ui.strip(w, &name, shell::battery(), t.net, bg));
                 if let Some(g) = &t.glass {
                     g.place(b.hwnd, Rect { x: scr.left as f32, y: scr.top as f32, w: b.size.cx as f32, h: b.size.cy as f32 }, 0.0);
                 }
@@ -434,6 +445,7 @@ impl App {
                 Some((r, Do::Seek)) => t.media.send(Cmd::Seek(((p.mouse.0 - r.x) / r.w).clamp(0.0, 1.0))),
                 Some((_, Do::Keys(k))) => shell::keys(k),
                 Some((_, Do::Search)) => self.toggle_search(),
+                Some((_, Do::Network)) => shell::open("ms-availablenetworks:", ""),
                 _ => {}
             },
             _ => {} // WM_MEDIA: basta con redibujar.

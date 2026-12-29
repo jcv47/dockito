@@ -1088,7 +1088,8 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
         if class[..n] == *w!("DockitoBuscar").as_wide() {
             match msg {
                 WM_MOUSEMOVE => track_leave(h),
-                WM_LBUTTONUP | WM_TIMER | WM_COMMAND | WM_ACTIVATE => {}
+                WM_LBUTTONUP | WM_RBUTTONUP | WM_MOUSEWHEEL | WM_TIMER | WM_COMMAND | WM_ACTIVATE => {}
+                WM_INITMENUPOPUP | WM_DRAWITEM | WM_MEASUREITEM if shell::menu_message(msg, wp, lp) => return LRESULT(0),
                 WM_SETFOCUS => {
                     let _ = GetWindow(h, GW_CHILD).and_then(|edit| SetFocus(Some(edit)));
                     return LRESULT(0);
