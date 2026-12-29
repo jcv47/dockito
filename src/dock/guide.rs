@@ -80,6 +80,7 @@ const TOPICS: [Topic; 8] = [
     Topic {
         name: ["Finder", "Finder"], hint: ["Tus carpetas, con el estilo del Mac.", "Your folders, Mac style."], glyph: "\u{e8b7}", rgb: 0x32ade6, try_it: Some((["Abrir Finder", "Open Finder"], Do::Files)),
         rows: &[
+            (["Vista previa", "Preview"], ["Elige un archivo y pulsa Espacio. También sirve en el escritorio.", "Select a file and press Space. It works on the desktop too."], Do::Nothing),
             (["Botones de colores", "Colored buttons"], ["Rojo cierra, amarillo minimiza y verde agranda.", "Red closes, yellow minimizes and green enlarges."], Do::Nothing),
             (["Cambiar la vista", "Change the view"], ["Ctrl + 1 iconos, Ctrl + 2 lista, Ctrl + 3 galería.", "Ctrl + 1 icons, Ctrl + 2 list, Ctrl + 3 gallery."], Do::Nothing),
             (["Moverse", "Move around"], ["Alt + ← vuelve, Alt + → avanza y Alt + ↑ sube una carpeta.", "Alt + ← goes back, Alt + → forward and Alt + ↑ up one folder."], Do::Nothing),

@@ -90,7 +90,7 @@ impl Pane {
         let (w, h) = (self.size.cx, rows.min(self.size.cy));
         let px = unsafe { std::slice::from_raw_parts_mut(self.px, (w * h) as usize) };
         px.fill(0);
-        let mut ui = Ui { c: Canvas { w, h, px }, s: app.dpi, texts, zones: vec![], mouse: self.mouse, cfg: &app.cfg, fg, card: 0, veil: 1.0, y: 0.0, a: 1.0 };
+        let mut ui = Ui { c: Canvas { w, h, px }, s: app.dpi, texts, zones: vec![], mouse: self.mouse, cfg: &app.cfg, fg, card: 0, veil: 0.0, y: 0.0, a: 1.0 };
         draw(&mut ui);
         self.zones = ui.zones;
         self.show(at, rows);

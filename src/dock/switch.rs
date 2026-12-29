@@ -2,7 +2,7 @@
 //! app, y al soltar Alt se pasa a la elegida.
 
 use super::{settings::*, top::Pane, *};
-use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering::Relaxed};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 
 const PAD: f32 = 18.0;
@@ -18,6 +18,7 @@ const PREV: usize = 3;
 const SAME: usize = 4;
 const CANCEL: usize = 5;
 pub const START: usize = 6;
+pub const LOOK: usize = 7;
 
 /// Windows no cede Alt + Tab como atajo normal: hay que tomar la tecla antes de
 /// que le llegue. Va en su propio hilo, que duerme: así escribir nunca espera
@@ -28,9 +29,12 @@ pub struct Keys(Option<u32>);
 
 static DOCK: AtomicIsize = AtomicIsize::new(0);
 static OPEN: AtomicBool = AtomicBool::new(false);
-/// Qué teclas se toman: Alt + Tab y la tecla Windows.
+/// Qué teclas se atienden: Alt + Tab, la tecla Windows y Espacio sobre un archivo.
 static TABS: AtomicBool = AtomicBool::new(false);
 static WIN: AtomicBool = AtomicBool::new(false);
+static LOOKS: AtomicBool = AtomicBool::new(false);
+/// Cuándo se escribió la última letra.
+static WROTE: AtomicU32 = AtomicU32::new(0);
 /// La tecla Windows está pulsada, y ninguna otra desde entonces.
 static ALONE: AtomicBool = AtomicBool::new(false);
 static HELD: AtomicBool = AtomicBool::new(false);
@@ -84,6 +88,14 @@ unsafe extern "system" fn pressed(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT 
                 }
             }
         }
+        if code >= 0 && down && LOOKS.load(Relaxed) {
+            if (VK_0.0 as u32..=VK_Z.0 as u32).contains(&k.vkCode) {
+                WROTE.store(k.time, Relaxed);
+            } else if k.vkCode == VK_SPACE.0 as u32 && k.time.wrapping_sub(WROTE.load(Relaxed)) > 900 && on_files() {
+                // La tecla sigue su camino: ahí no hace nada más.
+                let _ = PostMessageW(Some(HWND(DOCK.load(Relaxed) as *mut _)), WM_HOTKEY, WPARAM(LOOK), LPARAM(0));
+            }
+        }
         if code >= 0 && TABS.load(Relaxed) && k.flags.contains(LLKHF_ALTDOWN) {
             let held = |k: VIRTUAL_KEY| GetAsyncKeyState(k.0 as i32) < 0;
             let id = match VIRTUAL_KEY(k.vkCode as u16) {
@@ -129,10 +141,11 @@ impl App {
     /// el panel no puede dibujarse encima, y ahí no se toca el teclado.
     pub fn hotkeys(&mut self) {
         let free = !self.fullscreen && self.game.is_none();
-        let (tabs, win) = (free && self.cfg.switch, free && self.cfg.menu && self.cfg.menu_key);
+        let (tabs, win, look) = (free && self.cfg.switch, free && self.cfg.menu && self.cfg.menu_key, free && self.cfg.look);
+        LOOKS.store(look, Relaxed);
         TABS.store(tabs, Relaxed);
         WIN.store(win, Relaxed);
-        self.keys.set(self.hwnd, tabs || win);
+        self.keys.set(self.hwnd, tabs || win || look);
     }
 
     pub fn hotkey(&mut self, id: usize) {
@@ -296,4 +309,17 @@ impl Ui<'_> {
             }
         }
     }
+}
+
+/// Si el teclado está en los iconos del escritorio o en la lista de una
+/// ventana del Explorador, y no escribiendo un nombre.
+fn on_files() -> bool {
+    let held = [VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN].iter().any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0);
+    let top = unsafe { GetForegroundWindow() };
+    if held || ![w!("Progman"), w!("WorkerW"), w!("CabinetWClass")].iter().any(|c| shell::class_is(top, *c)) {
+        return false;
+    }
+    let mut g = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+    let ok = unsafe { GetGUIThreadInfo(GetWindowThreadProcessId(top, None), &mut g) }.is_ok();
+    ok && (shell::class_is(g.hwndFocus, w!("SysListView32")) || shell::class_is(g.hwndFocus, w!("DirectUIHWND")))
 }

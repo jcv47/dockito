@@ -4,6 +4,7 @@ use crate::{config::{Config, Edge, Pin}, desk, draw::*, glass::Glass, install, l
 pub mod finder;
 mod guide;
 mod liquid;
+mod look;
 mod motion;
 mod panel;
 mod settings;
@@ -808,6 +809,7 @@ impl App {
             // En un juego o un video a pantalla completa no debe saltar encima.
             Ev::Hotkey(1) if self.fullscreen => {}
             Ev::Hotkey(1) => self.toggle_search(),
+            Ev::Hotkey(switch::LOOK) => _ = finder::spawn(&["--vista", &(unsafe { GetForegroundWindow() }.0 as isize).to_string()]),
             Ev::Hotkey(switch::START) => self.toggle_start(false),
             Ev::Hotkey(id) => self.hotkey(id),
             Ev::Switch(msg, lp) => self.switch_event(msg, lp),

@@ -59,7 +59,7 @@ pub struct Panel {
 fn layout(c: &Config, song: bool, lit: bool, room: f32) -> (f32, f32, Vec<(Part, Rect)>) {
     let tiles = 16.0 + c.tiles.len().div_ceil(3) as f32 * TILE + if lit { 2.0 } else { 1.0 } * LINE + 46.0;
     let left: Vec<_> = [(Part::Music, 152.0, c.panel_music && song), (Part::Quick, tiles, c.panel_quick)].into_iter().filter(|p| p.2).collect();
-    let right: Vec<_> = [(Part::Notes, 190.0, c.panel_notes), (Part::Calendar, CALENDAR, c.panel_calendar)].into_iter().filter(|p| p.2).collect();
+    let right: Vec<_> = [(Part::Notes, 200.0, c.panel_notes), (Part::Calendar, CALENDAR, c.panel_calendar)].into_iter().filter(|p| p.2).collect();
     let tall = |v: &[(Part, f32, bool)]| v.iter().map(|p| p.1 + GAP).sum::<f32>() - GAP;
     let one: Vec<_> = left.iter().chain(&right).copied().collect();
     // Si en una columna no cabe todo, se reparte en dos.
