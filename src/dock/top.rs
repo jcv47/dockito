@@ -6,8 +6,10 @@ use crate::media::{Cmd, Media, Song};
 
 const BAR: f32 = 28.0;
 /// Lienzo del notch: lo transparente deja pasar los clics.
-const AREA: (f32, f32) = (420.0, 176.0);
-const OPEN: (f32, f32) = (380.0, 152.0);
+const AREA: (f32, f32) = (460.0, 190.0);
+const OPEN: (f32, f32) = (400.0, 172.0);
+/// Alto del lienzo mientras está recogido: animar algo tan pequeño no cuesta nada.
+const REST: f32 = BAR + 1.0;
 const BLACK: u32 = 0x000000;
 const WHITE: u32 = 0xf5f5f7;
 const GRAY: u32 = 0x98989f;
@@ -31,10 +33,28 @@ pub struct Top {
     media: Media,
     texts: Texts,
     hover: bool,
+    /// 0 recogido, 1 abierto; lo mueve un resorte.
     open: f32,
+    speed: f32,
+    /// Cuánto se mueve el ecualizador: baja a 0 en pausa.
+    level: f32,
+    /// Ancho recogido, que depende del título.
+    width: f32,
+    title: String,
+    /// 0 al cambiar de canción, 1 cuando la nueva ya se ve entera.
+    fresh: f32,
     born: Instant,
-    ticking: bool,
+    drawn: Instant,
     said: String,
+}
+
+/// Estado visible del notch en un cuadro.
+struct Look {
+    open: f32,
+    width: f32,
+    level: f32,
+    fresh: f32,
+    secs: f64,
 }
 
 impl Pane {
@@ -52,15 +72,16 @@ impl Pane {
         self.zones.iter().rfind(|(r, _)| inside(r, self.mouse)).cloned()
     }
 
-    fn paint(&mut self, app: &App, texts: &mut Texts, fg: u32, at: POINT, draw: impl FnOnce(&mut Ui)) {
+    fn paint(&mut self, app: &App, texts: &mut Texts, fg: u32, at: POINT, rows: i32, draw: impl FnOnce(&mut Ui)) {
         self.dirty = false;
-        let (w, h) = (self.size.cx, self.size.cy);
+        // Solo las primeras filas, si con eso basta: la ventana se ajusta a ellas.
+        let (w, h) = (self.size.cx, rows.min(self.size.cy));
         let px = unsafe { std::slice::from_raw_parts_mut(self.px, (w * h) as usize) };
         px.fill(0);
-        let mut ui = Ui { c: Canvas { w, h, px }, s: app.dpi, texts, zones: vec![], mouse: self.mouse, cfg: &app.cfg, fg, card: 0, y: 0.0 };
+        let mut ui = Ui { c: Canvas { w, h, px }, s: app.dpi, texts, zones: vec![], mouse: self.mouse, cfg: &app.cfg, fg, card: 0, y: 0.0, a: 1.0 };
         draw(&mut ui);
         self.zones = ui.zones;
-        update_layered(self.hwnd, at, self.size, self.dc);
+        update_layered(self.hwnd, at, SIZE { cx: w, cy: h }, self.dc);
         let _ = unsafe { ShowWindow(self.hwnd, SW_SHOWNOACTIVATE) };
     }
 }
@@ -80,86 +101,119 @@ impl Drop for Pane {
 
 impl Ui<'_> {
     /// Texto recortado con puntos suspensivos si no cabe en `max`.
-    fn fit(&mut self, t: &str, x: f32, cy: f32, size: f32, weight: i32, rgb: u32, max: f32) {
-        let px = size * self.s;
-        let w = shell::text(&[(t, px, weight)]).w as f32 / self.s;
+    fn fit(&mut self, t: &str, x: f32, cy: f32, align: f32, size: f32, weight: i32, rgb: u32, max: f32) {
+        let w = self.mask(t, size, weight).w as f32 / self.s;
         if w <= max {
-            return self.text(t, x, cy, 0.0, size, weight, rgb);
+            return self.text(t, x, cy, align, size, weight, rgb);
         }
         let n = t.chars().count().min(120) as f32 * max / w;
         let cut: String = t.chars().take((n as usize).saturating_sub(2)).collect();
-        self.text(&format!("{}…", cut.trim_end()), x, cy, 0.0, size, weight, rgb);
+        self.text(&format!("{}…", cut.trim_end()), x, cy, align, size, weight, rgb);
     }
 
-    fn notch(&mut self, song: Option<&Song>, e: f32, secs: f32) {
-        let (cw, ch) = (if song.is_some() { 236.0 } else { 150.0 }, BAR);
-        let tall = if song.is_some() { OPEN.1 } else { 64.0 };
-        // Se pasa un poco y vuelve, como en el iPhone.
-        let k = e - 1.0;
-        let spring = 1.0 + 2.2 * k * k * k + 1.2 * k * k;
-        let (w, h) = (cw + (OPEN.0 - cw) * spring, ch + (tall - ch) * spring);
-        let x = (AREA.0 - w) / 2.0;
-        // Las esquinas de arriba quedan fuera del lienzo: nace del borde.
-        let r = 10.0 + 18.0 * e.min(1.0);
-        self.c.rrect(self.px(x, -r, w, h + r), r * self.s, BLACK, 1.0, 0.0);
+    /// Rectángulo sin redondear a píxeles: lo que se mueve despacio daría saltos.
+    fn exact(&self, x: f32, y: f32, w: f32, h: f32) -> Rect {
+        Rect { x: x * self.s, y: y * self.s, w: w * self.s, h: h * self.s }
+    }
+
+    fn notch(&mut self, song: Option<&Song>, t: &Look) {
+        let e = t.open;
+        let mix = |a: f32, b: f32| a + (b - a) * e;
+        let (w, h) = (mix(t.width, OPEN.0), mix(BAR, if song.is_some() { OPEN.1 } else { 64.0 }));
+        let mid = AREA.0 / 2.0;
+        let x = mid - w / 2.0;
+        let shape = self.exact(x, 0.0, w, h);
+        self.c.notch(shape, mix(11.0, 30.0) * self.s, mix(6.0, 12.0) * self.s, BLACK);
         // Primero, así cualquier botón queda por encima.
         self.zone(x, 0.0, w, h, Do::Nothing);
-        // Sin transparencia: sobre negro, desvanecer es oscurecer.
-        let shade = |rgb: u32, a: f32| {
-            let c = |s: u32| ((((rgb >> s) & 255) as f32 * a.clamp(0.0, 1.0)) as u32) << s;
-            c(16) | c(8) | c(0)
-        };
+        // Lo recogido se va al principio del movimiento y lo abierto llega al final.
+        let (small, large) = ((1.0 - e * 3.0).clamp(0.0, 1.0), ((e - 0.45) / 0.55).clamp(0.0, 1.0));
         let Some(song) = song else {
-            if e > 0.5 {
-                self.text("No hay nada reproduciéndose", AREA.0 / 2.0, 42.0, 0.5, 13.0, 400, shade(GRAY, e * 2.0 - 1.0));
-            }
-            return;
+            self.a = large;
+            return self.text("No hay nada reproduciéndose", mid, 42.0, 0.5, 13.0, 400, GRAY);
         };
-        if e < 0.5 {
-            let a = 1.0 - e * 2.0;
-            if a == 1.0 {
-                match &song.art {
-                    Some((_, small)) => self.c.image(small, self.px(x + 9.0, 4.0, 20.0, 20.0)),
-                    None => self.text("\u{e8d6}", x + 19.0, 14.0, 0.5, 13.0, 400, WHITE),
-                }
+        let tint = song.art.as_ref().map_or(WHITE, |a| a.tint);
+        if let Some(art) = song.art.as_ref().filter(|_| large > 0.0) {
+            self.c.glow(&art.blur, shape, 0.55 * large * t.fresh);
+        }
+
+        // La carátula y el ecualizador son los mismos en los dos estados: viajan.
+        let (ax, ay, an) = (x + mix(10.0, 24.0), mix(4.0, 22.0), mix(20.0, 68.0));
+        let r = self.exact(ax, ay, an, an);
+        match &song.art {
+            Some(a) => self.c.image(if an < 40.0 { &a.small } else { &a.big }, r, t.fresh),
+            None => {
+                self.c.rrect(r, an * 0.18 * self.s, 0x2c2c2f, 1.0, 0.0);
+                self.text("\u{e8d6}", ax + an / 2.0, ay + an / 2.0, 0.5, if e < 0.5 { 11.0 } else { 26.0 }, 400, GRAY);
             }
-            for i in 0..4 {
-                let wave = ((secs * (5.0 + i as f32 * 1.7) + i as f32 * 1.9).sin() * 0.5 + 0.5) * 11.0;
-                let bh = if song.playing { 3.0 + wave } else { 3.0 };
-                self.fill(x + w - 28.0 + i as f32 * 5.0, 14.0 - bh / 2.0, 3.0, bh, 1.5, shade(0x30d158, a), 1.0);
-            }
+        }
+        let k = mix(1.0, 1.45);
+        let (bx, by) = (x + w - mix(12.0, 24.0) - 21.0 * k, mix(BAR / 2.0, 40.0));
+        for i in 0..5 {
+            // Dos ondas que no encajan entre sí: nunca se nota que se repite.
+            let n = i as f64;
+            let wave = 0.6 * (t.secs * (5.2 + n * 0.83) + n * 2.1).sin() + 0.4 * (t.secs * (8.9 - n * 1.13) + n * 4.7).sin();
+            let tall = [0.65, 0.9, 1.0, 0.85, 0.6][i];
+            let bh = (3.0 + (2.0 + 9.0 * tall * (0.5 + 0.5 * wave as f32)) * t.level) * k;
+            let r = self.exact(bx + i as f32 * 4.5 * k, by - bh / 2.0, 3.0 * k, bh);
+            self.c.rrect(r, r.w, tint, 0.55 + 0.45 * t.level, 0.0);
+        }
+
+        if small > 0.0 {
+            self.a = small * t.fresh;
+            self.fit(&song.title, mid + 1.0, BAR / 2.0, 0.5, 12.0, 600, WHITE, t.width - 78.0);
+        }
+        if large == 0.0 {
             return;
         }
-        let a = e * 2.0 - 1.0;
-        let left = (AREA.0 - OPEN.0) / 2.0 + 20.0;
-        let right = AREA.0 - left;
-        if let Some((big, _)) = song.art.as_ref().filter(|_| a > 0.4) {
-            self.c.image(big, self.px(left, 18.0, 60.0, 60.0));
-        } else if song.art.is_none() {
-            self.fill(left, 18.0, 60.0, 60.0, 10.0, shade(0x2c2c2f, a), 1.0);
-            self.text("\u{e8d6}", left + 30.0, 48.0, 0.5, 24.0, 400, shade(GRAY, a));
-        }
-        self.fit(&song.title, left + 74.0, 38.0, 15.0, 600, shade(WHITE, a), right - left - 74.0);
-        self.fit(&song.artist, left + 74.0, 58.0, 13.0, 400, shade(GRAY, a), right - left - 74.0);
+        let (left, right) = (mid - OPEN.0 / 2.0 + 24.0, mid + OPEN.0 / 2.0 - 24.0);
+        // Sube los últimos píxeles mientras aparece.
+        let dy = (1.0 - large) * 8.0;
+        self.a = large * t.fresh;
+        let max = right - left - 82.0 - 46.0;
+        self.fit(&song.title, left + 82.0, 45.0 + dy, 0.0, 16.0, 600, WHITE, max);
+        self.fit(&song.artist, left + 82.0, 67.0 + dy, 0.0, 13.0, 400, 0xc8c8ce, max);
 
+        self.a = large;
+        let ready = e > 0.8;
+        let mut cy = 134.0;
         if song.length > 0.0 {
             let now = song.position();
             let time = |s: f32| format!("{}:{:02}", s as u32 / 60, s as u32 % 60);
-            let (bx, bw) = (left + 40.0, right - left - 80.0);
-            self.text(&time(now), left, 96.0, 0.0, 11.0, 400, shade(GRAY, a));
-            self.text(&time(song.length), right, 96.0, 1.0, 11.0, 400, shade(GRAY, a));
-            let hot = self.zone(bx, 88.0, bw, 16.0, Do::Seek);
-            let t = if hot { 6.0 } else { 4.0 };
-            self.fill(bx, 96.0 - t / 2.0, bw, t, t / 2.0, shade(0x48484a, a), 1.0);
-            self.fill(bx, 96.0 - t / 2.0, (bw * now / song.length).max(t), t, t / 2.0, shade(WHITE, a), 1.0);
+            let hot = ready && self.zone(left, 97.0, right - left, 20.0, Do::Seek);
+            let (t, y) = (if hot { 7.0 } else { 5.0 }, 107.0 + dy);
+            let done = ((right - left) * now / song.length).max(t);
+            let (all, part) = (self.exact(left, y - t / 2.0, right - left, t), self.exact(left, y - t / 2.0, done, t));
+            self.c.rrect(all, all.h, 0xffffff, 0.22 * large, 0.0);
+            self.c.rrect(part, part.h, 0xffffff, 0.95 * large, 0.0);
+            self.text(&time(now), left, 122.0 + dy, 0.0, 11.0, 400, 0xc8c8ce);
+            self.text(&format!("-{}", time(song.length - now)), right, 122.0 + dy, 1.0, 11.0, 400, 0xc8c8ce);
+            cy = 142.0;
         }
-        let play = if song.playing { "\u{e769}" } else { "\u{e768}" };
-        for (dx, glyph, size, cmd) in [(-64.0, "\u{e892}", 17.0, Cmd::Previous), (0.0, play, 22.0, Cmd::Toggle), (64.0, "\u{e893}", 17.0, Cmd::Next)] {
-            let cx = AREA.0 / 2.0 + dx;
-            if self.zone(cx - 20.0, 108.0, 40.0, 36.0, Do::Media(cmd)) {
-                self.fill(cx - 18.0, 108.0, 36.0, 36.0, 18.0, shade(0x3a3a3c, a), 1.0);
+        cy += dy;
+        for (dx, cmd) in [(-66.0, Cmd::Previous), (0.0, Cmd::Toggle), (66.0, Cmd::Next)] {
+            let cx = mid + dx;
+            if ready && self.zone(cx - 22.0, cy - 20.0, 44.0, 40.0, Do::Media(cmd)) {
+                self.fill(cx - 19.0, cy - 19.0, 38.0, 38.0, 19.0, 0xffffff, 0.16);
             }
-            self.text(glyph, cx, 126.0, 0.5, size, 400, shade(WHITE, a));
+            let round = 1.4 * self.s;
+            match cmd {
+                Cmd::Toggle if song.playing => {
+                    self.fill(cx - 8.0, cy - 10.0, 6.0, 20.0, 1.8, 0xffffff, 1.0);
+                    self.fill(cx + 2.0, cy - 10.0, 6.0, 20.0, 1.8, 0xffffff, 1.0);
+                }
+                Cmd::Toggle => {
+                    let r = self.exact(cx - 7.5, cy - 11.0, 19.0, 22.0);
+                    self.c.triangle(r, false, round, 0xffffff, large);
+                }
+                _ => {
+                    let back = cmd == Cmd::Previous;
+                    for x in [cx - 12.5, cx - 0.5] {
+                        let r = self.exact(x, cy - 7.5, 13.0, 15.0);
+                        self.c.triangle(r, back, round, 0xffffff, large);
+                    }
+                }
+            }
         }
     }
 
@@ -175,11 +229,11 @@ impl Ui<'_> {
         for (dx, dy) in [(0.0, 0.0), (6.5, 0.0), (0.0, 6.5), (6.5, 6.5)] {
             self.fill(19.0 + dx, cy - 6.0 + dy, 5.5, 5.5, 1.0, self.fg, 1.0);
         }
-        self.fit(app, 54.0, cy, 13.0, 600, self.fg, w / 2.0 - 190.0);
+        self.fit(app, 54.0, cy, 0.0, 13.0, 600, self.fg, w / 2.0 - 220.0);
 
         let (day, hour) = { let c = shell::clock(); (c.1, c.0) };
         let clock = format!("{day}   {hour}");
-        let cw = shell::text(&[(&clock, 13.0 * self.s, 400)]).w as f32 / self.s + 20.0;
+        let cw = self.mask(&clock, 13.0, 400).w as f32 / self.s + 20.0;
         let mut x = w - 8.0 - cw;
         hover(self, x, cw, Do::Keys(&[VK_LWIN, VK_N]));
         self.text(&clock, x + cw / 2.0, cy, 0.5, 13.0, 400, self.fg);
@@ -202,17 +256,18 @@ impl App {
     /// Crea, rehace o quita la barra según la configuración.
     pub fn apply_top(&mut self) {
         let (scr, s) = (Self::screen(), self.dpi);
-        let made = Some((self.cfg.top.clone(), self.cfg.blur, s, scr));
+        let mode = if self.game.is_some() { "no".into() } else { self.cfg.top.clone() };
+        let made = Some((mode.clone(), self.cfg.blur, s, scr));
         if self.top_made == made {
             // Pudo cambiar el color o la opacidad.
             return self.top.iter_mut().filter_map(|t| t.bar.as_mut()).for_each(|b| b.dirty = true);
         }
         self.top_made = made;
         self.top = None;
-        if self.cfg.top == "no" {
+        if mode == "no" {
             return;
         }
-        let bar = if self.cfg.top == "completa" { Pane::new((scr.right - scr.left) as f32, BAR * s) } else { None };
+        let bar = if mode == "completa" { Pane::new((scr.right - scr.left) as f32, BAR * s) } else { None };
         if let Some(b) = &bar {
             let rc = RECT { bottom: scr.top + b.size.cy, ..scr };
             let mut d = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: b.hwnd, uEdge: ABE_TOP, rc, ..Default::default() };
@@ -226,7 +281,7 @@ impl App {
         let glass = if bar.is_some() && self.cfg.blur { Glass::new().ok() } else { None };
         // Múltiplo de 4: la versión pequeña es un cuarto.
         let media = Media::new(island.hwnd, WM_MEDIA, (24.0 * s).ceil() as u32 * 4);
-        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), hover: false, open: 0.0, born: Instant::now(), ticking: false, said: String::new() });
+        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), hover: false, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, title: String::new(), fresh: 1.0, born: Instant::now(), drawn: Instant::now(), said: String::new() });
         self.draw_top();
     }
 
@@ -254,13 +309,51 @@ impl App {
         }
     }
 
+    /// Todo se vuelve a dibujar en el próximo cuadro.
+    pub fn touch_top(&mut self) {
+        if let Some(t) = &mut self.top {
+            t.island.dirty = true;
+            t.bar.iter_mut().for_each(|b| b.dirty = true);
+        }
+    }
+
+    /// Avanza las animaciones. Con música sonando va al ritmo del monitor.
     pub fn step_top(&mut self, dt: f32) -> bool {
-        let Some(t) = &mut self.top else { return false };
+        let dpi = self.dpi;
+        let Some(t) = self.top.as_mut().filter(|_| !self.fullscreen) else { return false };
+        let song = t.media.song();
+        let playing = song.as_ref().is_some_and(|s| s.playing);
+        let title = song.as_ref().map_or("", |s| &s.title);
+        if t.title != title {
+            t.title = title.into();
+            t.fresh = 0.0;
+        }
+        let wide = match &song {
+            // La carátula, el ecualizador y, entre medias, lo que quepa del título.
+            Some(s) => (shell_width(&mut t.texts, &s.title, dpi) + 82.0).clamp(150.0, 300.0),
+            None => 150.0,
+        };
         let goal = if t.hover { 1.0 } else { 0.0 };
-        let old = t.open;
-        t.open = if t.open < goal { (t.open + dt / 0.28).min(goal) } else { (t.open - dt / 0.2).max(goal) };
-        t.island.dirty |= t.open != old;
-        t.open != old
+        let moving = |v: f32, goal: f32| (v - goal).abs() > 0.001;
+        let busy = moving(t.open, goal) || t.speed.abs() > 0.01 || moving(t.width / 300.0, wide / 300.0) || t.fresh < 1.0 || (!playing && t.level > 0.0);
+        if busy {
+            // Resorte: si el mouse entra y sale a mitad de camino, no hay tirones.
+            for _ in 0..4 {
+                let dt = dt / 4.0;
+                t.speed += ((goal - t.open) * 260.0 - t.speed * 27.0) * dt;
+                t.open += t.speed * dt;
+            }
+            t.width += (wide - t.width) * (1.0 - (-dt * 14.0).exp());
+            t.fresh = (t.fresh + dt / 0.35).min(1.0);
+        } else {
+            (t.open, t.speed, t.width) = (goal, 0.0, wide);
+        }
+        t.level = if playing { (t.level + dt / 0.5).min(1.0) } else { (t.level - dt / 0.35).max(0.0) };
+        // En un monitor de 144 Hz o más basta con uno de cada dos cuadros.
+        if (busy || playing) && t.drawn.elapsed() > Duration::from_millis(12) {
+            t.island.dirty = true;
+        }
+        busy || playing
     }
 
     pub fn draw_top(&mut self) {
@@ -276,24 +369,18 @@ impl App {
             let (scr, bg) = (Self::screen(), self.background());
             if let Some(b) = t.bar.as_mut().filter(|b| b.dirty) {
                 let w = b.size.cx as f32 / self.dpi;
-                b.paint(self, &mut t.texts, ink(bg), POINT { x: scr.left, y: scr.top }, |ui| ui.strip(w, &name, shell::battery(), bg));
+                b.paint(self, &mut t.texts, ink(bg), POINT { x: scr.left, y: scr.top }, b.size.cy, |ui| ui.strip(w, &name, shell::battery(), bg));
                 if let Some(g) = &t.glass {
                     g.place(b.hwnd, Rect { x: scr.left as f32, y: scr.top as f32, w: b.size.cx as f32, h: b.size.cy as f32 }, 0.0);
                 }
             }
             if t.island.dirty {
                 let song = t.media.song();
-                let playing = song.as_ref().is_some_and(|s| s.playing);
-                if playing != t.ticking {
-                    t.ticking = playing;
-                    // El ecualizador y el avance van a 8 cuadros por segundo, no a los del monitor.
-                    unsafe {
-                        if playing { SetTimer(Some(t.island.hwnd), 1, 120, None); } else { let _ = KillTimer(Some(t.island.hwnd), 1); }
-                    }
-                }
+                t.drawn = Instant::now();
                 let at = POINT { x: (scr.left + scr.right - t.island.size.cx) / 2, y: scr.top };
-                let (e, secs) = (t.open, t.born.elapsed().as_secs_f32());
-                t.island.paint(self, &mut t.texts, WHITE, at, |ui| ui.notch(song.as_deref(), e, secs));
+                let look = Look { open: t.open, width: t.width, level: t.level, fresh: t.fresh, secs: t.born.elapsed().as_secs_f64() };
+                let rows = if t.open == 0.0 { REST } else { AREA.1 };
+                t.island.paint(self, &mut t.texts, WHITE, at, (rows * self.dpi) as i32, |ui| ui.notch(song.as_deref(), &look));
             }
         }
         self.top = Some(t);
@@ -320,7 +407,13 @@ impl App {
                 Some((_, Do::Keys(k))) => shell::keys(k),
                 _ => {}
             },
-            _ => {} // WM_TIMER y WM_MEDIA: basta con redibujar.
+            _ => {} // WM_MEDIA: basta con redibujar.
         }
     }
+}
+
+/// Ancho del título recogido, sin la escala de pantalla.
+fn shell_width(texts: &mut Texts, title: &str, dpi: f32) -> f32 {
+    let size = 12.0 * dpi;
+    texts.entry((title.into(), size as u32, 600)).or_insert_with(|| Rc::new(shell::text(&[(title, size, 600)]))).w as f32 / dpi
 }

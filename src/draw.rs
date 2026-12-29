@@ -63,6 +63,38 @@ pub fn owns(target: &str, exe: &str) -> bool {
     }
 }
 
+/// Si este .exe es un juego, por la carpeta donde lo pone su tienda.
+pub fn is_game(exe: &str) -> bool {
+    const FOLDERS: [&str; 11] = [
+        r"\steamapps\common\", r"\epic games\", r"\riot games\", r"\xboxgames\", r"\ea games\", r"\ubisoft game launcher\games\",
+        r"\gog galaxy\games\", r"\gog games\", r"\rockstar games\", r"\roblox\versions\", r"\java-runtime-", // Minecraft
+    ];
+    let exe = exe.to_lowercase();
+    // En las mismas carpetas viven las tiendas y editores, que son apps normales.
+    let tool = [r"\launcher\", "launcher.exe", r"\riot client\", "robloxstudio", "wallpaper_engine"].iter().any(|t| exe.contains(t));
+    !tool && FOLDERS.iter().any(|f| exe.contains(f))
+}
+
+/// De una carátula: sus colores muy desenfocados (8x8) y uno vivo para resaltar.
+pub fn palette(px: &[u32], n: usize) -> (Img, u32) {
+    let mut sum = [[0u32; 4]; 64];
+    for (i, p) in px.iter().enumerate() {
+        let cell = &mut sum[i / n * 8 / n * 8 + i % n * 8 / n];
+        for (c, s) in [16, 8, 0].into_iter().enumerate() {
+            cell[c] += (p >> s) & 255;
+        }
+        cell[3] += 1;
+    }
+    let avg = sum.map(|c| [0, 1, 2].map(|i| c[i] / c[3].max(1)));
+    let range = |c: &[u32; 3]| (c.iter().max().copied().unwrap_or(0), c.iter().min().copied().unwrap_or(0));
+    let best = avg.iter().max_by_key(|c| range(c).0 - range(c).1).copied().unwrap_or_default();
+    let (max, min) = range(&best);
+    let pack = |c: [u32; 3]| c[0] << 16 | c[1] << 8 | c[2];
+    // Más claro hasta que se lea sobre negro; una carátula gris da blanco.
+    let tint = if max - min < 24 { 0xf5f5f7 } else { pack(best.map(|v| 70 + v * 185 / max)) };
+    (Img { n: 8, px: avg.map(|c| 0xff000000 | pack(c)).to_vec() }, tint)
+}
+
 impl Canvas<'_> {
     fn clip(&self, r: Rect) -> (i32, i32, i32, i32) {
         (
@@ -98,7 +130,8 @@ impl Canvas<'_> {
 
     /// Escalado bilineal. Los iconos se cargan a su tamaño máximo y zoom <= 2,
     /// así que nunca se reduce a menos de la mitad y no hace falta mipmap.
-    pub fn image(&mut self, img: &Img, r: Rect) {
+    pub fn image(&mut self, img: &Img, r: Rect, alpha: f32) {
+        let alpha = (alpha.clamp(0.0, 1.0) * 256.0) as u32;
         let (x0, y0, x1, y1) = self.clip(r);
         let step = img.n as f32 / r.w;
         let at = |v: i32, o: f32| {
@@ -112,13 +145,87 @@ impl Canvas<'_> {
                 let p = |x: i32, y: i32| img.px[(y * img.n + x) as usize];
                 let top = scale(p(sx, sy), 256 - fx) + scale(p(sx1, sy), fx);
                 let bot = scale(p(sx, sy1), 256 - fx) + scale(p(sx1, sy1), fx);
-                over(&mut self.px[(y * self.w + x) as usize], scale(top, 256 - fy) + scale(bot, fy));
+                over(&mut self.px[(y * self.w + x) as usize], scale(scale(top, 256 - fy) + scale(bot, fy), alpha));
             }
         }
     }
 
-    pub fn text(&mut self, m: &Mask, x: i32, y: i32, rgb: u32) {
+    /// Notch: pegado arriba, redondeado abajo, y con las esquinas de arriba
+    /// abriéndose hacia los lados para fundirse con el borde de la pantalla.
+    pub fn notch(&mut self, r: Rect, radius: f32, ear: f32, rgb: u32) {
+        self.rrect(Rect { y: r.y - radius, h: r.h + radius, ..r }, radius, rgb, 1.0, 0.0);
         let solid = premul(rgb, 1.0);
+        for y in 0..(ear.ceil() as i32).min(self.h) {
+            for i in 0..ear.ceil() as i32 {
+                let (dx, dy) = (i as f32 + 0.5, ear - y as f32 - 0.5);
+                let cov = ((dx * dx + dy * dy).sqrt() - ear + 0.5).clamp(0.0, 1.0);
+                // `i` cuenta desde fuera hacia el notch, a cada lado.
+                for x in [(r.x - ear) + i as f32, r.x + r.w + ear - 1.0 - i as f32] {
+                    let x = x.round() as i32;
+                    if x >= 0 && x < self.w && (dx < ear && cov > 0.0) {
+                        over(&mut self.px[(y * self.w + x) as usize], scale(solid, (cov * 256.0) as u32));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Ilumina lo ya pintado de negro dentro de `r` con una imagen diminuta
+    /// ampliada, más fuerte hacia abajo.
+    pub fn glow(&mut self, img: &Img, r: Rect, k: f32) {
+        let (x0, y0, x1, y1) = self.clip(r);
+        let at = |v: f32| {
+            let f = (v * img.n as f32 - 0.5).clamp(0.0, img.n as f32 - 1.001);
+            let t = f.fract();
+            (f as i32, (t * t * (3.0 - 2.0 * t) * 256.0) as u32)
+        };
+        let cols: Vec<_> = (x0..x1).map(|x| at((x as f32 + 0.5 - r.x) / r.w)).collect();
+        for y in y0..y1 {
+            let v = (y as f32 + 0.5 - r.y) / r.h;
+            let (sy, fy) = at(v);
+            let k = (k * smooth(v) * 256.0) as u32;
+            for (x, &(sx, fx)) in (x0..x1).zip(&cols) {
+                let dst = &mut self.px[(y * self.w + x) as usize];
+                if *dst >> 24 == 0 {
+                    continue;
+                }
+                let p = |x: i32, y: i32| img.px[(y * img.n + x) as usize];
+                let top = scale(p(sx, sy), 256 - fx) + scale(p(sx + 1, sy), fx);
+                let bot = scale(p(sx, sy + 1), 256 - fx) + scale(p(sx + 1, sy + 1), fx);
+                let c = scale(scale(top, 256 - fy) + scale(bot, fy), k * (*dst >> 24) / 255);
+                *dst += c & 0x00ffffff;
+            }
+        }
+    }
+
+    /// Triángulo de puntas redondeadas que apunta a la derecha (o a la izquierda).
+    pub fn triangle(&mut self, r: Rect, left: bool, round: f32, rgb: u32, alpha: f32) {
+        let (x0, y0, x1, y1) = self.clip(r);
+        let solid = premul(rgb, alpha);
+        let v = [(round, round * 1.6), (r.w - round * 1.8, r.h / 2.0), (round, r.h - round * 1.6)];
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let (px, py) = (x as f32 + 0.5 - r.x, y as f32 + 0.5 - r.y);
+                let px = if left { r.w - px } else { px };
+                // Distancia al borde más cercano, negativa por dentro.
+                let (mut d, mut inside) = (f32::MAX, true);
+                for i in 0..3 {
+                    let ((ax, ay), (bx, by)) = (v[i], v[(i + 1) % 3]);
+                    let (ex, ey, wx, wy) = (bx - ax, by - ay, px - ax, py - ay);
+                    let t = ((wx * ex + wy * ey) / (ex * ex + ey * ey)).clamp(0.0, 1.0);
+                    d = d.min((wx - ex * t).hypot(wy - ey * t));
+                    inside &= ex * wy - ey * wx >= 0.0;
+                }
+                let cov = (0.5 + round - if inside { -d } else { d }).clamp(0.0, 1.0);
+                if cov > 0.0 {
+                    over(&mut self.px[(y * self.w + x) as usize], scale(solid, (cov * 256.0) as u32));
+                }
+            }
+        }
+    }
+
+    pub fn text(&mut self, m: &Mask, x: i32, y: i32, rgb: u32, alpha: f32) {
+        let solid = premul(rgb, alpha);
         for my in 0..m.h {
             for mx in 0..m.w {
                 let (px, py) = (x + mx, y + my);
@@ -365,6 +472,36 @@ mod tests {
     }
 
     #[test]
+    fn games() {
+        for g in [r"D:\SteamLibrary\steamapps\common\Portal 2\portal2.exe", r"C:\Riot Games\VALORANT\live\VALORANT.exe", r"C:\XboxGames\Halo\Content\halo.exe"] {
+            assert!(is_game(g), "{g}");
+        }
+        for a in [r"C:\Program Files\Google\Chrome\Application\chrome.exe", r"C:\Program Files\Epic Games\Launcher\Portal\EpicGamesLauncher.exe", r"C:\Riot Games\Riot Client\RiotClientServices.exe", ""] {
+            assert!(!is_game(a), "{a}");
+        }
+    }
+
+    #[test]
+    fn notch_art() {
+        // Mitad roja, mitad negra: el color vivo es el rojo y se aclara.
+        let px: Vec<u32> = (0..32 * 32).map(|i| if i % 32 < 16 { 0xff800000 } else { 0xff000000 }).collect();
+        let (blur, tint) = palette(&px, 32);
+        assert_eq!((blur.px[0], blur.px[7], tint), (0xff800000, 0xff000000, 0xff4646));
+        assert_eq!(palette(&[0xff808080; 64], 8).1, 0xf5f5f7);
+        let mut px = vec![0; 100 * 40];
+        let mut c = Canvas { w: 100, h: 40, px: &mut px };
+        let r = Rect { x: 20.0, y: 0.0, w: 60.0, h: 30.0 };
+        c.notch(r, 10.0, 8.0, 0);
+        c.glow(&blur, r, 1.0);
+        c.triangle(Rect { x: 40.0, y: 5.0, w: 12.0, h: 12.0 }, false, 1.0, 0xffffff, 1.0);
+        // Premultiplicado siempre: ningún canal pasa de su alfa.
+        assert!(px.iter().all(|p| (0..3).all(|i| (p >> (i * 8)) & 255 <= p >> 24)));
+        assert_eq!((px[13] >> 24 > 200, px[50] >> 24, px[39 * 100 + 50]), (false, 255, 0));
+        assert_eq!(px[11 * 100 + 44] & 0xffffff, 0xffffff);
+        assert!(px[19] >> 24 > 200 && px[80] >> 24 > 200 && px[7 * 100 + 13] == 0);
+    }
+
+    #[test]
     fn pins_and_ink() {
         assert!(owns(r"C:\Chrome\chrome.exe", r"c:\chrome\CHROME.exe"));
         assert!(owns(r"C:\Discord\*\Discord.exe", r"C:\Discord\app-1.0.9\Discord.exe"));
@@ -392,7 +529,7 @@ mod tests {
         // Una imagen lisa sigue lisa al escalarla, y puede salirse del lienzo.
         let img = Img { n: 8, px: vec![0xffffffff; 64] };
         let mut c = Canvas { w: 20, h: 20, px: &mut px };
-        c.image(&img, Rect { x: -5.5, y: -5.5, w: 13.0, h: 13.0 });
+        c.image(&img, Rect { x: -5.5, y: -5.5, w: 13.0, h: 13.0 }, 1.0);
         assert!(px[0] >> 24 >= 0xfc);
     }
 }

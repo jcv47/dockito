@@ -50,6 +50,77 @@ pub fn windows() -> Vec<HWND> {
     out
 }
 
+fn image(process: HANDLE) -> Option<String> {
+    let mut buf = [0u16; 1024];
+    let mut n = buf.len() as u32;
+    unsafe { QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut n) }.ok()?;
+    Some(String::from_utf16_lossy(&buf[..n as usize]))
+}
+
+/// Ruta del .exe dueño de la ventana.
+pub fn exe_of(h: HWND) -> Option<String> {
+    unsafe {
+        let mut pid = 0;
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let exe = image(p);
+        let _ = CloseHandle(p);
+        exe
+    }
+}
+
+/// Con marco normal de ventana (barra de título), aunque la dibuje la app.
+fn framed(h: HWND) -> bool {
+    WINDOW_STYLE(unsafe { GetWindowLongPtrW(h, GWL_STYLE) } as u32).contains(WS_CAPTION)
+}
+
+/// Si la ventana ocupa toda la pantalla: un juego, un video. Maximizada no
+/// cuenta, ni las capas del propio Windows (menú Inicio, recortes).
+pub fn covers(h: HWND, scr: RECT) -> bool {
+    let mut r = RECT::default();
+    unsafe {
+        if !IsWindowVisible(h).as_bool() || GetWindowRect(h, &mut r).is_err() || (framed(h) && IsZoomed(h).as_bool()) {
+            return false;
+        }
+    }
+    if r.left > scr.left || r.top > scr.top || r.right < scr.right || r.bottom < scr.bottom {
+        return false;
+    }
+    let windir = std::env::var("WINDIR").unwrap_or(r"C:\Windows".into()).to_lowercase();
+    exe_of(h).is_some_and(|e| {
+        let e = e.to_lowercase();
+        !e.starts_with(&windir) && !e.contains("snippingtool") && !e.contains("screensketch")
+    })
+}
+
+/// Un juego, por su carpeta o porque la Barra de juego de Windows lo reconoció.
+/// A esta última se le puede decir que cualquier app "es un juego" (para
+/// grabarla), así que ahí se exige que no tenga marco de ventana normal.
+pub fn is_game(h: HWND) -> bool {
+    let Some(exe) = exe_of(h) else { return false };
+    crate::draw::is_game(&exe) || (!framed(h) && known_game(&exe))
+}
+
+fn known_game(exe: &str) -> bool {
+    let root = r"System\GameConfigStore\Children";
+    unsafe {
+        let mut key = HKEY::default();
+        if RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(wide(root).as_ptr()), None, KEY_READ, &mut key) != ERROR_SUCCESS {
+            return false;
+        }
+        let found = (0..).map_while(|i| {
+            let (mut name, mut n) = ([0u16; 80], 80u32);
+            (RegEnumKeyExW(key, i, Some(PWSTR(name.as_mut_ptr())), &mut n, None, None, None, None) == ERROR_SUCCESS).then_some(name)
+        }).any(|name| {
+            let (mut path, mut n) = ([0u16; 520], 1040u32);
+            RegGetValueW(key, PCWSTR(name.as_ptr()), w!("MatchedExeFullPath"), RRF_RT_REG_SZ, None, Some(path.as_mut_ptr().cast()), Some(&mut n)) == ERROR_SUCCESS
+                && String::from_utf16_lossy(path.split(|&c| c == 0).next().unwrap_or_default()).eq_ignore_ascii_case(exe)
+        });
+        let _ = RegCloseKey(key);
+        found
+    }
+}
+
 /// Identidad de la app dueña de la ventana, que sirve también para abrirla: la
 /// ruta del .exe o `shell:AppsFolder\<AUMID>` si es de la Store (la ruta de
 /// esas cambia con cada actualización).
@@ -59,15 +130,13 @@ pub fn app_of(h: HWND) -> Option<String> {
         GetWindowThreadProcessId(h, Some(&mut pid));
         let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let mut buf = [0u16; 1024];
-        let mut n = buf.len() as u32;
-        let exe = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut n)
-            .map(|_| String::from_utf16_lossy(&buf[..n as usize]));
+        let exe = image(p);
         let lower = exe.as_deref().unwrap_or_default().to_lowercase();
         let mut n = buf.len() as u32;
         let packaged = (lower.contains(r"\windowsapps\") || lower.contains(r"\systemapps\"))
             && GetApplicationUserModelId(p, &mut n, Some(PWSTR(buf.as_mut_ptr()))) == ERROR_SUCCESS;
         let _ = CloseHandle(p);
-        let exe = exe.ok()?;
+        let exe = exe?;
         let store = |id: String| format!(r"shell:AppsFolder\{id}");
         // Las UWP viven dentro de ApplicationFrameHost; el AUMID está en la ventana.
         if lower.ends_with(r"\applicationframehost.exe") {

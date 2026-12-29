@@ -113,6 +113,12 @@ struct App {
     hide: f32,
     left_at: Instant,
     fullscreen: bool,
+    /// Lo que dice Windows sobre pantalla completa; no se entera de todos los juegos.
+    told_full: bool,
+    /// Juego abierto: sin barra superior hasta que se cierre o se minimice.
+    game: Option<HWND>,
+    /// Ventana en la que se busca un juego, y cuántas veces se miró.
+    probe: (HWND, u32),
     bounce: Vec<(String, Instant)>,
     press: Option<(usize, f32)>,
     dragging: bool,
@@ -320,6 +326,7 @@ impl App {
             self.relayout();
         }
         self.check_top();
+        self.check_full();
     }
 
     /// Devuelve si cambió de tamaño.
@@ -556,7 +563,7 @@ impl App {
                     let m = &self.clock_mask;
                     let q = if self.vertical() { m.w } else { m.h } as f32;
                     let r = map(p, l, margin + (thick - q) / 2.0, q);
-                    c.text(m, r.x.round() as i32, r.y.round() as i32, fg);
+                    c.text(m, r.x.round() as i32, r.y.round() as i32, fg, 1.0);
                 }
                 _ => {
                     let jump = self.bounce.iter().find(|b| b.0 == it.path).map_or(0.0, |b| {
@@ -564,7 +571,7 @@ impl App {
                     });
                     let r = map(p, l, base + jump, l);
                     match &icons[i] {
-                        Some(img) => c.image(img, r),
+                        Some(img) => c.image(img, r, 1.0),
                         None => c.rrect(r, l * 0.22, fg, 0.3, 0.0),
                     }
                     if !it.wins.is_empty() {
@@ -583,7 +590,7 @@ impl App {
             let (plen, qlen) = if self.vertical() { (bh, bw) } else { (bw, bh) };
             let r = map(p + (l - plen) / 2.0, plen, base + l + 8.0 * dpi, qlen);
             c.rrect(r, 8.0 * dpi, bg, 0.95, 0.0);
-            c.text(m, (r.x + 10.0 * dpi) as i32, (r.y + 4.0 * dpi) as i32, fg);
+            c.text(m, (r.x + 10.0 * dpi) as i32, (r.y + 4.0 * dpi) as i32, fg, 1.0);
         }
 
         update_layered(self.hwnd, self.pos, self.size, dc);
@@ -707,11 +714,8 @@ impl App {
                 }
             }
             Ev::Fullscreen(on) => {
-                self.fullscreen = on;
-                self.dirty = true;
-                for h in [Some(self.hwnd), self.glass.as_ref().map(|g| g.hwnd), self.corner].into_iter().flatten().chain(self.top_windows()) {
-                    let _ = unsafe { ShowWindow(h, if on { SW_HIDE } else { SW_SHOWNOACTIVATE }) };
-                }
+                self.told_full = on;
+                self.check_full();
             }
             Ev::Relayout => {
                 self.docked = None;
@@ -737,6 +741,35 @@ impl App {
             }
             Ev::Top(h, msg, wp, lp) => self.top_event(h, msg, wp, lp),
             Ev::Settings(msg, wp, lp) => self.settings_event(msg, wp, lp),
+        }
+    }
+
+    /// Con algo a pantalla completa delante se quita todo; con un juego
+    /// abierto, además, la barra superior devuelve el espacio que reservaba.
+    fn check_full(&mut self) {
+        let fg = unsafe { GetForegroundWindow() };
+        let gone = |h: HWND| unsafe { !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() };
+        let before = self.game;
+        self.game.take_if(|h| gone(*h));
+        if self.probe.0 != fg {
+            self.probe = (fg, 0);
+        }
+        // Windows tarda unos segundos en reconocer un juego recién abierto.
+        if self.game.is_none() && self.probe.1 < 15 && !gone(fg) {
+            self.probe.1 += 1;
+            self.game = Some(fg).filter(|&h| shell::is_game(h));
+        }
+        if self.game != before {
+            self.apply_top();
+        }
+        let on = self.told_full || shell::covers(fg, Self::screen());
+        if on != self.fullscreen {
+            self.fullscreen = on;
+            self.dirty = true;
+            self.touch_top();
+            for h in [Some(self.hwnd), self.glass.as_ref().map(|g| g.hwnd), self.corner].into_iter().flatten().chain(self.top_windows()) {
+                let _ = unsafe { ShowWindow(h, if on { SW_HIDE } else { SW_SHOWNOACTIVATE }) };
+            }
         }
     }
 
@@ -1005,7 +1038,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
         if class[..n] == *w!("DockitoBarra").as_wide() {
             match msg {
                 WM_MOUSEMOVE => track_leave(h),
-                WM_MOUSELEAVE | WM_LBUTTONUP | WM_MOUSEWHEEL | WM_TIMER | WM_MEDIA => {}
+                WM_MOUSELEAVE | WM_LBUTTONUP | WM_MOUSEWHEEL | WM_MEDIA => {}
                 WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
                 _ => return DefWindowProcW(h, msg, wp, lp),
             }
@@ -1085,7 +1118,7 @@ pub fn run() {
             items: vec![], icons: HashMap::new(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
             dpi: 1.0, icon: 48.0, pad: 8.0, room: 0.0, win: App::screen(), pos: POINT::default(), size: SIZE::default(), surface: None,
-            mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, fullscreen: false, bounce: vec![],
+            mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, fullscreen: false, told_full: false, game: None, probe: (HWND::default(), 0), bounce: vec![],
             press: None, dragging: false, dirty: true, light: false, settings: None, sliding: None, docked: None,
         };
         app.load_config();
