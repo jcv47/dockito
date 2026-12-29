@@ -26,6 +26,8 @@ pub enum Do {
     Network,
     /// Resultado de la búsqueda (ver `spot`).
     Hit(usize),
+    /// Botones de la ventana de archivos.
+    Finder(super::finder::Cmd),
     Tab(usize),
     Flip(&'static str),
     Pick(&'static str, String),
@@ -309,9 +311,11 @@ impl Ui<'_> {
 
     fn elements(&mut self) {
         self.title("Elementos");
-        self.card(7);
+        self.card(9);
         self.segments("Barra superior", "barra_superior", [("Completa", "completa"), ("Solo notch", "notch"), ("No", "no")]);
         self.flag("Buscar con Alt + Espacio", "Abre la búsqueda desde cualquier app, sin usar la lupa.", "atajo_buscar");
+        self.flag("Cambiar de app como en Mac", "Alt + Tab muestra una fila con el icono de cada app.", "cambiar_apps");
+        self.flag("Finder", "Las carpetas se abren en una ventana estilo macOS.", "finder");
         self.flag("Botón de inicio", "Abre el menú Inicio de Windows.", "inicio");
         self.flag("Papelera", "Clic derecho para vaciarla.", "papelera");
         self.flag("Reloj", "Hora y fecha. Al hacer clic abre las notificaciones.", "reloj");
@@ -575,7 +579,7 @@ impl App {
     fn run(&mut self, act: Do) {
         let owner = self.settings.as_ref().map(|s| s.hwnd);
         match act {
-            Do::Slide(..) | Do::Nothing | Do::Media(_) | Do::Seek | Do::Keys(_) | Do::Search | Do::Network | Do::Hit(_) => {}
+            Do::Slide(..) | Do::Nothing | Do::Media(_) | Do::Seek | Do::Keys(_) | Do::Search | Do::Network | Do::Hit(_) | Do::Finder(_) => {}
             Do::Tab(i) => {
                 if let Some(s) = &mut self.settings {
                     s.tab = i;

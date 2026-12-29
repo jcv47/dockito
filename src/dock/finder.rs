@@ -1,0 +1,1036 @@
+//! Explorador de archivos con aspecto de Finder. El marco, la barra lateral y
+//! la de herramientas se dibujan aquí; la lista de archivos es la de Windows
+//! (`IExplorerBrowser`), así que copiar, arrastrar, las miniaturas y el clic
+//! derecho son los de siempre. Cada ventana es un proceso aparte (`--finder`):
+//! al cerrarla se va toda su memoria y el dock no carga con nada.
+
+use super::{settings::*, *};
+use std::cell::{Cell, OnceCell};
+use windows::Win32::{
+    Graphics::Dwm::*,
+    Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives},
+    Storage::EnhancedStorage::PKEY_ItemNameDisplay,
+    System::{Ole::OleInitialize, Search::{Common::COP_VALUE_CONTAINS, *}, SystemServices::SFGAO_FOLDER, Variant::VARIANT},
+    UI::{Accessibility::*, Controls::MARGINS, Shell::Common::ITEMIDLIST},
+};
+
+const SIDE: f32 = 200.0;
+const TOP: f32 = 52.0;
+const FOOT: f32 = 28.0;
+const FIND: f32 = 190.0;
+/// Símbolo, vista de Windows y tamaño del icono.
+const MODES: [(&str, FOLDERVIEWMODE, i32); 3] = [("\u{e80a}", FVM_ICON, 72), ("\u{e8fd}", FVM_DETAILS, 16), ("\u{e91b}", FVM_ICON, 224)];
+const T_COUNT: usize = 1;
+const T_FIND: usize = 2;
+const T_ADOPT: usize = 3;
+const T_NAME: usize = 4;
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Cmd {
+    Close,
+    Minimize,
+    Zoom,
+    Go(isize),
+    Place(usize),
+    Crumb(usize),
+    Mode(usize),
+    NewFolder,
+    Find,
+    Clear,
+}
+
+struct Place {
+    name: String,
+    glyph: &'static str,
+    path: String,
+    item: Option<IShellItem>,
+}
+
+#[derive(Default)]
+struct Model {
+    title: String,
+    crumbs: Vec<(String, IShellItem)>,
+    /// Carpetas visitadas y en cuál vamos, para atrás y adelante.
+    trail: Vec<IShellItem>,
+    at: usize,
+    /// La próxima carpeta que llegue ya está en `trail`.
+    moving: bool,
+    /// La próxima carpeta que llegue son resultados de búsqueda.
+    asking: bool,
+    /// Dónde se está buscando.
+    base: Option<IShellItem>,
+    /// Archivo por elegir en cuanto su carpeta esté a la vista.
+    pick: Option<IShellItem>,
+    /// Carpeta recién creada a la que falta ponerle nombre, y cuántas veces se buscó.
+    fresh: Option<(IShellItem, u32)>,
+    count: (i32, i32),
+    free: String,
+    mode: usize,
+    places: Vec<Place>,
+    place: Option<usize>,
+    zones: Vec<(Rect, Do)>,
+    texts: Texts,
+    mouse: (f32, f32),
+    press: Option<Cmd>,
+    /// Ventana del Explorador a la que se reemplaza, y cuántas veces se miró
+    /// si traía algo elegido.
+    from: Option<(HWND, u32)>,
+}
+
+struct Finder {
+    hwnd: HWND,
+    edit: HWND,
+    browser: IExplorerBrowser,
+    cfg: Config,
+    light: bool,
+    brush: HBRUSH,
+    font: Cell<HFONT>,
+    s: Cell<f32>,
+    // Llamar a Windows puede volver a entrar aquí: nunca se retiene prestado
+    // mientras se llama a algo que no sea dibujar.
+    m: RefCell<Model>,
+}
+
+thread_local!(static THIS: OnceCell<Rc<Finder>> = const { OnceCell::new() });
+
+fn this() -> Option<Rc<Finder>> {
+    THIS.with(|t| t.get().cloned())
+}
+
+// ---------------------------------------------------------------- lado del dock
+
+/// Abre una ventana en otro proceso. Devuelve si se pudo.
+pub fn spawn(args: &[&str]) -> bool {
+    let Ok(exe) = std::env::current_exe() else { return false };
+    let child = std::process::Command::new(exe).arg("--finder").args(args).spawn();
+    if let Ok(c) = &child {
+        let _ = unsafe { AllowSetForegroundWindow(c.id()) };
+    }
+    child.is_ok()
+}
+
+/// Mientras vive, las carpetas que abra el Explorador (doble clic en el
+/// escritorio, Win + E, "mostrar en carpeta") pasan a esta ventana. Nada queda
+/// cambiado en Windows: sin Dockito abierto, todo sigue como siempre.
+#[derive(Default)]
+pub struct Watch(Option<HWINEVENTHOOK>);
+
+impl Watch {
+    pub fn set(&mut self, on: bool) {
+        unsafe {
+            // Se rehace siempre: si Explorer se reinició, su proceso es otro.
+            if let Some(h) = self.0.take() {
+                let _ = UnhookWinEvent(h);
+            }
+            let mut pid = 0;
+            if on && let Ok(bar) = FindWindowW(w!("Shell_TrayWnd"), None) {
+                GetWindowThreadProcessId(bar, Some(&mut pid));
+            }
+            if pid != 0 {
+                self.0 = Some(SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_CREATE, None, Some(opened), pid, 0, WINEVENT_OUTOFCONTEXT));
+            }
+        }
+    }
+}
+
+unsafe extern "system" fn opened(_: HWINEVENTHOOK, _: u32, h: HWND, object: i32, child: i32, _: u32, _: u32) {
+    if object == OBJID_WINDOW.0 && child == 0 {
+        take(h);
+    }
+}
+
+/// Si es una ventana del Explorador, la esconde y abre una de estas en su
+/// lugar. Las que nacen en otro proceso no pasan por `Watch`: llegan aquí
+/// cuando Windows avisa que ya están abiertas.
+pub fn take(h: HWND) {
+    if shell::class_is(h, w!("CabinetWClass")) && !shell::is_ghost(h) {
+        shell::ghost(h, true);
+        if !spawn(&["--de", &(h.0 as isize).to_string()]) {
+            shell::ghost(h, false);
+        }
+    }
+}
+
+/// Icono para el dock: una carpeta sobre azul.
+pub fn icon(n: i32) -> Img {
+    let mut px = vec![0; (n * n) as usize];
+    let f = n as f32;
+    let mut c = Canvas { w: n, h: n, px: &mut px };
+    let mut r = |x: f32, y: f32, w: f32, h: f32, round: f32, rgb, a| c.rrect(Rect { x: f * x, y: f * y, w: f * w, h: f * h }, f * round, rgb, a, 0.0);
+    r(0.06, 0.06, 0.88, 0.88, 0.2, 0x1a8cff, 1.0);
+    r(0.06, 0.06, 0.88, 0.5, 0.2, 0x5cb8ff, 0.35);
+    r(0.22, 0.27, 0.28, 0.2, 0.05, 0xd6ecff, 1.0);
+    r(0.22, 0.33, 0.56, 0.4, 0.06, 0xd6ecff, 1.0);
+    r(0.22, 0.40, 0.56, 0.33, 0.06, 0xffffff, 1.0);
+    Img { n, px }
+}
+
+// ---------------------------------------------------------------- ayudas del shell
+
+fn parse(path: &str) -> Option<IShellItem> {
+    unsafe { SHCreateItemFromParsingName(PCWSTR(wide(path).as_ptr()), None) }.ok()
+}
+
+fn called(i: &IShellItem, how: SIGDN) -> String {
+    unsafe {
+        let Ok(p) = i.GetDisplayName(how) else { return String::new() };
+        let s = p.to_string().unwrap_or_default();
+        CoTaskMemFree(Some(p.0 as *const _));
+        s
+    }
+}
+
+fn same(a: &IShellItem, b: &IShellItem) -> bool {
+    // Documentos, por ejemplo, tiene dos caminos: el suyo y el del disco.
+    let how = SICHINT_CANONICAL.0 | SICHINT_TEST_FILESYSPATH_IF_NOT_EQUAL.0;
+    unsafe { a.Compare(b, how as u32) }.is_ok_and(|n| n == 0)
+}
+
+/// Carpeta virtual con todo lo que contenga `text` en el nombre dentro de `place`.
+fn named(text: &str, place: &IShellItem) -> Result<IShellItem> {
+    unsafe {
+        let make: IConditionFactory2 = CoCreateInstance(&ConditionFactory, None, CLSCTX_INPROC_SERVER)?;
+        let rule: ICondition = make.CreateStringLeaf(&PKEY_ItemNameDisplay, COP_VALUE_CONTAINS, PCWSTR(wide(text).as_ptr()), PCWSTR::null(), CONDITION_CREATION_DEFAULT)?;
+        let folder: ISearchFolderItemFactory = CoCreateInstance(&SearchFolderItemFactory, None, CLSCTX_INPROC_SERVER)?;
+        folder.SetScope(&SHCreateShellItemArrayFromShellItem::<_, IShellItemArray>(place)?)?;
+        folder.SetCondition(&rule)?;
+        folder.GetShellItem()
+    }
+}
+
+/// La vista de una ventana del Explorador, cuando ya la tiene.
+fn view_of(h: HWND) -> Option<IFolderView2> {
+    unsafe {
+        let all: IShellWindows = CoCreateInstance(&ShellWindows, None, CLSCTX_ALL).ok()?;
+        let find = |i| -> Option<IFolderView2> {
+            let d = all.Item(&VARIANT::from(i)).ok()?;
+            let w: IWebBrowserApp = d.cast().ok()?;
+            if w.HWND().ok()?.0 as isize != h.0 as isize {
+                return None;
+            }
+            let b: IShellBrowser = d.cast::<IServiceProvider>().ok()?.QueryService(&SID_STopLevelBrowser).ok()?;
+            b.QueryActiveShellView().ok()?.cast().ok()
+        };
+        (0..all.Count().ok()?).find_map(find)
+    }
+}
+
+/// Espera a que el Explorador sepa qué carpeta abre. El Panel de control
+/// también es una ventana suya, y esa se le deja.
+fn folder_of(h: HWND) -> Option<IShellItem> {
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(6) && unsafe { IsWindow(Some(h)) }.as_bool() {
+        if let Some(i) = view_of(h).and_then(|v| unsafe { v.GetFolder::<IShellItem>() }.ok()) {
+            let id = called(&i, SIGDN_DESKTOPABSOLUTEPARSING).to_uppercase();
+            let panel = ["::{26EE0668-A00A-44D7-9371-BEB064C98683}", "::{21EC2020-3AEA-1069-A2DD-08002B30309D}"];
+            return (!panel.iter().any(|p| id.starts_with(p))).then_some(i);
+        }
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    None
+}
+
+fn places() -> Vec<Place> {
+    let mut out = vec![];
+    let mut known = |id: &GUID, glyph| unsafe {
+        let Ok(item) = SHGetKnownFolderItem::<IShellItem>(id, KF_FLAG_DEFAULT, None) else { return };
+        out.push(Place { name: called(&item, SIGDN_NORMALDISPLAY), glyph, path: String::new(), item: Some(item) });
+    };
+    known(&FOLDERID_Desktop, "\u{e7f4}");
+    known(&FOLDERID_Documents, "\u{e8a5}");
+    known(&FOLDERID_Downloads, "\u{e896}");
+    known(&FOLDERID_Pictures, "\u{e91b}");
+    known(&FOLDERID_Music, "\u{e8d6}");
+    known(&FOLDERID_Videos, "\u{e714}");
+    known(&FOLDERID_Profile, "\u{e80f}");
+    known(&FOLDERID_SkyDrive, "\u{e753}");
+    // Sin nombre: separa favoritos de ubicaciones.
+    out.push(Place { name: String::new(), glyph: "", path: String::new(), item: None });
+    let mut add = |path: String, glyph| {
+        let item = parse(&path);
+        if let Some(i) = &item {
+            out.push(Place { name: called(i, SIGDN_NORMALDISPLAY), glyph, path, item });
+        }
+    };
+    add("::{20D04FE0-3AEA-1069-A2D8-08002B30309D}".into(), "\u{e977}");
+    let mask = unsafe { GetLogicalDrives() };
+    let mut remote = vec![];
+    for i in (0..26).filter(|i| mask >> i & 1 == 1) {
+        let root = format!("{}:\\", (b'A' + i) as char);
+        match unsafe { GetDriveTypeW(PCWSTR(wide(&root).as_ptr())) } {
+            2 => add(root, "\u{e88e}"),
+            3 => add(root, "\u{eda2}"),
+            // Una unidad de red apagada tarda segundos en contestar: ni se le pregunta.
+            4 => remote.push(root),
+            5 => add(root, "\u{e958}"),
+            _ => {}
+        }
+    }
+    add(shell::TRASH.into(), "\u{e74d}");
+    let end = out.len() - 1;
+    for r in remote {
+        out.insert(end, Place { name: format!("Red ({})", &r[..2]), glyph: "\u{e8ce}", path: r, item: None });
+    }
+    out
+}
+
+// ---------------------------------------------------------------- avisos de la vista
+
+#[windows::core::implement(IExplorerBrowserEvents)]
+struct Events;
+
+impl IExplorerBrowserEvents_Impl for Events_Impl {
+    fn OnNavigationPending(&self, _: *const ITEMIDLIST) -> Result<()> {
+        Ok(())
+    }
+    fn OnViewCreated(&self, v: Ref<IShellView>) -> Result<()> {
+        if let (Some(f), Some(v)) = (this(), v.as_ref()) {
+            f.shape(&v.cast()?);
+        }
+        Ok(())
+    }
+    fn OnNavigationComplete(&self, id: *const ITEMIDLIST) -> Result<()> {
+        if let Some(f) = this() {
+            f.arrived(unsafe { SHCreateItemFromIDList(id) }?);
+        }
+        Ok(())
+    }
+    fn OnNavigationFailed(&self, _: *const ITEMIDLIST) -> Result<()> {
+        if let Some(f) = this() {
+            let mut m = f.m.borrow_mut();
+            (m.moving, m.asking) = (false, false);
+        }
+        Ok(())
+    }
+}
+
+// ---------------------------------------------------------------- la ventana
+
+impl Finder {
+    fn px(&self, v: f32) -> i32 {
+        (v * self.s.get()).round() as i32
+    }
+
+    fn client(&self) -> (i32, i32) {
+        let mut r = RECT::default();
+        let _ = unsafe { GetClientRect(self.hwnd, &mut r) };
+        (r.right, r.bottom)
+    }
+
+    fn redraw(&self) {
+        let _ = unsafe { InvalidateRect(Some(self.hwnd), None, false) };
+    }
+
+    fn view(&self) -> Option<IFolderView2> {
+        unsafe { self.browser.GetCurrentView() }.ok()
+    }
+
+    /// Color de la lista de Windows, para que no se note dónde empieza.
+    fn paper(&self) -> u32 {
+        if self.light { 0xffffff } else { 0x191919 }
+    }
+
+    fn arrange(&self) {
+        let (w, h) = self.client();
+        let r = RECT { left: self.px(SIDE), top: self.px(TOP), right: w, bottom: h - self.px(FOOT) };
+        unsafe {
+            let _ = self.browser.SetRect(None, r);
+            let tall = self.px(18.0);
+            let _ = SetWindowPos(self.edit, None, w - self.px(FIND + 16.0 - 30.0), (self.px(TOP) - tall) / 2, self.px(FIND - 58.0), tall, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        self.redraw();
+    }
+
+    fn set_font(&self) {
+        unsafe {
+            let new = CreateFontW(-self.px(13.0), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, w!("Segoe UI"));
+            SendMessageW(self.edit, WM_SETFONT, Some(WPARAM(new.0 as usize)), Some(LPARAM(1)));
+            let _ = DeleteObject(self.font.replace(new).into());
+        }
+    }
+
+    fn shape(&self, v: &IFolderView2) {
+        let (_, mode, size) = MODES[self.m.borrow().mode];
+        let _ = unsafe { v.SetViewModeAndIconSize(mode, self.px(size as f32)) };
+    }
+
+    fn go(&self, item: &IShellItem) {
+        let _ = unsafe { self.browser.BrowseToObject(item, SBSP_ABSOLUTE) };
+    }
+
+    fn arrived(&self, item: IShellItem) {
+        let asking = std::mem::take(&mut self.m.borrow_mut().asking);
+        let name = called(&item, SIGDN_NORMALDISPLAY);
+        if !asking {
+            let mut crumbs = vec![];
+            let mut up = Some(item.clone());
+            while let Some(i) = up {
+                up = unsafe { i.GetParent() }.ok();
+                crumbs.insert(0, (called(&i, SIGDN_NORMALDISPLAY), i));
+            }
+            if crumbs.len() > 1 {
+                crumbs.remove(0); // El escritorio, raíz de todo.
+            }
+            let path = called(&item, SIGDN_FILESYSPATH);
+            let mut free = 0u64;
+            let ok = !path.is_empty() && unsafe { GetDiskFreeSpaceExW(PCWSTR(wide(&path).as_ptr()), Some(&mut free), None, None) }.is_ok();
+            let place = self.m.borrow().places.iter().position(|p| p.item.as_ref().is_some_and(|p| same(p, &item)));
+            let mut m = self.m.borrow_mut();
+            m.crumbs = crumbs;
+            m.free = if ok { format!("{} disponibles", crate::query::bytes(free)) } else { String::new() };
+            m.place = place;
+            if !std::mem::take(&mut m.moving) {
+                let keep = if m.trail.is_empty() { 0 } else { m.at + 1 };
+                m.trail.truncate(keep);
+                m.trail.push(item);
+                m.at = m.trail.len() - 1;
+            }
+            // Se salió de la búsqueda entrando a una carpeta.
+            let out = m.base.take().is_some();
+            drop(m);
+            if out {
+                let _ = unsafe { SetWindowTextW(self.edit, None) };
+                let _ = unsafe { ShowWindow(self.edit, SW_HIDE) };
+            }
+        }
+        let title = if asking { format!("Buscando “{}”", self.asked()) } else { name };
+        unsafe {
+            let _ = SetWindowTextW(self.hwnd, PCWSTR(wide(&title).as_ptr()));
+            // El contenido va llegando: se cuenta unas cuantas veces y ya.
+            self.m.borrow_mut().title = title;
+            self.m.borrow_mut().count = (-1, 0);
+            SetTimer(Some(self.hwnd), T_COUNT, 250, None);
+            if asking {
+                let _ = SetFocus(Some(self.edit));
+            }
+        }
+        let pick = self.m.borrow_mut().pick.take();
+        if let Some(p) = pick {
+            self.select(&p, SVSI_SELECT.0);
+        }
+        self.redraw();
+    }
+
+    fn select(&self, item: &IShellItem, how: i32) {
+        unsafe {
+            let (Ok(id), Ok(v)) = (SHGetIDListFromObject(item), self.browser.GetCurrentView::<IShellView>()) else { return };
+            let flags = how | SVSI_DESELECTOTHERS.0 | SVSI_ENSUREVISIBLE.0 | SVSI_FOCUSED.0;
+            let _ = v.SelectItem(ILFindLastID(id), flags as u32);
+            CoTaskMemFree(Some(id as *const _));
+        }
+    }
+
+    /// Cuántos hay y cuántos elegidos. Devuelve si cambió.
+    fn count(&self) -> bool {
+        let Some(v) = self.view() else { return false };
+        let now = unsafe { (v.ItemCount(SVGIO_ALLVIEW).unwrap_or(0), v.ItemCount(SVGIO_SELECTION).unwrap_or(0)) };
+        let changed = std::mem::replace(&mut self.m.borrow_mut().count, now) != now;
+        if changed {
+            self.redraw();
+        }
+        changed
+    }
+
+    fn asked(&self) -> String {
+        let mut buf = [0u16; 200];
+        let n = unsafe { GetWindowTextW(self.edit, &mut buf) };
+        String::from_utf16_lossy(&buf[..n as usize]).trim().into()
+    }
+
+    fn find(&self) {
+        let q = self.asked();
+        let (base, here) = {
+            let m = self.m.borrow();
+            (m.base.clone(), m.trail.get(m.at).cloned())
+        };
+        if q.is_empty() {
+            if let Some(b) = base {
+                self.m.borrow_mut().moving = true;
+                self.go(&b);
+            }
+            return;
+        }
+        let Some(b) = base.or(here) else { return };
+        let Ok(item) = named(&q, &b) else { return };
+        {
+            let mut m = self.m.borrow_mut();
+            (m.base, m.asking) = (Some(b), true);
+        }
+        self.go(&item);
+    }
+
+    /// La crea y deja su nombre listo para escribirse.
+    fn new_folder(&self) {
+        let here = self.m.borrow().crumbs.last().map(|c| PathBuf::from(called(&c.1, SIGDN_FILESYSPATH)));
+        let Some(here) = here.filter(|h| h.is_absolute()) else { return };
+        let names = (1..1000).map(|i| if i == 1 { "Nueva carpeta".into() } else { format!("Nueva carpeta {i}") });
+        for path in names.map(|n| here.join(n)) {
+            match fs::create_dir(&path) {
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(e) => {
+                    install::ask(&format!("No se pudo crear la carpeta: {e}"), MB_ICONWARNING);
+                    return;
+                }
+                Ok(()) => {
+                    let name = wide(&path.to_string_lossy());
+                    unsafe { SHChangeNotify(SHCNE_MKDIR, SHCNF_PATHW | SHCNF_FLUSH, Some(name.as_ptr().cast()), None) };
+                    // La lista se entera un momento después.
+                    self.m.borrow_mut().fresh = parse(&path.to_string_lossy()).map(|i| (i, 0));
+                    unsafe { SetTimer(Some(self.hwnd), T_NAME, 50, None) };
+                    return;
+                }
+            }
+        }
+    }
+
+    fn name_fresh(&self) {
+        let fresh = self.m.borrow_mut().fresh.take();
+        if let (Some((item, n)), Some(v)) = (fresh, self.view()) {
+            let all = unsafe { v.ItemCount(SVGIO_ALLVIEW) }.unwrap_or(0);
+            // Lo nuevo aparece al final.
+            if (0..all).rev().any(|i| unsafe { v.GetItem::<IShellItem>(i) }.is_ok_and(|i| same(&i, &item))) {
+                self.focus_list();
+                self.select(&item, SVSI_EDIT.0);
+            } else if n < 40 {
+                self.m.borrow_mut().fresh = Some((item, n + 1));
+                return;
+            }
+        }
+        let _ = unsafe { KillTimer(Some(self.hwnd), T_NAME) };
+        self.count();
+    }
+
+    fn run(&self, c: Cmd) {
+        unsafe {
+            match c {
+                Cmd::Close => _ = PostMessageW(Some(self.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)),
+                Cmd::Minimize => _ = ShowWindow(self.hwnd, SW_MINIMIZE),
+                Cmd::Zoom => _ = ShowWindow(self.hwnd, if IsZoomed(self.hwnd).as_bool() { SW_RESTORE } else { SW_MAXIMIZE }),
+                Cmd::Go(d) => {
+                    let mut m = self.m.borrow_mut();
+                    // En una búsqueda, atrás es volver a donde se buscaba.
+                    let to = if m.base.is_some() && d < 0 { Some(m.at) } else { m.at.checked_add_signed(d) };
+                    let Some((to, item)) = to.and_then(|t| Some((t, m.trail.get(t)?.clone()))) else { return };
+                    (m.at, m.moving) = (to, true);
+                    drop(m);
+                    self.go(&item);
+                }
+                Cmd::Place(i) => {
+                    let (item, path) = {
+                        let m = self.m.borrow();
+                        let Some(p) = m.places.get(i) else { return };
+                        (p.item.clone(), p.path.clone())
+                    };
+                    if let Some(item) = item.or_else(|| parse(&path)) {
+                        self.go(&item);
+                    }
+                }
+                Cmd::Crumb(i) => {
+                    let item = self.m.borrow().crumbs.get(i).map(|c| c.1.clone());
+                    if let Some(item) = item {
+                        self.go(&item);
+                    }
+                }
+                Cmd::Mode(i) => {
+                    self.m.borrow_mut().mode = i;
+                    if let Some(v) = self.view() {
+                        self.shape(&v);
+                    }
+                }
+                Cmd::NewFolder => self.new_folder(),
+                Cmd::Find => {
+                    let _ = ShowWindow(self.edit, SW_SHOW);
+                    let _ = SetFocus(Some(self.edit));
+                    SendMessageW(self.edit, windows::Win32::UI::Controls::EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
+                }
+                Cmd::Clear => {
+                    let _ = SetWindowTextW(self.edit, None);
+                    let _ = ShowWindow(self.edit, SW_HIDE);
+                    self.focus_list();
+                }
+            }
+        }
+        self.redraw();
+    }
+
+    fn focus_list(&self) {
+        if let Ok(v) = unsafe { self.browser.GetCurrentView::<IShellView>() } {
+            let _ = unsafe { v.UIActivate(SVUIA_ACTIVATE_FOCUS.0 as u32) };
+        }
+    }
+
+    /// Atajos propios, y después los de Windows (F2, Supr, Ctrl+C…). Devuelve
+    /// si la tecla ya quedó atendida.
+    fn key(&self, msg: &MSG) -> bool {
+        let writing = unsafe { GetFocus() } == self.edit;
+        if msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN {
+            let held = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) } < 0;
+            let (ctrl, shift, alt) = (held(VK_CONTROL), held(VK_SHIFT), held(VK_MENU));
+            let cmd = match VIRTUAL_KEY(msg.wParam.0 as u16) {
+                VK_LEFT if alt => Cmd::Go(-1),
+                VK_RIGHT if alt => Cmd::Go(1),
+                VK_UP if alt => {
+                    let n = self.m.borrow().crumbs.len();
+                    if n < 2 {
+                        return true;
+                    }
+                    Cmd::Crumb(n - 2)
+                }
+                VK_F if ctrl && !alt => Cmd::Find,
+                VK_W if ctrl && !alt => Cmd::Close,
+                VK_N if ctrl && shift => Cmd::NewFolder,
+                VK_N if ctrl && !alt => {
+                    let here = self.m.borrow().crumbs.last().map(|c| called(&c.1, SIGDN_DESKTOPABSOLUTEPARSING));
+                    spawn(&here.iter().map(String::as_str).collect::<Vec<_>>());
+                    return true;
+                }
+                k @ (VK_1 | VK_2 | VK_3) if ctrl && !alt => Cmd::Mode((k.0 - VK_1.0) as usize),
+                VK_ESCAPE if writing => Cmd::Clear,
+                VK_RETURN | VK_DOWN if writing => {
+                    self.focus_list();
+                    return true;
+                }
+                // Cambiar el nombre también usa un campo de texto: ahí no es "atrás".
+                VK_BACK if !writing && !shell::class_is(msg.hwnd, w!("Edit")) => Cmd::Go(-1),
+                _ => return !writing && self.native_key(msg),
+            };
+            self.run(cmd);
+            return true;
+        }
+        !writing && self.native_key(msg)
+    }
+
+    fn native_key(&self, msg: &MSG) -> bool {
+        // El método con nombre no distingue "atendida" de "no era para mí".
+        self.browser.cast::<IInputObject>().is_ok_and(|i| unsafe { (Interface::vtable(&i).TranslateAcceleratorIO)(i.as_raw(), msg) } == S_OK)
+    }
+
+    /// Reemplaza a una ventana del Explorador: si traía algo elegido ("mostrar
+    /// en carpeta"), aquí también queda elegido. Después la cierra.
+    fn adopt(&self) {
+        let Some((h, n)) = self.m.borrow().from else { return };
+        let chosen = view_of(h).and_then(|v| unsafe { v.GetSelection(false).ok()?.GetItemAt(0).ok() });
+        if chosen.is_none() && n < 8 && unsafe { IsWindow(Some(h)) }.as_bool() {
+            self.m.borrow_mut().from = Some((h, n + 1));
+            return;
+        }
+        self.m.borrow_mut().from = None;
+        unsafe {
+            let _ = KillTimer(Some(self.hwnd), T_ADOPT);
+            let _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0));
+        }
+        if let Some(i) = chosen {
+            self.select(&i, SVSI_SELECT.0);
+        }
+    }
+
+    fn paint(&self) {
+        unsafe {
+            let mut ps = PAINTSTRUCT::default();
+            let dc = BeginPaint(self.hwnd, &mut ps);
+            let (w, h) = self.client();
+            // El lienzo solo existe mientras se pinta: no ocupa memoria en reposo.
+            if let (Some((from, bmp, px)), Ok(mut m)) = (shell::dib(w, h), self.m.try_borrow_mut()) {
+                let px = std::slice::from_raw_parts_mut(px, (w * h) as usize);
+                px.fill(0xff000000 | self.paper());
+                let mut texts = std::mem::take(&mut m.texts);
+                if texts.len() > 150 {
+                    texts.clear();
+                }
+                let fg = ink(self.paper());
+                let mut ui = Ui { c: Canvas { w, h, px }, s: self.s.get(), texts: &mut texts, zones: vec![], mouse: m.mouse, cfg: &self.cfg, fg, card: 0, y: 0.0, a: 1.0 };
+                let look = Look { active: GetForegroundWindow() == self.hwnd, zoomed: IsZoomed(self.hwnd).as_bool(), typing: IsWindowVisible(self.edit).as_bool(), side: if self.light { 0xeaeaee } else { 0x2a2a2d } };
+                ui.finder(&m, w as f32 / self.s.get(), h as f32 / self.s.get(), &look);
+                let zones = ui.zones;
+                m.zones = zones;
+                m.texts = texts;
+                let r = ps.rcPaint;
+                let _ = BitBlt(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, Some(from), r.left, r.top, SRCCOPY);
+                let _ = DeleteDC(from);
+                let _ = DeleteObject(bmp.into());
+            }
+            let _ = EndPaint(self.hwnd, &ps);
+        }
+    }
+
+    fn hit(&self, p: (f32, f32)) -> Option<Cmd> {
+        let m = self.m.borrow();
+        m.zones.iter().rfind(|z| inside(&z.0, p)).and_then(|z| if let Do::Finder(c) = z.1 { Some(c) } else { None })
+    }
+
+    fn event(&self, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
+        let point = || ((lp.0 as i16) as f32, ((lp.0 >> 16) as i16) as f32);
+        unsafe {
+            match msg {
+                WM_PAINT => self.paint(),
+                WM_ERASEBKGND => return Some(LRESULT(1)),
+                WM_SIZE if wp.0 as u32 != SIZE_MINIMIZED => self.arrange(),
+                // Solo se quita la franja del título; los bordes invisibles de
+                // los lados siguen siendo los de Windows.
+                WM_NCCALCSIZE if wp.0 != 0 => {
+                    let p = &mut *(lp.0 as *mut NCCALCSIZE_PARAMS);
+                    let top = p.rgrc[0].top;
+                    let r = DefWindowProcW(self.hwnd, msg, wp, lp);
+                    let dpi = GetDpiForWindow(self.hwnd);
+                    let extra = GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+                    p.rgrc[0].top = top + if IsZoomed(self.hwnd).as_bool() { extra } else { 0 };
+                    return Some(r);
+                }
+                WM_NCHITTEST => {
+                    let r = DefWindowProcW(self.hwnd, msg, wp, lp);
+                    if r.0 != HTCLIENT as isize {
+                        return Some(r);
+                    }
+                    let mut p = POINT { x: (lp.0 as i16) as i32, y: ((lp.0 >> 16) as i16) as i32 };
+                    let _ = windows::Win32::Graphics::Gdi::ScreenToClient(self.hwnd, &mut p);
+                    let code = if p.y < self.px(5.0) && !IsZoomed(self.hwnd).as_bool() {
+                        HTTOP
+                    } else if p.y < self.px(TOP) && self.hit((p.x as f32, p.y as f32)).is_none() {
+                        HTCAPTION
+                    } else {
+                        HTCLIENT
+                    };
+                    return Some(LRESULT(code as isize));
+                }
+                WM_GETMINMAXINFO => {
+                    let i = &mut *(lp.0 as *mut MINMAXINFO);
+                    i.ptMinTrackSize = POINT { x: self.px(700.0), y: self.px(380.0) };
+                }
+                WM_ACTIVATE => {
+                    self.redraw();
+                    return None;
+                }
+                WM_SETFOCUS => self.focus_list(),
+                WM_MOUSEMOVE => {
+                    track_leave(self.hwnd);
+                    let (old, new) = (self.m.borrow().mouse, point());
+                    self.m.borrow_mut().mouse = new;
+                    if self.hit(old) != self.hit(new) {
+                        self.redraw();
+                    }
+                }
+                WM_MOUSELEAVE => {
+                    self.m.borrow_mut().mouse = (-1.0, -1.0);
+                    self.redraw();
+                }
+                WM_LBUTTONDOWN => self.m.borrow_mut().press = self.hit(point()),
+                WM_LBUTTONUP => {
+                    let press = self.m.borrow_mut().press.take();
+                    if let Some(c) = press.filter(|&c| self.hit(point()) == Some(c)) {
+                        self.run(c);
+                    }
+                }
+                WM_COMMAND if lp.0 == self.edit.0 as isize => match (wp.0 >> 16) as u32 {
+                    EN_CHANGE => _ = SetTimer(Some(self.hwnd), T_FIND, 350, None),
+                    EN_KILLFOCUS if self.asked().is_empty() => {
+                        let _ = ShowWindow(self.edit, SW_HIDE);
+                        self.redraw();
+                    }
+                    _ => {}
+                },
+                WM_TIMER => match wp.0 {
+                    T_COUNT => {
+                        if !self.count() {
+                            let _ = KillTimer(Some(self.hwnd), T_COUNT);
+                        }
+                    }
+                    T_FIND => {
+                        let _ = KillTimer(Some(self.hwnd), T_FIND);
+                        self.find();
+                    }
+                    T_NAME => self.name_fresh(),
+                    _ => self.adopt(),
+                },
+                WM_CTLCOLOREDIT => {
+                    let dc = HDC(wp.0 as *mut _);
+                    let swap = |c: u32| COLORREF((c & 255) << 16 | c & 0xff00 | c >> 16 & 255);
+                    SetTextColor(dc, swap(ink(self.paper())));
+                    SetBkColor(dc, swap(field(self.light)));
+                    return Some(LRESULT(self.brush.0 as isize));
+                }
+                WM_DPICHANGED => {
+                    self.s.set((wp.0 & 0xffff) as f32 / 96.0);
+                    self.set_font();
+                    let r = &*(lp.0 as *const RECT);
+                    let _ = SetWindowPos(self.hwnd, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
+                    self.arrange();
+                }
+                // Se conectó o se quitó una memoria USB.
+                WM_DEVICECHANGE => {
+                    let new = places();
+                    self.m.borrow_mut().places = new;
+                    self.redraw();
+                }
+                WM_CLOSE => {
+                    let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+                    let _ = GetWindowPlacement(self.hwnd, &mut p);
+                    let r = p.rcNormalPosition;
+                    let _ = fs::write(notes(), format!("{} {} {}", self.m.borrow().mode, self.dip(r.right - r.left), self.dip(r.bottom - r.top)));
+                    let _ = ShowWindow(self.hwnd, SW_HIDE);
+                    if let Some((h, _)) = self.m.borrow().from {
+                        let _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0));
+                    }
+                    let _ = self.browser.Destroy();
+                    PostQuitMessage(0);
+                }
+                _ => return None,
+            }
+        }
+        Some(LRESULT(0))
+    }
+
+    fn dip(&self, v: i32) -> i32 {
+        (v as f32 / self.s.get()) as i32
+    }
+}
+
+fn field(light: bool) -> u32 {
+    if light { 0xeeeef0 } else { 0x2c2c2f }
+}
+
+/// Vista y tamaño de la última ventana que se cerró.
+fn notes() -> PathBuf {
+    shell::dir().join("finder.txt")
+}
+
+extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    let done = this().filter(|f| f.hwnd == h).and_then(|f| f.event(msg, wp, lp));
+    done.unwrap_or_else(|| unsafe { DefWindowProcW(h, msg, wp, lp) })
+}
+
+/// `--finder [carpeta | --ver archivo | --de ventana]`
+pub fn run() {
+    let args: Vec<String> = std::env::args().skip(2).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let _ = unsafe { OleInitialize(None) };
+    let (mut from, mut pick) = (None, None);
+    let start = match args[..] {
+        ["--de", h] => {
+            let h = HWND(h.parse::<isize>().unwrap_or_default() as *mut _);
+            let Some(i) = folder_of(h) else { return give_back(h) };
+            from = Some(h);
+            Some(i)
+        }
+        ["--ver", path] => {
+            pick = parse(path);
+            pick.as_ref().and_then(|p| unsafe { p.GetParent() }.ok())
+        }
+        [path, ..] => parse(path).filter(|i| unsafe { i.GetAttributes(SFGAO_FOLDER) }.is_ok_and(|a| a == SFGAO_FOLDER)),
+        [] => None,
+    };
+    let start = start.or_else(|| unsafe { SHGetKnownFolderItem(&FOLDERID_Documents, KF_FLAG_DEFAULT, None) }.ok());
+    if open_window(start, pick, from).is_err()
+        && let Some(h) = from
+    {
+        return give_back(h);
+    }
+    let mut msg = MSG::default();
+    while unsafe { GetMessageW(&mut msg, None, 0, 0) }.as_bool() {
+        let Some(f) = this() else { break };
+        let key = (WM_KEYFIRST..=WM_KEYLAST).contains(&msg.message);
+        if key && f.key(&msg) {
+            continue;
+        }
+        unsafe {
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        // Lo elegido solo cambia con el mouse o el teclado.
+        if [WM_LBUTTONUP, WM_KEYUP, WM_RBUTTONUP].contains(&msg.message) {
+            f.count();
+        }
+    }
+}
+
+fn give_back(h: HWND) {
+    shell::ghost(h, false);
+    shell::focus(h);
+}
+
+fn open_window(start: Option<IShellItem>, pick: Option<IShellItem>, from: Option<HWND>) -> Result<()> {
+    let cfg = fs::read(shell::dir().join("config.ini")).map(|b| Config::parse(&String::from_utf8_lossy(&b))).unwrap_or_default();
+    let light = match cfg.theme.as_str() {
+        "claro" => true,
+        "oscuro" => false,
+        _ => shell::light_theme(),
+    };
+    let saved: Vec<i32> = fs::read_to_string(notes()).unwrap_or_default().split(' ').filter_map(|n| n.parse().ok()).collect();
+    let (mode, w, h) = match saved[..] {
+        [m, w, h] => (m.clamp(0, 2) as usize, w.clamp(700, 4000), h.clamp(380, 3000)),
+        _ => (0, 980, 620),
+    };
+    unsafe {
+        // La lista de Windows solo se pone oscura si el proceso lo pide antes
+        // de crearla. `SetPreferredAppMode` no tiene nombre público: es el 135.
+        if let Some(f) = shell::function(w!("uxtheme.dll"), PCSTR(std::ptr::without_provenance(135))) {
+            std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "system" fn(i32) -> i32>(f)(if light { 3 } else { 2 });
+        }
+        let inst: HINSTANCE = GetModuleHandleW(None)?.into();
+        let class = w!("DockitoFinder");
+        let icon = LoadIconW(Some(inst), PCWSTR(std::ptr::without_provenance(1)))?;
+        let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst, lpszClassName: class, hCursor: LoadCursorW(None, IDC_ARROW)?, hIcon: icon, ..Default::default() };
+        RegisterClassW(&wc);
+        let s = GetDpiForSystem() as f32 / 96.0;
+        let area = App::screen();
+        let (ww, wh) = (((w as f32 * s) as i32).min(area.right - area.left), ((h as f32 * s) as i32).min(area.bottom - area.top - (60.0 * s) as i32));
+        let hwnd = CreateWindowExW(WINDOW_EX_STYLE(0), class, w!("Finder"), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, ww, wh, None, None, Some(inst), None)?;
+        let dark = BOOL::from(!light);
+        let _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, (&raw const dark).cast(), 4);
+        // Sin esto, al quitar el título se pierde la sombra.
+        let _ = DwmExtendFrameIntoClientArea(hwnd, &MARGINS { cyTopHeight: 1, ..Default::default() });
+        let edit = CreateWindowExW(WINDOW_EX_STYLE(0), w!("EDIT"), None, WS_CHILD | WINDOW_STYLE(ES_AUTOHSCROLL as u32), 0, 0, 10, 10, Some(hwnd), None, None, None)?;
+        let browser: IExplorerBrowser = CoCreateInstance(&ExplorerBrowser, None, CLSCTX_INPROC_SERVER)?;
+        let swap = |c: u32| COLORREF((c & 255) << 16 | c & 0xff00 | c >> 16 & 255);
+        let f = Rc::new(Finder {
+            hwnd, edit, browser, light, cfg, brush: CreateSolidBrush(swap(field(light))), font: Default::default(), s: Cell::new(GetDpiForWindow(hwnd) as f32 / 96.0),
+            m: RefCell::new(Model { mode, places: places(), pick, from: from.map(|h| (h, 0)), mouse: (-1.0, -1.0), ..Default::default() }),
+        });
+        THIS.with(|t| _ = t.set(f.clone()));
+        f.browser.SetOptions(EBO_NOBORDER | EBO_NOTRAVELLOG)?;
+        let fs = FOLDERSETTINGS { ViewMode: MODES[mode].1.0 as u32, fFlags: (FWF_NOCLIENTEDGE.0 | FWF_SHOWSELALWAYS.0 | FWF_NOHEADERINALLVIEWS.0) as u32 };
+        f.browser.Initialize(hwnd, &RECT { right: 100, bottom: 100, ..Default::default() }, Some(&fs))?;
+        let events: IExplorerBrowserEvents = Events.into();
+        f.browser.Advise(&events)?;
+        f.set_font();
+        // Que Windows vuelva a medir el marco, ahora sin título.
+        SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)?;
+        f.arrange();
+        let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
+        shell::focus(hwnd);
+        let _ = UpdateWindow(hwnd);
+        if let Some(i) = start {
+            f.go(&i);
+        }
+        f.focus_list();
+        if from.is_some() {
+            SetTimer(Some(hwnd), T_ADOPT, 150, None);
+        }
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- dibujo
+
+struct Look {
+    active: bool,
+    zoomed: bool,
+    /// El campo de búsqueda de verdad está a la vista.
+    typing: bool,
+    side: u32,
+}
+
+impl Ui<'_> {
+    fn finder(&mut self, m: &Model, w: f32, h: f32, l: &Look) {
+        let line = 1.0 / self.s;
+        self.fill(0.0, 0.0, SIDE, h, 0.0, l.side, 1.0);
+        self.fill(SIDE, 0.0, line, h, 0.0, self.fg, 0.14);
+
+        // Semáforo: los símbolos aparecen al acercar el mouse, los tres a la vez.
+        let near = inside(&self.px(10.0, 12.0, 66.0, 28.0), self.mouse);
+        for (i, (rgb, sign, cmd)) in [(0xff5f57, "\u{e8bb}", Cmd::Close), (0xfebc2e, "\u{e921}", Cmd::Minimize), (0x28c840, if l.zoomed { "\u{e73f}" } else { "\u{e740}" }, Cmd::Zoom)].into_iter().enumerate() {
+            let x = 24.0 + 20.0 * i as f32;
+            self.zone(x - 10.0, 14.0, 20.0, 24.0, Do::Finder(cmd));
+            if l.active || near {
+                self.fill(x - 6.0, 20.0, 12.0, 12.0, 6.0, rgb, 1.0);
+            } else {
+                self.fill(x - 6.0, 20.0, 12.0, 12.0, 6.0, self.fg, 0.22);
+            }
+            if near {
+                self.text(sign, x, 26.0, 0.5, 6.5, 700, 0x3a2a10);
+            }
+        }
+
+        let mut y = TOP + 4.0;
+        self.text("Favoritos", 18.0, y + 8.0, 0.0, 11.0, 600, self.dim());
+        y += 20.0;
+        for (i, p) in m.places.iter().enumerate() {
+            if y + 26.0 > h {
+                break;
+            }
+            if p.name.is_empty() {
+                self.text("Ubicaciones", 18.0, y + 18.0, 0.0, 11.0, 600, self.dim());
+                y += 30.0;
+                continue;
+            }
+            let hot = self.zone(8.0, y, SIDE - 16.0, 26.0, Do::Finder(Cmd::Place(i)));
+            if m.place == Some(i) || hot {
+                self.fill(8.0, y, SIDE - 16.0, 26.0, 6.0, self.fg, if m.place == Some(i) { 0.14 } else { 0.06 });
+            }
+            self.text(p.glyph, 26.0, y + 13.0, 0.5, 15.0, 400, ACCENT);
+            self.fit(&p.name, 42.0, y + 13.0, 0.0, 13.0, 400, self.fg, SIDE - 60.0);
+            y += 27.0;
+        }
+
+        let cy = TOP / 2.0;
+        let back = m.at > 0 || m.base.is_some();
+        for (x, sign, on, d) in [(SIDE + 26.0, "\u{e76b}", back, -1), (SIDE + 56.0, "\u{e76c}", m.at + 1 < m.trail.len(), 1)] {
+            let hot = on && self.zone(x - 14.0, cy - 14.0, 28.0, 28.0, Do::Finder(Cmd::Go(d)));
+            if hot {
+                self.fill(x - 14.0, cy - 14.0, 28.0, 28.0, 7.0, self.fg, 0.09);
+            }
+            self.a = if on { 0.85 } else { 0.28 };
+            self.text(sign, x, cy, 0.5, 13.0, 400, self.fg);
+            self.a = 1.0;
+        }
+        let right = w - 16.0 - FIND;
+        let tools = right - 16.0 - 34.0 - 12.0 - 102.0;
+        self.fit(&m.title, SIDE + 80.0, cy, 0.0, 15.0, 700, self.fg, tools - SIDE - 96.0);
+        self.fill(tools, cy - 14.0, 102.0, 28.0, 7.0, self.fg, 0.07);
+        for (i, (sign, ..)) in MODES.into_iter().enumerate() {
+            let x = tools + 34.0 * i as f32;
+            let hot = self.zone(x, cy - 14.0, 34.0, 28.0, Do::Finder(Cmd::Mode(i)));
+            if m.mode == i || hot {
+                self.fill(x + 2.0, cy - 12.0, 30.0, 24.0, 5.0, self.fg, if m.mode == i { 0.16 } else { 0.06 });
+            }
+            self.text(sign, x + 17.0, cy, 0.5, 14.0, 400, self.fg);
+        }
+        let x = right - 16.0 - 34.0;
+        if self.zone(x, cy - 14.0, 34.0, 28.0, Do::Finder(Cmd::NewFolder)) {
+            self.fill(x, cy - 14.0, 34.0, 28.0, 7.0, self.fg, 0.09);
+        }
+        self.text("\u{e8f4}", x + 17.0, cy, 0.5, 16.0, 400, self.fg);
+
+        let paper = field(self.fg < 0x808080);
+        self.zone(right, cy - 14.0, FIND, 28.0, Do::Finder(Cmd::Find));
+        self.fill(right, cy - 14.0, FIND, 28.0, 7.0, paper, 1.0);
+        self.ring(right, cy - 14.0, FIND, 28.0, 7.0, if l.typing { ACCENT } else { self.fg }, if l.typing { 0.9 } else { 0.1 }, if l.typing { 1.5 } else { 1.0 });
+        self.text("\u{e721}", right + 17.0, cy, 0.5, 12.5, 400, self.dim());
+        if l.typing {
+            self.zone(right + FIND - 28.0, cy - 14.0, 28.0, 28.0, Do::Finder(Cmd::Clear));
+            self.text("\u{e711}", right + FIND - 15.0, cy, 0.5, 9.0, 400, self.dim());
+        } else {
+            self.text("Buscar", right + 32.0, cy, 0.0, 13.0, 400, self.dim());
+        }
+        self.fill(SIDE, TOP - line, w - SIDE, line, 0.0, self.fg, 0.12);
+
+        // Ruta, y a la derecha cuántos hay y cuánto espacio queda.
+        let cy = h - FOOT / 2.0;
+        self.fill(SIDE, h - FOOT, w - SIDE, line, 0.0, self.fg, 0.12);
+        let many = |n: i32, a: &str, b: &str| format!("{n} {}", if n == 1 { a } else { b });
+        let mut said = match m.count {
+            (-1, _) => String::new(),
+            (n, 0) => many(n, "elemento", "elementos"),
+            (n, k) => format!("{k} de {} ", n) + if k == 1 { "seleccionado" } else { "seleccionados" },
+        };
+        if !m.free.is_empty() && !said.is_empty() {
+            said += &format!(", {}", m.free);
+        }
+        self.text(&said, w - 16.0, cy, 1.0, 11.5, 400, self.dim());
+        let end = w - 32.0 - self.mask(&said, 11.5, 400).w as f32 / self.s;
+        let wide: Vec<f32> = m.crumbs.iter().map(|c| self.mask(&c.0, 11.5, 400).w as f32 / self.s + 18.0).collect();
+        // Si no cabe, sobran las carpetas de más arriba.
+        let mut first = 0;
+        while first + 1 < wide.len() && SIDE + 14.0 + wide[first..].iter().sum::<f32>() > end {
+            first += 1;
+        }
+        let mut x = SIDE + 14.0;
+        for (i, (name, _)) in m.crumbs.iter().enumerate().skip(first) {
+            if i > first {
+                self.text("\u{e76c}", x - 9.0, cy, 0.5, 7.0, 400, self.dim());
+            }
+            let hot = self.zone(x - 3.0, cy - 11.0, wide[i] - 12.0, 22.0, Do::Finder(Cmd::Crumb(i)));
+            self.fit(name, x, cy, 0.0, 11.5, 400, if hot { self.fg } else { self.dim() }, end - x);
+            x += wide[i];
+        }
+    }
+}

@@ -148,8 +148,21 @@ pub fn app_of(h: HWND) -> Option<String> {
         if packaged && n > 1 {
             return Some(store(String::from_utf16_lossy(&buf[..n as usize - 1])));
         }
+        if class_is(h, w!("DockitoFinder")) {
+            return Some(explorer());
+        }
         Some(exe)
     }
+}
+
+pub fn class_is(h: HWND, name: PCWSTR) -> bool {
+    let mut buf = [0u16; 32];
+    let n = unsafe { GetClassNameW(h, &mut buf) } as usize;
+    buf[..n] == *unsafe { name.as_wide() }
+}
+
+pub fn explorer() -> String {
+    format!(r"{}\explorer.exe", std::env::var("WINDIR").unwrap_or(r"C:\Windows".into()))
 }
 
 pub fn title(h: HWND) -> String {
@@ -163,6 +176,9 @@ pub fn focus(h: HWND) {
         if IsIconic(h).as_bool() {
             let _ = ShowWindowAsync(h, SW_RESTORE);
         }
+        // Windows solo cede el frente a quien recibió la última entrada: un
+        // movimiento de mouse de cero píxeles cuenta como tal.
+        SendInput(&[INPUT { r#type: INPUT_MOUSE, ..Default::default() }], size_of::<INPUT>() as i32);
         let _ = SetForegroundWindow(h);
     }
 }
@@ -255,8 +271,7 @@ pub fn target(path: &str) -> String {
 
 /// Primer arranque: el Explorador más lo que ya estaba fijado en la barra de Windows.
 pub fn taskbar_pins() -> Vec<String> {
-    let windir = std::env::var("WINDIR").unwrap_or(r"C:\Windows".into());
-    let mut pins = vec![format!(r"{windir}\explorer.exe")];
+    let mut pins = vec![explorer()];
     let folder = dir().with_file_name(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
     for f in fs::read_dir(folder).into_iter().flatten().flatten() {
         let path = f.path().to_string_lossy().into_owned();
@@ -609,6 +624,22 @@ fn autohide(set: Option<bool>) -> bool {
             SHAppBarMessage(ABM_SETSTATE, &mut d);
         }
         SHAppBarMessage(ABM_GETSTATE, &mut d) as u32 & ABS_AUTOHIDE != 0
+    }
+}
+
+pub fn is_ghost(h: HWND) -> bool {
+    unsafe { GetWindowLongPtrW(h, GWL_EXSTYLE) & GHOST == GHOST }
+}
+
+/// Hace que una ventana ajena no se vea ni reciba clics, o la devuelve.
+pub fn ghost(h: HWND, on: bool) {
+    unsafe {
+        let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+        SetWindowLongPtrW(h, GWL_EXSTYLE, if on { ex | GHOST } else { ex });
+        let _ = SetLayeredWindowAttributes(h, COLORREF(0), if on { 0 } else { 255 }, LWA_ALPHA);
+        if !on {
+            SetWindowLongPtrW(h, GWL_EXSTYLE, ex & !GHOST);
+        }
     }
 }
 

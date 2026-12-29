@@ -246,7 +246,7 @@ impl App {
         match h.kind {
             What::Tidy | What::Undo => _ = std::thread::spawn(move || tidy_up(&h)),
             // Ctrl + Enter: verlo en su carpeta.
-            What::File if unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0 => shell::open("explorer.exe", &format!("/select,\"{}\"", h.path)),
+            What::File if unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0 => self.reveal(&h.path),
             _ => self.act(Act::Launch(h.path)),
         }
     }

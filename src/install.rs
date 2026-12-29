@@ -45,6 +45,7 @@ pub fn offer() -> bool {
         _ => return true,
     }
     close_running();
+    close_finders();
     match install(&me, &exe, update) {
         Ok(()) => {
             shell::open(&exe.to_string_lossy(), "");
@@ -110,6 +111,7 @@ pub fn uninstall() {
         return;
     }
     close_running();
+    close_finders();
     shell::restore_taskbar();
     shell::set_autostart(None);
     let _ = fs::remove_file(shortcut());
@@ -122,6 +124,16 @@ pub fn uninstall() {
         let _ = fs::remove_dir_all(dir);
     }
     ask("Dockito se desinstaló.", MB_ICONINFORMATION);
+}
+
+/// Las ventanas de archivos son el mismo .exe, que abierto no se puede reemplazar.
+fn close_finders() {
+    // ponytail: hasta 3 s en total; si alguna no se cierra, la instalación avisa.
+    for _ in 0..30 {
+        let Ok(h) = (unsafe { FindWindowW(w!("DockitoFinder"), None) }) else { return };
+        let _ = unsafe { PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
 }
 
 /// Cierra el dock abierto y espera a que devuelva la barra de Windows.
