@@ -1,0 +1,27 @@
+name: Prueba en Windows
+on:
+  push:
+    branches: [prueba]
+permissions:
+  contents: write
+jobs:
+  prueba:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: v1-${{ hashFiles('Cargo.lock') }}
+      - run: cargo build --release
+      - shell: powershell
+        run: ./prueba.ps1
+      - if: always()
+        shell: bash
+        run: |
+          cd out && git init -q -b resultados && git add -A
+          git -c user.name=prueba -c user.email=prueba@localhost commit -qm resultados
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" resultados
