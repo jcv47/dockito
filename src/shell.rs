@@ -1,8 +1,9 @@
 //! Todo lo que se le pregunta o se le pide a Windows: ventanas, iconos, taskbar.
 
 use crate::draw::{Img, Mask};
-use std::{ffi::c_void, fs, mem::size_of, os::windows::ffi::OsStrExt, path::{Path, PathBuf}};
+use std::{cell::RefCell, ffi::c_void, fs, mem::size_of, os::windows::ffi::OsStrExt, path::{Path, PathBuf}};
 use windows::{
+    Networking::Connectivity::NetworkInformation,
     Win32::{
         Foundation::*,
         Globalization::*,
@@ -169,6 +170,37 @@ pub fn focus(h: HWND) {
 pub fn open(target: &str, args: &str) {
     let (t, a) = (wide(target), wide(args));
     unsafe { ShellExecuteW(None, w!("open"), PCWSTR(t.as_ptr()), PCWSTR(a.as_ptr()), None, SW_SHOWNORMAL) };
+}
+
+thread_local!(static MENU: RefCell<Option<IContextMenu2>> = const { RefCell::new(None) });
+
+/// El mismo menú de clic derecho que da el Explorador: abrir con, copiar,
+/// eliminar, propiedades… Devuelve si se eligió algo.
+pub fn file_menu(owner: HWND, after: HWND, path: &str) -> bool {
+    let run = || unsafe {
+        let menu: IContextMenu = item(path)?.BindToHandler(None, &BHID_SFUIObject).ok()?;
+        let m = CreatePopupMenu().ok()?;
+        let _ = menu.QueryContextMenu(m, 0, 1, 0x7fff, CMF_NORMAL);
+        MENU.set(menu.cast().ok());
+        let mut p = POINT::default();
+        let _ = GetCursorPos(&mut p);
+        let id = TrackPopupMenu(m, TPM_RETURNCMD, p.x, p.y, None, owner, None).0;
+        if id > 0 {
+            // `after` sigue viva cuando la búsqueda se cierra: es la dueña de lo que se abra.
+            let c = CMINVOKECOMMANDINFO { cbSize: size_of::<CMINVOKECOMMANDINFO>() as u32, hwnd: after, lpVerb: PCSTR((id - 1) as usize as *const u8), nShow: SW_SHOWNORMAL.0, ..Default::default() };
+            let _ = menu.InvokeCommand(&c);
+        }
+        MENU.set(None);
+        let _ = DestroyMenu(m);
+        Some(id > 0)
+    };
+    run().unwrap_or(false)
+}
+
+/// "Abrir con" y "Enviar a" se llenan y se dibujan por medio de la ventana dueña.
+pub fn menu_message(msg: u32, wp: WPARAM, lp: LPARAM) -> bool {
+    let menu = MENU.with_borrow(|m| m.clone());
+    menu.is_some_and(|m| unsafe { m.HandleMenuMsg(msg, wp, lp) }.is_ok())
 }
 
 /// Pulsa una combinación de teclas, p. ej. Win+A.
@@ -500,6 +532,16 @@ pub fn battery() -> Option<(u8, bool)> {
     let mut s = SYSTEM_POWER_STATUS::default();
     unsafe { GetSystemPowerStatus(&mut s) }.ok()?;
     (s.BatteryFlag & 128 == 0 && s.BatteryLifePercent <= 100).then_some((s.BatteryLifePercent, s.ACLineStatus == 1))
+}
+
+/// Icono de la red y si hay conexión.
+pub fn network() -> (&'static str, bool) {
+    let Ok(p) = NetworkInformation::GetInternetConnectionProfile() else { return ("\u{e701}", false) };
+    if !p.IsWlanConnectionProfile().unwrap_or(false) {
+        return ("\u{e839}", true); // Por cable.
+    }
+    let bars = p.GetSignalBars().and_then(|b| b.Value()).unwrap_or(5);
+    (match bars { 0 | 1 => "\u{e872}", 2 => "\u{e873}", 3 => "\u{e874}", _ => "\u{e701}" }, true)
 }
 
 /// Si lo que hay bajo el mouse es esta ventana (lo transparente no cuenta).
