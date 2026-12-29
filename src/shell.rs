@@ -8,7 +8,7 @@ use windows::{
         Globalization::*,
         Graphics::{Dwm::*, Gdi::*},
         Storage::{EnhancedStorage::*, FileSystem::WIN32_FIND_DATAW, Packaging::Appx::GetApplicationUserModelId},
-        System::{Com::*, Registry::*, SystemInformation::GetLocalTime, Threading::*},
+        System::{Com::*, Power::*, Registry::*, SystemInformation::{GetLocalTime, GetSystemTimeAsFileTime}, Threading::*},
         UI::{Controls::Dialogs::*, Input::KeyboardAndMouse::*, Shell::{Common::COMDLG_FILTERSPEC, PropertiesSystem::*, *}, WindowsAndMessaging::*},
     },
     core::*,
@@ -326,9 +326,11 @@ pub fn text(lines: &[(&str, f32, i32)]) -> Mask {
         let mut rows = vec![];
         let (mut w, mut h) = (1, 1);
         for &(s, px, weight) in lines {
+            // Los símbolos de Windows ocupan la zona privada de Unicode.
+            let face = if s.starts_with(|c| ('\u{e000}'..='\u{f8ff}').contains(&c)) { w!("Segoe MDL2 Assets") } else { w!("Segoe UI") };
             let font = CreateFontW(
                 -(px * K as f32).round() as i32, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, 0, w!("Segoe UI"),
+                CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, 0, face,
             );
             let s: Vec<u16> = s.encode_utf16().take(120).collect();
             let old = SelectObject(probe, font.into());
@@ -416,6 +418,25 @@ pub fn clock() -> (String, String) {
         let s = |b: &[u16], n: i32| String::from_utf16_lossy(&b[..(n - 1).max(0) as usize]);
         (s(&a, n), s(&b, m))
     }
+}
+
+/// Ahora, en las unidades de WinRT (100 ns desde 1601).
+pub fn now() -> i64 {
+    let t = unsafe { GetSystemTimeAsFileTime() };
+    (t.dwHighDateTime as i64) << 32 | t.dwLowDateTime as i64
+}
+
+/// Carga de la batería y si está enchufada. Nada en un PC de escritorio.
+pub fn battery() -> Option<(u8, bool)> {
+    let mut s = SYSTEM_POWER_STATUS::default();
+    unsafe { GetSystemPowerStatus(&mut s) }.ok()?;
+    (s.BatteryFlag & 128 == 0 && s.BatteryLifePercent <= 100).then_some((s.BatteryLifePercent, s.ACLineStatus == 1))
+}
+
+/// Si lo que hay bajo el mouse es esta ventana (lo transparente no cuenta).
+pub fn under_mouse(h: HWND) -> bool {
+    let mut p = POINT::default();
+    unsafe { GetCursorPos(&mut p).is_ok() && WindowFromPoint(p) == h }
 }
 
 // ---------------------------------------------------------------- registro

@@ -3,6 +3,7 @@
 use crate::{config::{Config, Edge, Pin}, draw::*, glass::Glass, install, shell::{self, wide}, update};
 mod motion;
 mod settings;
+mod top;
 
 use std::{cell::RefCell, collections::HashMap, fs, mem::size_of, path::PathBuf, rc::Rc, time::{Duration, Instant, SystemTime}};
 use windows::{
@@ -18,6 +19,7 @@ use windows::{
 const WM_APPBAR: u32 = WM_APP + 1;
 const WM_SETTINGS: u32 = WM_APP + 2;
 const WM_UPDATE: u32 = WM_APP + 3;
+const WM_MEDIA: u32 = WM_APP + 4;
 
 enum Ev {
     Move(i32, i32),
@@ -35,6 +37,8 @@ enum Ev {
     /// Suceso en la ventana de otra app.
     Notice(u32, HWND),
     Corner(u32),
+    /// Mensaje de la barra superior o su notch, tal cual.
+    Top(HWND, u32, WPARAM, LPARAM),
     /// La búsqueda de actualizaciones terminó.
     Updated,
     /// Mensaje de la ventana de ajustes, tal cual.
@@ -117,7 +121,11 @@ struct App {
     flights: Vec<motion::Flight>,
     closing: Option<motion::Closing>,
     stored: Vec<motion::Stored>,
-    rects: HashMap<isize, RECT>,
+    /// Dónde estaba cada ventana, y si maximizada.
+    rects: HashMap<isize, (RECT, bool)>,
+    top: Option<top::Top>,
+    /// Con qué se creó `top`: rehacerla mueve las ventanas maximizadas.
+    top_made: Option<(String, bool, f32, RECT)>,
     calmed: bool,
     last_minimize: Option<Instant>,
     next_check: Instant,
@@ -187,6 +195,10 @@ impl App {
         }
     }
 
+    fn background(&self) -> u32 {
+        self.cfg.color.unwrap_or(if self.light { 0xf4f4f6 } else { 0x26262a })
+    }
+
     fn hit(&self) -> Option<usize> {
         let half = self.gap() / 2.0;
         self.place().2.iter().position(|&(p, l)| self.mouse >= p - half && self.mouse < p + l + half)
@@ -237,6 +249,7 @@ impl App {
         self.relayout();
         self.appbar();
         self.relayout();
+        self.apply_top();
     }
 
     /// Reconstruye la lista de elementos a partir de lo fijado y las ventanas abiertas.
@@ -306,6 +319,7 @@ impl App {
         if resized {
             self.relayout();
         }
+        self.check_top();
     }
 
     /// Devuelve si cambió de tamaño.
@@ -468,7 +482,7 @@ impl App {
     // ------------------------------------------------------------ animación y dibujo
 
     fn hidden_goal(&self) -> bool {
-        self.cfg.auto_hide && self.settings.is_none() && !self.hover && self.press.is_none() && self.bounce.is_empty()
+        self.cfg.auto_hide && !self.hover && self.press.is_none() && self.sliding.is_none()
     }
 
     /// Avanza la animación. Devuelve si hay que seguir dibujando cuadros.
@@ -485,10 +499,10 @@ impl App {
         }
         let mut busy = toward(&mut self.grow, if self.hover || demo { 1.0 } else { 0.0 }, 0.13);
         // Un respiro antes de esconderse, por si el mouse solo se salió un momento.
-        let waiting = self.hidden_goal() && self.left_at.elapsed() < Duration::from_millis(500);
+        let waiting = self.hidden_goal() && self.left_at.elapsed() < Duration::from_millis(150);
         if !waiting {
             let goal = if self.hidden_goal() { 1.0 } else { 0.0 };
-            busy |= toward(&mut self.hide, goal, 0.18);
+            busy |= toward(&mut self.hide, goal, 0.15);
         }
         self.dirty |= busy || !self.bounce.is_empty();
         busy || !self.bounce.is_empty() || (waiting && self.hide < 1.0)
@@ -520,12 +534,14 @@ impl App {
         let (thick, margin, dpi) = (self.thick(), self.margin(), self.dpi);
         let slide = self.slide();
         let map = |p, plen, q, qlen| self.map(p, plen, q, qlen);
-        let bg = self.cfg.color.unwrap_or(if self.light { 0xf4f4f6 } else { 0x26262a });
+        let bg = self.background();
         let fg = ink(bg);
 
         // Franja casi invisible hasta el borde: tirar el mouse contra el borde
         // cuenta como estar sobre el dock, y lo hace aparecer si está escondido.
-        c.rrect(map(start, len, slide, margin.max(2.0)), 0.0, 0, 0.005, 0.0);
+        // Escondido, solo la última fila: más alto estorbaría a la app de debajo.
+        let edge = if self.hide > 0.0 { 2.0 } else { margin.max(2.0) };
+        c.rrect(map(start, len, slide, edge), 0.0, 0, 0.005, 0.0);
         let bar = map(start, len, margin, thick);
         let radius = self.cfg.radius * dpi;
         c.rrect(bar, radius, bg, self.cfg.opacity, 0.0);
@@ -592,13 +608,16 @@ impl App {
         let Some((dc, bmp, px)) = shell::dib(size.cx, size.cy) else { return };
         let px = unsafe { std::slice::from_raw_parts_mut(px, (size.cx * size.cy) as usize) };
         let mut c = Canvas { w: size.cx, h: size.cy, px };
-        c.rrect(Rect { x: 0.0, y: 0.0, w, h }, 0.0, 0, 0.005, 0.0);
+        // Con el dock escondido no se ve ni tapa nada: solo responde el borde.
+        let away = self.cfg.auto_hide && !self.corner_hot;
+        let x = if away { w - 3.0 } else { 0.0 };
+        c.rrect(Rect { x, y: 0.0, w: w - x, h }, 0.0, 0, 0.005, 0.0);
         if roomy || self.corner_hot {
             let r = Rect { x: 4.0 * d, y: 0.0, w: 14.0 * d, h: h - if roomy { self.margin() } else { 6.0 * d } };
             c.rrect(r, 7.0 * d, if self.corner_hot { 0x0a84ff } else { bg }, self.cfg.opacity.max(if self.corner_hot { 0.9 } else { 0.0 }), 0.0);
             c.rrect(r, 7.0 * d, if fg < 0x808080 { 0xffffff } else { 0xb0b0b8 }, 0.35, d.max(1.0));
             c.rrect(Rect { x: 10.0 * d, y: r.h * 0.3, w: 2.0 * d, h: r.h * 0.4 }, d, if self.corner_hot { 0xffffff } else { fg }, 0.8, 0.0);
-        } else {
+        } else if !away {
             c.rrect(Rect { x: w - 4.0 * d, y: h - 24.0 * d, w: 2.0 * d, h: 18.0 * d }, d, 0x909096, 0.7, 0.0);
         }
         update_layered(hwnd, POINT { x: scr.right - size.cx, y: bottom - size.cy }, size, dc);
@@ -653,7 +672,10 @@ impl App {
                     self.act(Act::Launch(self.items[i].path.clone()));
                 }
             }
-            Ev::Menu => self.menu(),
+            Ev::Menu => {
+                self.menu();
+                self.check_hover();
+            }
             Ev::Drop(files) => {
                 for f in files {
                     self.act(Act::Pin(shell::resolve(&f)));
@@ -663,6 +685,7 @@ impl App {
             // A mitad de un arrastre no se relee nada: pisaría el valor en curso.
             Ev::Tick if self.sliding.is_some() => {}
             Ev::Tick => {
+                self.check_hover();
                 if self.cfg.update && Instant::now() >= self.next_check {
                     self.next_check = Instant::now() + Duration::from_secs(6 * 3600);
                     update::check(self.hwnd, WM_UPDATE);
@@ -686,12 +709,13 @@ impl App {
             Ev::Fullscreen(on) => {
                 self.fullscreen = on;
                 self.dirty = true;
-                for h in [Some(self.hwnd), self.glass.as_ref().map(|g| g.hwnd), self.corner].into_iter().flatten() {
+                for h in [Some(self.hwnd), self.glass.as_ref().map(|g| g.hwnd), self.corner].into_iter().flatten().chain(self.top_windows()) {
                     let _ = unsafe { ShowWindow(h, if on { SW_HIDE } else { SW_SHOWNOACTIVATE }) };
                 }
             }
             Ev::Relayout => {
                 self.docked = None;
+                self.top_made = None;
                 self.apply();
             }
             Ev::OpenSettings => self.open_settings(),
@@ -711,7 +735,16 @@ impl App {
                 }
                 self.asked_update = false;
             }
+            Ev::Top(h, msg, wp, lp) => self.top_event(h, msg, wp, lp),
             Ev::Settings(msg, wp, lp) => self.settings_event(msg, wp, lp),
+        }
+    }
+
+    /// Windows no siempre avisa de que el mouse se fue (con un menú abierto,
+    /// por ejemplo), y el dock se quedaría a la vista.
+    fn check_hover(&mut self) {
+        if self.hover && self.press.is_none() && !shell::under_mouse(self.hwnd) {
+            self.handle(Ev::Leave);
         }
     }
 
@@ -969,6 +1002,16 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             push(Ev::Corner(msg));
             return LRESULT(0);
         }
+        if class[..n] == *w!("DockitoBarra").as_wide() {
+            match msg {
+                WM_MOUSEMOVE => track_leave(h),
+                WM_MOUSELEAVE | WM_LBUTTONUP | WM_MOUSEWHEEL | WM_TIMER | WM_MEDIA => {}
+                WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
+                _ => return DefWindowProcW(h, msg, wp, lp),
+            }
+            push(Ev::Top(h, msg, wp, lp));
+            return LRESULT(0);
+        }
         if class[..n] != *w!("Dockito").as_wide() {
             return DefWindowProcW(h, msg, wp, lp); // La ventana de vidrio no hace nada.
         }
@@ -1037,7 +1080,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(),
+            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
@@ -1081,7 +1124,8 @@ pub fn run() {
             }
             let dt = last.elapsed().as_secs_f32().min(0.05);
             last = Instant::now();
-            busy = app.step(dt) | app.fly();
+            busy = app.step(dt) | app.fly() | app.step_top(dt);
+            app.draw_top();
             if app.dirty {
                 app.render();
             }
@@ -1098,6 +1142,7 @@ pub fn run() {
         }
 
         app.uncalm();
+        app.top = None;
         let mut d = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: hwnd, ..Default::default() };
         SHAppBarMessage(ABM_REMOVE, &mut d);
         shell::restore_taskbar();
