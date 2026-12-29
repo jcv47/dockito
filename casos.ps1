@@ -19,34 +19,28 @@ $bmp = New-Object Drawing.Bitmap 200,150; $g = [Drawing.Graphics]::FromImage($bm
 $lista = { param($n) & $log "$n : $((Get-ChildItem $desc -Recurse -File | % { $_.FullName.Substring($desc.Length + 1) + ' ' + $_.Length }) -join ' | ')" }
 Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`ntema = oscuro" -Encoding utf8
 
+
+$ram = { param($n) $p.Refresh(); & $log "$n : RAM $([int]($p.WorkingSet64/1MB)) MB, privada $([int]($p.PrivateMemorySize64/1MB)) MB" }
+$gl = New-Object Drawing.Bitmap 400,60; $g = [Drawing.Graphics]::FromImage($gl); $g.Clear('White'); $ft = New-Object Drawing.Font 'Segoe MDL2 Assets',28
+$x = 0; foreach ($c in 0xE872,0xE873,0xE874,0xE701,0xE839,0xE8DE,0xE7A7) { $g.DrawString([string][char]$c, $ft, [Drawing.Brushes]::Black, $x, 5); $x += 55 }; $gl.Save("$pwd\out\40-simbolos.png")
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 4
-[T]::Save('00-barra')
-& $busca 'pdf de ayer' '01-pdf-ayer'; & $k '{ESC}'
-& $busca 'videos mas grandes en descargas' '02-videos'; & $k '{ESC}'
-& $busca 'cuantas fotos tengo' '03-cuantas'; & $k '{ESC}'
-& $busca 'cuanto espacio me queda' '04-espacio'; & $k '{ESC}'
-& $busca 'excel' '05-excel'; & $k '{DOWN 10}' 400; [T]::Save('06-excel-abajo')
+& $ram 'recien abierto'
 $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-[T]::Move([int]($b.Width / 2), 400); [X.K]::Wheel(120); [X.K]::Wheel(120); Start-Sleep -Milliseconds 400; [T]::Save('07-rueda')
-[X.K]::Right(); Start-Sleep 2; [T]::Save('08-menu'); & $k '{ESC}'; & $k '{ESC}'
-Start-Service WSearch -ErrorAction SilentlyContinue; Set-Service WSearch -StartupType Manual; Start-Service WSearch
+[T]::Move(($b.Width - 208), 14); Start-Sleep -Milliseconds 300; [T]::Click(); Start-Sleep 3; [T]::Save('01-red-clic'); & $log "delante: $([T]::At(($b.Width - 150), ($b.Height - 200)))"
+& $k '{ESC}'
+Set-Service WSearch -StartupType Manual; Start-Service WSearch
+& $busca 'pdf de ayer' '02-a-medias'; & $k '{ESC}'; & $ram 'tras buscar'
 $con = { param($w) $c = New-Object -ComObject ADODB.Connection; $c.Open("Provider=Search.CollatorDSO;Extended Properties='Application=Windows';"); $r = $c.Execute("SELECT TOP 9 System.ItemUrl, System.Size FROM SYSTEMINDEX WHERE $w"); $r.GetString(2, -1, '|', ' ; ', '') }
-for ($t = 0; $t -lt 80; $t += 4) { Start-Sleep 4; try { $u = & $con "SCOPE='file:' AND CONTAINS(System.Search.Contents, '`"factura*`"')"; & $log "indice a los $t s: $u"; break } catch { $e = "$_" } }
-& $log "ultimo error del indice: $e"
-$iso = (Get-Date).AddDays(-2).ToString('yyyy-MM-dd 05:00:00')
-foreach ($w in "SCOPE='file:' AND System.ItemType <> 'Directory' AND (System.FileExtension = '.pdf' OR System.FileExtension = '.mp4') AND System.DateModified >= '$iso' ORDER BY System.Size DESC", "SCOPE='file:$($desc.Replace('\','/'))' AND System.Size >= 100000") { try { & $log "$w => $(& $con $w)" } catch { & $log "$w => ERROR $_" } }
+for ($t = 0; $t -lt 90; $t += 5) { Start-Sleep 5; try { $u = & $con "SCOPE='file:' AND CONTAINS(System.FileName, '`"pelicula*`"')"; & $log "indice a los $t s: $u"; break } catch {} }
+Start-Sleep 5
+$a = (Get-Date).Date.AddDays(-1).ToUniversalTime().ToString('yyyy-MM-dd HH:mm:00'); $h = (Get-Date).Date.ToUniversalTime().ToString('yyyy-MM-dd HH:mm:00')
+$no = "System.ItemType <> 'Directory'"
+foreach ($w in "SCOPE='file:' AND $no AND (System.FileExtension = '.pdf') AND System.DateModified >= '$a' AND System.DateModified < '$h' ORDER BY System.DateModified DESC", "SCOPE='file:$($desc.Replace('\','/'))' AND $no AND (System.FileExtension = '.mp4' OR System.FileExtension = '.mkv') ORDER BY System.Size DESC", "SCOPE='file:' AND $no AND System.Size >= 100000 AND System.Size <= 1000000 ORDER BY System.DateModified DESC", "SCOPE='file:' AND CONTAINS(System.FileName, '`"trabajo*`"')") { try { & $log "$w => $(& $con $w)" } catch { & $log "$w => ERROR $_" } }
 & $busca 'pdf de ayer' '11-pdf-ayer'; & $k '{ESC}'
-& $busca 'videos mas grandes en descargas' '12-videos'; & $k '{ESC}'
-& $busca 'que diga factura' '13-contenido'; & $k 'x' 10; & $k '{ESC}'
-& $busca 'archivos que digan factura' '14-contenido'; & $k '{ESC}'
-& $lista 'antes'
-& $busca 'ordenar descargas' '20-ordenar'; & $k '{ENTER}' 1500; [T]::Save('21-pregunta')
-& $lista 'sin aceptar'
-& $k '{ENTER}' 3000; [T]::Save('22-ordenado'); & $lista 'ordenado'
-& $busca 'deshacer' '23-deshacer'; & $k '{ENTER}' 1500; [T]::Save('24-deshecho'); & $k '{ENTER}'
-& $lista 'deshecho'; & $log "carpetas: $((Get-ChildItem $desc -Directory).Name -join ',') notas: $(Test-Path "$cfg\ordenado.txt")"
+& $busca 'videos mas grandes en descargas' '12-videos'; & $k '^{ENTER}' 3000; [T]::Save('13-en-carpeta')
+& $busca 'archivos de mas de 100kb' '14-tamano'; & $k '{ESC}'
+& $busca 'trabajo' '15-carpeta'; & $k '{ESC}'
+& $busca 'clip' '16-clip' 2000; [T]::Move([int]($b.Width / 2), 312); Start-Sleep -Milliseconds 300; [X.K]::Right(); Start-Sleep 2; & $k 's' 1500; [T]::Save('17-submenu'); & $k '{ESC}'; & $k '{ESC}'; & $k '{ESC}'; & $k '{ESC}'
+& $ram 'tras el menu'
 [T]::Move(($b.Width - 1), 300); Start-Sleep 1
-$p.Refresh(); $c0 = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 10; $p.Refresh()
-& $log "CPU en 10 s: $($p.TotalProcessorTime.TotalMilliseconds - $c0) ms  RAM $([int]($p.WorkingSet64/1MB)) MB privada $([int]($p.PrivateMemorySize64/1MB)) MB  vivo $(-not $p.HasExited)"
-# Icono de red: a la izquierda de los ajustes rapidos.
-[T]::Move(($b.Width - 220), 14); Start-Sleep 1; [T]::Save('30-red-encima')
+$c0 = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 10; $p.Refresh(); & $log "CPU en 10 s: $($p.TotalProcessorTime.TotalMilliseconds - $c0) ms, vivo $(-not $p.HasExited)"
