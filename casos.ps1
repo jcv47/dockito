@@ -8,14 +8,14 @@ $cierra = { [void][T]::PostMessage([T]::FindWindow('Dockito', [NullString]::Valu
 & $ico 'inicio' ref,'out\r.txt'
 Invoke-WebRequest https://github.com/jcv47/dockito/releases/download/v0.7.0/dockito.exe -OutFile viejo.exe -UseBasicParsing
 & $pon 'no' 'completa' 0
-& $abre ./viejo.exe; & $ico '0.7.0 reservando'; & $cierra; & $ico '0.7.0 cerrado'
-& $abre ./target/release/dockito.exe; & $ico 'NUEVO reservando'; [T]::Save('1-reserva')
-& $pon 'si'; & $ico 'ocultando'; & $pon 'no'; & $ico 'reservando 2'
-& $pon 'si' 'completa' 1300; & $pon 'no' 'completa' 1300; & $pon 'si' 'completa' 1300; & $pon 'no'; & $ico 'cambios rapidos'
-./target/release/examples/iconos.exe mover ico20 15 3; Start-Sleep 1; & $ico 'movido a mano en 15,3'
-& $pon 'si'; & $ico 'ocultando tras mover'; & $pon 'no'; & $ico 'reservando tras mover'
-& $pon 'no' 'no'; & $ico 'sin barra de arriba'; & $pon 'no'; & $ico 'con barra de arriba'
-"x" > "$d\nuevo.txt"; Start-Sleep 1; & $pon 'si'; & $pon 'no'; & $ico 'con uno nuevo'
-& $cierra; & $ico 'cerrado'; & $abre ./target/release/dockito.exe; & $ico 'abierto otra vez'
-Set-DisplayResolution -Width 1280 -Height 720 -Force; Start-Sleep 5; & $ico 'a 720'; Set-DisplayResolution -Width 1920 -Height 1080 -Force; Start-Sleep 6; & $ico 'de vuelta a 1080'
-[T]::Save('2-final'); $c0 = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 8; $p.Refresh(); & $log "CPU en 8 s: $($p.TotalProcessorTime.TotalMilliseconds - $c0) ms, privada $([int]($p.PrivateMemorySize64/1MB)) MB"
+& $abre ./viejo.exe; & $ico '0.7.0 reservando'
+$p = Start-Process ./target/release/dockito.exe '--actualizado' -PassThru; Start-Sleep 7; & $ico 'ACTUALIZADO encima'
+& $pon 'si'; & $ico 'ocultando'; & $pon 'no'; & $ico 'reservando'; [T]::Save('1-reserva')
+./target/release/examples/iconos.exe mover ico20 15 3; Start-Sleep 1; & $ico 'movido a 15,3'
+& $cierra; & $ico 'cerrado'
+Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' AutoRestartShell 0
+Stop-Process -Name explorer -Force; Start-Sleep 2
+$p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5; & $log "dock sin escritorio, vivo: $(-not $p.HasExited)"
+Start-Process explorer.exe; Start-Sleep 10; & $ico 'el escritorio llega despues'; [T]::Save('2-tarde')
+Stop-Process -Name explorer -Force; Start-Sleep 1; Start-Process explorer.exe; Start-Sleep 10; & $ico 'explorer reiniciado con el dock abierto'
+$p.Refresh(); $c0 = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 6; $p.Refresh(); & $log "CPU en 6 s: $($p.TotalProcessorTime.TotalMilliseconds - $c0) ms, privada $([int]($p.PrivateMemorySize64/1MB)) MB"
