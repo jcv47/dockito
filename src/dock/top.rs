@@ -15,15 +15,15 @@ const BLACK: u32 = 0x000000;
 const WHITE: u32 = 0xf5f5f7;
 const GRAY: u32 = 0x98989f;
 
-struct Pane {
-    hwnd: HWND,
+pub struct Pane {
+    pub hwnd: HWND,
     dc: HDC,
     bmp: HBITMAP,
     px: *mut u32,
-    size: SIZE,
+    pub size: SIZE,
     zones: Vec<(Rect, Do)>,
-    mouse: (f32, f32),
-    dirty: bool,
+    pub mouse: (f32, f32),
+    pub dirty: bool,
 }
 
 pub struct Top {
@@ -61,9 +61,9 @@ struct Look {
 }
 
 impl Pane {
-    fn new(w: f32, h: f32) -> Option<Self> {
+    pub fn new(class: PCWSTR, w: f32, h: f32) -> Option<Self> {
         let size = SIZE { cx: w as i32, cy: h as i32 };
-        let hwnd = create_window(w!("DockitoBarra"), WS_EX_LAYERED).ok()?;
+        let hwnd = create_window(class, WS_EX_LAYERED).ok()?;
         let Some((dc, bmp, px)) = shell::dib(size.cx, size.cy) else {
             let _ = unsafe { DestroyWindow(hwnd) };
             return None;
@@ -71,11 +71,11 @@ impl Pane {
         Some(Self { hwnd, dc, bmp, px, size, zones: vec![], mouse: (-1.0, -1.0), dirty: true })
     }
 
-    fn hit(&self) -> Option<(Rect, Do)> {
+    pub fn hit(&self) -> Option<(Rect, Do)> {
         self.zones.iter().rfind(|(r, _)| inside(r, self.mouse)).cloned()
     }
 
-    fn paint(&mut self, app: &App, texts: &mut Texts, fg: u32, at: POINT, rows: i32, draw: impl FnOnce(&mut Ui)) {
+    pub fn paint(&mut self, app: &App, texts: &mut Texts, fg: u32, at: POINT, rows: i32, draw: impl FnOnce(&mut Ui)) {
         self.dirty = false;
         // Solo las primeras filas, si con eso basta: la ventana se ajusta a ellas.
         let (w, h) = (self.size.cx, rows.min(self.size.cy));
@@ -104,7 +104,7 @@ impl Drop for Pane {
 
 impl Ui<'_> {
     /// Texto recortado con puntos suspensivos si no cabe en `max`.
-    fn fit(&mut self, t: &str, x: f32, cy: f32, align: f32, size: f32, weight: i32, rgb: u32, max: f32) {
+    pub fn fit(&mut self, t: &str, x: f32, cy: f32, align: f32, size: f32, weight: i32, rgb: u32, max: f32) {
         let w = self.mask(t, size, weight).w as f32 / self.s;
         if w <= max {
             return self.text(t, x, cy, align, size, weight, rgb);
@@ -268,6 +268,9 @@ impl Ui<'_> {
             let rgb = if plugged { 0x30d158 } else if level <= 20 { 0xff453a } else { self.fg };
             self.fill(bx + 2.0, cy - 3.5, 18.0 * level as f32 / 100.0, 7.0, 1.5, rgb, 1.0);
         }
+        x -= 40.0;
+        hover(self, x, 36.0, Do::Search);
+        self.text("\u{e721}", x + 18.0, cy, 0.5, 13.5, 400, self.fg);
     }
 }
 
@@ -286,7 +289,7 @@ impl App {
         if mode == "no" {
             return;
         }
-        let bar = if mode == "completa" { Pane::new((scr.right - scr.left) as f32, BAR * s) } else { None };
+        let bar = if mode == "completa" { Pane::new(w!("DockitoBarra"), (scr.right - scr.left) as f32, BAR * s) } else { None };
         if let Some(b) = &bar {
             let rc = RECT { bottom: scr.top + b.size.cy, ..scr };
             let mut d = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: b.hwnd, uEdge: ABE_TOP, rc, ..Default::default() };
@@ -296,7 +299,7 @@ impl App {
             }
         }
         // Después de la franja: entre ventanas siempre visibles, la última queda encima.
-        let Some(island) = Pane::new(AREA.0 * s, AREA.1 * s) else { return };
+        let Some(island) = Pane::new(w!("DockitoBarra"), AREA.0 * s, AREA.1 * s) else { return };
         let glass = if bar.is_some() && self.cfg.blur { Glass::new().ok() } else { None };
         // Múltiplo de 4: la versión pequeña es un cuarto.
         let media = Media::new(island.hwnd, WM_MEDIA, (24.0 * s).ceil() as u32 * 4);
@@ -430,6 +433,7 @@ impl App {
                 Some((_, Do::Media(cmd))) => t.media.send(cmd),
                 Some((r, Do::Seek)) => t.media.send(Cmd::Seek(((p.mouse.0 - r.x) / r.w).clamp(0.0, 1.0))),
                 Some((_, Do::Keys(k))) => shell::keys(k),
+                Some((_, Do::Search)) => self.toggle_search(),
                 _ => {}
             },
             _ => {} // WM_MEDIA: basta con redibujar.

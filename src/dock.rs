@@ -3,6 +3,7 @@
 use crate::{config::{Config, Edge, Pin}, draw::*, glass::Glass, install, shell::{self, wide}, update};
 mod motion;
 mod settings;
+mod spot;
 mod top;
 
 use std::{cell::RefCell, collections::HashMap, fs, mem::size_of, path::PathBuf, rc::Rc, time::{Duration, Instant, SystemTime}};
@@ -20,6 +21,7 @@ const WM_APPBAR: u32 = WM_APP + 1;
 const WM_SETTINGS: u32 = WM_APP + 2;
 const WM_UPDATE: u32 = WM_APP + 3;
 const WM_MEDIA: u32 = WM_APP + 4;
+const WM_FOUND: u32 = WM_APP + 5;
 
 enum Ev {
     Move(i32, i32),
@@ -39,6 +41,10 @@ enum Ev {
     Corner(u32),
     /// Mensaje de la barra superior o su notch, tal cual.
     Top(HWND, u32, WPARAM, LPARAM),
+    /// Alt + Espacio.
+    Search,
+    /// Mensaje de la ventana de búsqueda, tal cual.
+    Spot(u32, WPARAM, LPARAM),
     /// La búsqueda de actualizaciones terminó.
     Updated,
     /// Mensaje de la ventana de ajustes, tal cual.
@@ -132,6 +138,9 @@ struct App {
     top: Option<top::Top>,
     /// Con qué se creó `top`: rehacerla mueve las ventanas maximizadas.
     top_made: Option<(String, bool, f32, RECT)>,
+    spot: Option<spot::Spot>,
+    /// Se crea la primera vez que se busca y queda dormido.
+    finder: Option<crate::find::Finder>,
     calmed: bool,
     last_minimize: Option<Instant>,
     next_check: Instant,
@@ -250,6 +259,13 @@ impl App {
                 self.corner = create_window(w!("DockitoEsquina"), WS_EX_LAYERED).ok();
             }
         }
+        unsafe {
+            let _ = UnregisterHotKey(Some(self.hwnd), 1);
+            if self.cfg.search_key {
+                // Si otra app ya usa ese atajo, se queda ella con él.
+                let _ = RegisterHotKey(Some(self.hwnd), 1, MOD_ALT | MOD_NOREPEAT, VK_SPACE.0 as u32);
+            }
+        }
         self.clock_text = Default::default();
         self.refresh();
         self.relayout();
@@ -305,7 +321,7 @@ impl App {
         let same = items.len() == self.items.len()
             && items.iter().zip(&self.items).all(|(a, b)| a.kind == b.kind && a.path == b.path && a.wins.len() == b.wins.len());
         // `active` = última ventana ajena al dock que tuvo el foco.
-        if fg != self.hwnd && fg != self.active {
+        if fg != self.hwnd && fg != self.active && self.spot.as_ref().is_none_or(|s| s.pane.hwnd != fg) {
             self.active = fg;
             self.dirty = true;
         }
@@ -698,7 +714,7 @@ impl App {
                     update::check(self.hwnd, WM_UPDATE);
                 }
                 // La versión nueva entra cuando nadie está usando el dock.
-                let idle = !self.hover && self.settings.is_none() && self.flights.is_empty();
+                let idle = !self.hover && self.settings.is_none() && self.spot.is_none() && self.flights.is_empty();
                 if idle && matches!(update::state(), update::State::Ready(_)) {
                     self.restart_updated(false);
                 }
@@ -739,6 +755,10 @@ impl App {
                 }
                 self.asked_update = false;
             }
+            // En un juego o un video a pantalla completa no debe saltar encima.
+            Ev::Search if self.fullscreen => {}
+            Ev::Search => self.toggle_search(),
+            Ev::Spot(msg, wp, lp) => self.spot_event(msg, wp, lp),
             Ev::Top(h, msg, wp, lp) => self.top_event(h, msg, wp, lp),
             Ev::Settings(msg, wp, lp) => self.settings_event(msg, wp, lp),
         }
@@ -778,6 +798,26 @@ impl App {
     fn check_hover(&mut self) {
         if self.hover && self.press.is_none() && !shell::under_mouse(self.hwnd) {
             self.handle(Ev::Leave);
+        }
+    }
+
+    /// Las teclas de la búsqueda pasan por aquí: unas mueven la selección y el
+    /// resto llega al campo de texto, que luego se vuelve a dibujar.
+    fn dispatch(&self, msg: &MSG) {
+        if msg.message == WM_KEYDOWN && self.spot.as_ref().is_some_and(|s| s.edit == msg.hwnd) {
+            QUEUE.with_borrow_mut(|q| q.push(Ev::Spot(msg.message, msg.wParam, msg.lParam)));
+            // El campo no trae Ctrl+A.
+            if VIRTUAL_KEY(msg.wParam.0 as u16) == VK_A && unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0 {
+                unsafe { SendMessageW(msg.hwnd, windows::Win32::UI::Controls::EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1))) };
+                return;
+            }
+            if [VK_UP, VK_DOWN, VK_TAB, VK_RETURN, VK_ESCAPE].contains(&VIRTUAL_KEY(msg.wParam.0 as u16)) {
+                return;
+            }
+        }
+        unsafe {
+            let _ = TranslateMessage(msg);
+            DispatchMessageW(msg);
         }
     }
 
@@ -1045,6 +1085,19 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             push(Ev::Top(h, msg, wp, lp));
             return LRESULT(0);
         }
+        if class[..n] == *w!("DockitoBuscar").as_wide() {
+            match msg {
+                WM_MOUSEMOVE => track_leave(h),
+                WM_LBUTTONUP | WM_TIMER | WM_COMMAND | WM_ACTIVATE => {}
+                WM_SETFOCUS => {
+                    let _ = GetWindow(h, GW_CHILD).and_then(|edit| SetFocus(Some(edit)));
+                    return LRESULT(0);
+                }
+                _ => return DefWindowProcW(h, msg, wp, lp),
+            }
+            push(Ev::Spot(msg, wp, lp));
+            return LRESULT(0);
+        }
         if class[..n] != *w!("Dockito").as_wide() {
             return DefWindowProcW(h, msg, wp, lp); // La ventana de vidrio no hace nada.
         }
@@ -1068,6 +1121,8 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             WM_SETTINGCHANGE if lp.0 != 0 && PCWSTR(lp.0 as *const u16).as_wide() == w!("ImmersiveColorSet").as_wide() => push(Ev::Relayout),
             WM_SETTINGS => push(Ev::OpenSettings),
             WM_UPDATE => push(Ev::Updated),
+            WM_HOTKEY => push(Ev::Search),
+            WM_FOUND => push(Ev::Spot(msg, wp, lp)),
             WM_APPBAR if wp.0 as u32 == ABN_FULLSCREENAPP => push(Ev::Fullscreen(lp.0 != 0)),
             // Al apagar no hay más bucle de mensajes: se restaura aquí mismo.
             WM_ENDSESSION if wp.0 != 0 => shell::restore_taskbar(),
@@ -1113,7 +1168,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None,
+            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
@@ -1143,22 +1198,23 @@ pub fn run() {
                 if !GetMessageW(&mut msg, None, 0, 0).as_bool() {
                     break;
                 }
-                DispatchMessageW(&msg);
+                app.dispatch(&msg);
                 last = Instant::now();
             }
             while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
                 if msg.message == WM_QUIT {
                     break 'main;
                 }
-                DispatchMessageW(&msg);
+                app.dispatch(&msg);
             }
             for ev in QUEUE.take() {
                 app.handle(ev);
             }
             let dt = last.elapsed().as_secs_f32().min(0.05);
             last = Instant::now();
-            busy = app.step(dt) | app.fly() | app.step_top(dt);
+            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt);
             app.draw_top();
+            app.draw_spot();
             if app.dirty {
                 app.render();
             }

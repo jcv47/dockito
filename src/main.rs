@@ -7,11 +7,15 @@ mod draw;
 #[cfg(windows)]
 mod dock;
 #[cfg(windows)]
+mod find;
+#[cfg(windows)]
 mod glass;
 #[cfg(windows)]
 mod install;
 #[cfg(windows)]
 mod media;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod query;
 #[cfg(windows)]
 mod shell;
 #[cfg(windows)]

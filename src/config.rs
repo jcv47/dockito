@@ -35,6 +35,7 @@ pub struct Config {
     pub desktop: bool,
     pub effect: String,
     pub top: String,
+    pub search_key: bool,
     pub update: bool,
     pub pins: Vec<Pin>,
 }
@@ -62,6 +63,7 @@ impl Default for Config {
             desktop: true,
             effect: "genie".into(),
             top: "completa".into(),
+            search_key: true,
             update: true,
             pins: vec![],
         }
@@ -129,6 +131,7 @@ impl Config {
             "escritorio" => flag(&mut self.desktop, v),
             "animacion" if ["genie", "escala", "no"].contains(&v) => self.effect = v.into(),
             "barra_superior" if ["completa", "notch", "no"].contains(&v) => self.top = v.into(),
+            "atajo_buscar" => flag(&mut self.search_key, v),
             "actualizar" => flag(&mut self.update, v),
             "app" if !v.is_empty() => {
                 // `|` no puede aparecer en una ruta de Windows.
@@ -172,12 +175,13 @@ impl Config {
              etiquetas = {}\ninicio = {}\npapelera = {}\nreloj = {}\n\
              # Botón para ver el escritorio, en la esquina inferior derecha\nescritorio = {}\n\n\
              # Al minimizar: genie | escala | no\nanimacion = {}\n\
-             # Barra de arriba con notch para la música: completa | notch | no\nbarra_superior = {}\nactualizar = {}\n\n\
+             # Barra de arriba con notch para la música: completa | notch | no\nbarra_superior = {}\n\
+             # Alt + Espacio abre la búsqueda\natajo_buscar = {}\nactualizar = {}\n\n\
              # Apps fijadas, en orden. Icono propio opcional: app = C:\\ruta\\app.exe | C:\\iconos\\app.png\n",
             self.size, self.zoom, self.spacing, self.theme, self.opacity, self.radius, self.margin,
             b(self.blur), b(self.auto_hide), b(self.reserve), b(self.hide_taskbar),
             b(self.labels), b(self.start), b(self.trash), b(self.clock), b(self.desktop),
-            self.effect, self.top, b(self.update),
+            self.effect, self.top, b(self.search_key), b(self.update),
         );
         for p in &self.pins {
             s += &match &p.icon {
