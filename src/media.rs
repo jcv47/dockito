@@ -1,0 +1,202 @@
+//! Lo que está sonando, según Windows (el mismo dato que usan las teclas
+//! multimedia): Spotify, navegadores, reproductores… Un hilo duerme hasta que
+//! Windows avisa de un cambio, lo lee y lo deja en `state`.
+
+use crate::{draw::{Img, Shot}, shell};
+use std::{sync::{Arc, Mutex, mpsc::{Receiver, Sender, channel}}, thread, time::{Duration, Instant}};
+use windows::{
+    Foundation::TypedEventHandler,
+    Graphics::Imaging::*,
+    Media::Control::{GlobalSystemMediaTransportControlsSession as Session, GlobalSystemMediaTransportControlsSessionManager as Manager, GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status},
+    Storage::Streams::IRandomAccessStreamReference,
+    Win32::{Foundation::*, System::Com::*, UI::WindowsAndMessaging::PostMessageW},
+    core::*,
+};
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Cmd {
+    Refresh,
+    Toggle,
+    Next,
+    Previous,
+    /// Ir a este punto, de 0 a 1.
+    Seek(f32),
+    Quit,
+}
+
+pub struct Song {
+    pub title: String,
+    pub artist: String,
+    pub playing: bool,
+    /// Carátula, y la misma en pequeño.
+    pub art: Option<(Img, Img)>,
+    /// Segundos. `length` = 0 si la app no lo dice (una radio, un directo).
+    pub length: f32,
+    position: f32,
+    at: Instant,
+}
+
+impl Song {
+    pub fn position(&self) -> f32 {
+        let run = if self.playing { self.at.elapsed().as_secs_f32() } else { 0.0 };
+        (self.position + run).clamp(0.0, self.length)
+    }
+}
+
+pub struct Media {
+    tx: Sender<Cmd>,
+    state: Arc<Mutex<Option<Arc<Song>>>>,
+}
+
+impl Media {
+    /// `n`: tamaño de la carátula. Con cada cambio envía `msg` a `hwnd`.
+    pub fn new(hwnd: HWND, msg: u32, n: u32) -> Self {
+        let (tx, rx) = channel();
+        let state = Arc::new(Mutex::new(None));
+        let (out, send, hwnd) = (state.clone(), tx.clone(), hwnd.0 as isize);
+        thread::spawn(move || {
+            let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+            let publish = |song: Option<Song>| {
+                if let Ok(mut s) = out.lock() {
+                    *s = song.map(Arc::new);
+                }
+                let _ = unsafe { PostMessageW(Some(HWND(hwnd as *mut _)), msg, WPARAM(0), LPARAM(0)) };
+            };
+            // Si Windows no lo ofrece, simplemente no hay música que mostrar.
+            let _ = listen(&send, &rx, n, publish);
+        });
+        Self { tx, state }
+    }
+
+    pub fn song(&self) -> Option<Arc<Song>> {
+        self.state.lock().ok()?.clone()
+    }
+
+    pub fn send(&self, cmd: Cmd) {
+        let _ = self.tx.send(cmd);
+    }
+}
+
+impl Drop for Media {
+    fn drop(&mut self) {
+        self.send(Cmd::Quit);
+    }
+}
+
+fn listen(tx: &Sender<Cmd>, rx: &Receiver<Cmd>, n: u32, publish: impl Fn(Option<Song>)) -> Result<()> {
+    fn ping<A: RuntimeType + 'static, B: RuntimeType + 'static>(tx: &Sender<Cmd>) -> TypedEventHandler<A, B> {
+        let tx = tx.clone();
+        TypedEventHandler::new(move |_, _| {
+            let _ = tx.send(Cmd::Refresh);
+            Ok(())
+        })
+    }
+    let manager = Manager::RequestAsync()?.join()?;
+    manager.SessionsChanged(&ping(tx))?;
+    manager.CurrentSessionChanged(&ping(tx))?;
+    // Sesiones a las que ya se está atento, con sus avisos.
+    let mut known: Vec<(Session, [i64; 3])> = vec![];
+    let mut cmd = Cmd::Refresh;
+    loop {
+        let live: Vec<Session> = manager.GetSessions().map(|v| v.into_iter().collect()).unwrap_or_default();
+        known.retain(|(s, t)| {
+            let keep = live.contains(s);
+            if !keep {
+                let _ = s.RemoveMediaPropertiesChanged(t[0]);
+                let _ = s.RemovePlaybackInfoChanged(t[1]);
+                let _ = s.RemoveTimelinePropertiesChanged(t[2]);
+            }
+            keep
+        });
+        for s in &live {
+            if !known.iter().any(|k| k.0 == *s) {
+                // Si la app se cerró justo ahora, estos fallan: ya habrá otro aviso.
+                let on = |r: Result<i64>| r.unwrap_or_default();
+                let tokens = [on(s.MediaPropertiesChanged(&ping(tx))), on(s.PlaybackInfoChanged(&ping(tx))), on(s.TimelinePropertiesChanged(&ping(tx)))];
+                known.push((s.clone(), tokens));
+            }
+        }
+        let playing = |s: &Session| s.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).is_ok_and(|s| s == Status::Playing);
+        // Manda lo que suena; si nada suena, lo último que eligió Windows.
+        let session = live.iter().find(|s| playing(s)).cloned().or_else(|| manager.GetCurrentSession().ok());
+        if let Some(s) = &session {
+            let _ = match cmd {
+                Cmd::Toggle => s.TryTogglePlayPauseAsync().map(drop),
+                Cmd::Next => s.TrySkipNextAsync().map(drop),
+                Cmd::Previous => s.TrySkipPreviousAsync().map(drop),
+                Cmd::Seek(k) => s.GetTimelineProperties().and_then(|t| s.TryChangePlaybackPositionAsync((t.EndTime()?.Duration as f32 * k) as i64)).map(drop),
+                _ => Ok(()),
+            };
+        }
+        publish(session.and_then(|s| read(&s, playing(&s), n).ok()));
+        cmd = match rx.recv() {
+            Ok(Cmd::Quit) | Err(_) => return Ok(()),
+            Ok(c) => c,
+        };
+        // Al cambiar de canción llegan varios avisos juntos: basta con leer una vez.
+        if cmd == Cmd::Refresh {
+            thread::sleep(Duration::from_millis(60));
+            while let Ok(c) = rx.try_recv() {
+                match c {
+                    Cmd::Quit => return Ok(()),
+                    Cmd::Refresh => {}
+                    c => {
+                        cmd = c;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn read(s: &Session, playing: bool, n: u32) -> Result<Song> {
+    let p = s.TryGetMediaPropertiesAsync()?.join()?;
+    let secs = |t: Result<windows::Foundation::TimeSpan>| t.map_or(0.0, |t| t.Duration as f64 / 1e7);
+    let (mut length, mut position) = (0.0, 0.0);
+    if let Ok(t) = s.GetTimelineProperties() {
+        length = secs(t.EndTime());
+        position = secs(t.Position());
+        // La posición es de cuando la app la informó, que pudo ser hace rato.
+        let since = t.LastUpdatedTime().map_or(0.0, |u| (shell::now() - u.UniversalTime) as f64 / 1e7);
+        if playing && (0.0..86400.0).contains(&since) {
+            position += since;
+        }
+    }
+    let title = p.Title()?.to_string();
+    Ok(Song {
+        title: if title.is_empty() { "Sin título".into() } else { title },
+        artist: p.Artist().unwrap_or_default().to_string(),
+        playing,
+        art: p.Thumbnail().and_then(|t| art(&t, n)).ok(),
+        length: length as f32,
+        position: position as f32,
+        at: Instant::now(),
+    })
+}
+
+/// Carátula recortada en cuadrado, con las esquinas redondeadas.
+fn art(source: &IRandomAccessStreamReference, n: u32) -> Result<(Img, Img)> {
+    let d = BitmapDecoder::CreateAsync(&source.OpenReadAsync()?.join()?)?.join()?;
+    let (w, h) = (d.PixelWidth()?.max(1), d.PixelHeight()?.max(1));
+    let k = n as f64 / w.min(h) as f64;
+    let (sw, sh) = (((w as f64 * k).round() as u32).max(n), ((h as f64 * k).round() as u32).max(n));
+    let t = BitmapTransform::new()?;
+    t.SetScaledWidth(sw)?;
+    t.SetScaledHeight(sh)?;
+    t.SetInterpolationMode(BitmapInterpolationMode::Fant)?;
+    t.SetBounds(BitmapBounds { X: (sw - n) / 2, Y: (sh - n) / 2, Width: n, Height: n })?;
+    let px = d
+        .GetPixelDataTransformedAsync(BitmapPixelFormat::Bgra8, BitmapAlphaMode::Premultiplied, &t, ExifOrientationMode::IgnoreExifOrientation, ColorManagementMode::DoNotColorManage)?
+        .join()?
+        .DetachPixelData()?;
+    let px: Vec<u32> = px.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect();
+    if px.len() != (n * n) as usize {
+        return Err(E_FAIL.into());
+    }
+    let mut big = Shot { w: n as i32, h: n as i32, px };
+    let mut small = big.half().half();
+    big.round(n as f32 * 0.16);
+    small.round(small.w as f32 * 0.22);
+    Ok((Img { n: big.w, px: big.px }, Img { n: small.w, px: small.px }))
+}
