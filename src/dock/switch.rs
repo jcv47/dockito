@@ -17,15 +17,23 @@ const NEXT: usize = 2;
 const PREV: usize = 3;
 const SAME: usize = 4;
 const CANCEL: usize = 5;
+pub const START: usize = 6;
 
 /// Windows no cede Alt + Tab como atajo normal: hay que tomar la tecla antes de
 /// que le llegue. Va en su propio hilo, que duerme: así escribir nunca espera
-/// por el dock. Solo mira combinaciones con Alt; el resto pasa de largo.
+/// por el dock. Solo mira combinaciones con Alt y la tecla Windows sola; el
+/// resto pasa de largo.
 #[derive(Default)]
 pub struct Keys(Option<u32>);
 
 static DOCK: AtomicIsize = AtomicIsize::new(0);
 static OPEN: AtomicBool = AtomicBool::new(false);
+/// Qué teclas se toman: Alt + Tab y la tecla Windows.
+static TABS: AtomicBool = AtomicBool::new(false);
+static WIN: AtomicBool = AtomicBool::new(false);
+/// La tecla Windows está pulsada, y ninguna otra desde entonces.
+static ALONE: AtomicBool = AtomicBool::new(false);
+static HELD: AtomicBool = AtomicBool::new(false);
 
 impl Keys {
     fn set(&mut self, dock: HWND, on: bool) {
@@ -53,7 +61,30 @@ impl Keys {
 unsafe extern "system" fn pressed(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
         let k = &*(lp.0 as *const KBDLLHOOKSTRUCT);
-        if code >= 0 && k.flags.contains(LLKHF_ALTDOWN) {
+        let down = [WM_KEYDOWN, WM_SYSKEYDOWN].contains(&(wp.0 as u32));
+        if code >= 0 && WIN.load(Relaxed) && k.dwExtraInfo != shell::OURS {
+            let win = VIRTUAL_KEY(k.vkCode as u16);
+            if win != VK_LWIN && win != VK_RWIN {
+                if down {
+                    ALONE.store(false, Relaxed);
+                }
+            } else if down {
+                if !HELD.swap(true, Relaxed) {
+                    ALONE.store(true, Relaxed);
+                }
+            } else {
+                HELD.store(false, Relaxed);
+                if ALONE.swap(false, Relaxed) {
+                    let _ = PostMessageW(Some(HWND(DOCK.load(Relaxed) as *mut _)), WM_HOTKEY, WPARAM(START), LPARAM(0));
+                    // Con otra tecla de por medio, al soltarla no se abre el menú de Windows.
+                    let key = |vk, flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, dwFlags: flags, dwExtraInfo: shell::OURS, ..Default::default() } } };
+                    let none = VIRTUAL_KEY(0xe8);
+                    SendInput(&[key(none, KEYBD_EVENT_FLAGS(0)), key(none, KEYEVENTF_KEYUP), key(win, KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY)], size_of::<INPUT>() as i32);
+                    return LRESULT(1);
+                }
+            }
+        }
+        if code >= 0 && TABS.load(Relaxed) && k.flags.contains(LLKHF_ALTDOWN) {
             let held = |k: VIRTUAL_KEY| GetAsyncKeyState(k.0 as i32) < 0;
             let id = match VIRTUAL_KEY(k.vkCode as u16) {
                 VK_TAB if held(VK_SHIFT) => PREV,
@@ -67,7 +98,7 @@ unsafe extern "system" fn pressed(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT 
             };
             // Con Control es otro atajo de Windows, o AltGr.
             if id != 0 && !held(VK_CONTROL) {
-                if [WM_KEYDOWN, WM_SYSKEYDOWN].contains(&(wp.0 as u32)) {
+                if down {
                     let _ = PostMessageW(Some(HWND(DOCK.load(Relaxed) as *mut _)), WM_HOTKEY, WPARAM(id), LPARAM(0));
                 }
                 return LRESULT(1);
@@ -97,8 +128,11 @@ impl App {
     /// En un juego o a pantalla completa Alt + Tab vuelve a ser el de Windows:
     /// el panel no puede dibujarse encima, y ahí no se toca el teclado.
     pub fn hotkeys(&mut self) {
-        let on = self.cfg.switch && !self.fullscreen && self.game.is_none();
-        self.keys.set(self.hwnd, on);
+        let free = !self.fullscreen && self.game.is_none();
+        let (tabs, win) = (free && self.cfg.switch, free && self.cfg.menu && self.cfg.menu_key);
+        TABS.store(tabs, Relaxed);
+        WIN.store(win, Relaxed);
+        self.keys.set(self.hwnd, tabs || win);
     }
 
     pub fn hotkey(&mut self, id: usize) {

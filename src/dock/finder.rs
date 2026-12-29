@@ -639,7 +639,7 @@ impl Finder {
                     texts.clear();
                 }
                 let fg = ink(self.paper());
-                let mut ui = Ui { c: Canvas { w, h, px }, s: self.s.get(), texts: &mut texts, zones: vec![], mouse: m.mouse, cfg: &self.cfg, fg, card: 0, y: 0.0, a: 1.0 };
+                let mut ui = Ui { c: Canvas { w, h, px }, s: self.s.get(), texts: &mut texts, zones: vec![], mouse: m.mouse, cfg: &self.cfg, fg, card: 0, veil: 1.0, y: 0.0, a: 1.0 };
                 let look = Look { active: GetForegroundWindow() == self.hwnd, zoomed: IsZoomed(self.hwnd).as_bool(), typing: IsWindowVisible(self.edit).as_bool(), side: if self.light { 0xeaeaee } else { 0x2a2a2d } };
                 ui.finder(&m, w as f32 / self.s.get(), h as f32 / self.s.get(), &look);
                 let zones = ui.zones;
@@ -957,7 +957,7 @@ impl Ui<'_> {
             if m.place == Some(i) || hot {
                 self.fill(8.0, y, SIDE - 16.0, 26.0, 6.0, self.fg, if m.place == Some(i) { 0.14 } else { 0.06 });
             }
-            self.text(p.glyph, 26.0, y + 13.0, 0.5, 15.0, 400, ACCENT);
+            self.text(p.glyph, 26.0, y + 13.0, 0.5, 15.0, 400, accent());
             self.fit(&p.name, 42.0, y + 13.0, 0.0, 13.0, 400, self.fg, SIDE - 60.0);
             y += 27.0;
         }
@@ -994,7 +994,7 @@ impl Ui<'_> {
         let paper = field(self.fg < 0x808080);
         self.zone(right, cy - 14.0, FIND, 28.0, Do::Finder(Cmd::Find));
         self.fill(right, cy - 14.0, FIND, 28.0, 7.0, paper, 1.0);
-        self.ring(right, cy - 14.0, FIND, 28.0, 7.0, if l.typing { ACCENT } else { self.fg }, if l.typing { 0.9 } else { 0.1 }, if l.typing { 1.5 } else { 1.0 });
+        self.ring(right, cy - 14.0, FIND, 28.0, 7.0, if l.typing { accent() } else { self.fg }, if l.typing { 0.9 } else { 0.1 }, if l.typing { 1.5 } else { 1.0 });
         self.text("\u{e721}", right + 17.0, cy, 0.5, 12.5, 400, self.dim());
         if l.typing {
             self.zone(right + FIND - 28.0, cy - 14.0, 28.0, 28.0, Do::Finder(Cmd::Clear));

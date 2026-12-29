@@ -1,22 +1,26 @@
 //! Búsqueda en medio de la pantalla, como Spotlight. Lo que se escribe va a un
 //! campo de texto de Windows que no se ve (así funcionan solas las tildes, pegar,
-//! deshacer…) y aquí se dibuja lo que contiene.
+//! deshacer…) y aquí se dibuja lo que contiene. El menú Inicio es esta misma
+//! ventana con más cosas debajo (ver `start`).
 
-use super::{settings::*, top::Pane, *};
+use super::{liquid::{AIR, Liquid}, settings::*, start::Home, top::Pane, *};
 use crate::tidy;
 use crate::find::{Finder, Found, Hit, Kind as What, MAX};
 use windows::Win32::{Graphics::Gdi::ScreenToClient, UI::Controls::{EM_GETSEL, EM_LIMITTEXT, EM_SETSEL}};
 
 const W: f32 = 640.0;
 const FIELD: f32 = 56.0;
-const LINE: f32 = 48.0;
-/// Aire alrededor, para la sombra.
-const AIR: f32 = 26.0;
+pub const LINE: f32 = 48.0;
 const FULL: f32 = FIELD + MAX as f32 * LINE + 9.0;
 
 pub struct Spot {
     pub pane: Pane,
-    glass: Option<Glass>,
+    liquid: Liquid,
+    at: POINT,
+    /// El resto del menú Inicio, si es eso lo que se abrió.
+    pub home: Option<Home>,
+    /// Resultados que caben a la vez.
+    max: usize,
     pub edit: HWND,
     texts: Texts,
     found: Found,
@@ -35,7 +39,7 @@ pub struct Spot {
 }
 
 impl Spot {
-    fn text(&self) -> String {
+    pub fn text(&self) -> String {
         let mut buf = [0u16; 256];
         let n = unsafe { GetWindowTextW(self.edit, &mut buf) };
         String::from_utf16_lossy(&buf[..n as usize])
@@ -43,7 +47,7 @@ impl Spot {
 
     /// Corre la lista lo justo para que se vea lo elegido.
     fn reveal(&mut self) {
-        self.first = self.first.clamp((self.sel + 1).saturating_sub(MAX), self.sel);
+        self.first = self.first.clamp((self.sel + 1).saturating_sub(self.max), self.sel);
     }
 
     /// Alto que piden los resultados. Mientras faltan por llegar no se encoge:
@@ -55,17 +59,41 @@ impl Spot {
         };
         if self.found.done { full } else { full.max(self.height) }
     }
+
+    fn rows(&self, dpi: f32) -> i32 {
+        if self.home.is_some() { self.pane.size.cy } else { ((self.height + 2.0 * AIR) * dpi).ceil() as i32 }
+    }
+
+    /// Al aparecer sube los últimos píxeles.
+    fn place(&self, dpi: f32) -> POINT {
+        POINT { y: self.at.y + ((1.0 - self.shown).powi(2) * 14.0 * dpi) as i32, ..self.at }
+    }
+
+    fn present(&mut self, dpi: f32) {
+        self.pane.alpha = self.shown;
+        self.pane.show(self.place(dpi), self.rows(dpi));
+    }
 }
 
 impl App {
     /// Abre la búsqueda, o la cierra si ya estaba.
     pub fn toggle_search(&mut self) {
-        if self.spot.is_some() {
+        if self.spot.as_ref().is_some_and(|s| s.home.is_none()) {
             return self.close_search(true);
         }
+        let (scr, dpi) = (Self::screen(), self.dpi);
+        let size = SIZE { cx: ((W + 2.0 * AIR) * dpi) as i32, cy: ((FULL + 2.0 * AIR) * dpi) as i32 };
+        // Un poco por encima del centro, como en el Mac, y con sitio para todos los resultados.
+        let y = scr.top + ((scr.bottom - scr.top) as f32 * 0.3 - AIR * dpi) as i32;
+        self.open_spot(POINT { x: (scr.left + scr.right - size.cx) / 2, y: y.min(scr.bottom - size.cy).max(scr.top) }, size, MAX, None);
+    }
+
+    pub fn open_spot(&mut self, at: POINT, size: SIZE, max: usize, home: Option<Home>) {
         let s = self.dpi;
-        let before = unsafe { GetForegroundWindow() };
-        let Some(pane) = Pane::new(w!("DockitoBuscar"), (W + 2.0 * AIR) * s, (FULL + 2.0 * AIR) * s) else { return };
+        let before = self.spot.as_ref().map(|s| s.before).unwrap_or_else(|| unsafe { GetForegroundWindow() });
+        self.close_panels();
+        let liquid = self.behind(at, size);
+        let Some(pane) = Pane::new(w!("DockitoBuscar"), size.cx as f32, size.cy as f32) else { return };
         let edit = unsafe {
             // Fuera de la vista pero "visible": una ventana oculta no recibe el teclado.
             let style = WS_CHILD | WS_VISIBLE | WINDOW_STYLE(ES_AUTOHSCROLL as u32);
@@ -83,11 +111,10 @@ impl App {
             let _ = GetCursorPos(&mut cursor);
             SetTimer(Some(pane.hwnd), 1, 530, None);
         }
-        let glass = if self.cfg.blur { Glass::new().ok() } else { None };
         self.finder.get_or_insert_with(|| Finder::new(self.hwnd, WM_FOUND, (32.0 * s) as i32)).ask("");
         let hwnd = pane.hwnd;
         self.spot = Some(Spot {
-            pane, glass, edit, texts: Texts::new(), found: Found { done: true, ..Default::default() }, sel: 0, first: 0, enter: false,
+            pane, liquid, at, home, max, edit, texts: Texts::new(), found: Found { done: true, ..Default::default() }, sel: 0, first: 0, enter: false,
             shown: 0.0, height: FIELD, caret: true, cursor, before,
         });
         self.draw_spot();
@@ -95,7 +122,7 @@ impl App {
         let _ = unsafe { SetFocus(Some(edit)) };
     }
 
-    fn close_search(&mut self, give_back: bool) {
+    pub fn close_search(&mut self, give_back: bool) {
         let Some(s) = self.spot.take() else { return };
         let before = s.before;
         // Antes de cerrarla: después ya no somos quien puede ceder el foco.
@@ -106,44 +133,65 @@ impl App {
 
     pub fn step_spot(&mut self, dt: f32) -> bool {
         let Some(s) = &mut self.spot else { return false };
-        let goal = s.goal();
-        let busy = s.shown < 1.0 || s.height != goal;
+        let mut busy = s.shown < 1.0;
         if busy {
-            s.shown = (s.shown + dt / 0.13).min(1.0);
-            s.height += (goal - s.height) * (1.0 - (-dt * 24.0).exp());
-            if (s.height - goal).abs() < 0.4 {
-                s.height = goal;
+            s.shown = (s.shown + dt / 0.14).min(1.0);
+        }
+        if let Some(h) = &mut s.home {
+            let moved = h.step(dt);
+            s.pane.dirty |= moved;
+            busy |= moved;
+        } else {
+            let goal = s.goal();
+            if s.height != goal {
+                s.height += (goal - s.height) * (1.0 - (-dt * 24.0).exp());
+                if (s.height - goal).abs() < 0.4 {
+                    s.height = goal;
+                }
+                (busy, s.pane.dirty) = (true, true);
             }
-            s.pane.dirty = true;
+        }
+        if busy && !s.pane.dirty {
+            s.present(self.dpi);
         }
         busy
     }
 
     pub fn draw_spot(&mut self) {
         let Some(mut s) = self.spot.take_if(|s| s.pane.dirty) else { return };
-        if s.texts.len() > 90 {
+        if s.texts.len() > 400 {
             s.texts.clear();
         }
-        let (scr, dpi) = (Self::screen(), self.dpi);
-        let size = s.pane.size;
-        // Un poco por encima del centro, como en el Mac, y con sitio para todos los resultados.
-        let y = scr.top + ((scr.bottom - scr.top) as f32 * 0.3 - AIR * dpi) as i32;
-        let at = POINT { x: (scr.left + scr.right - size.cx) / 2, y: y.min(scr.bottom - size.cy).max(scr.top) };
+        let dpi = self.dpi;
         let text = s.text();
         let (mut from, mut to) = (0u32, 0u32);
         unsafe { SendMessageW(s.edit, EM_GETSEL, Some(WPARAM(&raw mut from as usize)), Some(LPARAM(&raw mut to as isize))) };
         // Windows cuenta en UTF-16.
         let upto = |n: u32| String::from_utf16_lossy(&text.encode_utf16().take(n as usize).collect::<Vec<_>>());
-        let (from, to) = (upto(from), upto(to));
-        let bg = self.background();
-        let alpha = if s.glass.is_some() { self.cfg.opacity.max(0.85) } else { 0.97 };
-        let rows = ((s.height + 2.0 * AIR) * dpi).ceil() as i32;
-        let look = Look { bg, alpha, height: s.height, shown: s.shown, sel: s.sel, first: s.first, caret: s.caret, done: s.found.done, note: &s.found.note };
-        s.pane.paint(self, &mut s.texts, ink(bg), at, rows, |ui| ui.spot(&text, &from, &to, &s.found.hits, &look));
-        if let Some(g) = &s.glass {
-            let r = Rect { x: at.x as f32 + AIR * dpi, y: at.y as f32 + AIR * dpi, w: W * dpi, h: s.height * dpi };
-            g.place(s.pane.hwnd, r, 18.0 * dpi);
-        }
+        let typed = Typed { text: &text, from: &upto(from), to: &upto(to), caret: s.caret, note: &s.found.note };
+        let list = List { hits: &s.found.hits, sel: s.sel, first: s.first, max: s.max, done: s.found.done };
+        let cards = match &s.home {
+            Some(h) => h.plan.cards.clone(),
+            None => vec![Rect { x: 0.0, y: 0.0, w: W, h: s.height }],
+        };
+        let cards = cards.iter().map(|r| Rect { x: ((r.x + AIR) * dpi).round(), y: ((r.y + AIR) * dpi).round(), w: (r.w * dpi).round(), h: (r.h * dpi).round() }).collect();
+        let (blur, lens, rows) = (self.cfg.glass[0] * dpi, self.crystal(), s.rows(dpi));
+        s.pane.alpha = s.shown;
+        let (at, liquid) = (s.place(dpi), &mut s.liquid);
+        let home = s.home.as_ref();
+        s.pane.paint(self, &mut s.texts, ink(self.background()), at, rows, |ui| {
+            liquid.draw(&mut ui.c, s.at, cards, blur, lens);
+            match home {
+                Some(h) => ui.home(self, h, &typed, &list, &liquid.base),
+                None => {
+                    ui.field(Rect { x: AIR, y: AIR, w: W, h: FIELD }, 21.0, &typed);
+                    if s.height > FIELD + 1.0 {
+                        ui.fill(AIR + 16.0, AIR + FIELD, W - 32.0, 1.0 / ui.s, 0.0, ui.fg, 0.15);
+                        ui.hits(Rect { x: AIR, y: AIR + FIELD + 5.0, w: W, h: s.height - FIELD - 5.0 }, &list);
+                    }
+                }
+            }
+        });
         self.spot = Some(s);
     }
 
@@ -166,6 +214,8 @@ impl App {
                     f.ask(text);
                 }
             }
+            // El menú Inicio tiene algo nuevo que mostrar.
+            WM_FOUND if wp.0 == 1 => {}
             WM_FOUND => {
                 let Some(f) = self.finder.as_ref().map(Finder::found).filter(|f| f.query == s.text().trim()) else { return };
                 if f.query.is_empty() {
@@ -183,7 +233,11 @@ impl App {
             WM_KEYDOWN => {
                 s.caret = true;
                 let n = s.found.hits.len().max(1);
-                match VIRTUAL_KEY(wp.0 as u16) {
+                let key = VIRTUAL_KEY(wp.0 as u16);
+                if s.home.is_some() && s.text().trim().is_empty() && key != VK_ESCAPE {
+                    return self.home_key(key);
+                }
+                match key {
                     VK_DOWN | VK_TAB => s.sel = (s.sel + 1) % n,
                     VK_UP => s.sel = (s.sel + n - 1) % n,
                     VK_ESCAPE => self.close_search(true),
@@ -195,17 +249,24 @@ impl App {
                 }
             }
             WM_MOUSEWHEEL => {
-                let last = s.found.hits.len().saturating_sub(MAX);
-                s.first = if (wp.0 >> 16) as i16 > 0 { s.first.saturating_sub(1) } else { (s.first + 1).min(last) };
-                s.sel = s.sel.clamp(s.first, s.first + MAX - 1);
+                let up = (wp.0 >> 16) as i16 > 0;
+                if let Some(h) = s.home.as_mut().filter(|_| unsafe { GetWindowTextLengthW(s.edit) } == 0) {
+                    return h.scroll(if up { -1 } else { 1 });
+                }
+                let last = s.found.hits.len().saturating_sub(s.max);
+                s.first = if up { s.first.saturating_sub(1) } else { (s.first + 1).min(last) };
+                s.sel = s.sel.clamp(s.first, s.first + s.max - 1);
             }
             WM_MOUSEMOVE => {
                 s.pane.mouse = ((lp.0 as i16) as f32, ((lp.0 >> 16) as i16) as f32);
                 // Windows también avisa si es la ventana la que apareció debajo del mouse.
                 let mut p = POINT::default();
                 let _ = unsafe { GetCursorPos(&mut p) };
-                if p != std::mem::replace(&mut s.cursor, p) && let Some((_, Do::Hit(i))) = s.pane.hit() {
-                    s.sel = i;
+                if p != std::mem::replace(&mut s.cursor, p) {
+                    match s.pane.hit() {
+                        Some((_, Do::Hit(i))) => s.sel = i,
+                        _ => s.home.iter_mut().for_each(|h| h.sel = None),
+                    }
                 }
             }
             WM_LBUTTONUP | WM_RBUTTONUP => {
@@ -213,6 +274,9 @@ impl App {
                 let _ = unsafe { GetCursorPos(&mut p) };
                 let _ = unsafe { ScreenToClient(s.pane.hwnd, &mut p) };
                 s.pane.mouse = (p.x as f32, p.y as f32);
+                if let Some(act) = s.home.as_ref().and_then(|_| s.pane.hit()).map(|h| h.1).filter(|a| !matches!(a, Do::Hit(_))) {
+                    return self.home_click(act, msg == WM_RBUTTONUP);
+                }
                 if let Some((_, Do::Hit(i))) = s.pane.hit() {
                     s.sel = i;
                     let files = s.found.hits.get(i).filter(|h| [What::File, What::App].contains(&h.kind));
@@ -279,75 +343,69 @@ fn tidy_up(h: &Hit) {
     }
 }
 
-struct Look<'a> {
-    bg: u32,
-    alpha: f32,
-    height: f32,
-    shown: f32,
-    sel: usize,
-    first: usize,
-    caret: bool,
-    done: bool,
-    note: &'a str,
+/// Lo escrito. `from` y `to`: lo que queda antes de cada extremo de lo seleccionado.
+pub struct Typed<'a> {
+    pub text: &'a str,
+    pub from: &'a str,
+    pub to: &'a str,
+    pub caret: bool,
+    pub note: &'a str,
+}
+
+pub struct List<'a> {
+    pub hits: &'a [Hit],
+    pub sel: usize,
+    pub first: usize,
+    pub max: usize,
+    pub done: bool,
 }
 
 impl Ui<'_> {
-    /// `from` y `to`: el texto que queda antes de cada extremo de lo seleccionado.
-    fn spot(&mut self, text: &str, from: &str, to: &str, hits: &[Hit], l: &Look) {
-        let (x, y, h) = (AIR, AIR, l.height);
-        self.a = l.shown;
-        for i in 0..11 {
-            let e = 2.0 * i as f32 + 1.0;
-            self.fill(x - e, y - e + 5.0, W + 2.0 * e, h + 2.0 * e - 5.0, 18.0 + e, 0x000000, 0.022);
-        }
-        self.fill(x, y, W, h, 18.0, l.bg, l.alpha);
-        self.ring(x, y, W, h, 18.0, self.fg, 0.14, 1.0);
-
-        let cy = y + FIELD / 2.0;
-        self.text("\u{e721}", x + 30.0, cy, 0.5, 19.0, 400, self.dim());
-        let left = x + 56.0;
-        let note = if l.note.is_empty() || text.is_empty() { 0.0 } else { self.mask(l.note, 13.0, 400).w as f32 / self.s + 16.0 };
-        self.text(l.note, x + W - 24.0, cy, 1.0, 13.0, 400, self.dim());
-        let max = W - 56.0 - 24.0 - note;
-        let width = |ui: &mut Self, t: &str| if t.is_empty() { 0.0 } else { ui.mask(t, 21.0, 400).w as f32 / ui.s };
-        let (a, b) = (width(self, from), width(self, to));
+    /// Campo de búsqueda con letra de tamaño `size`.
+    pub fn field(&mut self, r: Rect, size: f32, t: &Typed) {
+        let (cy, k) = (r.y + r.h / 2.0, size / 21.0);
+        self.text("\u{e721}", r.x + r.h * 0.54, cy, 0.5, size * 0.9, 400, self.dim());
+        let left = r.x + r.h;
+        let note = if t.note.is_empty() || t.text.is_empty() { 0.0 } else { self.mask(t.note, 13.0, 400).w as f32 / self.s + 16.0 };
+        self.text(t.note, r.x + r.w - 24.0, cy, 1.0, 13.0, 400, self.dim());
+        let max = r.w - r.h - 24.0 - note;
+        let width = |ui: &mut Self, t: &str| if t.is_empty() { 0.0 } else { ui.mask(t, size, 400).w as f32 / ui.s };
+        let (a, b) = (width(self, t.from), width(self, t.to));
         // Si no cabe, se ve el final, que es donde se escribe.
         let skip = (b - max).max(0.0);
-        if from != to {
-            self.fill(left + (a - skip).max(0.0), cy - 14.0, b - skip - (a - skip).max(0.0), 28.0, 3.0, ACCENT, 0.45);
+        if t.from != t.to {
+            self.fill(left + (a - skip).max(0.0), cy - 14.0 * k, b - skip - (a - skip).max(0.0), 28.0 * k, 3.0, accent(), 0.45);
         }
-        if text.is_empty() {
-            self.text(tr("Buscar apps, archivos o “pdf de ayer”", "Search apps, files or “yesterday's pdfs”"), left + 2.0, cy, 0.0, 21.0, 400, self.dim());
+        if t.text.is_empty() {
+            self.fit(tr("Buscar apps, archivos o “pdf de ayer”", "Search apps, files or “yesterday's pdfs”"), left + 2.0, cy, 0.0, size, 400, self.dim(), max);
         } else if skip == 0.0 {
-            self.fit(text, left, cy, 0.0, 21.0, 400, self.fg, max);
+            self.fit(t.text, left, cy, 0.0, size, 400, self.fg, max);
         } else {
-            let n = to.chars().count();
+            let n = t.to.chars().count();
             let cut = (n as f32 * skip / b).ceil() as usize + 1;
-            let tail: String = to.chars().skip(cut).collect();
-            self.text(&tail, left + max, cy, 1.0, 21.0, 400, self.fg);
+            let tail: String = t.to.chars().skip(cut).collect();
+            self.text(&tail, left + max, cy, 1.0, size, 400, self.fg);
         }
-        if l.caret && from == to {
-            self.fill(left + b - skip, cy - 13.0, 2.0, 26.0, 1.0, ACCENT, 1.0);
+        if t.caret && t.from == t.to {
+            self.fill(left + b - skip, cy - 13.0 * k, 2.0, 26.0 * k, 1.0, accent(), 1.0);
         }
-        if h <= FIELD + 1.0 {
-            return;
-        }
+    }
 
-        self.fill(x + 16.0, y + FIELD, W - 32.0, 1.0 / self.s, 0.0, self.fg, 0.15);
-        for (i, hit) in hits.iter().enumerate().skip(l.first).take(MAX) {
-            let ty = y + FIELD + 5.0 + (i - l.first) as f32 * LINE;
+    pub fn hits(&mut self, r: Rect, l: &List) {
+        for (i, hit) in l.hits.iter().enumerate().skip(l.first).take(l.max) {
+            let ty = r.y + (i - l.first) as f32 * LINE;
             // Mientras se despliega, cada fila aparece cuando ya cabe.
-            self.a = l.shown * ((y + h - ty - LINE * 0.6) / (LINE * 0.4)).clamp(0.0, 1.0);
+            self.a = ((r.y + r.h - ty - LINE * 0.6) / (LINE * 0.4)).clamp(0.0, 1.0);
             if self.a == 0.0 {
                 break;
             }
-            self.zone(x + 8.0, ty, W - 16.0, LINE, Do::Hit(i));
+            self.zone(r.x + 8.0, ty, r.w - 16.0, LINE, Do::Hit(i));
             let (mut fg, mut dim) = (self.fg, self.dim());
             if i == l.sel {
-                self.fill(x + 8.0, ty + 1.0, W - 16.0, LINE - 2.0, 10.0, ACCENT, 1.0);
+                self.fill(r.x + 8.0, ty + 1.0, r.w - 16.0, LINE - 2.0, 10.0, accent(), 1.0);
                 (fg, dim) = (0xffffff, 0xe0edff);
             }
-            let (mx, my) = (x + 36.0, ty + LINE / 2.0);
+            let (mx, my) = (r.x + 36.0, ty + LINE / 2.0);
             let glyph = match hit.kind {
                 What::Sum => "\u{e8ef}",
                 What::Web => "\u{e774}",
@@ -365,13 +423,18 @@ impl Ui<'_> {
                 None if !l.done && [What::App, What::File].contains(&hit.kind) => {}
                 None => self.text(glyph, mx, my, 0.5, 21.0, 400, fg),
             }
-            self.fit(&hit.name, x + 64.0, my - 9.0, 0.0, 14.5, 400, fg, W - 64.0 - 28.0);
-            self.fit(&hit.detail, x + 64.0, my + 10.0, 0.0, 12.0, 400, dim, W - 64.0 - 28.0);
+            self.fit(&hit.name, r.x + 64.0, my - 9.0, 0.0, 14.5, 400, fg, r.w - 64.0 - 28.0);
+            self.fit(&hit.detail, r.x + 64.0, my + 10.0, 0.0, 12.0, 400, dim, r.w - 64.0 - 28.0);
         }
-        if hits.len() > MAX {
-            let (all, n) = (MAX as f32 * LINE - 8.0, hits.len() as f32);
-            self.a = l.shown;
-            self.fill(x + W - 6.0, y + FIELD + 9.0 + all * l.first as f32 / n, 3.0, all * MAX as f32 / n, 1.5, self.fg, 0.35);
+        self.a = 1.0;
+        self.bar(Rect { h: l.max as f32 * LINE, ..r }, l.first as f32, l.max as f32, l.hits.len() as f32);
+    }
+
+    /// Barra de desplazamiento, si hay más de lo que se ve.
+    pub fn bar(&mut self, r: Rect, first: f32, seen: f32, all: f32) {
+        if all > seen {
+            let h = r.h - 8.0;
+            self.fill(r.x + r.w - 6.0, r.y + 4.0 + h * first / all, 3.0, h * seen / all, 1.5, self.fg, 0.35);
         }
     }
 }
