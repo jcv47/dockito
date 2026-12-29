@@ -128,7 +128,7 @@ impl Ui<'_> {
             self.card(TOPICS.len());
             for (i, t) in TOPICS.iter().enumerate() {
                 let cy = self.y + ROW / 2.0;
-                self.tip(&(t.name, t.hint, Do::Guide(Some(i))), lang, 40.0);
+                self.tip(&(t.name, t.hint, Do::Guide(Some(i))), 40.0);
                 self.fill(SIDE + 38.0, cy - 14.0, 28.0, 28.0, 7.0, t.rgb, 1.0);
                 self.text(t.glyph, SIDE + 52.0, cy, 0.5, 14.0, 400, 0xffffff);
             }
@@ -145,7 +145,7 @@ impl Ui<'_> {
         self.card(t.rows.len());
         for (i, row) in t.rows.iter().enumerate() {
             let cy = self.y + ROW / 2.0;
-            self.tip(row, lang, if n == 0 { 36.0 } else { 0.0 });
+            self.tip(row, if n == 0 { 36.0 } else { 0.0 });
             if n == 0 {
                 self.badge(i, SIDE + 52.0, cy);
             }

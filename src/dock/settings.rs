@@ -439,47 +439,6 @@ impl Ui<'_> {
         self.text(tr("Siguen abiertas aunque no veas su ventana. Las que sí tienen ventana están en el dock.", "Still open even though you see no window. Apps with a window are in the dock."), SIDE + 24.0, H - 22.0, 0.0, 11.5, 400, self.dim());
     }
 
-    fn icon(&mut self, icon: Option<&Img>, cy: f32) {
-        match icon {
-            Some(img) => self.c.image(img, self.px(SIDE + 38.0, cy - 15.0, 30.0, 30.0), 1.0),
-            None => self.fill(SIDE + 38.0, cy - 15.0, 30.0, 30.0, 7.0, self.fg, 0.2),
-        }
-    }
-
-    fn scrollbar(&mut self, top: f32, first: usize, total: usize) {
-        if total > VISIBLE {
-            let h = VISIBLE as f32 * ROW;
-            self.fill(W - 18.0, top + h * first as f32 / total as f32, 4.0, h * VISIBLE as f32 / total as f32, 2.0, self.fg, 0.35);
-        }
-    }
-
-    fn background(&mut self, first: usize, all: &[Back]) {
-        self.title("En segundo plano");
-        if all.is_empty() {
-            self.card(1);
-            self.row("No hay apps en segundo plano.");
-        } else {
-            self.card(all.len().min(VISIBLE));
-        }
-        let top = self.y;
-        for b in all.iter().skip(first).take(VISIBLE) {
-            let cy = self.y + ROW / 2.0;
-            self.icon(b.icon.as_deref(), cy);
-            self.fit(&b.name, SIDE + 80.0, cy - 8.0, 0.0, 14.0, 400, self.fg, 300.0);
-            self.text(&megas(b.mem), SIDE + 80.0, cy + 10.0, 0.0, 11.5, 400, self.dim());
-            self.button("Cerrar", W - 40.0 - 80.0, cy, 80.0, 0xff453a, Do::Quit(b.path.clone(), b.name.clone()));
-            self.y += ROW;
-        }
-        self.scrollbar(top, first, all.len());
-        let sum = match all.len() {
-            0 => String::new(),
-            1 => format!("1 app, {}.", megas(all[0].mem)),
-            n => format!("{n} apps, {} en total.", megas(all.iter().map(|b| b.mem).sum())),
-        };
-        self.text(&sum, SIDE + 24.0, H - 40.0, 0.0, 11.5, 400, self.dim());
-        self.text("Siguen abiertas aunque no veas su ventana. Las que sí tienen ventana están en el dock.", SIDE + 24.0, H - 22.0, 0.0, 11.5, 400, self.dim());
-    }
-
     fn apps(&mut self, first: usize, rows: &[(String, Option<Rc<Img>>)]) {
         self.title(tr("Apps fijadas", "Pinned Apps"));
         self.button(tr("Agregar app…", "Add App…"), W - 24.0 - 120.0, 38.0, 120.0, self.fg, Do::Add);
