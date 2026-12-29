@@ -128,6 +128,7 @@ fn work(rx: &Receiver<String>, n: i32, publish: impl Fn(Found)) {
             }
             None => {}
         }
+        let plain = ask.is_none();
         let smart = ask.filter(|a| a.job.is_none());
         let mut found: Vec<_> = apps.iter().filter_map(|a| Some((score(&a.0, &query)?, a))).collect();
         found.sort();
@@ -172,7 +173,7 @@ fn work(rx: &Receiver<String>, n: i32, publish: impl Fn(Found)) {
             files.retain(|f| !noise(&f.0));
             let more = if files.len() >= COUNTED { "más de " } else { "" };
             let s = if files.len() == 1 { "" } else { "s" };
-            note = format!("{more}{} archivo{s} · {}", files.len(), bytes(files.iter().map(|f| f.1).sum()));
+            note = if files.is_empty() { "ningún archivo".into() } else { format!("{more}{} archivo{s} · {}", files.len(), bytes(files.iter().map(|f| f.1).sum())) };
             if a.count {
                 hits.insert(0, Hit { kind: Kind::Sum, name: note.clone(), detail: "En total. Enter para copiar".into(), path: note.clone(), icon: None });
             }
@@ -182,7 +183,7 @@ fn work(rx: &Receiver<String>, n: i32, publish: impl Fn(Found)) {
                 hits.push(Hit { kind: Kind::File, name, detail: format!("{}  ·  {}", bytes(size), folder_of(&path)), path, icon: None });
             }
         }
-        if hits.is_empty() || smart.is_none() {
+        if hits.is_empty() || plain {
             let path = format!("https://www.google.com/search?q={}", encode(&query));
             hits.push(Hit { kind: Kind::Web, name: format!("Buscar “{query}” en la web"), detail: "Se abre en tu navegador".into(), path, icon: None });
         }
@@ -305,7 +306,7 @@ fn named(query: &str) -> Vec<(String, u64)> {
         return vec![];
     }
     let sql = format!("SCOPE='file:' AND CONTAINS(System.FileName, '{}') ORDER BY System.DateModified DESC", quoted(&words));
-    indexed(100, &sql).unwrap_or_else(|_| walk((0..PLACES.len()).filter_map(folder).collect(), 200, |name, _| score(name, query).is_some()))
+    known(100, &sql).unwrap_or_else(|| walk((0..PLACES.len()).filter_map(folder).collect(), 200, |name, _| score(name, query).is_some()))
 }
 
 /// Archivos que cumplen lo pedido, en orden.
@@ -336,7 +337,7 @@ fn asked(a: &Ask, now: &Now) -> Vec<(String, u64)> {
         sql += &format!(" AND CONTAINS(System.Search.Contents, '{}')", quoted(&a.inside));
     }
     sql += if a.largest { " ORDER BY System.Size DESC" } else { " ORDER BY System.DateModified DESC" };
-    indexed(COUNTED, &sql).unwrap_or_else(|_| {
+    known(COUNTED, &sql).unwrap_or_else(|| {
         if !a.inside.is_empty() {
             return vec![]; // ponytail: el contenido solo se busca con el índice de Windows encendido.
         }
@@ -352,6 +353,12 @@ fn asked(a: &Ask, now: &Now) -> Vec<(String, u64)> {
         found.sort_by_key(|f| -f.0);
         found.into_iter().map(|f| (f.1, f.2)).collect()
     })
+}
+
+/// Lo que sabe el índice. Si no sabe nada puede que esté apagado, a medio hacer
+/// o que no cubra esa carpeta: toca mirar en el disco.
+fn known(top: usize, filter: &str) -> Option<Vec<(String, u64)>> {
+    indexed(top, filter).ok().filter(|v| !v.is_empty())
 }
 
 /// Rutas y tamaños según el índice de búsqueda de Windows.
