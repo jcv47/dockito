@@ -118,8 +118,9 @@ impl App {
         }
         let (scr, dpi) = (Self::screen(), self.dpi);
         let size = s.pane.size;
-        // Queda centrada con todos los resultados a la vista; así el campo no se mueve.
-        let at = POINT { x: (scr.left + scr.right - size.cx) / 2, y: (scr.top + scr.bottom - size.cy) / 2 };
+        // Un poco por encima del centro, como en el Mac, y con sitio para todos los resultados.
+        let y = scr.top + ((scr.bottom - scr.top) as f32 * 0.3 - AIR * dpi) as i32;
+        let at = POINT { x: (scr.left + scr.right - size.cx) / 2, y: y.min(scr.bottom - size.cy).max(scr.top) };
         let text = s.text();
         let (mut from, mut to) = (0u32, 0u32);
         unsafe { SendMessageW(s.edit, EM_GETSEL, Some(WPARAM(&raw mut from as usize)), Some(LPARAM(&raw mut to as isize))) };
@@ -127,9 +128,9 @@ impl App {
         let upto = |n: u32| String::from_utf16_lossy(&text.encode_utf16().take(n as usize).collect::<Vec<_>>());
         let (from, to) = (upto(from), upto(to));
         let bg = self.background();
-        let alpha = if s.glass.is_some() { self.cfg.opacity.max(0.5) } else { 0.97 };
+        let alpha = if s.glass.is_some() { self.cfg.opacity.max(0.85) } else { 0.97 };
         let rows = ((s.height + 2.0 * AIR) * dpi).ceil() as i32;
-        let look = Look { bg, alpha, height: s.height, shown: s.shown, sel: s.sel, caret: s.caret };
+        let look = Look { bg, alpha, height: s.height, shown: s.shown, sel: s.sel, caret: s.caret, done: s.found.done };
         s.pane.paint(self, &mut s.texts, ink(bg), at, rows, |ui| ui.spot(&text, &from, &to, &s.found.hits, &look));
         if let Some(g) = &s.glass {
             let r = Rect { x: at.x as f32 + AIR * dpi, y: at.y as f32 + AIR * dpi, w: W * dpi, h: s.height * dpi };
@@ -231,6 +232,7 @@ struct Look {
     shown: f32,
     sel: usize,
     caret: bool,
+    done: bool,
 }
 
 impl Ui<'_> {
@@ -298,6 +300,8 @@ impl Ui<'_> {
                     let r = self.px(mx - 16.0, my - 16.0, 32.0, 32.0);
                     self.c.image(img, r, self.a);
                 }
+                // Al icono de verdad le falta un instante.
+                None if !l.done && hit.kind != What::Sum => {}
                 None => self.text(glyph, mx, my, 0.5, 21.0, 400, fg),
             }
             self.fit(&hit.name, x + 64.0, my - 9.0, 0.0, 14.5, 400, fg, W - 64.0 - 28.0);

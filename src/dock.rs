@@ -806,6 +806,11 @@ impl App {
     fn dispatch(&self, msg: &MSG) {
         if msg.message == WM_KEYDOWN && self.spot.as_ref().is_some_and(|s| s.edit == msg.hwnd) {
             QUEUE.with_borrow_mut(|q| q.push(Ev::Spot(msg.message, msg.wParam, msg.lParam)));
+            // El campo no trae Ctrl+A.
+            if VIRTUAL_KEY(msg.wParam.0 as u16) == VK_A && unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0 {
+                unsafe { SendMessageW(msg.hwnd, windows::Win32::UI::Controls::EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1))) };
+                return;
+            }
             if [VK_UP, VK_DOWN, VK_TAB, VK_RETURN, VK_ESCAPE].contains(&VIRTUAL_KEY(msg.wParam.0 as u16)) {
                 return;
             }

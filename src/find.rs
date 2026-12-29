@@ -84,7 +84,10 @@ fn work(rx: &Receiver<String>, n: i32, publish: impl Fn(Found)) {
         while let Ok(q) = rx.try_recv() {
             query = q;
         }
-        if listed.is_none_or(|t| query.is_empty() && t.elapsed() > Duration::from_secs(20)) {
+        // Se pone al día de vez en cuando, y si lo que se busca no aparece: puede ser recién instalado.
+        let missing = !query.is_empty() && !apps.iter().any(|a| score(&a.0, &query).is_some());
+        let limit = Duration::from_secs(if missing { 20 } else { 600 });
+        if listed.is_none_or(|t| (missing || query.is_empty()) && t.elapsed() > limit) {
             apps = installed();
             icons.clear();
             listed = Some(Instant::now());
@@ -92,10 +95,6 @@ fn work(rx: &Receiver<String>, n: i32, publish: impl Fn(Found)) {
         if query.is_empty() {
             continue;
         }
-        let mut with_icon = |mut h: Hit| {
-            h.icon = icons.entry(h.path.clone()).or_insert_with(|| shell::icon(&h.path, n, false).map(Arc::new)).clone();
-            h
-        };
         let mut hits = vec![];
         if let Some(v) = calc(&query) {
             hits.push(Hit { kind: Kind::Sum, name: format!("= {v}"), detail: "Enter para copiar".into(), path: v, icon: None });
@@ -103,8 +102,16 @@ fn work(rx: &Receiver<String>, n: i32, publish: impl Fn(Found)) {
         let mut found: Vec<_> = apps.iter().filter_map(|a| Some((score(&a.0, &query)?, a))).collect();
         found.sort();
         hits.extend(found.into_iter().take(4).map(|(_, (name, path))| {
-            with_icon(Hit { kind: Kind::App, name: name.clone(), detail: "Aplicación".into(), path: path.clone(), icon: None })
+            let icon = icons.get(path).cloned().flatten();
+            Hit { kind: Kind::App, name: name.clone(), detail: "Aplicación".into(), path: path.clone(), icon }
         }));
+        // Primero los nombres: sacar un icono por primera vez toma su tiempo.
+        publish(Found { query: query.clone(), hits: hits.clone(), done: false });
+        let mut with_icon = |mut h: Hit| {
+            h.icon = icons.entry(h.path.clone()).or_insert_with(|| shell::icon(&h.path, n, false).map(Arc::new)).clone();
+            h
+        };
+        hits = hits.into_iter().map(|h| if h.kind == Kind::App { with_icon(h) } else { h }).collect();
         publish(Found { query: query.clone(), hits: hits.clone(), done: false });
 
         // Los archivos esperan a una pausa al escribir.
