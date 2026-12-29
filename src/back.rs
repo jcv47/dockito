@@ -34,6 +34,11 @@ fn helper(child: &str, parent: &str) -> bool {
     child.ends_with(WEBVIEW) || child.starts_with(dir) || home(child).is_some_and(|h| Some(h) == home(parent))
 }
 
+/// Lo que es de Windows aunque no viva en su carpeta: Defender, los widgets.
+fn system(path: &str) -> bool {
+    path.contains(r"\windows defender\") || path.contains(r"\windowsapps\microsoftwindows.")
+}
+
 /// Apps sin ninguna ventana. Lo que vive en `windir` es de Windows y no sale.
 pub fn groups(mut procs: Vec<Proc>, windir: &str, me: &str) -> Vec<Group> {
     procs.iter_mut().for_each(|p| p.path = p.path.to_lowercase());
@@ -52,10 +57,13 @@ pub fn groups(mut procs: Vec<Proc>, windir: &str, me: &str) -> Vec<Group> {
     for (i, p) in procs.iter().enumerate() {
         let r = root(i);
         let path = &procs[r].path;
-        if path.starts_with(&windir) || path.ends_with(WEBVIEW) || *path == me.to_lowercase() {
+        if path.starts_with(&windir) || system(path) || path.ends_with(WEBVIEW) || *path == me.to_lowercase() {
             continue;
         }
-        let n = out.iter().position(|g| g.0.path == *path).unwrap_or_else(|| {
+        let n = out.iter().position(|g| {
+            // En una app de la Store, todo lo de su paquete es ella, lo haya abierto quien sea.
+            g.0.path == *path || (path.contains(r"\windowsapps\") && home(path) == home(&g.0.path))
+        }).unwrap_or_else(|| {
             out.push((Group { path: path.clone(), pids: vec![], mem: 0 }, false));
             out.len() - 1
         });
@@ -97,6 +105,10 @@ mod tests {
         // Un padre "más joven" es un número reutilizado; y sin ciclos.
         assert_eq!(list(vec![p(9, 0, steam, true), p(2, 9, web, false)]), [("steamwebhelper.exe".into(), vec![2])]);
         assert_eq!(list(vec![p(2, 2, steam, false)]).len(), 1);
+        // La Terminal abierta: su consola la lanza Windows, pero cerrarla la tumbaría.
+        let term = |exe: &str| format!(r"C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_1\{exe}");
+        assert_eq!(list(vec![p(2, 1, &term("OpenConsole.exe"), false), p(3, 1, &term("WindowsTerminal.exe"), true)]), []);
+        assert_eq!(list(vec![p(2, 1, r"C:\ProgramData\Microsoft\Windows Defender\Platform\4\MpDefenderSession.exe", false)]), []);
         // WebView2 va con quien lo abrió, y si es de Windows no se muestra.
         assert_eq!(list(vec![p(1, 0, r"C:\Windows\SystemApps\s\SearchHost.exe", false), p(2, 1, r"C:\Program Files (x86)\Microsoft\EdgeWebView\msedgewebview2.exe", false)]), []);
     }
