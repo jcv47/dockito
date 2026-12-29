@@ -1,0 +1,8 @@
+pantalla 1024x768 windows 10.0.26100.0
+con ajustes ya hechos no salta: True
+antes: 
+clic: cambiar_apps = no
+clic: cambiar_apps = si
+config.ini
+iconos.txt
+taskbar-original
