@@ -155,7 +155,7 @@ fn work(rx: &Receiver<String>, n: i32, publish: impl Fn(Found)) {
             Err(RecvTimeoutError::Timeout) => {}
         }
         // Los accesos directos ya están entre las apps.
-        let noise = |p: &str| p.ends_with(".lnk") || p.contains(r"\AppData\") || p.contains(r"\$Recycle.Bin\");
+        let noise = |p: &str| p.ends_with(".lnk") || p.contains(r"\.") || p.contains(r"\node_modules\") || p.contains(r"\AppData\") || p.contains(r"\$Recycle.Bin\");
         let name_of = |p: &str| Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned());
         let folder_of = |p: &str| Path::new(p).parent().unwrap_or(Path::new("")).to_string_lossy().into_owned();
         let mut files: Vec<_> = named(&query).into_iter().filter_map(|(p, _)| {
