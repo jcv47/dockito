@@ -212,7 +212,6 @@ impl App {
         if self.cfg.top == "no" {
             return;
         }
-        let Some(island) = Pane::new(AREA.0 * s, AREA.1 * s) else { return };
         let bar = if self.cfg.top == "completa" { Pane::new((scr.right - scr.left) as f32, BAR * s) } else { None };
         if let Some(b) = &bar {
             let rc = RECT { bottom: scr.top + b.size.cy, ..scr };
@@ -222,6 +221,8 @@ impl App {
                 SHAppBarMessage(ABM_SETPOS, &mut d);
             }
         }
+        // Después de la franja: entre ventanas siempre visibles, la última queda encima.
+        let Some(island) = Pane::new(AREA.0 * s, AREA.1 * s) else { return };
         let glass = if bar.is_some() && self.cfg.blur { Glass::new().ok() } else { None };
         // Múltiplo de 4: la versión pequeña es un cuarto.
         let media = Media::new(island.hwnd, WM_MEDIA, (24.0 * s).ceil() as u32 * 4);
