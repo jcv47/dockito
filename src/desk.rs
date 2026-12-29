@@ -114,19 +114,28 @@ mod win {
                 save(&known);
             }
             let _ = ack.send(());
-            let mut end = Instant::now() + Duration::from_millis(2500);
+            // Al encender el PC el dock puede llegar antes que el escritorio: se
+            // le espera, y cada icono va a donde quedó la última vez.
+            // ponytail: si se va la luz, vale lo anotado en el último cambio.
+            let mut late = before.is_none();
+            let ours = ours || late;
+            let mut end = Instant::now() + Duration::from_millis(if late { 60_000 } else { 2500 });
             while Instant::now() < end {
-                match rx.recv_timeout(Duration::from_millis(80)) {
+                match rx.recv_timeout(Duration::from_millis(if late { 500 } else { 80 })) {
                     // Otro cambio seguido: lo anotado antes del primero sigue valiendo.
                     Ok(ack) => {
                         let _ = ack.send(());
-                        end = Instant::now() + Duration::from_millis(2500);
+                        end = end.max(Instant::now() + Duration::from_millis(2500));
                     }
                     Err(RecvTimeoutError::Disconnected) => return,
                     Err(RecvTimeoutError::Timeout) => {}
                 }
-                if let (true, Some(b), Ok(now)) = (ours, &before, Desk::read()) {
-                    let icons: Vec<_> = b.icons.iter().map(|i| (i.name.clone(), i.cell)).collect();
+                if let (true, Ok(now)) = (ours, Desk::read()) {
+                    if late {
+                        late = false;
+                        end = Instant::now() + Duration::from_millis(2500);
+                    }
+                    let icons: Vec<_> = before.as_ref().unwrap_or(&now).icons.iter().map(|i| (i.name.clone(), i.cell)).collect();
                     now.place(&arrange(&icons, known.get(&now.grid), now.grid));
                 }
             }
