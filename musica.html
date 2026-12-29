@@ -1,4 +1,4 @@
-<!doctype html><title>Radio de prueba</title><body style="background:#456">
+<!doctype html><meta charset=utf-8><title>Radio de prueba</title><body style="background:#456">
 <script>
 const c=document.createElement('canvas');c.width=512;c.height=288;const g=c.getContext('2d');const q=g.createLinearGradient(0,0,512,288);q.addColorStop(0,'#ff2d55');q.addColorStop(1,'#5e5ce6');g.fillStyle=q;g.fillRect(0,0,512,288);g.fillStyle='#fff';g.beginPath();g.arc(256,144,70,0,7);g.fill();
 const n=8000*200,b=new DataView(new ArrayBuffer(44+n));const w=(o,s)=>[...s].forEach((x,i)=>b.setUint8(o+i,x.charCodeAt()));
