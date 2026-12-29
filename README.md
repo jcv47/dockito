@@ -9,7 +9,9 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Esquina inferior derecha**: mostrar el escritorio.
 - **Barra superior**: menú Inicio, app activa, ajustes rápidos y reloj. El notch del
   centro muestra lo que suena; al pasar el mouse crece con los controles, y la rueda
-  cambia el volumen.
+  cambia el volumen. Al abrir un juego la barra se quita sola y vuelve al cerrarlo.
+- **Lupa** de la barra superior o **Alt + Espacio**: busca apps y archivos, hace cuentas
+  y, si no hay nada, busca en la web. Flechas y Enter para abrir, Esc para cerrar.
 - **Arrastrar** un icono fijado lo reordena; soltar un archivo o app en el dock lo fija.
 
 Los ajustes también se abren desde el menú Inicio con Dockito ya abierto. Se guardan en
