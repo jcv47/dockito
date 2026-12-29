@@ -1,29 +1,41 @@
 #[cfg(windows)]
-#[path = "../src/desk.rs"]
-#[allow(dead_code)]
-mod desk;
-#[cfg(windows)]
 fn main() {
-    use windows::Win32::{Foundation::POINT, System::Com::*};
-    let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-    let v = desk::view().expect("vista");
-    let mut sp = POINT::default();
+    use std::collections::BTreeMap;
+    use windows::{Win32::{Foundation::*, System::{Com::*, Variant::VARIANT}, UI::{Shell::*, WindowsAndMessaging::*}}, core::*};
+    let args: Vec<String> = std::env::args().skip(1).collect();
     unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let all: IShellWindows = CoCreateInstance(&ShellWindows, None, CLSCTX_ALL).unwrap();
+        let mut h = 0;
+        let d = all.FindWindowSW(&VARIANT::from(0i32), &VARIANT::default(), SWC_DESKTOP, &mut h, SWFO_NEEDDISPATCH).unwrap();
+        let b: IShellBrowser = d.cast::<IServiceProvider>().unwrap().QueryService(&SID_STopLevelBrowser).unwrap();
+        let v: IFolderView2 = b.QueryActiveShellView().unwrap().cast().unwrap();
+        let (mut r, mut sp) = (RECT::default(), POINT::default());
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&raw mut r as *mut _), Default::default()).unwrap();
         v.GetSpacing(&mut sp).unwrap();
-        if std::env::args().nth(1).as_deref() == Some("suelto") {
-            let r = v.SetCurrentFolderFlags(1 | 4, 4); // sin orden automático, alineado
-            println!("banderas {r:?}");
-        }
-        let t = std::time::Instant::now();
-        let l = desk::read(&v);
-        println!("area {:?} espacio {:?} banderas {:#x} tarda {:?}", desk::area(), sp, v.GetCurrentFolderFlags().unwrap(), t.elapsed());
-        match l {
-            Ok(mut l) => {
-                l.sort_by_key(|i| (i.1.x, i.1.y));
-                println!("{}", l.iter().map(|(n, p)| format!("{}@{},{}", n.rsplit('\\').next().unwrap(), p.x, p.y)).collect::<Vec<_>>().join(" "));
+        let mut now: BTreeMap<String, (i32, i32)> = BTreeMap::new();
+        for i in 0..v.ItemCount(SVGIO_ALLVIEW).unwrap() {
+            let id = v.Item(i).unwrap();
+            let at = v.GetItemPosition(id).unwrap();
+            let n = SHGetNameFromIDList(id, SIGDN_NORMALDISPLAY).unwrap().to_string().unwrap().replace(' ', "_");
+            if args.first().map(|a| a.as_str()) == Some("mover") && n.starts_with(&args[1]) {
+                let c = |i: usize| args[i].parse::<i32>().unwrap();
+                let p = POINT { x: r.left + c(2) * sp.x + 2, y: r.top + c(3) * sp.y + 2 };
+                println!("mover {n} {:?}", v.SelectAndPositionItems(1, &(id as *const _), Some(&p), 0x80));
+                return;
             }
-            Err(e) => println!("{e}"),
+            now.insert(n, ((at.x - r.left).div_euclid(sp.x), (at.y - r.top).div_euclid(sp.y)));
         }
+        if args.first().map(|a| a.as_str()) == Some("ref") {
+            std::fs::write(&args[1], now.iter().map(|(n, c)| format!("{n} {} {}\n", c.0, c.1)).collect::<String>()).unwrap();
+        }
+        let old = std::fs::read_to_string(&args[1]).unwrap_or_default();
+        let diff: Vec<_> = old.lines().filter_map(|l| {
+            let p: Vec<_> = l.split(' ').collect();
+            let was = (p[1].parse().unwrap(), p[2].parse().unwrap());
+            now.get(p[0]).filter(|c| **c != was).map(|c| format!("{}:{},{}->{},{}", p[0], was.0, was.1, c.0, c.1))
+        }).collect();
+        println!("area {}..{} celdas {}x{} iconos {} cambiados {}: {}", r.top, r.bottom, (r.right - r.left) / sp.x, (r.bottom - r.top) / sp.y, now.len(), diff.len(), diff.join(" "));
     }
 }
 #[cfg(not(windows))]
