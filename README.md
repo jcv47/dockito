@@ -29,7 +29,9 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   sin ventana, cuánta memoria usan, y permite cerrarlas. Lo que es de Windows no sale.
 - **Arrastrar** un icono fijado lo reordena; soltar un archivo o app en el dock lo fija.
 
-El **manual de uso**, en español e inglés, está en la app: clic derecho en el dock >
+Toda la app está **en español y en inglés** (Ajustes > Apariencia > Idioma).
+
+El **manual de uso** está en la app: clic derecho en el dock >
 Manual de uso. Se abre solo la primera vez.
 
 Los ajustes también se abren desde el menú Inicio con Dockito ya abierto. Se guardan en

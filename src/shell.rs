@@ -1,6 +1,6 @@
 //! Todo lo que se le pregunta o se le pide a Windows: ventanas, iconos, taskbar.
 
-use crate::{back::{Group, Proc}, draw::{Img, Mask}};
+use crate::{back::{Group, Proc}, config::Config, draw::{Img, Mask}, lang::{self, tr}};
 use std::{cell::RefCell, ffi::c_void, fs, mem::size_of, os::windows::ffi::OsStrExt, path::{Path, PathBuf}};
 use windows::{
     Networking::Connectivity::NetworkInformation,
@@ -318,8 +318,22 @@ pub fn quick_settings() {
     }
 }
 
+/// La configuración guardada, o la de fábrica.
+pub fn config() -> Config {
+    fs::read(dir().join("config.ini")).map(|b| Config::parse(&String::from_utf8_lossy(&b))).unwrap_or_default()
+}
+
+/// Pone la app en el idioma elegido, o en el de Windows.
+pub fn speak(cfg: &Config) {
+    lang::set(match cfg.lang.as_str() {
+        "es" => false,
+        "en" => true,
+        _ => !spanish(),
+    });
+}
+
 /// Si Windows está en español.
-pub fn spanish() -> bool {
+fn spanish() -> bool {
     unsafe { GetUserDefaultUILanguage() & 0x3ff == 0x0a }
 }
 
@@ -596,10 +610,11 @@ pub fn pick_file(owner: Option<HWND>, image: bool) -> Option<String> {
     unsafe {
         let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
         if image {
-            let _ = d.SetTitle(w!("Elige un icono"));
-            let _ = d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Imágenes e iconos"), pszSpec: w!("*.png;*.ico;*.jpg;*.jpeg;*.bmp") }]);
+            let _ = d.SetTitle(&HSTRING::from(tr("Elige un icono", "Choose an icon")));
+            let kinds = wide(tr("Imágenes e iconos", "Images and icons"));
+            let _ = d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(kinds.as_ptr()), pszSpec: w!("*.png;*.ico;*.jpg;*.jpeg;*.bmp") }]);
         } else {
-            let _ = d.SetTitle(w!("Elige una app"));
+            let _ = d.SetTitle(&HSTRING::from(tr("Elige una app", "Choose an app")));
             let _ = d.SetOptions(d.GetOptions().ok()? | FOS_NODEREFERENCELINKS);
             if let Some(start) = item("shell:Common Programs") {
                 let _ = d.SetDefaultFolder(&start);
@@ -628,13 +643,18 @@ pub fn pick_color(owner: Option<HWND>, rgb: u32) -> Option<u32> {
     unsafe { ChooseColorW(&mut c) }.as_bool().then(|| swap(c.rgbResult.0))
 }
 
-/// Hora y fecha en el formato regional del usuario.
+/// Hora y fecha en el formato regional del usuario; el día y el mes, en el idioma de la app.
 pub fn clock() -> (String, String) {
     unsafe {
         let t = GetLocalTime();
         let (mut a, mut b) = ([0u16; 40], [0u16; 40]);
         let n = GetTimeFormatEx(PCWSTR::null(), TIME_NOSECONDS, Some(&t), None, Some(&mut a));
-        let m = GetDateFormatEx(PCWSTR::null(), ENUM_DATE_FORMATS_FLAGS(0), Some(&t), w!("ddd d MMM"), Some(&mut b), None);
+        let place = match (lang::en(), spanish()) {
+            (true, true) => w!("en-US"),
+            (false, false) => w!("es-ES"),
+            _ => PCWSTR::null(),
+        };
+        let m = GetDateFormatEx(place, ENUM_DATE_FORMATS_FLAGS(0), Some(&t), w!("ddd d MMM"), Some(&mut b), None);
         let s = |b: &[u16], n: i32| String::from_utf16_lossy(&b[..(n - 1).max(0) as usize]);
         (s(&a, n), s(&b, m))
     }

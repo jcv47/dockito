@@ -136,7 +136,7 @@ impl Ui<'_> {
         let (small, large) = ((1.0 - e * 3.0).clamp(0.0, 1.0), ((e - 0.45) / 0.55).clamp(0.0, 1.0));
         let Some(song) = song else {
             self.a = large;
-            return self.text("No hay nada reproduciéndose", mid, 42.0, 0.5, 13.0, 400, GRAY);
+            return self.text(tr("No hay nada reproduciéndose", "Nothing is playing"), mid, 42.0, 0.5, 13.0, 400, GRAY);
         };
         let tint = song.art.as_ref().map_or(WHITE, |a| a.tint);
         // La canción anterior se funde con la nueva.
@@ -264,7 +264,7 @@ impl Ui<'_> {
         hover(self, x, bw, Do::Quick);
         self.text("\u{e9e9}", x + 18.0, cy, 0.5, 14.0, 400, self.fg);
         if let Some((level, plugged)) = battery {
-            self.text(&format!("{level} %"), x + 64.0, cy, 1.0, 12.0, 400, self.fg);
+            self.text(&say!("{level} %", "{level}%"), x + 64.0, cy, 1.0, 12.0, 400, self.fg);
             let bx = x + 69.0;
             self.ring(bx, cy - 5.5, 22.0, 11.0, 3.0, self.fg, 0.6, 1.0);
             self.fill(bx + 22.5, cy - 2.0, 1.5, 4.0, 0.5, self.fg, 0.6);
@@ -325,7 +325,7 @@ impl App {
 
     fn active_name(&mut self) -> String {
         let i = self.items.iter().position(|i| i.wins.contains(&self.active));
-        i.map_or("Escritorio".into(), |i| self.name_of(i))
+        i.map_or(tr("Escritorio", "Desktop").into(), |i| self.name_of(i))
     }
 
     /// Una vez por segundo y al cambiar de ventana: solo redibuja si algo cambió.
