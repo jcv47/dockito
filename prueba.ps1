@@ -26,6 +26,15 @@ public static class T {
   public static void Click(){ mouse_event(2,0,0,0,IntPtr.Zero); Thread.Sleep(60); mouse_event(4,0,0,0,IntPtr.Zero); }
   static Bitmap Shot(){ var b=System.Windows.Forms.Screen.PrimaryScreen.Bounds; var m=new Bitmap(b.Width,b.Height); using(var g=Graphics.FromImage(m)) g.CopyFromScreen(0,0,0,0,m.Size); return m; }
   public static void Save(string n){ using(var m=Shot()) m.Save("out/"+n+".png"); }
+  // Recorta la parte de arriba (el notch) a tamano real, lo mas rapido posible.
+  public static void Top(string n,int ms,int w,int h,int cols,Action a){
+    var l=new List<Bitmap>(); var at=new List<long>(); bool stop=false; var sw=Stopwatch.StartNew(); int x=(System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width-w)/2;
+    var th=new Thread(()=>{ while(!stop){ at.Add(sw.ElapsedMilliseconds); var m=new Bitmap(w,h); using(var g=Graphics.FromImage(m)) g.CopyFromScreen(x,0,0,0,m.Size); l.Add(m); } }); th.Start();
+    Thread.Sleep(40); if(a!=null)a(); Thread.Sleep(ms); stop=true; th.Join(); int rows=(l.Count+cols-1)/cols;
+    using(var s=new Bitmap(w*cols,(h+4)*rows)) using(var g=Graphics.FromImage(s)) using(var f=new Font("Arial",8)){
+      for(int i=0;i<l.Count;i++){ g.DrawImage(l[i],i%cols*w,i/cols*(h+4),w-4,h); g.DrawString(at[i]+"",f,Brushes.Red,i%cols*w+1,i/cols*(h+4)+h-13); l[i].Dispose(); } s.Save("out/"+n+".png"); }
+  }
+  // Crop
   // Graba ms milisegundos y guarda una hoja con los cuadros.
   public static void Rec(string n,int ms,int cols,double k,Action a){
     var l=new List<Bitmap>(); var at=new List<long>(); bool stop=false; var sw=Stopwatch.StartNew();

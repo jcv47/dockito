@@ -9,8 +9,6 @@
 //! pasar la malla a Windows.UI.Composition como ya hace `glass`.
 
 use super::*;
-pub fn dbg(m: String) { use std::io::Write; if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(shell::dir().join("depura.txt")) { let _ = writeln!(f, "{m}"); } }
-
 use windows::Win32::{Graphics::Dwm::*, UI::Accessibility::*};
 
 pub struct Flight {
@@ -258,7 +256,6 @@ impl App {
     /// Se minimizó por su cuenta (su botón, el teclado). Windows ya la quitó,
     /// pero DWM conserva su imagen: se pone en su sitio, se fotografía y vuela.
     fn minimized(&mut self, h: HWND) {
-        dbg(format!("min {h:?} anim={} cfg={} spi={} full={} rect={:?} recent={:?}", self.animates(), self.cfg.effect, shell::animations_enabled(), self.fullscreen, self.rects.get(&(h.0 as isize)), self.last_minimize.map(|t| t.elapsed())));
         let recent = self.last_minimize.replace(Instant::now()).is_some_and(|t| t.elapsed() < Duration::from_millis(400));
         // Varias a la vez es "mostrar escritorio": animarlas todas sería un atasco.
         if recent || !self.animates() || self.flights.iter().any(|f| f.hwnd == h) {
@@ -287,12 +284,10 @@ impl App {
                 DwmFlush()
             })
         };
-        dbg(format!("  shown={shown:?} rect={rect:?}"));
         if let Some(shot) = shown.ok().and_then(|_| self.photo(h, rect)) {
             self.store(h, &shot, rect);
             let slot = self.slot(h);
-            let ok = self.launch_flight(h, Rc::new(shot), rect, slot, self.cfg.effect == "genie", false);
-            dbg(format!("  vuelo={ok} slot={slot:?}"));
+            self.launch_flight(h, Rc::new(shot), rect, slot, self.cfg.effect == "genie", false);
             let _ = unsafe { DwmFlush() };
         }
         let _ = unsafe { DestroyWindow(stand) }; // Se lleva la miniatura.

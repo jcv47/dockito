@@ -16,6 +16,7 @@ jobs:
             ~/.cargo/registry
             target
           key: v1-${{ hashFiles('Cargo.lock') }}
+      - run: cargo build --release
       - shell: powershell
         run: ./prueba.ps1
       - if: always()
