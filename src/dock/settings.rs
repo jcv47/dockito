@@ -349,7 +349,7 @@ impl Ui<'_> {
     fn elements(&mut self) {
         self.title("Elementos");
         self.card(9);
-        self.top_bar();
+        self.segments("Barra superior", "barra_superior", [("Completa", "completa"), ("Solo notch", "notch"), ("No", "no")]);
         self.flag("Buscar con Alt + Espacio", "Abre la búsqueda desde cualquier app, sin usar la lupa.", "atajo_buscar");
         self.flag("Cambiar de app como en Mac", "Alt + Tab muestra una fila con el icono de cada app.", "cambiar_apps");
         self.flag("Finder", "Las carpetas se abren en una ventana estilo macOS.", "finder");
@@ -358,10 +358,6 @@ impl Ui<'_> {
         self.flag("Reloj", "Hora y fecha. Al hacer clic abre las notificaciones.", "reloj");
         self.flag("Nombres", "Muestra el nombre de la app al pasar el mouse.", "etiquetas");
         self.flag("Botón de escritorio", "En la esquina inferior derecha. Muestra el escritorio y vuelve.", "escritorio");
-    }
-
-    pub fn top_bar(&mut self) {
-        self.segments("Barra superior", "barra_superior", [("Completa", "completa"), ("Solo notch", "notch"), ("No", "no")]);
     }
 
     fn updates(&mut self) {

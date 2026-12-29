@@ -6,7 +6,11 @@ permissions:
   contents: write
 jobs:
   prueba:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -15,13 +19,13 @@ jobs:
           path: |
             ~/.cargo/registry
             target
-          key: v1-${{ hashFiles('Cargo.lock') }}
+          key: v1-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}
       - run: cargo build --release
       - shell: powershell
         run: ./prueba.ps1
       - if: always()
         shell: bash
         run: |
-          cd out && git init -q -b resultados && git add -A
+          cd out && git init -q -b resultados-${{ matrix.os }} && git add -A
           git -c user.name=prueba -c user.email=prueba@localhost commit -qm resultados
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" resultados
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" resultados-${{ matrix.os }}
