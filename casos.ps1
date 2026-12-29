@@ -26,7 +26,7 @@ $at = { param($x, $y) $r = New-Object T+R; [void][T]::GetWindowRect((& $win), [r
 $bar = { param($x, $n) [T]::Move($x, 14); Start-Sleep -Milliseconds 300; [T]::Click(); Start-Sleep -Milliseconds 2500; & $log "$n -> $([X.K]::Fg())"; [T]::Save($n) }
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5; $p.Refresh(); & $log "dock: privada $([int]($p.PrivateMemorySize64/1MB)) MB"
 $id = { Get-Content "$cfg\config.ini" | sls '^idioma' }
-& $bar 1140 'fondo'; & $at 100 336; & $at 682 38; & $log "ES: $(& $id)"
+& $bar 1140 'fondo'; & $at 100 294; & $at 682 38; & $log "ES: $(& $id)"
 [T]::Move(5, 500); Start-Sleep -Milliseconds 300; [T]::Save('es-indice'); & $at 480 92
 0..6 | % { [T]::Move(5, 500); Start-Sleep -Milliseconds 300; [T]::Save("es$_"); & $at 620 526 }
 & $at 480 92; & $at 586 38; & $log "EN: $(& $id)"; & $at 550 38; & $log "ES: $(& $id)"
