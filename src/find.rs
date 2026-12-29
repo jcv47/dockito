@@ -285,7 +285,7 @@ fn owned(p: Result<PWSTR>) -> Option<String> {
 }
 
 /// Todo lo que sale en el menú Inicio: nombre y cómo abrirlo.
-fn installed() -> Vec<(String, String)> {
+pub fn installed() -> Vec<(String, String)> {
     let mut apps = vec![];
     let mut read = || unsafe {
         let folder: IShellItem = SHCreateItemFromParsingName(w!("shell:AppsFolder"), None)?;
@@ -385,14 +385,14 @@ fn indexed(top: usize, filter: &str) -> Result<Vec<(String, u64)>> {
     }
 }
 
-/// Llama a un método de un objeto de automatización.
-unsafe fn call(object: &IDispatch, method: PCWSTR, mut args: Vec<VARIANT>) -> Result<VARIANT> {
+/// Llama a un método de un objeto de automatización, o lee una propiedad.
+pub unsafe fn call(object: &IDispatch, method: PCWSTR, mut args: Vec<VARIANT>) -> Result<VARIANT> {
     let (mut id, mut out) = (0, VARIANT::default());
     args.reverse();
     let p = DISPPARAMS { rgvarg: args.as_mut_ptr(), cArgs: args.len() as u32, ..Default::default() };
     unsafe {
         object.GetIDsOfNames(&GUID::zeroed(), &method, 1, 0x400, &mut id)?;
-        object.Invoke(id, &GUID::zeroed(), 0x400, DISPATCH_METHOD, &p, Some(&mut out), None, None)?;
+        object.Invoke(id, &GUID::zeroed(), 0x400, DISPATCH_METHOD | DISPATCH_PROPERTYGET, &p, Some(&mut out), None, None)?;
     }
     Ok(out)
 }

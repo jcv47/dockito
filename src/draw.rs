@@ -1,5 +1,7 @@
 //! Geometría del dock y dibujo por software (BGRA premultiplicado). Sin Win32.
 
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+
 pub struct Canvas<'a> {
     pub w: i32,
     pub h: i32,
@@ -103,7 +105,197 @@ pub fn palette(px: &[u32], n: usize) -> (Img, u32) {
     (Img { n: 8, px: avg.map(|c| 0xff000000 | pack(c)).to_vec() }, tint)
 }
 
+/// Color de acento de toda la app; lo elige el usuario.
+static ACCENT: AtomicU32 = AtomicU32::new(0x0a84ff);
+
+pub fn accent() -> u32 {
+    ACCENT.load(Relaxed)
+}
+
+pub fn set_accent(rgb: u32) {
+    ACCENT.store(rgb, Relaxed);
+}
+
+/// Lo que hay detrás de un panel, reducido `k` veces.
+pub struct Photo {
+    /// Dónde empieza, en píxeles de pantalla.
+    pub at: (f32, f32),
+    k: f32,
+    w: i32,
+    h: i32,
+    px: Vec<u32>,
+}
+
+impl Photo {
+    pub fn new(px: &[u32], w: i32, h: i32, at: (f32, f32), k: i32) -> Self {
+        let (sw, sh) = ((w / k).max(1), (h / k).max(1));
+        let cell = |i: i32| {
+            let (x, y) = (i % sw * k, i / sw * k);
+            let mut c = [0; 3];
+            for (dx, dy) in (0..k * k).map(|j| (j % k, j / k)) {
+                let p = px[((y + dy).min(h - 1) * w + (x + dx).min(w - 1)) as usize];
+                c = [c[0] + (p >> 16 & 255), c[1] + (p >> 8 & 255), c[2] + (p & 255)];
+            }
+            let n = (k * k) as u32;
+            c[0] / n << 16 | c[1] / n << 8 | c[2] / n
+        };
+        Self { at, k: k as f32, w: sw, h: sh, px: (0..sw * sh).map(cell).collect() }
+    }
+
+    /// Sin foto: todo del mismo color.
+    pub fn plain(rgb: u32) -> Self {
+        Self::new(&[rgb], 1, 1, (0.0, 0.0), 1)
+    }
+
+    /// `r`: cuánto se desenfoca, en píxeles de pantalla.
+    pub fn blurred(&self, r: f32) -> Self {
+        let r = (r / self.k / 2.0).round() as i32;
+        let (mut w, mut h, mut px) = (self.w, self.h, self.px.clone());
+        if r > 0 && w > 1 {
+            // Cada pasada promedia las filas y gira la imagen: dos completan una vuelta.
+            for _ in 0..4 {
+                px = sweep(&px, w as usize, h as usize, r as usize);
+                (w, h) = (h, w);
+            }
+        }
+        Self { px, ..*self }
+    }
+
+    /// La misma foto, ajustada al ancho de `r`.
+    pub fn fit(&self, r: Rect) -> Self {
+        let k = r.w / self.w as f32;
+        Self { at: (r.x, r.y - (self.h as f32 * k - r.h) / 2.0), k, w: self.w, h: self.h, px: self.px.clone() }
+    }
+
+    /// Cuánto color necesita `l` para que el texto se lea en `r`.
+    pub fn enough(&self, r: Rect, l: &Lens) -> f32 {
+        let mut v: Vec<f32> = (0..64).map(|i| light(self.get(r.x + r.w * ((i % 8) as f32 + 0.5) / 8.0, r.y + r.h * ((i / 8) as f32 + 0.5) / 8.0))).collect();
+        v.sort_by(f32::total_cmp);
+        let tint = light([16, 8, 0].map(|s| (l.tint >> s & 255) as f32));
+        // Cuenta la parte donde peor se leería.
+        let (back, limit) = if tint < 140.0 { (v[48..].iter().sum::<f32>() / 16.0, 112.0) } else { (v[..16].iter().sum::<f32>() / 16.0, 165.0) };
+        let far = if tint < 140.0 { back - limit } else { limit - back };
+        if far <= 0.0 { l.opacity } else { l.opacity.max(far / (back - tint).abs()) }
+    }
+
+    fn get(&self, x: f32, y: f32) -> [f32; 3] {
+        let at = |v: f32, o: f32, n: i32| {
+            let f = ((v - o) / self.k - 0.5).clamp(0.0, n as f32 - 1.0);
+            (f as i32, (f as i32 + 1).min(n - 1), f.fract())
+        };
+        let ((x0, x1, fx), (y0, y1, fy)) = (at(x, self.at.0, self.w), at(y, self.at.1, self.h));
+        let p = |x: i32, y: i32| self.px[(y * self.w + x) as usize];
+        let (a, b, c, d) = (p(x0, y0), p(x1, y0), p(x0, y1), p(x1, y1));
+        [16, 8, 0].map(|s| {
+            let v = |p: u32| (p >> s & 255) as f32;
+            let top = v(a) + (v(b) - v(a)) * fx;
+            top + (v(c) + (v(d) - v(c)) * fx - top) * fy
+        })
+    }
+}
+
+fn sweep(px: &[u32], w: usize, h: usize, r: usize) -> Vec<u32> {
+    let mut out = vec![0; w * h];
+    let n = (2 * r + 1) as u32;
+    let split = |p: u32| [p >> 16 & 255, p >> 8 & 255, p & 255];
+    for y in 0..h {
+        let row = &px[y * w..(y + 1) * w];
+        let at = |x: isize| split(row[x.clamp(0, w as isize - 1) as usize]);
+        let mut sum = [0u32; 3];
+        for x in -(r as isize)..=r as isize {
+            (0..3).for_each(|i| sum[i] += at(x)[i]);
+        }
+        for x in 0..w {
+            out[x * h + y] = sum[0] / n << 16 | sum[1] / n << 8 | sum[2] / n;
+            let (new, old) = (at((x + r + 1) as isize), at(x as isize - r as isize));
+            (0..3).for_each(|i| sum[i] = sum[i] + new[i] - old[i]);
+        }
+    }
+    out
+}
+
+/// Cómo es el cristal. Los largos, en píxeles.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Lens {
+    pub tint: u32,
+    pub opacity: f32,
+    /// Cuánto dobla la luz el borde.
+    pub bend: f32,
+    pub shine: f32,
+    pub radius: f32,
+    /// Hasta dónde llega la sombra.
+    pub air: f32,
+}
+
+fn light(c: [f32; 3]) -> f32 {
+    c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114
+}
+
 impl Canvas<'_> {
+    /// Un cristal sobre `photo`: la tiñe, y en el borde la dobla y refleja la luz. `origin`: dónde está el lienzo en la pantalla.
+    pub fn glass(&mut self, r: Rect, photo: &Photo, origin: (f32, f32), l: &Lens) {
+        let (hw, hh) = (r.w / 2.0, r.h / 2.0);
+        let rad = l.radius.min(hw).min(hh);
+        let bevel = (l.bend * 1.6).clamp(1.0, hw.min(hh).max(1.0));
+        // Distancia al borde (negativa por dentro) y hacia dónde queda.
+        let side = |x: f32, y: f32| {
+            let (sx, sy) = (x - r.x - hw, y - r.y - hh);
+            let (qx, qy) = (sx.abs() - hw + rad, sy.abs() - hh + rad);
+            if qx > 0.0 && qy > 0.0 {
+                let n = qx.hypot(qy);
+                return (n - rad, qx / n * sx.signum(), qy / n * sy.signum());
+            }
+            if qx > qy { (qx - rad, sx.signum(), 0.0) } else { (qy - rad, 0.0, sy.signum()) }
+        };
+        let tint = [16, 8, 0].map(|s| (l.tint >> s & 255) as f32);
+        let k = l.opacity;
+        let drop = l.air * 0.22;
+        let (x0, y0, x1, y1) = self.clip(Rect { x: r.x - l.air, y: r.y - l.air, w: r.w + 2.0 * l.air, h: r.h + 2.0 * l.air });
+        if x1 <= x0 || y1 <= y0 {
+            return;
+        }
+        let paint = |x: f32, y: f32, dst: &mut u32| {
+            let (d, nx, ny) = side(x, y);
+            if d > -0.5 && l.air > 0.0 {
+                let far = (side(x, y - drop).0.max(0.0) / l.air).min(1.0);
+                over(dst, premul(0, 0.34 * (1.0 - far).powi(3)));
+            }
+            if d >= 0.5 {
+                return;
+            }
+            let t = (1.0 + d / bevel).clamp(0.0, 1.0);
+            // El canto es un cuarto de círculo: dobla cada vez más hacia fuera.
+            let bend = l.bend * (1.0 - (1.0 - t * t).sqrt());
+            let c = photo.get(origin.0 + x - nx * bend, origin.1 + y - ny * bend);
+            let gray = light(c);
+            // La luz viene de arriba a la izquierda y sale por la esquina opuesta.
+            let lit = (nx * 0.6 + ny * 0.8).powi(2);
+            let rim = (1.0 - (d + 1.0).abs()).clamp(0.0, 1.0) * (0.2 + 0.7 * lit) + t.powi(3) * 0.2 * (0.25 + lit);
+            let cover = (0.5 - d).clamp(0.0, 1.0);
+            let c = [0, 1, 2].map(|i| {
+                let v = (gray + (c[i] - gray) * 1.3).clamp(0.0, 255.0);
+                let v = v + (tint[i] - v) * k;
+                ((v + (255.0 - v) * (rim * l.shine).min(1.0)) * cover) as u32
+            });
+            over(dst, ((cover * 255.0) as u32) << 24 | c[0] << 16 | c[1] << 8 | c[2]);
+        };
+        // Repartido entre núcleos, igual que `fly`.
+        let jobs = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+        let w = self.w as usize;
+        let rows = ((y1 - y0) as usize).div_ceil(jobs);
+        let paint = &paint;
+        std::thread::scope(|scope| {
+            for (n, part) in self.px[y0 as usize * w..y1 as usize * w].chunks_mut(rows * w).enumerate() {
+                scope.spawn(move || {
+                    for (i, row) in part.chunks_mut(w).enumerate() {
+                        let y = y0 as f32 + (n * rows + i) as f32 + 0.5;
+                        (x0..x1).for_each(|x| paint(x as f32 + 0.5, y, &mut row[x as usize]));
+                    }
+                });
+            }
+        });
+    }
+
     fn clip(&self, r: Rect) -> (i32, i32, i32, i32) {
         (
             (r.x.floor() as i32).max(0),
@@ -550,5 +742,38 @@ mod tests {
         let mut c = Canvas { w: 20, h: 20, px: &mut px };
         c.image(&img, Rect { x: -5.5, y: -5.5, w: 13.0, h: 13.0 }, 1.0);
         assert!(px[0] >> 24 >= 0xfc);
+    }
+
+    #[test]
+    fn glass_stays_readable_and_inside() {
+        for (tint, back) in [(0x202024, 0xffffff), (0xf4f4f6, 0x000000), (0x202024, 0x203040)] {
+            let mut px = vec![0; 60 * 40];
+            let mut c = Canvas { w: 60, h: 40, px: &mut px };
+            let (r, photo) = (Rect { x: 10.0, y: 10.0, w: 40.0, h: 20.0 }, Photo::new(&[back; 16], 4, 4, (0.0, 0.0), 1).blurred(2.0));
+            let l = Lens { tint, opacity: 0.1, bend: 6.0, shine: 0.7, radius: 8.0, air: 4.0 };
+            c.glass(r, &photo, (0.0, 0.0), &Lens { opacity: photo.enough(r, &l), ..l });
+            let mid = px[20 * 60 + 30];
+            let gray = light([16, 8, 0].map(|s| (mid >> s & 255) as f32));
+            assert!(mid >> 24 == 255 && if tint < 0x808080 { gray < 116.0 } else { gray > 160.0 }, "{tint:x} {gray}");
+            assert_eq!((px[0], px[20 * 60 + 5]), (0, 0));
+        }
+    }
+
+    /// Para verlo sin Windows: DOCKITO_FOTO=ancho,alto,archivo.bgra cargo test muestra
+    #[test]
+    fn muestra() {
+        let Ok(v) = std::env::var("DOCKITO_FOTO") else { return };
+        let v: Vec<_> = v.split(',').collect();
+        let (w, h): (i32, i32) = (v[0].parse().unwrap(), v[1].parse().unwrap());
+        let mut px: Vec<u32> = std::fs::read(v[2]).unwrap().as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect();
+        let t = std::time::Instant::now();
+        let raw = Photo::new(&px, w, h, (0.0, 0.0), 2);
+        let mut c = Canvas { w, h, px: &mut px };
+        for (i, (blur, opacity, bend)) in [(6.0, 0.18, 26.0), (30.0, 0.35, 16.0), (40.0, 0.7, 0.0)].into_iter().enumerate() {
+            let l = Lens { tint: if i == 1 { 0xf4f4f6 } else { 0x26262a }, opacity, bend, shine: 0.8, radius: 28.0, air: 30.0 };
+            c.glass(Rect { x: 60.0 + 440.0 * i as f32, y: 80.0, w: 400.0, h: 600.0 }, &raw.blurred(blur), (0.0, 0.0), &l);
+        }
+        eprintln!("{:?}", t.elapsed());
+        std::fs::write(format!("{}.sale", v[2]), px.iter().flat_map(|p| p.to_le_bytes()).collect::<Vec<_>>()).unwrap();
     }
 }
