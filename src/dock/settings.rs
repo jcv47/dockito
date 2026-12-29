@@ -4,12 +4,14 @@
 use super::*;
 use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
 
-const W: f32 = 760.0;
-const H: f32 = 560.0;
-const SIDE: f32 = 200.0;
-const ROW: f32 = 48.0;
+pub const W: f32 = 760.0;
+pub const H: f32 = 560.0;
+pub const SIDE: f32 = 200.0;
+pub const ROW: f32 = 48.0;
 pub const ACCENT: u32 = 0x0a84ff;
-const TABS: [(&str, u32); 5] = [("Apariencia", 0x0a84ff), ("Comportamiento", 0x8e8e93), ("Elementos", 0xff9f0a), ("Apps fijadas", 0x30b158), ("Actualizaciones", 0xbf5af2)];
+/// Pestaña del manual (ver `guide`).
+pub const GUIDE: usize = 5;
+const TABS: [(&str, u32); 6] = [("Apariencia", 0x0a84ff), ("Comportamiento", 0x8e8e93), ("Elementos", 0xff9f0a), ("Apps fijadas", 0x30b158), ("Actualizaciones", 0xbf5af2), ("Manual", 0xff375f)];
 const COLORS: [u32; 8] = [0x000000, 0x1e1e2e, 0x0b2545, 0x12372a, 0x4a1d5c, 0x6b1a2a, 0xf5e6d3, 0xffffff];
 /// Filas de apps que caben a la vez.
 const VISIBLE: usize = 8;
@@ -40,6 +42,9 @@ pub enum Do {
     Add,
     Reset,
     Update,
+    /// Tema del manual; `None` es la lista.
+    Guide(Option<usize>),
+    Files,
 }
 
 pub struct Settings {
@@ -52,6 +57,7 @@ pub struct Settings {
     size: (i32, i32),
     tab: usize,
     scroll: usize,
+    pub page: Option<usize>,
     zones: Vec<(Rect, Do)>,
     mouse: (f32, f32),
     press: Option<usize>,
@@ -124,12 +130,12 @@ impl Ui<'_> {
         inside(&r, self.mouse)
     }
 
-    fn title(&mut self, t: &str) {
+    pub fn title(&mut self, t: &str) {
         self.text(t, SIDE + 24.0, 38.0, 0.0, 22.0, 600, self.fg);
         self.y = 68.0;
     }
 
-    fn card(&mut self, rows: usize) {
+    pub fn card(&mut self, rows: usize) {
         self.fill(SIDE + 24.0, self.y, W - SIDE - 48.0, rows as f32 * ROW, 10.0, self.card, 1.0);
         for i in 1..rows {
             self.fill(SIDE + 40.0, self.y + i as f32 * ROW, W - SIDE - 80.0, 1.0 / self.s, 0.0, self.fg, 0.1);
@@ -160,7 +166,7 @@ impl Ui<'_> {
         self.fill(if on { x + 20.0 } else { x + 2.0 }, cy - 10.0, 20.0, 20.0, 10.0, 0xffffff, 1.0);
     }
 
-    fn flag(&mut self, label: &str, hint: &str, key: &'static str) {
+    pub fn flag(&mut self, label: &str, hint: &str, key: &'static str) {
         let on = self.cfg.get(key) == "si";
         self.switch(label, hint, on, Do::Flip(key));
     }
@@ -195,7 +201,7 @@ impl Ui<'_> {
         }
     }
 
-    fn button(&mut self, t: &str, x: f32, cy: f32, w: f32, rgb: u32, act: Do) {
+    pub fn button(&mut self, t: &str, x: f32, cy: f32, w: f32, rgb: u32, act: Do) {
         let hot = self.zone(x, cy - 14.0, w, 28.0, act);
         self.fill(x, cy - 14.0, w, 28.0, 7.0, self.fg, if hot { 0.2 } else { 0.1 });
         self.text(t, x + w / 2.0, cy, 0.5, 12.5, 400, rgb);
@@ -223,6 +229,7 @@ impl Ui<'_> {
                 1 => &[(5.0, 7.0, 12.0, 1.5, 0.7), (12.0, 5.3, 5.0, 5.0, 2.5), (5.0, 14.0, 12.0, 1.5, 0.7), (6.0, 12.3, 5.0, 5.0, 2.5)],
                 2 => &[(4.0, 9.0, 4.0, 4.0, 1.0), (9.0, 9.0, 4.0, 4.0, 1.0), (14.0, 9.0, 4.0, 4.0, 1.0)],
                 4 => &[(9.75, 4.0, 2.5, 9.0, 1.0), (7.0, 9.5, 8.0, 2.0, 1.0), (8.5, 11.5, 5.0, 2.0, 1.0), (10.0, 13.5, 2.0, 1.0, 0.5), (5.0, 16.0, 12.0, 2.0, 1.0)],
+                GUIDE => &[],
                 _ => &[(5.0, 5.0, 5.0, 5.0, 1.5), (12.0, 5.0, 5.0, 5.0, 1.5), (5.0, 12.0, 5.0, 5.0, 1.5), (12.0, 12.0, 5.0, 5.0, 1.5)],
             };
             for &(gx, gy, w, h, r) in glyph {
@@ -230,6 +237,9 @@ impl Ui<'_> {
             }
             if i == 0 {
                 self.fill(x + 7.5, y + 7.5, 7.0, 7.0, 3.5, if i == tab { ACCENT } else { rgb }, 1.0);
+            }
+            if i == GUIDE {
+                self.text("?", x + 11.0, y + 11.0, 0.5, 14.0, 700, 0xffffff);
             }
             self.text(name, 54.0, y + 11.0, 0.0, 14.0, 400, if i == tab { 0xffffff } else { self.fg });
         }
@@ -312,7 +322,7 @@ impl Ui<'_> {
     fn elements(&mut self) {
         self.title("Elementos");
         self.card(9);
-        self.segments("Barra superior", "barra_superior", [("Completa", "completa"), ("Solo notch", "notch"), ("No", "no")]);
+        self.top_bar();
         self.flag("Buscar con Alt + Espacio", "Abre la búsqueda desde cualquier app, sin usar la lupa.", "atajo_buscar");
         self.flag("Cambiar de app como en Mac", "Alt + Tab muestra una fila con el icono de cada app.", "cambiar_apps");
         self.flag("Finder", "Las carpetas se abren en una ventana estilo macOS.", "finder");
@@ -321,6 +331,10 @@ impl Ui<'_> {
         self.flag("Reloj", "Hora y fecha. Al hacer clic abre las notificaciones.", "reloj");
         self.flag("Nombres", "Muestra el nombre de la app al pasar el mouse.", "etiquetas");
         self.flag("Botón de escritorio", "En la esquina inferior derecha. Muestra el escritorio y vuelve.", "escritorio");
+    }
+
+    pub fn top_bar(&mut self) {
+        self.segments("Barra superior", "barra_superior", [("Completa", "completa"), ("Solo notch", "notch"), ("No", "no")]);
     }
 
     fn updates(&mut self) {
@@ -398,9 +412,9 @@ impl App {
         }
     }
 
-    pub fn show_updates(&mut self) {
+    pub fn show_tab(&mut self, tab: usize) {
         if let Some(s) = &mut self.settings {
-            s.tab = 4;
+            s.tab = tab;
             s.dirty = true;
         }
     }
@@ -428,7 +442,7 @@ impl App {
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, dc.0 as isize);
             DragAcceptFiles(hwnd, true);
             let mut s = Settings {
-                hwnd, dirty: true, s, dc, bmp, px, size: (w, h), tab: 0, scroll: 0, zones: vec![], mouse: (-1.0, -1.0),
+                hwnd, dirty: true, s, dc, bmp, px, size: (w, h), tab: 0, scroll: 0, page: None, zones: vec![], mouse: (-1.0, -1.0),
                 press: None, focus: None, texts: HashMap::new(),
             };
             // Pintada antes de mostrarse: nunca aparece vacía.
@@ -468,7 +482,8 @@ impl App {
             1 => ui.behavior(),
             2 => ui.elements(),
             3 => ui.apps(s.scroll, &rows),
-            _ => ui.updates(),
+            4 => ui.updates(),
+            _ => ui.guide(s.page),
         }
         if let Some((r, _)) = s.focus.and_then(|f| ui.zones.get(f)).cloned() {
             let o = 2.0 * s.s;
@@ -579,11 +594,19 @@ impl App {
     fn run(&mut self, act: Do) {
         let owner = self.settings.as_ref().map(|s| s.hwnd);
         match act {
-            Do::Slide(..) | Do::Nothing | Do::Media(_) | Do::Seek | Do::Keys(_) | Do::Search | Do::Network | Do::Hit(_) | Do::Finder(_) => {}
+            Do::Slide(..) | Do::Nothing | Do::Media(_) | Do::Seek | Do::Keys(_) | Do::Network | Do::Hit(_) | Do::Finder(_) => {}
             Do::Tab(i) => {
                 if let Some(s) = &mut self.settings {
                     s.tab = i;
                     s.scroll = 0;
+                    s.page = None;
+                }
+            }
+            Do::Guide(page) => self.settings.iter_mut().for_each(|s| s.page = page),
+            Do::Search => self.toggle_search(),
+            Do::Files => {
+                if !(self.cfg.finder && finder::spawn(&[])) {
+                    shell::open("explorer.exe", "");
                 }
             }
             Do::Flip(key) => {

@@ -27,6 +27,9 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   que se va al cerrarla, y no cambia nada del sistema: sin Dockito, vuelve el Explorador.
 - **Arrastrar** un icono fijado lo reordena; soltar un archivo o app en el dock lo fija.
 
+El **manual de uso** está en la app: clic derecho en el dock > Manual de uso. Se abre
+solo la primera vez.
+
 Los ajustes también se abren desde el menú Inicio con Dockito ya abierto. Se guardan en
 `%APPDATA%\Dockito\config.ini`.
 
