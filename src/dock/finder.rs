@@ -181,7 +181,9 @@ fn called(i: &IShellItem, how: SIGDN) -> String {
 }
 
 fn same(a: &IShellItem, b: &IShellItem) -> bool {
-    unsafe { a.Compare(b, SICHINT_CANONICAL.0 as u32) }.is_ok_and(|n| n == 0)
+    // Documentos, por ejemplo, tiene dos caminos: el suyo y el del disco.
+    let how = SICHINT_CANONICAL.0 | SICHINT_TEST_FILESYSPATH_IF_NOT_EQUAL.0;
+    unsafe { a.Compare(b, how as u32) }.is_ok_and(|n| n == 0)
 }
 
 /// Carpeta virtual con todo lo que contenga `text` en el nombre dentro de `place`.
