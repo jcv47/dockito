@@ -24,7 +24,8 @@ public static class T {
   public static string At(int x,int y){ var s=new System.Text.StringBuilder(99); GetClassName(WindowFromPoint(new System.Drawing.Point(x,y)),s,99); return s.ToString(); }
   public static void Move(int x,int y){ SetCursorPos(x-1,y); mouse_event(1,1,0,0,IntPtr.Zero); Thread.Sleep(30); SetCursorPos(x,y); }
   public static void Click(){ mouse_event(2,0,0,0,IntPtr.Zero); Thread.Sleep(60); mouse_event(4,0,0,0,IntPtr.Zero); }
-  static Bitmap Shot(){ var b=System.Windows.Forms.Screen.PrimaryScreen.Bounds; var m=new Bitmap(b.Width,b.Height,System.Drawing.Imaging.PixelFormat.Format24bppRgb); using(var g=Graphics.FromImage(m)) g.CopyFromScreen(0,0,0,0,m.Size); return m; }
+  [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+  static Bitmap Shot(){ var b=new Rectangle(0,0,GetSystemMetrics(0),GetSystemMetrics(1)); var m=new Bitmap(b.Width,b.Height,System.Drawing.Imaging.PixelFormat.Format24bppRgb); using(var g=Graphics.FromImage(m)) g.CopyFromScreen(0,0,0,0,m.Size); return m; }
   public static void Save(string n){ using(var m=Shot()) m.Save("out/"+n+".png"); }
   // Recorta la parte de arriba (el notch) a tamano real, lo mas rapido posible.
   public static void Top(string n,int ms,int w,int h,int cols,Action a){
