@@ -240,6 +240,8 @@ impl App {
                 match key {
                     VK_DOWN | VK_TAB => s.sel = (s.sel + 1) % n,
                     VK_UP => s.sel = (s.sel + n - 1) % n,
+                    // Primero borra lo escrito, y después cierra.
+                    VK_ESCAPE if !s.text().is_empty() => _ = unsafe { SetWindowTextW(s.edit, None) },
                     VK_ESCAPE => self.close_search(true),
                     VK_RETURN => self.open_hit(),
                     _ => {}

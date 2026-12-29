@@ -7,9 +7,17 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Clic central**: ventana nueva.
 - **Clic derecho**: ventanas de la app, fijar/quitar y **Ajustes…**
 - **Esquina inferior derecha**: mostrar el escritorio.
-- **Barra superior**: menú Inicio, app activa, Wi-Fi, ajustes rápidos y reloj. El notch del
+- **Barra superior**: inicio, app activa, Wi-Fi, ajustes rápidos y reloj. El notch del
   centro muestra lo que suena; al pasar el mouse crece con los controles, y la rueda
   cambia el volumen. Al abrir un juego la barra se quita sola y vuelve al cerrarlo.
+- **Menú Inicio** propio, de cristal: se abre con la tecla Windows o desde el dock. Apps
+  fijadas o todas, archivos recientes, búsqueda al escribir y apagado. Tres diseños.
+- **Panel de notificaciones**: clic en la hora. Música, accesos rápidos, volumen, brillo,
+  avisos y calendario; cada parte se puede quitar.
+- **Liquid glass**: desenfoque, color, refracción, brillo, esquinas y color de acento se
+  ajustan, y la propia ventana de ajustes los usa.
+- **Vista previa**: Espacio sobre un archivo, en Finder, el escritorio o el Explorador, lo
+  muestra sin abrirlo: imágenes, PDF, texto, video, música y lo que tu Office permita.
 - **Lupa** de la barra superior o **Alt + Espacio**: busca apps y archivos, hace cuentas
   y, si no hay nada, busca en la web. Flechas y Enter para abrir, Esc para cerrar.
 - **Archivos**: en la misma búsqueda, `pdf de ayer`, `videos más grandes en descargas`,

@@ -1,6 +1,6 @@
 //! Todo lo que se le pregunta o se le pide a Windows: ventanas, iconos, taskbar.
 
-use crate::{back::{Group, Proc}, config::Config, draw::{self, Img, Mask, Photo, Shot}, lang::{self, tr}};
+use crate::{back::{Group, Proc}, config::Config, draw::{self, Img, Mask, Photo}, lang::{self, tr}};
 use std::{cell::RefCell, ffi::c_void, fs, mem::size_of, os::windows::ffi::OsStrExt, path::{Path, PathBuf}};
 use windows::{
     Networking::Connectivity::NetworkInformation,
@@ -355,8 +355,13 @@ pub fn keys(combo: &[VIRTUAL_KEY]) {
 
 // ---------------------------------------------------------------- accesos directos
 
-/// Destino y argumentos de un .lnk.
+/// Destino y argumentos de un .lnk que abre un .exe.
 fn link(path: &str) -> Option<(String, String)> {
+    points_to(path).filter(|(exe, _)| exe.to_lowercase().ends_with(".exe") && Path::new(exe).exists())
+}
+
+/// Destino y argumentos de cualquier .lnk.
+pub fn points_to(path: &str) -> Option<(String, String)> {
     if !path.to_lowercase().ends_with(".lnk") {
         return None;
     }
@@ -367,8 +372,7 @@ fn link(path: &str) -> Option<(String, String)> {
         link.GetArguments(&mut args).ok()?;
         link.GetPath(&mut exe, std::ptr::null_mut::<WIN32_FIND_DATAW>(), 0).ok()?;
         let s = |b: &[u16]| String::from_utf16_lossy(b.split(|&c| c == 0).next().unwrap_or_default());
-        let exe = s(&exe);
-        (exe.to_lowercase().ends_with(".exe") && Path::new(&exe).exists()).then(|| (exe, s(&args)))
+        Some((s(&exe), s(&args)))
     }
 }
 
@@ -932,14 +936,11 @@ pub fn user(n: i32) -> (String, Option<Img>) {
         type Get = unsafe extern "system" fn(PCWSTR, u32, *mut u16, u32) -> HRESULT;
         let mut path = [0u16; 260];
         std::mem::transmute::<unsafe extern "system" fn() -> isize, Get>(f)(PCWSTR::null(), 0x80000000, path.as_mut_ptr(), 260).ok().ok()?;
-        icon(&PCWSTR(path.as_ptr()).to_string().ok()?, n, true)
+        let mut s = crate::media::picture(&PCWSTR(path.as_ptr()).to_string().ok()?, (n as u32, n as u32)).ok().filter(|s| s.w == s.h)?;
+        s.round(s.w as f32 / 2.0);
+        Some(Img { n: s.w, px: s.px })
     });
-    let round = |i: Img| {
-        let mut s = Shot { w: i.n, h: i.n, px: i.px };
-        s.round(i.n as f32 / 2.0);
-        Img { n: s.w, px: s.px }
-    };
-    (name.unwrap_or_else(|| std::env::var("USERNAME").unwrap_or_default()), picture.map(round))
+    (name.unwrap_or_else(|| std::env::var("USERNAME").unwrap_or_default()), picture)
 }
 
 /// Últimos archivos abiertos: nombre, ruta y hace cuántos segundos.
@@ -951,7 +952,7 @@ pub fn recent(max: usize) -> Vec<(String, String, i64)> {
         .collect();
     links.sort_by_key(|l| std::cmp::Reverse(l.0));
     links.into_iter().take(40).filter_map(|(t, l)| {
-        let (path, _) = link(&l.to_string_lossy())?;
+        let (path, _) = points_to(&l.to_string_lossy())?;
         // En una unidad de red apagada, mirar si existe tarda medio minuto.
         let file = !path.starts_with(r"\\") && Path::new(&path).is_file();
         let name = Path::new(&path).file_name()?.to_string_lossy().into_owned();

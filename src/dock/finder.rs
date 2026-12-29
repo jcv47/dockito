@@ -37,6 +37,8 @@ pub enum Cmd {
     NewFolder,
     Find,
     Clear,
+    /// De la vista previa: abrir el archivo.
+    Open,
 }
 
 struct Place {
@@ -92,6 +94,9 @@ struct Finder {
 }
 
 thread_local!(static THIS: OnceCell<Rc<Finder>> = const { OnceCell::new() });
+
+// Cuándo se escribió la última letra: a mitad de un nombre, Espacio no abre la vista previa.
+thread_local!(static WROTE: Cell<u32> = const { Cell::new(0) });
 
 fn this() -> Option<Rc<Finder>> {
     THIS.with(|t| t.get().cloned())
@@ -171,7 +176,7 @@ fn parse(path: &str) -> Option<IShellItem> {
     unsafe { SHCreateItemFromParsingName(PCWSTR(wide(path).as_ptr()), None) }.ok()
 }
 
-fn called(i: &IShellItem, how: SIGDN) -> String {
+pub fn called(i: &IShellItem, how: SIGDN) -> String {
     unsafe {
         let Ok(p) = i.GetDisplayName(how) else { return String::new() };
         let s = p.to_string().unwrap_or_default();
@@ -198,8 +203,24 @@ fn named(text: &str, place: &IShellItem) -> Result<IShellItem> {
     }
 }
 
+fn view(d: &IDispatch) -> Option<IFolderView2> {
+    unsafe {
+        let b: IShellBrowser = d.cast::<IServiceProvider>().ok()?.QueryService(&SID_STopLevelBrowser).ok()?;
+        b.QueryActiveShellView().ok()?.cast().ok()
+    }
+}
+
+/// Los iconos del escritorio.
+pub fn desktop() -> Option<IFolderView2> {
+    unsafe {
+        let all: IShellWindows = CoCreateInstance(&ShellWindows, None, CLSCTX_ALL).ok()?;
+        let mut h = 0;
+        view(&all.FindWindowSW(&VARIANT::from(0i32), &VARIANT::default(), SWC_DESKTOP, &mut h, SWFO_NEEDDISPATCH).ok()?)
+    }
+}
+
 /// La vista de una ventana del Explorador, cuando ya la tiene.
-fn view_of(h: HWND) -> Option<IFolderView2> {
+pub fn view_of(h: HWND) -> Option<IFolderView2> {
     unsafe {
         let all: IShellWindows = CoCreateInstance(&ShellWindows, None, CLSCTX_ALL).ok()?;
         let find = |i| -> Option<IFolderView2> {
@@ -208,8 +229,7 @@ fn view_of(h: HWND) -> Option<IFolderView2> {
             if w.HWND().ok()?.0 as isize != h.0 as isize {
                 return None;
             }
-            let b: IShellBrowser = d.cast::<IServiceProvider>().ok()?.QueryService(&SID_STopLevelBrowser).ok()?;
-            b.QueryActiveShellView().ok()?.cast().ok()
+            view(&d)
         };
         (0..all.Count().ok()?).find_map(find)
     }
@@ -549,6 +569,7 @@ impl Finder {
                     let _ = ShowWindow(self.edit, SW_HIDE);
                     self.focus_list();
                 }
+                Cmd::Open => {}
             }
         }
         self.redraw();
@@ -567,7 +588,18 @@ impl Finder {
         if msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN {
             let held = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) } < 0;
             let (ctrl, shift, alt) = (held(VK_CONTROL), held(VK_SHIFT), held(VK_MENU));
-            let cmd = match VIRTUAL_KEY(msg.wParam.0 as u16) {
+            // Los nombres también se escriben en un campo de texto.
+            let naming = writing || shell::class_is(msg.hwnd, w!("Edit"));
+            let key = VIRTUAL_KEY(msg.wParam.0 as u16);
+            if (VK_0.0..=VK_Z.0).contains(&key.0) {
+                WROTE.set(msg.time);
+            }
+            let cmd = match key {
+                VK_SPACE if self.cfg.look && !naming && !ctrl && !shift && !alt && msg.time.wrapping_sub(WROTE.get()) > 900 => {
+                    look::toggle(self.hwnd, || this()?.view());
+                    return true;
+                }
+                VK_ESCAPE if !naming && look::close() => return true,
                 VK_LEFT if alt => Cmd::Go(-1),
                 VK_RIGHT if alt => Cmd::Go(1),
                 VK_UP if alt => {
@@ -591,8 +623,7 @@ impl Finder {
                     self.focus_list();
                     return true;
                 }
-                // Cambiar el nombre también usa un campo de texto: ahí no es "atrás".
-                VK_BACK if !writing && !shell::class_is(msg.hwnd, w!("Edit")) => Cmd::Go(-1),
+                VK_BACK if !naming => Cmd::Go(-1),
                 _ => return !writing && self.native_key(msg),
             };
             self.run(cmd);
@@ -666,33 +697,8 @@ impl Finder {
                 WM_PAINT => self.paint(),
                 WM_ERASEBKGND => return Some(LRESULT(1)),
                 WM_SIZE if wp.0 as u32 != SIZE_MINIMIZED => self.arrange(),
-                // Solo se quita la franja del título; los bordes invisibles de
-                // los lados siguen siendo los de Windows.
-                WM_NCCALCSIZE if wp.0 != 0 => {
-                    let p = &mut *(lp.0 as *mut NCCALCSIZE_PARAMS);
-                    let top = p.rgrc[0].top;
-                    let r = DefWindowProcW(self.hwnd, msg, wp, lp);
-                    let dpi = GetDpiForWindow(self.hwnd);
-                    let extra = GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
-                    p.rgrc[0].top = top + if IsZoomed(self.hwnd).as_bool() { extra } else { 0 };
-                    return Some(r);
-                }
-                WM_NCHITTEST => {
-                    let r = DefWindowProcW(self.hwnd, msg, wp, lp);
-                    if r.0 != HTCLIENT as isize {
-                        return Some(r);
-                    }
-                    let mut p = POINT { x: (lp.0 as i16) as i32, y: ((lp.0 >> 16) as i16) as i32 };
-                    let _ = windows::Win32::Graphics::Gdi::ScreenToClient(self.hwnd, &mut p);
-                    let code = if p.y < self.px(5.0) && !IsZoomed(self.hwnd).as_bool() {
-                        HTTOP
-                    } else if p.y < self.px(TOP) && self.hit((p.x as f32, p.y as f32)).is_none() {
-                        HTCAPTION
-                    } else {
-                        HTCLIENT
-                    };
-                    return Some(LRESULT(code as isize));
-                }
+                WM_NCCALCSIZE if wp.0 != 0 => return Some(frame(self.hwnd, wp, lp)),
+                WM_NCHITTEST => return Some(grip(self.hwnd, wp, lp, self.px(TOP), |p| self.hit(p).is_some())),
                 WM_GETMINMAXINFO => {
                     let i = &mut *(lp.0 as *mut MINMAXINFO);
                     i.ptMinTrackSize = POINT { x: self.px(700.0), y: self.px(380.0) };
@@ -785,6 +791,57 @@ impl Finder {
     }
 }
 
+/// Respuesta a `WM_NCCALCSIZE`: solo se quita la franja del título; los bordes
+/// invisibles de los lados siguen siendo los de Windows.
+pub fn frame(h: HWND, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    unsafe {
+        let p = &mut *(lp.0 as *mut NCCALCSIZE_PARAMS);
+        let top = p.rgrc[0].top;
+        let r = DefWindowProcW(h, WM_NCCALCSIZE, wp, lp);
+        let dpi = GetDpiForWindow(h);
+        let extra = GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+        p.rgrc[0].top = top + if IsZoomed(h).as_bool() { extra } else { 0 };
+        r
+    }
+}
+
+/// Respuesta a `WM_NCHITTEST`: los `bar` píxeles de arriba sirven de título,
+/// menos donde haya un botón.
+pub fn grip(h: HWND, wp: WPARAM, lp: LPARAM, bar: i32, button: impl Fn((f32, f32)) -> bool) -> LRESULT {
+    unsafe {
+        let r = DefWindowProcW(h, WM_NCHITTEST, wp, lp);
+        if r.0 != HTCLIENT as isize {
+            return r;
+        }
+        let mut p = POINT { x: (lp.0 as i16) as i32, y: ((lp.0 >> 16) as i16) as i32 };
+        let _ = windows::Win32::Graphics::Gdi::ScreenToClient(h, &mut p);
+        let code = if p.y < bar / 10 && !IsZoomed(h).as_bool() {
+            HTTOP
+        } else if p.y < bar && !button((p.x as f32, p.y as f32)) {
+            HTCAPTION
+        } else {
+            HTCLIENT
+        };
+        LRESULT(code as isize)
+    }
+}
+
+/// Las listas de Windows solo se ponen oscuras si el proceso lo pide antes de
+/// crearlas. `SetPreferredAppMode` no tiene nombre público: es el 135.
+pub fn dark_lists(light: bool) {
+    if let Some(f) = shell::function(w!("uxtheme.dll"), PCSTR(std::ptr::without_provenance(135))) {
+        unsafe { std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "system" fn(i32) -> i32>(f)(if light { 3 } else { 2 }) };
+    }
+}
+
+pub fn is_light(cfg: &Config) -> bool {
+    match cfg.theme.as_str() {
+        "claro" => true,
+        "oscuro" => false,
+        _ => shell::light_theme(),
+    }
+}
+
 fn field(light: bool) -> u32 {
     if light { 0xeeeef0 } else { 0x2c2c2f }
 }
@@ -799,11 +856,14 @@ extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     done.unwrap_or_else(|| unsafe { DefWindowProcW(h, msg, wp, lp) })
 }
 
-/// `--finder [carpeta | --ver archivo | --de ventana]`
+/// `--finder [carpeta | --ver archivo | --de ventana | --vista ventana]`
 pub fn run() {
     let args: Vec<String> = std::env::args().skip(2).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let _ = unsafe { OleInitialize(None) };
+    if let ["--vista", h] = args[..] {
+        return look::run(HWND(h.parse::<isize>().unwrap_or_default() as *mut _));
+    }
     let (mut from, mut pick) = (None, None);
     let start = match args[..] {
         ["--de", h] => {
@@ -829,7 +889,7 @@ pub fn run() {
     while unsafe { GetMessageW(&mut msg, None, 0, 0) }.as_bool() {
         let Some(f) = this() else { break };
         let key = (WM_KEYFIRST..=WM_KEYLAST).contains(&msg.message);
-        if key && f.key(&msg) {
+        if key && (look::key(&msg) || !look::owns(msg.hwnd) && f.key(&msg)) {
             continue;
         }
         unsafe {
@@ -839,6 +899,7 @@ pub fn run() {
         // Lo elegido solo cambia con el mouse o el teclado.
         if [WM_LBUTTONUP, WM_KEYUP, WM_RBUTTONUP].contains(&msg.message) {
             f.count();
+            look::follow();
         }
     }
 }
@@ -850,22 +911,14 @@ fn give_back(h: HWND) {
 
 fn open_window(start: Option<IShellItem>, pick: Option<IShellItem>, from: Option<HWND>) -> Result<()> {
     let cfg = shell::config();
-    let light = match cfg.theme.as_str() {
-        "claro" => true,
-        "oscuro" => false,
-        _ => shell::light_theme(),
-    };
+    let light = is_light(&cfg);
+    dark_lists(light);
     let saved: Vec<i32> = fs::read_to_string(notes()).unwrap_or_default().split(' ').filter_map(|n| n.parse().ok()).collect();
     let (mode, w, h) = match saved[..] {
         [m, w, h] => (m.clamp(0, 2) as usize, w.clamp(700, 4000), h.clamp(380, 3000)),
         _ => (0, 980, 620),
     };
     unsafe {
-        // La lista de Windows solo se pone oscura si el proceso lo pide antes
-        // de crearla. `SetPreferredAppMode` no tiene nombre público: es el 135.
-        if let Some(f) = shell::function(w!("uxtheme.dll"), PCSTR(std::ptr::without_provenance(135))) {
-            std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "system" fn(i32) -> i32>(f)(if light { 3 } else { 2 });
-        }
         let inst: HINSTANCE = GetModuleHandleW(None)?.into();
         let class = w!("DockitoFinder");
         let icon = LoadIconW(Some(inst), PCWSTR(std::ptr::without_provenance(1)))?;

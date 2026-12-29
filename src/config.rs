@@ -42,6 +42,8 @@ pub struct Config {
     pub effect: String,
     pub top: String,
     pub search_key: bool,
+    /// Vista previa de archivos con Espacio.
+    pub look: bool,
     pub switch: bool,
     pub finder: bool,
     pub accent: u32,
@@ -99,6 +101,7 @@ impl Default for Config {
             effect: "genie".into(),
             top: "completa".into(),
             search_key: true,
+            look: true,
             switch: true,
             finder: true,
             accent: 0x0a84ff,
@@ -187,6 +190,7 @@ impl Config {
             "escritorio" => flag(&mut self.desktop, v),
             "animacion" if ["genie", "escala", "no"].contains(&v) => self.effect = v.into(),
             "barra_superior" if ["completa", "notch", "no"].contains(&v) => self.top = v.into(),
+            "vista_previa" => flag(&mut self.look, v),
             "atajo_buscar" => flag(&mut self.search_key, v),
             "cambiar_apps" => flag(&mut self.switch, v),
             "finder" => flag(&mut self.finder, v),
@@ -267,6 +271,7 @@ impl Config {
              # Al minimizar: genie | escala | no\nanimacion = {}\n\
              # Barra de arriba con notch para la música: completa | notch | no\nbarra_superior = {}\n\
              # Alt + Espacio abre la búsqueda\natajo_buscar = {}\n\
+             # Espacio muestra el archivo elegido sin abrirlo\nvista_previa = {}\n\
              # Alt + Tab con una fila de iconos, como en macOS\ncambiar_apps = {}\n\
              # Las carpetas se abren en una ventana estilo Finder\nfinder = {}\n\
              # Color de lo que está elegido o encendido\nacento = #{:06x}\n\n\
@@ -285,7 +290,7 @@ impl Config {
             self.size, self.zoom, self.spacing, self.theme, self.opacity, self.radius, self.margin,
             b(self.blur), b(self.auto_hide), b(self.reserve), b(self.hide_taskbar),
             b(self.labels), b(self.start), b(self.trash), b(self.clock), b(self.desktop),
-            self.effect, self.top, b(self.search_key), b(self.switch), b(self.finder),
+            self.effect, self.top, b(self.search_key), b(self.look), b(self.switch), b(self.finder),
             self.accent, self.glass[0], self.glass[1], self.glass[2], self.glass[3], self.glass_radius, b(self.glass_settings),
             b(self.menu), b(self.menu_key), self.menu_design, self.menu_place, self.menu_cols, self.menu_rows, self.menu_icon, b(self.menu_plates), b(self.menu_recent),
             b(self.panel), self.panel_cols, b(self.panel_music), b(self.panel_quick), b(self.panel_notes), b(self.panel_calendar), self.tiles.join(","),

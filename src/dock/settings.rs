@@ -287,7 +287,13 @@ impl Ui<'_> {
     }
 
     pub fn dim(&self) -> u32 {
-        if self.fg > 0x808080 { 0xa0a0a6 } else { 0x66666c }
+        match (self.fg > 0x808080, self.veil < 1.0) {
+            // Sobre cristal hace falta más contraste.
+            (true, true) => 0xcacad0,
+            (true, _) => 0xa0a0a6,
+            (_, true) => 0x46464c,
+            _ => 0x66666c,
+        }
     }
 
     fn sidebar(&mut self, tab: usize) {
@@ -486,11 +492,12 @@ impl Ui<'_> {
 
     fn elements(&mut self) {
         self.title(tr("Elementos", "Items"));
-        self.card(9);
+        self.card(10);
         self.top_bar();
         self.flag(tr("Buscar con Alt + Espacio", "Search with Alt + Space"), tr("Abre la búsqueda desde cualquier app, sin usar la lupa.", "Opens the search from any app, without the magnifying glass."), "atajo_buscar");
         self.flag(tr("Cambiar de app como en Mac", "Switch apps like on a Mac"), tr("Alt + Tab muestra una fila con el icono de cada app.", "Alt + Tab shows a row with the icon of each app."), "cambiar_apps");
         self.flag("Finder", tr("Las carpetas se abren en una ventana estilo macOS.", "Folders open in a macOS-style window."), "finder");
+        self.flag(tr("Vista previa con Espacio", "Preview with Space"), tr("Muestra el archivo elegido sin abrirlo, también en el escritorio.", "Shows the selected file without opening it, on the desktop too."), "vista_previa");
         self.flag(tr("Botón de inicio", "Start button"), tr("Abre el menú Inicio.", "Opens the Start menu."), "inicio");
         self.flag(tr("Papelera", "Recycle Bin"), tr("Clic derecho para vaciarla.", "Right-click to empty it."), "papelera");
         self.flag(tr("Reloj", "Clock"), tr("Hora y fecha. Al hacer clic abre las notificaciones.", "Time and date. Click it to open your notifications."), "reloj");
