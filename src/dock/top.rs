@@ -292,6 +292,7 @@ impl App {
             return self.top.iter_mut().filter_map(|t| t.bar.as_mut()).for_each(|b| b.dirty = true);
         }
         self.top_made = made;
+        desk::hold();
         self.top = None;
         if mode == "no" {
             return;

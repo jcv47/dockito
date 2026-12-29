@@ -1,6 +1,6 @@
 //! El dock: estado, entrada, animación y menús.
 
-use crate::{config::{Config, Edge, Pin}, draw::*, glass::Glass, install, shell::{self, wide}, update};
+use crate::{config::{Config, Edge, Pin}, desk, draw::*, glass::Glass, install, shell::{self, wide}, update};
 mod motion;
 mod settings;
 mod spot;
@@ -247,6 +247,9 @@ impl App {
             "oscuro" => false,
             _ => shell::light_theme(),
         };
+        if self.docked.is_none_or(|d| d.2 != self.cfg.hide_taskbar) {
+            desk::hold();
+        }
         if self.cfg.hide_taskbar { shell::hide_taskbar() } else { shell::restore_taskbar() }
         if self.cfg.blur != self.glass.is_some() {
             self.glass = if self.cfg.blur { Glass::new().ok() } else { None };
@@ -421,6 +424,7 @@ impl App {
             return;
         }
         self.docked = docked;
+        desk::hold();
         let mut d = APPBARDATA {
             cbSize: size_of::<APPBARDATA>() as u32,
             hWnd: self.hwnd,
@@ -1126,6 +1130,10 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             WM_FOUND => push(Ev::Spot(msg, wp, lp)),
             WM_APPBAR if wp.0 as u32 == ABN_FULLSCREENAPP => push(Ev::Fullscreen(lp.0 != 0)),
             // Al apagar no hay más bucle de mensajes: se restaura aquí mismo.
+            WM_QUERYENDSESSION => {
+                desk::hold();
+                return LRESULT(1);
+            }
             WM_ENDSESSION if wp.0 != 0 => shell::restore_taskbar(),
             WM_DESTROY => PostQuitMessage(0),
             // Registrados con nombre, sin número fijo.
@@ -1232,6 +1240,7 @@ pub fn run() {
         }
 
         app.uncalm();
+        desk::hold();
         app.top = None;
         let mut d = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: hwnd, ..Default::default() };
         SHAppBarMessage(ABM_REMOVE, &mut d);
