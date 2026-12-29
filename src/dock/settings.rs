@@ -21,6 +21,9 @@ pub enum Do {
     Media(crate::media::Cmd),
     Seek,
     Keys(&'static [VIRTUAL_KEY]),
+    Search,
+    /// Resultado de la búsqueda (ver `spot`).
+    Hit(usize),
     Tab(usize),
     Flip(&'static str),
     Pick(&'static str, String),
@@ -194,7 +197,7 @@ impl Ui<'_> {
         self.text(t, x + w / 2.0, cy, 0.5, 12.5, 400, rgb);
     }
 
-    fn dim(&self) -> u32 {
+    pub fn dim(&self) -> u32 {
         if self.fg > 0x808080 { 0xa0a0a6 } else { 0x66666c }
     }
 
@@ -304,8 +307,9 @@ impl Ui<'_> {
 
     fn elements(&mut self) {
         self.title("Elementos");
-        self.card(6);
+        self.card(7);
         self.segments("Barra superior", "barra_superior", [("Completa", "completa"), ("Solo notch", "notch"), ("No", "no")]);
+        self.flag("Buscar con Alt + Espacio", "Abre la búsqueda desde cualquier app, sin usar la lupa.", "atajo_buscar");
         self.flag("Botón de inicio", "Abre el menú Inicio de Windows.", "inicio");
         self.flag("Papelera", "Clic derecho para vaciarla.", "papelera");
         self.flag("Reloj", "Hora y fecha. Al hacer clic abre las notificaciones.", "reloj");
@@ -569,7 +573,7 @@ impl App {
     fn run(&mut self, act: Do) {
         let owner = self.settings.as_ref().map(|s| s.hwnd);
         match act {
-            Do::Slide(..) | Do::Nothing | Do::Media(_) | Do::Seek | Do::Keys(_) => {}
+            Do::Slide(..) | Do::Nothing | Do::Media(_) | Do::Seek | Do::Keys(_) | Do::Search | Do::Hit(_) => {}
             Do::Tab(i) => {
                 if let Some(s) = &mut self.settings {
                     s.tab = i;
