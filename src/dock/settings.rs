@@ -9,9 +9,11 @@ pub const H: f32 = 560.0;
 pub const SIDE: f32 = 200.0;
 pub const ROW: f32 = 48.0;
 pub const ACCENT: u32 = 0x0a84ff;
-/// Pestaña del manual (ver `guide`).
-pub const GUIDE: usize = 5;
-const TABS: [(&str, u32); 6] = [("Apariencia", 0x0a84ff), ("Comportamiento", 0x8e8e93), ("Elementos", 0xff9f0a), ("Apps fijadas", 0x30b158), ("Actualizaciones", 0xbf5af2), ("Manual", 0xff375f)];
+/// Pestañas que se abren desde otras partes.
+pub const BACK: usize = 4;
+pub const UPDATES: usize = 5;
+pub const GUIDE: usize = 6;
+const TABS: [(&str, u32); 7] = [("Apariencia", 0x0a84ff), ("Comportamiento", 0x8e8e93), ("Elementos", 0xff9f0a), ("Apps fijadas", 0x30b158), ("Segundo plano", 0x32ade6), ("Actualizaciones", 0xbf5af2), ("Manual", 0xff375f)];
 const COLORS: [u32; 8] = [0x000000, 0x1e1e2e, 0x0b2545, 0x12372a, 0x4a1d5c, 0x6b1a2a, 0xf5e6d3, 0xffffff];
 /// Filas de apps que caben a la vez.
 const VISIBLE: usize = 8;
@@ -23,6 +25,9 @@ pub enum Do {
     Media(crate::media::Cmd),
     Seek,
     Keys(&'static [VIRTUAL_KEY]),
+    Notices,
+    /// Volumen, brillo y batería.
+    Quick,
     Search,
     /// Redes Wi-Fi.
     Network,
@@ -45,6 +50,17 @@ pub enum Do {
     /// Tema del manual; `None` es la lista.
     Guide(Option<usize>),
     Files,
+    /// Cierra una app de fondo: ruta y nombre.
+    Quit(String, String),
+}
+
+/// Una app de fondo ya lista para dibujarse.
+#[derive(Clone)]
+struct Back {
+    path: String,
+    name: String,
+    icon: Option<Rc<Img>>,
+    mem: u64,
 }
 
 pub struct Settings {
@@ -58,12 +74,22 @@ pub struct Settings {
     tab: usize,
     scroll: usize,
     pub page: Option<usize>,
+    back: Vec<Back>,
+    /// Cuándo se miraron por última vez las apps de fondo.
+    looked: Option<Instant>,
     zones: Vec<(Rect, Do)>,
     mouse: (f32, f32),
     press: Option<usize>,
     /// Control con el foco del teclado; solo se ve al usar Tab.
     focus: Option<usize>,
     texts: Texts,
+}
+
+impl Settings {
+    /// Si está a la vista la lista de apps de fondo, que cambia sola.
+    pub fn watching(&self) -> bool {
+        self.tab == BACK && !unsafe { IsIconic(self.hwnd) }.as_bool()
+    }
 }
 
 pub type Texts = HashMap<(String, u32, i32), Rc<Mask>>;
@@ -184,7 +210,7 @@ impl Ui<'_> {
         self.text(&show(v), W - 40.0, cy, 1.0, 13.0, 400, self.dim());
     }
 
-    fn segments(&mut self, label: &str, key: &'static str, options: [(&str, &str); 3]) {
+    pub fn segments(&mut self, label: &str, key: &'static str, options: [(&str, &str); 3]) {
         let cy = self.row(label);
         let w = 88.0;
         let x0 = W - 40.0 - 3.0 * w;
@@ -228,7 +254,8 @@ impl Ui<'_> {
                 0 => &[(5.0, 5.0, 12.0, 12.0, 6.0)],
                 1 => &[(5.0, 7.0, 12.0, 1.5, 0.7), (12.0, 5.3, 5.0, 5.0, 2.5), (5.0, 14.0, 12.0, 1.5, 0.7), (6.0, 12.3, 5.0, 5.0, 2.5)],
                 2 => &[(4.0, 9.0, 4.0, 4.0, 1.0), (9.0, 9.0, 4.0, 4.0, 1.0), (14.0, 9.0, 4.0, 4.0, 1.0)],
-                4 => &[(9.75, 4.0, 2.5, 9.0, 1.0), (7.0, 9.5, 8.0, 2.0, 1.0), (8.5, 11.5, 5.0, 2.0, 1.0), (10.0, 13.5, 2.0, 1.0, 0.5), (5.0, 16.0, 12.0, 2.0, 1.0)],
+                BACK => &[(4.5, 4.5, 9.0, 9.0, 2.0), (15.0, 8.0, 2.0, 9.0, 1.0), (8.0, 15.0, 9.0, 2.0, 1.0)],
+                UPDATES => &[(9.75, 4.0, 2.5, 9.0, 1.0), (7.0, 9.5, 8.0, 2.0, 1.0), (8.5, 11.5, 5.0, 2.0, 1.0), (10.0, 13.5, 2.0, 1.0, 0.5), (5.0, 16.0, 12.0, 2.0, 1.0)],
                 GUIDE => &[],
                 _ => &[(5.0, 5.0, 5.0, 5.0, 1.5), (12.0, 5.0, 5.0, 5.0, 1.5), (5.0, 12.0, 5.0, 5.0, 1.5), (12.0, 12.0, 5.0, 5.0, 1.5)],
             };
@@ -322,7 +349,7 @@ impl Ui<'_> {
     fn elements(&mut self) {
         self.title("Elementos");
         self.card(9);
-        self.top_bar();
+        self.segments("Barra superior", "barra_superior", [("Completa", "completa"), ("Solo notch", "notch"), ("No", "no")]);
         self.flag("Buscar con Alt + Espacio", "Abre la búsqueda desde cualquier app, sin usar la lupa.", "atajo_buscar");
         self.flag("Cambiar de app como en Mac", "Alt + Tab muestra una fila con el icono de cada app.", "cambiar_apps");
         self.flag("Finder", "Las carpetas se abren en una ventana estilo macOS.", "finder");
@@ -331,10 +358,6 @@ impl Ui<'_> {
         self.flag("Reloj", "Hora y fecha. Al hacer clic abre las notificaciones.", "reloj");
         self.flag("Nombres", "Muestra el nombre de la app al pasar el mouse.", "etiquetas");
         self.flag("Botón de escritorio", "En la esquina inferior derecha. Muestra el escritorio y vuelve.", "escritorio");
-    }
-
-    pub fn top_bar(&mut self) {
-        self.segments("Barra superior", "barra_superior", [("Completa", "completa"), ("Solo notch", "notch"), ("No", "no")]);
     }
 
     fn updates(&mut self) {
@@ -360,6 +383,47 @@ impl Ui<'_> {
         self.flag("Actualizar automáticamente", "Descarga e instala las versiones nuevas sin preguntar.", "actualizar");
     }
 
+    fn icon(&mut self, icon: Option<&Img>, cy: f32) {
+        match icon {
+            Some(img) => self.c.image(img, self.px(SIDE + 38.0, cy - 15.0, 30.0, 30.0), 1.0),
+            None => self.fill(SIDE + 38.0, cy - 15.0, 30.0, 30.0, 7.0, self.fg, 0.2),
+        }
+    }
+
+    fn scrollbar(&mut self, top: f32, first: usize, total: usize) {
+        if total > VISIBLE {
+            let h = VISIBLE as f32 * ROW;
+            self.fill(W - 18.0, top + h * first as f32 / total as f32, 4.0, h * VISIBLE as f32 / total as f32, 2.0, self.fg, 0.35);
+        }
+    }
+
+    fn background(&mut self, first: usize, all: &[Back]) {
+        self.title("En segundo plano");
+        if all.is_empty() {
+            self.card(1);
+            self.row("No hay apps en segundo plano.");
+        } else {
+            self.card(all.len().min(VISIBLE));
+        }
+        let top = self.y;
+        for b in all.iter().skip(first).take(VISIBLE) {
+            let cy = self.y + ROW / 2.0;
+            self.icon(b.icon.as_deref(), cy);
+            self.fit(&b.name, SIDE + 80.0, cy - 8.0, 0.0, 14.0, 400, self.fg, 300.0);
+            self.text(&megas(b.mem), SIDE + 80.0, cy + 10.0, 0.0, 11.5, 400, self.dim());
+            self.button("Cerrar", W - 40.0 - 80.0, cy, 80.0, 0xff453a, Do::Quit(b.path.clone(), b.name.clone()));
+            self.y += ROW;
+        }
+        self.scrollbar(top, first, all.len());
+        let sum = match all.len() {
+            0 => String::new(),
+            1 => format!("1 app, {}.", megas(all[0].mem)),
+            n => format!("{n} apps, {} en total.", megas(all.iter().map(|b| b.mem).sum())),
+        };
+        self.text(&sum, SIDE + 24.0, H - 40.0, 0.0, 11.5, 400, self.dim());
+        self.text("Siguen abiertas aunque no veas su ventana. Las que sí tienen ventana están en el dock.", SIDE + 24.0, H - 22.0, 0.0, 11.5, 400, self.dim());
+    }
+
     fn apps(&mut self, first: usize, rows: &[(String, Option<Rc<Img>>)]) {
         self.title("Apps fijadas");
         self.button("Agregar app…", W - 24.0 - 120.0, 38.0, 120.0, self.fg, Do::Add);
@@ -374,11 +438,7 @@ impl Ui<'_> {
         for (n, (name, icon)) in rows.iter().enumerate() {
             let i = first + n;
             let cy = self.y + ROW / 2.0;
-            if let Some(img) = icon {
-                self.c.image(img, self.px(SIDE + 38.0, cy - 15.0, 30.0, 30.0), 1.0);
-            } else {
-                self.fill(SIDE + 38.0, cy - 15.0, 30.0, 30.0, 7.0, self.fg, 0.2);
-            }
+            self.icon(icon.as_deref(), cy);
             let mut name: String = name.chars().take(27).collect();
             if name.chars().count() == 27 {
                 name.push('…');
@@ -392,10 +452,7 @@ impl Ui<'_> {
             }
             self.y += ROW;
         }
-        if total > VISIBLE {
-            let h = VISIBLE as f32 * ROW;
-            self.fill(W - 18.0, top + h * first as f32 / total as f32, 4.0, h * VISIBLE as f32 / total as f32, 2.0, self.fg, 0.35);
-        }
+        self.scrollbar(top, first, total);
         self.text("También puedes soltar apps o archivos en el dock, y arrastrar sus iconos para ordenarlos.", SIDE + 24.0, H - 40.0, 0.0, 11.5, 400, self.dim());
         self.text("Para una app de la Store: ábrela, clic derecho en su icono y “Mantener en el dock”.", SIDE + 24.0, H - 22.0, 0.0, 11.5, 400, self.dim());
     }
@@ -442,7 +499,7 @@ impl App {
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, dc.0 as isize);
             DragAcceptFiles(hwnd, true);
             let mut s = Settings {
-                hwnd, dirty: true, s, dc, bmp, px, size: (w, h), tab: 0, scroll: 0, page: None, zones: vec![], mouse: (-1.0, -1.0),
+                hwnd, dirty: true, s, dc, bmp, px, size: (w, h), tab: 0, scroll: 0, page: None, back: vec![], looked: None, zones: vec![], mouse: (-1.0, -1.0),
                 press: None, focus: None, texts: HashMap::new(),
             };
             // Pintada antes de mostrarse: nunca aparece vacía.
@@ -454,7 +511,11 @@ impl App {
 
     pub fn draw_settings(&mut self) {
         let Some(mut s) = self.settings.take() else { return };
-        s.scroll = s.scroll.min(self.cfg.pins.len().saturating_sub(VISIBLE));
+        if s.watching() && s.looked.is_none_or(|t| t.elapsed() > Duration::from_millis(900)) {
+            self.look_back(&mut s);
+        }
+        let total = if s.tab == BACK { s.back.len() } else { self.cfg.pins.len() };
+        s.scroll = s.scroll.min(total.saturating_sub(VISIBLE));
         let mut rows = vec![];
         if s.tab == 3 {
             // Los fijados están en `items` en el mismo orden que en la configuración.
@@ -467,6 +528,22 @@ impl App {
         }
         self.paint(&mut s, rows);
         self.settings = Some(s);
+    }
+
+    fn look_back(&mut self, s: &mut Settings) {
+        let n = (30.0 * s.s) as i32;
+        let mut old = std::mem::take(&mut s.back);
+        s.back = shell::background().into_iter().map(|g| {
+            // El nombre y el icono se leen del disco una sola vez.
+            let (name, icon) = match old.iter().position(|b| b.path == g.path) {
+                Some(i) => { let b = old.swap_remove(i); (b.name, b.icon) }
+                None => (shell::name(&g.path), shell::icon(&g.path, n, false).map(Rc::new)),
+            };
+            Back { path: g.path, name, icon, mem: g.mem }
+        }).collect();
+        // Por nombre y no por memoria: así la fila no se mueve al ir a hacer clic.
+        s.back.sort_by_cached_key(|b| (b.name.to_lowercase(), b.path.clone()));
+        s.looked = Some(Instant::now());
     }
 
     fn paint(&self, s: &mut Settings, rows: Vec<(String, Option<Rc<Img>>)>) {
@@ -482,7 +559,8 @@ impl App {
             1 => ui.behavior(),
             2 => ui.elements(),
             3 => ui.apps(s.scroll, &rows),
-            4 => ui.updates(),
+            BACK => ui.background(s.scroll, &s.back),
+            UPDATES => ui.updates(),
             _ => ui.guide(s.page),
         }
         if let Some((r, _)) = s.focus.and_then(|f| ui.zones.get(f)).cloned() {
@@ -594,7 +672,7 @@ impl App {
     fn run(&mut self, act: Do) {
         let owner = self.settings.as_ref().map(|s| s.hwnd);
         match act {
-            Do::Slide(..) | Do::Nothing | Do::Media(_) | Do::Seek | Do::Keys(_) | Do::Network | Do::Hit(_) | Do::Finder(_) => {}
+            Do::Slide(..) | Do::Nothing | Do::Media(_) | Do::Seek | Do::Keys(_) | Do::Notices | Do::Quick | Do::Network | Do::Hit(_) | Do::Finder(_) => {}
             Do::Tab(i) => {
                 if let Some(s) = &mut self.settings {
                     s.tab = i;
@@ -603,6 +681,17 @@ impl App {
                 }
             }
             Do::Guide(page) => self.settings.iter_mut().for_each(|s| s.page = page),
+            Do::Quit(path, name) => {
+                let text = format!("¿Cerrar {name}?\n\nDejará de avisarte, sincronizar o sonar hasta que la vuelvas a abrir. Lo que no hayas guardado en ella se pierde.");
+                let ok = unsafe { MessageBoxW(owner, PCWSTR(wide(&text).as_ptr()), w!("Dockito"), MB_OKCANCEL | MB_ICONQUESTION) };
+                if ok == IDOK {
+                    std::thread::spawn(move || {
+                        if !shell::quit(&path) {
+                            install::ask(&format!("Windows no dejó cerrar {name}. Suele pasar si se abrió como administrador."), MB_ICONWARNING);
+                        }
+                    });
+                }
+            }
             Do::Search => self.toggle_search(),
             Do::Files => {
                 if !(self.cfg.finder && finder::spawn(&[])) {
@@ -662,6 +751,11 @@ impl App {
             }
         }
     }
+}
+
+fn megas(bytes: u64) -> String {
+    let mb = bytes as f64 / 1048576.0;
+    if mb < 1000.0 { format!("{mb:.0} MB") } else { format!("{:.1} GB", mb / 1024.0).replace('.', ",") }
 }
 
 /// Sin colas de decimales: 1.6500001 -> "1.65".
