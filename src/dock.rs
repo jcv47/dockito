@@ -34,6 +34,7 @@ enum Ev {
     Menu,
     Drop(Vec<String>),
     Windows,
+    Opened(HWND),
     Tick,
     Fullscreen(bool),
     Relayout,
@@ -144,6 +145,7 @@ struct App {
     top_made: Option<(String, bool, f32, RECT)>,
     spot: Option<spot::Spot>,
     switch: Option<switch::Switch>,
+    keys: switch::Keys,
     /// Aviso de Windows cuando el Explorador abre una carpeta.
     folders: finder::Watch,
     /// Se crea la primera vez que se busca y queda dormido.
@@ -723,6 +725,8 @@ impl App {
                 }
             }
             Ev::Windows => self.refresh(),
+            Ev::Opened(h) if self.cfg.finder => finder::take(h),
+            Ev::Opened(_) => {}
             // A mitad de un arrastre no se relee nada: pisaría el valor en curso.
             Ev::Tick if self.sliding.is_some() => {}
             Ev::Tick => {
@@ -800,6 +804,7 @@ impl App {
             self.game = Some(fg).filter(|&h| shell::is_game(h));
         }
         if self.game != before {
+            self.hotkeys();
             self.apply_top();
         }
         let on = self.told_full || shell::covers(fg, Self::screen());
@@ -1183,7 +1188,12 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             WM_ENDSESSION if wp.0 != 0 => shell::restore_taskbar(),
             WM_DESTROY => PostQuitMessage(0),
             // Registrados con nombre, sin número fijo.
-            _ if msg >= 0xC000 && msg == RegisterWindowMessageW(w!("SHELLHOOK")) => push(Ev::Windows),
+            _ if msg >= 0xC000 && msg == RegisterWindowMessageW(w!("SHELLHOOK")) => {
+                if wp.0 as u32 == HSHELL_WINDOWCREATED {
+                    push(Ev::Opened(HWND(lp.0 as *mut _)));
+                }
+                push(Ev::Windows);
+            }
             // Explorer se reinició: hay que ocultar su barra nueva y registrarse otra vez.
             _ if msg >= 0xC000 && msg == RegisterWindowMessageW(w!("TaskbarCreated")) => push(Ev::Relayout),
             _ => return DefWindowProcW(h, msg, wp, lp),
@@ -1228,7 +1238,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, switch: None, folders: Default::default(), finder: None,
+            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, switch: None, keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),

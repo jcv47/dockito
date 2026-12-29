@@ -176,6 +176,9 @@ pub fn focus(h: HWND) {
         if IsIconic(h).as_bool() {
             let _ = ShowWindowAsync(h, SW_RESTORE);
         }
+        // Windows solo cede el frente a quien recibió la última entrada: un
+        // movimiento de mouse de cero píxeles cuenta como tal.
+        SendInput(&[INPUT { r#type: INPUT_MOUSE, ..Default::default() }], size_of::<INPUT>() as i32);
         let _ = SetForegroundWindow(h);
     }
 }
@@ -622,6 +625,10 @@ fn autohide(set: Option<bool>) -> bool {
         }
         SHAppBarMessage(ABM_GETSTATE, &mut d) as u32 & ABS_AUTOHIDE != 0
     }
+}
+
+pub fn is_ghost(h: HWND) -> bool {
+    unsafe { GetWindowLongPtrW(h, GWL_EXSTYLE) & GHOST == GHOST }
 }
 
 /// Hace que una ventana ajena no se vea ni reciba clics, o la devuelve.

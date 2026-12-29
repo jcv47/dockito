@@ -9,7 +9,8 @@ use std::cell::{Cell, OnceCell};
 use windows::Win32::{
     Graphics::Dwm::*,
     Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives},
-    System::{Ole::OleInitialize, SystemServices::SFGAO_FOLDER, Variant::VARIANT},
+    Storage::EnhancedStorage::PKEY_ItemNameDisplay,
+    System::{Ole::OleInitialize, Search::{Common::COP_VALUE_CONTAINS, *}, SystemServices::SFGAO_FOLDER, Variant::VARIANT},
     UI::{Accessibility::*, Controls::MARGINS, Shell::Common::ITEMIDLIST},
 };
 
@@ -22,6 +23,7 @@ const MODES: [(&str, FOLDERVIEWMODE, i32); 3] = [("\u{e80a}", FVM_ICON, 72), ("\
 const T_COUNT: usize = 1;
 const T_FIND: usize = 2;
 const T_ADOPT: usize = 3;
+const T_NAME: usize = 4;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Cmd {
@@ -59,6 +61,8 @@ struct Model {
     base: Option<IShellItem>,
     /// Archivo por elegir en cuanto su carpeta esté a la vista.
     pick: Option<IShellItem>,
+    /// Carpeta recién creada a la que falta ponerle nombre, y cuántas veces se buscó.
+    fresh: Option<(IShellItem, u32)>,
     count: (i32, i32),
     free: String,
     mode: usize,
@@ -130,7 +134,16 @@ impl Watch {
 }
 
 unsafe extern "system" fn opened(_: HWINEVENTHOOK, _: u32, h: HWND, object: i32, child: i32, _: u32, _: u32) {
-    if object == OBJID_WINDOW.0 && child == 0 && shell::class_is(h, w!("CabinetWClass")) {
+    if object == OBJID_WINDOW.0 && child == 0 {
+        take(h);
+    }
+}
+
+/// Si es una ventana del Explorador, la esconde y abre una de estas en su
+/// lugar. Las que nacen en otro proceso no pasan por `Watch`: llegan aquí
+/// cuando Windows avisa que ya están abiertas.
+pub fn take(h: HWND) {
+    if shell::class_is(h, w!("CabinetWClass")) && !shell::is_ghost(h) {
         shell::ghost(h, true);
         if !spawn(&["--de", &(h.0 as isize).to_string()]) {
             shell::ghost(h, false);
@@ -169,6 +182,18 @@ fn called(i: &IShellItem, how: SIGDN) -> String {
 
 fn same(a: &IShellItem, b: &IShellItem) -> bool {
     unsafe { a.Compare(b, SICHINT_CANONICAL.0 as u32) }.is_ok_and(|n| n == 0)
+}
+
+/// Carpeta virtual con todo lo que contenga `text` en el nombre dentro de `place`.
+fn named(text: &str, place: &IShellItem) -> Result<IShellItem> {
+    unsafe {
+        let make: IConditionFactory2 = CoCreateInstance(&ConditionFactory, None, CLSCTX_INPROC_SERVER)?;
+        let rule: ICondition = make.CreateStringLeaf(&PKEY_ItemNameDisplay, COP_VALUE_CONTAINS, PCWSTR(wide(text).as_ptr()), PCWSTR::null(), CONDITION_CREATION_DEFAULT)?;
+        let folder: ISearchFolderItemFactory = CoCreateInstance(&SearchFolderItemFactory, None, CLSCTX_INPROC_SERVER)?;
+        folder.SetScope(&SHCreateShellItemArrayFromShellItem::<_, IShellItemArray>(place)?)?;
+        folder.SetCondition(&rule)?;
+        folder.GetShellItem()
+    }
 }
 
 /// La vista de una ventana del Explorador, cuando ya la tiene.
@@ -379,15 +404,15 @@ impl Finder {
         }
         let pick = self.m.borrow_mut().pick.take();
         if let Some(p) = pick {
-            self.select(&p);
+            self.select(&p, SVSI_SELECT.0);
         }
         self.redraw();
     }
 
-    fn select(&self, item: &IShellItem) {
+    fn select(&self, item: &IShellItem, how: i32) {
         unsafe {
             let (Ok(id), Ok(v)) = (SHGetIDListFromObject(item), self.browser.GetCurrentView::<IShellView>()) else { return };
-            let flags = SVSI_SELECT.0 | SVSI_DESELECTOTHERS.0 | SVSI_ENSUREVISIBLE.0 | SVSI_FOCUSED.0;
+            let flags = how | SVSI_DESELECTOTHERS.0 | SVSI_ENSUREVISIBLE.0 | SVSI_FOCUSED.0;
             let _ = v.SelectItem(ILFindLastID(id), flags as u32);
             CoTaskMemFree(Some(id as *const _));
         }
@@ -424,8 +449,7 @@ impl Finder {
             return;
         }
         let Some(b) = base.or(here) else { return };
-        let place = crate::query::encode(&called(&b, SIGDN_DESKTOPABSOLUTEPARSING));
-        let Some(item) = parse(&format!("search-ms:query={}&crumb=location:{place}", crate::query::encode(&q))) else { return };
+        let Ok(item) = named(&q, &b) else { return };
         {
             let mut m = self.m.borrow_mut();
             (m.base, m.asking) = (Some(b), true);
@@ -433,17 +457,45 @@ impl Finder {
         self.go(&item);
     }
 
-    fn new_folder(&self) -> Result<()> {
-        unsafe {
-            let v: IShellView = self.browser.GetCurrentView()?;
-            let menu: IContextMenu = v.GetItemObject(SVGIO_BACKGROUND)?;
-            let m = CreatePopupMenu()?;
-            let _ = menu.QueryContextMenu(m, 0, 1, 0x7fff, CMF_NORMAL);
-            let info = CMINVOKECOMMANDINFO { cbSize: size_of::<CMINVOKECOMMANDINFO>() as u32, hwnd: self.hwnd, lpVerb: s!("NewFolder"), nShow: SW_SHOWNORMAL.0, ..Default::default() };
-            let r = menu.InvokeCommand(&info);
-            let _ = DestroyMenu(m);
-            r
+    /// La crea y deja su nombre listo para escribirse.
+    fn new_folder(&self) {
+        let here = self.m.borrow().crumbs.last().map(|c| PathBuf::from(called(&c.1, SIGDN_FILESYSPATH)));
+        let Some(here) = here.filter(|h| h.is_absolute()) else { return };
+        let names = (1..1000).map(|i| if i == 1 { "Nueva carpeta".into() } else { format!("Nueva carpeta {i}") });
+        for path in names.map(|n| here.join(n)) {
+            match fs::create_dir(&path) {
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(e) => {
+                    install::ask(&format!("No se pudo crear la carpeta: {e}"), MB_ICONWARNING);
+                    return;
+                }
+                Ok(()) => {
+                    let name = wide(&path.to_string_lossy());
+                    unsafe { SHChangeNotify(SHCNE_MKDIR, SHCNF_PATHW | SHCNF_FLUSH, Some(name.as_ptr().cast()), None) };
+                    // La lista se entera un momento después.
+                    self.m.borrow_mut().fresh = parse(&path.to_string_lossy()).map(|i| (i, 0));
+                    unsafe { SetTimer(Some(self.hwnd), T_NAME, 50, None) };
+                    return;
+                }
+            }
         }
+    }
+
+    fn name_fresh(&self) {
+        let fresh = self.m.borrow_mut().fresh.take();
+        if let (Some((item, n)), Some(v)) = (fresh, self.view()) {
+            let all = unsafe { v.ItemCount(SVGIO_ALLVIEW) }.unwrap_or(0);
+            // Lo nuevo aparece al final.
+            if (0..all).rev().any(|i| unsafe { v.GetItem::<IShellItem>(i) }.is_ok_and(|i| same(&i, &item))) {
+                self.focus_list();
+                self.select(&item, SVSI_EDIT.0);
+            } else if n < 40 {
+                self.m.borrow_mut().fresh = Some((item, n + 1));
+                return;
+            }
+        }
+        let _ = unsafe { KillTimer(Some(self.hwnd), T_NAME) };
+        self.count();
     }
 
     fn run(&self, c: Cmd) {
@@ -483,7 +535,7 @@ impl Finder {
                         self.shape(&v);
                     }
                 }
-                Cmd::NewFolder => _ = self.new_folder(),
+                Cmd::NewFolder => self.new_folder(),
                 Cmd::Find => {
                     let _ = ShowWindow(self.edit, SW_SHOW);
                     let _ = SetFocus(Some(self.edit));
@@ -566,7 +618,7 @@ impl Finder {
             let _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0));
         }
         if let Some(i) = chosen {
-            self.select(&i);
+            self.select(&i, SVSI_SELECT.0);
         }
     }
 
@@ -684,6 +736,7 @@ impl Finder {
                         let _ = KillTimer(Some(self.hwnd), T_FIND);
                         self.find();
                     }
+                    T_NAME => self.name_fresh(),
                     _ => self.adopt(),
                 },
                 WM_CTLCOLOREDIT => {
@@ -789,7 +842,6 @@ pub fn run() {
 
 fn give_back(h: HWND) {
     shell::ghost(h, false);
-    shell::keys(&[VIRTUAL_KEY(0xe8)]);
     shell::focus(h);
 }
 
@@ -833,7 +885,7 @@ fn open_window(start: Option<IShellItem>, pick: Option<IShellItem>, from: Option
         });
         THIS.with(|t| _ = t.set(f.clone()));
         f.browser.SetOptions(EBO_NOBORDER | EBO_NOTRAVELLOG)?;
-        let fs = FOLDERSETTINGS { ViewMode: MODES[mode].1.0 as u32, fFlags: (FWF_NOCLIENTEDGE.0 | FWF_SHOWSELALWAYS.0) as u32 };
+        let fs = FOLDERSETTINGS { ViewMode: MODES[mode].1.0 as u32, fFlags: (FWF_NOCLIENTEDGE.0 | FWF_SHOWSELALWAYS.0 | FWF_NOHEADERINALLVIEWS.0) as u32 };
         f.browser.Initialize(hwnd, &RECT { right: 100, bottom: 100, ..Default::default() }, Some(&fs))?;
         let events: IExplorerBrowserEvents = Events.into();
         f.browser.Advise(&events)?;
@@ -842,8 +894,6 @@ fn open_window(start: Option<IShellItem>, pick: Option<IShellItem>, from: Option
         SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)?;
         f.arrange();
         let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
-        // Una pulsación propia: Windows solo cede el frente a quien recibió la última.
-        shell::keys(&[VIRTUAL_KEY(0xe8)]);
         shell::focus(hwnd);
         let _ = UpdateWindow(hwnd);
         if let Some(i) = start {
