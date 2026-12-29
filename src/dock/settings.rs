@@ -8,14 +8,19 @@ const W: f32 = 760.0;
 const H: f32 = 560.0;
 const SIDE: f32 = 200.0;
 const ROW: f32 = 48.0;
-const ACCENT: u32 = 0x0a84ff;
+pub const ACCENT: u32 = 0x0a84ff;
 const TABS: [(&str, u32); 5] = [("Apariencia", 0x0a84ff), ("Comportamiento", 0x8e8e93), ("Elementos", 0xff9f0a), ("Apps fijadas", 0x30b158), ("Actualizaciones", 0xbf5af2)];
 const COLORS: [u32; 8] = [0x000000, 0x1e1e2e, 0x0b2545, 0x12372a, 0x4a1d5c, 0x6b1a2a, 0xf5e6d3, 0xffffff];
 /// Filas de apps que caben a la vez.
 const VISIBLE: usize = 8;
 
 #[derive(Clone)]
-enum Do {
+pub enum Do {
+    Nothing,
+    /// Botones de la barra superior (ver `top`).
+    Media(crate::media::Cmd),
+    Seek,
+    Keys(&'static [VIRTUAL_KEY]),
     Tab(usize),
     Flip(&'static str),
     Pick(&'static str, String),
@@ -48,7 +53,7 @@ pub struct Settings {
     texts: Texts,
 }
 
-type Texts = HashMap<(String, u32, i32), Rc<Mask>>;
+pub type Texts = HashMap<(String, u32, i32), Rc<Mask>>;
 
 impl Drop for Settings {
     fn drop(&mut self) {
@@ -61,46 +66,46 @@ impl Drop for Settings {
     }
 }
 
-fn inside(r: &Rect, (x, y): (f32, f32)) -> bool {
+pub fn inside(r: &Rect, (x, y): (f32, f32)) -> bool {
     x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
 }
 
 /// Pincel en unidades independientes de la escala de pantalla.
-struct Ui<'a> {
-    c: Canvas<'a>,
-    s: f32,
-    texts: &'a mut Texts,
-    zones: Vec<(Rect, Do)>,
-    mouse: (f32, f32),
-    cfg: &'a Config,
-    fg: u32,
-    card: u32,
-    y: f32,
+pub struct Ui<'a> {
+    pub c: Canvas<'a>,
+    pub s: f32,
+    pub texts: &'a mut Texts,
+    pub zones: Vec<(Rect, Do)>,
+    pub mouse: (f32, f32),
+    pub cfg: &'a Config,
+    pub fg: u32,
+    pub card: u32,
+    pub y: f32,
 }
 
 impl Ui<'_> {
-    fn px(&self, x: f32, y: f32, w: f32, h: f32) -> Rect {
+    pub fn px(&self, x: f32, y: f32, w: f32, h: f32) -> Rect {
         let s = self.s;
         Rect { x: (x * s).round(), y: (y * s).round(), w: (w * s).round(), h: (h * s).round() }
     }
 
-    fn fill(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32, a: f32) {
+    pub fn fill(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32, a: f32) {
         self.c.rrect(self.px(x, y, w, h), r * self.s, rgb, a, 0.0);
     }
 
-    fn ring(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32, a: f32, t: f32) {
+    pub fn ring(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32, a: f32, t: f32) {
         self.c.rrect(self.px(x, y, w, h), r * self.s, rgb, a, t * self.s);
     }
 
     /// Texto centrado en vertical sobre `cy`. `align`: 0 izquierda, 0.5 centro, 1 derecha.
-    fn text(&mut self, t: &str, x: f32, cy: f32, align: f32, size: f32, weight: i32, rgb: u32) {
+    pub fn text(&mut self, t: &str, x: f32, cy: f32, align: f32, size: f32, weight: i32, rgb: u32) {
         let size = size * self.s;
         let m = self.texts.entry((t.into(), size as u32, weight)).or_insert_with(|| Rc::new(shell::text(&[(t, size, weight)]))).clone();
         let (px, py) = (x * self.s - m.w as f32 * align, cy * self.s - m.h as f32 / 2.0);
         self.c.text(&m, px.round() as i32, py.round() as i32, rgb);
     }
 
-    fn zone(&mut self, x: f32, y: f32, w: f32, h: f32, act: Do) -> bool {
+    pub fn zone(&mut self, x: f32, y: f32, w: f32, h: f32, act: Do) -> bool {
         let r = self.px(x, y, w, h);
         self.zones.push((r, act));
         inside(&r, self.mouse)
@@ -293,7 +298,8 @@ impl Ui<'_> {
 
     fn elements(&mut self) {
         self.title("Elementos");
-        self.card(5);
+        self.card(6);
+        self.segments("Barra superior", "barra_superior", [("Completa", "completa"), ("Solo notch", "notch"), ("No", "no")]);
         self.flag("Botón de inicio", "Abre el menú Inicio de Windows.", "inicio");
         self.flag("Papelera", "Clic derecho para vaciarla.", "papelera");
         self.flag("Reloj", "Hora y fecha. Al hacer clic abre las notificaciones.", "reloj");
@@ -557,7 +563,7 @@ impl App {
     fn run(&mut self, act: Do) {
         let owner = self.settings.as_ref().map(|s| s.hwnd);
         match act {
-            Do::Slide(..) => {}
+            Do::Slide(..) | Do::Nothing | Do::Media(_) | Do::Seek | Do::Keys(_) => {}
             Do::Tab(i) => {
                 if let Some(s) = &mut self.settings {
                     s.tab = i;

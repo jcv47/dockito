@@ -11,6 +11,8 @@ mod glass;
 #[cfg(windows)]
 mod install;
 #[cfg(windows)]
+mod media;
+#[cfg(windows)]
 mod shell;
 #[cfg(windows)]
 mod update;

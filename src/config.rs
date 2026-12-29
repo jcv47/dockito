@@ -34,6 +34,7 @@ pub struct Config {
     pub clock: bool,
     pub desktop: bool,
     pub effect: String,
+    pub top: String,
     pub update: bool,
     pub pins: Vec<Pin>,
 }
@@ -60,6 +61,7 @@ impl Default for Config {
             clock: true,
             desktop: true,
             effect: "genie".into(),
+            top: "completa".into(),
             update: true,
             pins: vec![],
         }
@@ -126,6 +128,7 @@ impl Config {
             "reloj" => flag(&mut self.clock, v),
             "escritorio" => flag(&mut self.desktop, v),
             "animacion" if ["genie", "escala", "no"].contains(&v) => self.effect = v.into(),
+            "barra_superior" if ["completa", "notch", "no"].contains(&v) => self.top = v.into(),
             "actualizar" => flag(&mut self.update, v),
             "app" if !v.is_empty() => {
                 // `|` no puede aparecer en una ruta de Windows.
@@ -168,12 +171,13 @@ impl Config {
              ocultar_barra_windows = {}\n\n\
              etiquetas = {}\ninicio = {}\npapelera = {}\nreloj = {}\n\
              # Botón para ver el escritorio, en la esquina inferior derecha\nescritorio = {}\n\n\
-             # Al minimizar: genie | escala | no\nanimacion = {}\nactualizar = {}\n\n\
+             # Al minimizar: genie | escala | no\nanimacion = {}\n\
+             # Barra de arriba con notch para la música: completa | notch | no\nbarra_superior = {}\nactualizar = {}\n\n\
              # Apps fijadas, en orden. Icono propio opcional: app = C:\\ruta\\app.exe | C:\\iconos\\app.png\n",
             self.size, self.zoom, self.spacing, self.theme, self.opacity, self.radius, self.margin,
             b(self.blur), b(self.auto_hide), b(self.reserve), b(self.hide_taskbar),
             b(self.labels), b(self.start), b(self.trash), b(self.clock), b(self.desktop),
-            self.effect, b(self.update),
+            self.effect, self.top, b(self.update),
         );
         for p in &self.pins {
             s += &match &p.icon {

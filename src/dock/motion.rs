@@ -176,7 +176,7 @@ impl App {
                 transitions(h, !on);
             }
             if let Some(r) = bounds(h) {
-                self.rects.insert(h.0 as isize, r);
+                self.rects.insert(h.0 as isize, (r, unsafe { IsZoomed(h) }.as_bool()));
             }
         }
         self.calmed = on;
@@ -261,10 +261,10 @@ impl App {
         if recent || !self.animates() || self.flights.iter().any(|f| f.hwnd == h) {
             return;
         }
-        let Some(&rect) = self.rects.get(&(h.0 as isize)) else { return };
+        let Some(&(rect, maximized)) = self.rects.get(&(h.0 as isize)) else { return };
         let scr = Self::screen();
-        if rect == scr && !unsafe { IsZoomed(h) }.as_bool() {
-            return; // Un juego a pantalla completa.
+        if rect == scr && !maximized {
+            return; // Un juego a pantalla completa. Maximizada y sin espacio reservado mide lo mismo.
         }
         let (w, hh) = (rect.right - rect.left, rect.bottom - rect.top);
         let Ok(stand) = create_window(w!("DockitoGlass"), WS_EX_TRANSPARENT) else { return };
@@ -314,7 +314,7 @@ impl App {
             EVENT_SYSTEM_MINIMIZESTART => self.minimized(h),
             EVENT_SYSTEM_MINIMIZEEND | EVENT_SYSTEM_MOVESIZEEND => {
                 if let Some(r) = bounds(h) {
-                    self.rects.insert(h.0 as isize, r);
+                    self.rects.insert(h.0 as isize, (r, unsafe { IsZoomed(h) }.as_bool()));
                 }
             }
             EVENT_SYSTEM_CAPTURESTART => {
