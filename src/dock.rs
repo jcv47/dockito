@@ -1,9 +1,11 @@
 //! El dock: estado, entrada, animación y menús.
 
 use crate::{config::{Config, Edge, Pin}, desk, draw::*, glass::Glass, install, shell::{self, wide}, update};
+pub mod finder;
 mod motion;
 mod settings;
 mod spot;
+mod switch;
 mod top;
 
 use std::{cell::RefCell, collections::HashMap, fs, mem::size_of, path::PathBuf, rc::Rc, time::{Duration, Instant, SystemTime}};
@@ -41,8 +43,10 @@ enum Ev {
     Corner(u32),
     /// Mensaje de la barra superior o su notch, tal cual.
     Top(HWND, u32, WPARAM, LPARAM),
-    /// Alt + Espacio.
-    Search,
+    /// Atajo de teclado, por su número.
+    Hotkey(usize),
+    /// Mensaje del panel de Alt + Tab.
+    Switch(u32, LPARAM),
     /// Mensaje de la ventana de búsqueda, tal cual.
     Spot(u32, WPARAM, LPARAM),
     /// La búsqueda de actualizaciones terminó.
@@ -139,6 +143,9 @@ struct App {
     /// Con qué se creó `top`: rehacerla mueve las ventanas maximizadas.
     top_made: Option<(String, bool, f32, RECT)>,
     spot: Option<spot::Spot>,
+    switch: Option<switch::Switch>,
+    /// Aviso de Windows cuando el Explorador abre una carpeta.
+    folders: finder::Watch,
     /// Se crea la primera vez que se busca y queda dormido.
     finder: Option<crate::find::Finder>,
     calmed: bool,
@@ -269,6 +276,8 @@ impl App {
                 let _ = RegisterHotKey(Some(self.hwnd), 1, MOD_ALT | MOD_NOREPEAT, VK_SPACE.0 as u32);
             }
         }
+        self.hotkeys();
+        self.folders.set(self.cfg.finder);
         self.clock_text = Default::default();
         self.refresh();
         self.relayout();
@@ -377,6 +386,8 @@ impl App {
         let custom = self.cfg.pins.iter().find(|p| p.path == it.path).and_then(|p| p.icon.clone());
         let img = if it.kind == Kind::Start {
             Some(launchpad(n))
+        } else if self.cfg.finder && custom.is_none() && is_explorer(&it.path) {
+            Some(finder::icon(n))
         } else {
             custom
                 .and_then(|c| shell::icon(&c, n, true))
@@ -395,6 +406,9 @@ impl App {
             Kind::Trash => "Papelera".into(),
             Kind::App => {
                 let path = self.items[i].path.clone();
+                if self.cfg.finder && is_explorer(&path) {
+                    return "Finder".into();
+                }
                 self.names.entry(path.clone()).or_insert_with(|| shell::name(&path)).clone()
             }
             _ => String::new(),
@@ -760,8 +774,10 @@ impl App {
                 self.asked_update = false;
             }
             // En un juego o un video a pantalla completa no debe saltar encima.
-            Ev::Search if self.fullscreen => {}
-            Ev::Search => self.toggle_search(),
+            Ev::Hotkey(1) if self.fullscreen => {}
+            Ev::Hotkey(1) => self.toggle_search(),
+            Ev::Hotkey(id) => self.hotkey(id),
+            Ev::Switch(msg, lp) => self.switch_event(msg, lp),
             Ev::Spot(msg, wp, lp) => self.spot_event(msg, wp, lp),
             Ev::Top(h, msg, wp, lp) => self.top_event(h, msg, wp, lp),
             Ev::Settings(msg, wp, lp) => self.settings_event(msg, wp, lp),
@@ -790,6 +806,7 @@ impl App {
         if on != self.fullscreen {
             self.fullscreen = on;
             self.dirty = true;
+            self.hotkeys();
             self.touch_top();
             for h in [Some(self.hwnd), self.glass.as_ref().map(|g| g.hwnd), self.corner].into_iter().flatten().chain(self.top_windows()) {
                 let _ = unsafe { ShowWindow(h, if on { SW_HIDE } else { SW_SHOWNOACTIVATE }) };
@@ -851,7 +868,11 @@ impl App {
         let it = &self.items[i];
         match it.kind {
             Kind::Start => shell::keys(&[VK_LWIN]),
-            Kind::Trash => shell::open("shell:RecycleBinFolder", ""),
+            Kind::Trash => {
+                if !(self.cfg.finder && finder::spawn(&[shell::TRASH])) {
+                    shell::open(shell::TRASH, "");
+                }
+            }
             Kind::Clock => shell::keys(&[VK_LWIN, VK_N]),
             Kind::Sep => {}
             Kind::App => {
@@ -871,7 +892,9 @@ impl App {
         match act {
             Act::Focus(h) => self.focus(h),
             Act::Launch(path) => {
-                shell::open(&path, "");
+                if !(self.cfg.finder && is_explorer(&shell::target(&path)) && finder::spawn(&[])) {
+                    shell::open(&path, "");
+                }
                 if self.items.iter().any(|i| i.path == path && i.wins.is_empty()) {
                     self.bounce.push((path, Instant::now()));
                 }
@@ -898,6 +921,9 @@ impl App {
             }
             Act::Set(key, value) => {
                 self.cfg.set(key, &value);
+                if key == "finder" {
+                    self.icons.clear();
+                }
                 self.save_config();
                 self.apply();
             }
@@ -910,6 +936,13 @@ impl App {
             Act::Keys(k) => shell::keys(k),
             Act::Settings => self.open_settings(),
             Act::Quit => unsafe { PostQuitMessage(0) },
+        }
+    }
+
+    /// Abre la carpeta de un archivo con él elegido.
+    fn reveal(&self, path: &str) {
+        if !(self.cfg.finder && finder::spawn(&["--ver", path])) {
+            shell::open("explorer.exe", &format!("/select,\"{path}\""));
         }
     }
 
@@ -990,6 +1023,10 @@ impl Menu {
     fn sep(&self, m: HMENU) {
         let _ = unsafe { AppendMenuW(m, MF_SEPARATOR, 0, None) };
     }
+}
+
+fn is_explorer(path: &str) -> bool {
+    path.to_lowercase().ends_with(r"\explorer.exe")
 }
 
 /// Icono del botón de inicio: cuadrícula de colores estilo Launchpad.
@@ -1089,6 +1126,15 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             push(Ev::Top(h, msg, wp, lp));
             return LRESULT(0);
         }
+        if class[..n] == *w!("DockitoCambiar").as_wide() {
+            match msg {
+                WM_MOUSEMOVE | WM_LBUTTONUP => {}
+                WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
+                _ => return DefWindowProcW(h, msg, wp, lp),
+            }
+            push(Ev::Switch(msg, lp));
+            return LRESULT(0);
+        }
         if class[..n] == *w!("DockitoBuscar").as_wide() {
             match msg {
                 WM_MOUSEMOVE => track_leave(h),
@@ -1126,7 +1172,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             WM_SETTINGCHANGE if lp.0 != 0 && PCWSTR(lp.0 as *const u16).as_wide() == w!("ImmersiveColorSet").as_wide() => push(Ev::Relayout),
             WM_SETTINGS => push(Ev::OpenSettings),
             WM_UPDATE => push(Ev::Updated),
-            WM_HOTKEY => push(Ev::Search),
+            WM_HOTKEY => push(Ev::Hotkey(wp.0)),
             WM_FOUND => push(Ev::Spot(msg, wp, lp)),
             WM_APPBAR if wp.0 as u32 == ABN_FULLSCREENAPP => push(Ev::Fullscreen(lp.0 != 0)),
             // Al apagar no hay más bucle de mensajes: se restaura aquí mismo.
@@ -1151,6 +1197,7 @@ pub fn run() {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
         match std::env::args().nth(1).as_deref() {
+            Some("--finder") => return finder::run(),
             Some("--restaurar") => return shell::restore_taskbar(),
             Some("--desinstalar") => return install::uninstall(),
             Some("--inicio") => {}
@@ -1181,7 +1228,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, finder: None,
+            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, switch: None, folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
@@ -1225,9 +1272,10 @@ pub fn run() {
             }
             let dt = last.elapsed().as_secs_f32().min(0.05);
             last = Instant::now();
-            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt);
+            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_switch(dt);
             app.draw_top();
             app.draw_spot();
+            app.draw_switch();
             if app.dirty {
                 app.render();
             }
