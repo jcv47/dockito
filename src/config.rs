@@ -38,6 +38,8 @@ pub struct Config {
     pub search_key: bool,
     pub switch: bool,
     pub finder: bool,
+    /// Idioma del manual: auto, es o en.
+    pub guide: String,
     pub update: bool,
     pub pins: Vec<Pin>,
 }
@@ -68,6 +70,7 @@ impl Default for Config {
             search_key: true,
             switch: true,
             finder: true,
+            guide: "auto".into(),
             update: true,
             pins: vec![],
         }
@@ -138,6 +141,7 @@ impl Config {
             "atajo_buscar" => flag(&mut self.search_key, v),
             "cambiar_apps" => flag(&mut self.switch, v),
             "finder" => flag(&mut self.finder, v),
+            "idioma_manual" if ["auto", "es", "en"].contains(&v) => self.guide = v.into(),
             "actualizar" => flag(&mut self.update, v),
             "app" if !v.is_empty() => {
                 // `|` no puede aparecer en una ruta de Windows.
@@ -184,12 +188,13 @@ impl Config {
              # Barra de arriba con notch para la música: completa | notch | no\nbarra_superior = {}\n\
              # Alt + Espacio abre la búsqueda\natajo_buscar = {}\n\
              # Alt + Tab con una fila de iconos, como en macOS\ncambiar_apps = {}\n\
-             # Las carpetas se abren en una ventana estilo Finder\nfinder = {}\nactualizar = {}\n\n\
+             # Las carpetas se abren en una ventana estilo Finder\nfinder = {}\n\
+             # Manual de uso: auto | es | en\nidioma_manual = {}\nactualizar = {}\n\n\
              # Apps fijadas, en orden. Icono propio opcional: app = C:\\ruta\\app.exe | C:\\iconos\\app.png\n",
             self.size, self.zoom, self.spacing, self.theme, self.opacity, self.radius, self.margin,
             b(self.blur), b(self.auto_hide), b(self.reserve), b(self.hide_taskbar),
             b(self.labels), b(self.start), b(self.trash), b(self.clock), b(self.desktop),
-            self.effect, self.top, b(self.search_key), b(self.switch), b(self.finder), b(self.update),
+            self.effect, self.top, b(self.search_key), b(self.switch), b(self.finder), self.guide, b(self.update),
         );
         for p in &self.pins {
             s += &match &p.icon {

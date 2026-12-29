@@ -257,11 +257,11 @@ impl Ui<'_> {
         let clock = format!("{day}   {hour}");
         let cw = self.mask(&clock, 13.0, 400).w as f32 / self.s + 20.0;
         let mut x = w - 8.0 - cw;
-        hover(self, x, cw, Do::Keys(&[VK_LWIN, VK_N]));
+        hover(self, x, cw, Do::Notices);
         self.text(&clock, x + cw / 2.0, cy, 0.5, 13.0, 400, self.fg);
         let bw = if battery.is_some() { 100.0 } else { 36.0 };
         x -= bw + 4.0;
-        hover(self, x, bw, Do::Keys(&[VK_LWIN, VK_A]));
+        hover(self, x, bw, Do::Quick);
         self.text("\u{e9e9}", x + 18.0, cy, 0.5, 14.0, 400, self.fg);
         if let Some((level, plugged)) = battery {
             self.text(&format!("{level} %"), x + 64.0, cy, 1.0, 12.0, 400, self.fg);
@@ -278,6 +278,9 @@ impl Ui<'_> {
         x -= 40.0;
         hover(self, x, 36.0, Do::Search);
         self.text("\u{e721}", x + 18.0, cy, 0.5, 13.5, 400, self.fg);
+        x -= 40.0;
+        hover(self, x, 36.0, Do::Tab(BACK));
+        self.text("\u{e9d9}", x + 18.0, cy, 0.5, 14.0, 400, self.fg);
     }
 }
 
@@ -445,6 +448,12 @@ impl App {
                 Some((_, Do::Media(cmd))) => t.media.send(cmd),
                 Some((r, Do::Seek)) => t.media.send(Cmd::Seek(((p.mouse.0 - r.x) / r.w).clamp(0.0, 1.0))),
                 Some((_, Do::Keys(k))) => shell::keys(k),
+                Some((_, Do::Notices)) => shell::notifications(),
+                Some((_, Do::Quick)) => shell::quick_settings(),
+                Some((_, Do::Tab(tab))) => {
+                    self.open_settings();
+                    self.show_tab(tab);
+                }
                 Some((_, Do::Search)) => self.toggle_search(),
                 Some((_, Do::Network)) => shell::open("ms-availablenetworks:", ""),
                 _ => {}

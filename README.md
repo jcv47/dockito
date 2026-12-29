@@ -25,10 +25,12 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   iconos, lista o galería (Ctrl + 1, 2, 3), búsqueda (Ctrl + F) y carpeta nueva
   (Ctrl + Shift + N). La lista de archivos es la de Windows. Corre en su propio proceso,
   que se va al cerrarla, y no cambia nada del sistema: sin Dockito, vuelve el Explorador.
+- **Segundo plano**: el pulso de la barra superior muestra las apps que siguen abiertas
+  sin ventana, cuánta memoria usan, y permite cerrarlas. Lo que es de Windows no sale.
 - **Arrastrar** un icono fijado lo reordena; soltar un archivo o app en el dock lo fija.
 
-El **manual de uso** está en la app: clic derecho en el dock > Manual de uso. Se abre
-solo la primera vez.
+El **manual de uso**, en español e inglés, está en la app: clic derecho en el dock >
+Manual de uso. Se abre solo la primera vez.
 
 Los ajustes también se abren desde el menú Inicio con Dockito ya abierto. Se guardan en
 `%APPDATA%\Dockito\config.ini`.
