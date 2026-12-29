@@ -3,6 +3,7 @@
 //! deshacer…) y aquí se dibuja lo que contiene.
 
 use super::{settings::*, top::Pane, *};
+use crate::tidy;
 use crate::find::{Finder, Found, Hit, Kind as What, MAX};
 use windows::Win32::{Graphics::Gdi::ScreenToClient, UI::Controls::{EM_GETSEL, EM_LIMITTEXT, EM_SETSEL}};
 
@@ -20,6 +21,8 @@ pub struct Spot {
     texts: Texts,
     found: Found,
     sel: usize,
+    /// Primer resultado a la vista.
+    first: usize,
     /// Se pulsó Enter antes de que llegaran los resultados.
     enter: bool,
     /// 0 recién abierta, 1 del todo visible.
@@ -38,12 +41,17 @@ impl Spot {
         String::from_utf16_lossy(&buf[..n as usize])
     }
 
+    /// Corre la lista lo justo para que se vea lo elegido.
+    fn reveal(&mut self) {
+        self.first = self.first.clamp((self.sel + 1).saturating_sub(MAX), self.sel);
+    }
+
     /// Alto que piden los resultados. Mientras faltan por llegar no se encoge:
     /// daría un salto con cada letra.
     fn goal(&self) -> f32 {
         let full = match self.found.hits.len() {
             0 => FIELD,
-            n => FIELD + n as f32 * LINE + 9.0,
+            n => FIELD + n.min(MAX) as f32 * LINE + 9.0,
         };
         if self.found.done { full } else { full.max(self.height) }
     }
@@ -79,7 +87,7 @@ impl App {
         self.finder.get_or_insert_with(|| Finder::new(self.hwnd, WM_FOUND, (32.0 * s) as i32)).ask("");
         let hwnd = pane.hwnd;
         self.spot = Some(Spot {
-            pane, glass, edit, texts: Texts::new(), found: Found { done: true, ..Default::default() }, sel: 0, enter: false,
+            pane, glass, edit, texts: Texts::new(), found: Found { done: true, ..Default::default() }, sel: 0, first: 0, enter: false,
             shown: 0.0, height: FIELD, caret: true, cursor, before,
         });
         self.draw_spot();
@@ -130,7 +138,7 @@ impl App {
         let bg = self.background();
         let alpha = if s.glass.is_some() { self.cfg.opacity.max(0.85) } else { 0.97 };
         let rows = ((s.height + 2.0 * AIR) * dpi).ceil() as i32;
-        let look = Look { bg, alpha, height: s.height, shown: s.shown, sel: s.sel, caret: s.caret, done: s.found.done };
+        let look = Look { bg, alpha, height: s.height, shown: s.shown, sel: s.sel, first: s.first, caret: s.caret, done: s.found.done, note: &s.found.note };
         s.pane.paint(self, &mut s.texts, ink(bg), at, rows, |ui| ui.spot(&text, &from, &to, &s.found.hits, &look));
         if let Some(g) = &s.glass {
             let r = Rect { x: at.x as f32 + AIR * dpi, y: at.y as f32 + AIR * dpi, w: W * dpi, h: s.height * dpi };
@@ -167,6 +175,7 @@ impl App {
                 let old = s.found.hits.get(s.sel).filter(|_| s.found.query == f.query).map(|h| h.path.clone());
                 s.sel = old.and_then(|p| f.hits.iter().position(|h| h.path == p)).unwrap_or(0);
                 s.found = f;
+                s.reveal();
                 if s.enter && !s.found.hits.is_empty() {
                     self.open_hit();
                 }
@@ -181,6 +190,14 @@ impl App {
                     VK_RETURN => self.open_hit(),
                     _ => {}
                 }
+                if let Some(s) = &mut self.spot {
+                    s.reveal();
+                }
+            }
+            WM_MOUSEWHEEL => {
+                let last = s.found.hits.len().saturating_sub(MAX);
+                s.first = if (wp.0 >> 16) as i16 > 0 { s.first.saturating_sub(1) } else { (s.first + 1).min(last) };
+                s.sel = s.sel.clamp(s.first, s.first + MAX - 1);
             }
             WM_MOUSEMOVE => {
                 s.pane.mouse = ((lp.0 as i16) as f32, ((lp.0 >> 16) as i16) as f32);
@@ -191,14 +208,19 @@ impl App {
                     s.sel = i;
                 }
             }
-            WM_LBUTTONUP => {
+            WM_LBUTTONUP | WM_RBUTTONUP => {
                 let mut p = s.cursor;
                 let _ = unsafe { GetCursorPos(&mut p) };
                 let _ = unsafe { ScreenToClient(s.pane.hwnd, &mut p) };
                 s.pane.mouse = (p.x as f32, p.y as f32);
                 if let Some((_, Do::Hit(i))) = s.pane.hit() {
                     s.sel = i;
-                    self.open_hit();
+                    let files = s.found.hits.get(i).filter(|h| [What::File, What::App].contains(&h.kind));
+                    if msg == WM_LBUTTONUP {
+                        self.open_hit();
+                    } else if files.is_some_and(|h| shell::file_menu(s.pane.hwnd, self.hwnd, &h.path)) {
+                        self.close_search(false);
+                    }
                 }
             }
             _ => {}
@@ -220,19 +242,53 @@ impl App {
             }
             return self.close_search(true);
         }
-        self.act(Act::Launch(h.path));
         self.close_search(false);
+        match h.kind {
+            What::Tidy | What::Undo => _ = std::thread::spawn(move || tidy_up(&h)),
+            // Ctrl + Enter: verlo en su carpeta.
+            What::File if unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0 => shell::open("explorer.exe", &format!("/select,\"{}\"", h.path)),
+            _ => self.act(Act::Launch(h.path)),
+        }
     }
 }
 
-struct Look {
+/// Mueve archivos solo si se acepta; va en su propio hilo para no detener el dock.
+fn tidy_up(h: &Hit) {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let Ok(_one) = ONE.try_lock() else { return };
+    let log = crate::find::notes();
+    let result = if h.kind == What::Undo {
+        if !log.exists() {
+            return;
+        }
+        tidy::undo(&log)
+    } else {
+        let text = format!("¿{}?\n\n{}\n\n{}\n\nNo se borra nada, y las carpetas y accesos directos se quedan donde están. Para volver atrás, escribe “deshacer” en la búsqueda.", h.name, h.path, h.detail);
+        if h.path.is_empty() || install::ask(&text, MB_OKCANCEL | MB_ICONQUESTION) != IDOK {
+            return;
+        }
+        let result = tidy::run(std::path::Path::new(&h.path), &log);
+        shell::open(&h.path, "");
+        result
+    };
+    match result {
+        Ok((n, 0)) if h.kind == What::Undo => _ = install::ask(&format!("Listo: {n} archivos volvieron a su lugar."), MB_ICONINFORMATION),
+        Ok((_, 0)) => {}
+        Ok((n, failed)) => _ = install::ask(&format!("Se movieron {n} archivos, pero {failed} no: puede que estén abiertos en otra app o que ya haya otro con ese nombre."), MB_ICONWARNING),
+        Err(e) => _ = install::ask(&format!("No se pudo terminar: {e}"), MB_ICONWARNING),
+    }
+}
+
+struct Look<'a> {
     bg: u32,
     alpha: f32,
     height: f32,
     shown: f32,
     sel: usize,
+    first: usize,
     caret: bool,
     done: bool,
+    note: &'a str,
 }
 
 impl Ui<'_> {
@@ -249,7 +305,10 @@ impl Ui<'_> {
 
         let cy = y + FIELD / 2.0;
         self.text("\u{e721}", x + 30.0, cy, 0.5, 19.0, 400, self.dim());
-        let (left, max) = (x + 56.0, W - 56.0 - 24.0);
+        let left = x + 56.0;
+        let note = if l.note.is_empty() || text.is_empty() { 0.0 } else { self.mask(l.note, 13.0, 400).w as f32 / self.s + 16.0 };
+        self.text(l.note, x + W - 24.0, cy, 1.0, 13.0, 400, self.dim());
+        let max = W - 56.0 - 24.0 - note;
         let width = |ui: &mut Self, t: &str| if t.is_empty() { 0.0 } else { ui.mask(t, 21.0, 400).w as f32 / ui.s };
         let (a, b) = (width(self, from), width(self, to));
         // Si no cabe, se ve el final, que es donde se escribe.
@@ -258,7 +317,7 @@ impl Ui<'_> {
             self.fill(left + (a - skip).max(0.0), cy - 14.0, b - skip - (a - skip).max(0.0), 28.0, 3.0, ACCENT, 0.45);
         }
         if text.is_empty() {
-            self.text("Buscar apps, archivos o hacer una cuenta", left + 2.0, cy, 0.0, 21.0, 400, self.dim());
+            self.text("Buscar apps, archivos o “pdf de ayer”", left + 2.0, cy, 0.0, 21.0, 400, self.dim());
         } else if skip == 0.0 {
             self.fit(text, left, cy, 0.0, 21.0, 400, self.fg, max);
         } else {
@@ -275,8 +334,8 @@ impl Ui<'_> {
         }
 
         self.fill(x + 16.0, y + FIELD, W - 32.0, 1.0 / self.s, 0.0, self.fg, 0.15);
-        for (i, hit) in hits.iter().enumerate() {
-            let ty = y + FIELD + 5.0 + i as f32 * LINE;
+        for (i, hit) in hits.iter().enumerate().skip(l.first).take(MAX) {
+            let ty = y + FIELD + 5.0 + (i - l.first) as f32 * LINE;
             // Mientras se despliega, cada fila aparece cuando ya cabe.
             self.a = l.shown * ((y + h - ty - LINE * 0.6) / (LINE * 0.4)).clamp(0.0, 1.0);
             if self.a == 0.0 {
@@ -293,6 +352,8 @@ impl Ui<'_> {
                 What::Sum => "\u{e8ef}",
                 What::Web => "\u{e774}",
                 What::File => "\u{e8a5}",
+                What::Tidy => "\u{e8de}",
+                What::Undo => "\u{e7a7}",
                 What::App => "\u{ecaa}",
             };
             match &hit.icon {
@@ -301,11 +362,16 @@ impl Ui<'_> {
                     self.c.image(img, r, self.a);
                 }
                 // Al icono de verdad le falta un instante.
-                None if !l.done && hit.kind != What::Sum => {}
+                None if !l.done && [What::App, What::File].contains(&hit.kind) => {}
                 None => self.text(glyph, mx, my, 0.5, 21.0, 400, fg),
             }
             self.fit(&hit.name, x + 64.0, my - 9.0, 0.0, 14.5, 400, fg, W - 64.0 - 28.0);
             self.fit(&hit.detail, x + 64.0, my + 10.0, 0.0, 12.0, 400, dim, W - 64.0 - 28.0);
+        }
+        if hits.len() > MAX {
+            let (all, n) = (MAX as f32 * LINE - 8.0, hits.len() as f32);
+            self.a = l.shown;
+            self.fill(x + W - 6.0, y + FIELD + 9.0 + all * l.first as f32 / n, 3.0, all * MAX as f32 / n, 1.5, self.fg, 0.35);
         }
     }
 }

@@ -22,6 +22,8 @@ pub enum Do {
     Seek,
     Keys(&'static [VIRTUAL_KEY]),
     Search,
+    /// Redes Wi-Fi.
+    Network,
     /// Resultado de la búsqueda (ver `spot`).
     Hit(usize),
     Tab(usize),
@@ -573,7 +575,7 @@ impl App {
     fn run(&mut self, act: Do) {
         let owner = self.settings.as_ref().map(|s| s.hwnd);
         match act {
-            Do::Slide(..) | Do::Nothing | Do::Media(_) | Do::Seek | Do::Keys(_) | Do::Search | Do::Hit(_) => {}
+            Do::Slide(..) | Do::Nothing | Do::Media(_) | Do::Seek | Do::Keys(_) | Do::Search | Do::Network | Do::Hit(_) => {}
             Do::Tab(i) => {
                 if let Some(s) = &mut self.settings {
                     s.tab = i;
