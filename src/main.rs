@@ -3,6 +3,8 @@
 #[cfg_attr(not(windows), allow(dead_code))]
 mod config;
 #[cfg_attr(not(windows), allow(dead_code))]
+mod desk;
+#[cfg_attr(not(windows), allow(dead_code))]
 mod draw;
 #[cfg(windows)]
 mod dock;
