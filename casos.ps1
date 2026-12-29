@@ -24,23 +24,11 @@ $ram = { param($n) $p.Refresh(); & $log "$n : RAM $([int]($p.WorkingSet64/1MB)) 
 $gl = New-Object Drawing.Bitmap 400,60; $g = [Drawing.Graphics]::FromImage($gl); $g.Clear('White'); $ft = New-Object Drawing.Font 'Segoe MDL2 Assets',28
 $x = 0; foreach ($c in 0xE872,0xE873,0xE874,0xE701,0xE839,0xE8DE,0xE7A7) { $g.DrawString([string][char]$c, $ft, [Drawing.Brushes]::Black, $x, 5); $x += 55 }; $gl.Save("$pwd\out\40-simbolos.png")
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 4
-& $ram 'recien abierto'
 $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-[T]::Move(($b.Width - 208), 14); Start-Sleep -Milliseconds 300; [T]::Click(); Start-Sleep 3; [T]::Save('01-red-clic'); & $log "delante: $([T]::At(($b.Width - 150), ($b.Height - 200)))"
-& $k '{ESC}'
-Set-Service WSearch -StartupType Manual; Start-Service WSearch
-& $busca 'pdf de ayer' '02-a-medias'; & $k '{ESC}'; & $ram 'tras buscar'
-$con = { param($w) $c = New-Object -ComObject ADODB.Connection; $c.Open("Provider=Search.CollatorDSO;Extended Properties='Application=Windows';"); $r = $c.Execute("SELECT TOP 9 System.ItemUrl, System.Size FROM SYSTEMINDEX WHERE $w"); $r.GetString(2, -1, '|', ' ; ', '') }
-for ($t = 0; $t -lt 90; $t += 5) { Start-Sleep 5; try { $u = & $con "SCOPE='file:' AND CONTAINS(System.FileName, '`"pelicula*`"')"; & $log "indice a los $t s: $u"; break } catch {} }
-Start-Sleep 5
-$a = (Get-Date).Date.AddDays(-1).ToUniversalTime().ToString('yyyy-MM-dd HH:mm:00'); $h = (Get-Date).Date.ToUniversalTime().ToString('yyyy-MM-dd HH:mm:00')
-$no = "System.ItemType <> 'Directory'"
-foreach ($w in "SCOPE='file:' AND $no AND (System.FileExtension = '.pdf') AND System.DateModified >= '$a' AND System.DateModified < '$h' ORDER BY System.DateModified DESC", "SCOPE='file:$($desc.Replace('\','/'))' AND $no AND (System.FileExtension = '.mp4' OR System.FileExtension = '.mkv') ORDER BY System.Size DESC", "SCOPE='file:' AND $no AND System.Size >= 100000 AND System.Size <= 1000000 ORDER BY System.DateModified DESC", "SCOPE='file:' AND CONTAINS(System.FileName, '`"trabajo*`"')") { try { & $log "$w => $(& $con $w)" } catch { & $log "$w => ERROR $_" } }
-& $busca 'pdf de ayer' '11-pdf-ayer'; & $k '{ESC}'
-& $busca 'videos mas grandes en descargas' '12-videos'; & $k '^{ENTER}' 3000; [T]::Save('13-en-carpeta')
-& $busca 'archivos de mas de 100kb' '14-tamano'; & $k '{ESC}'
-& $busca 'trabajo' '15-carpeta'; & $k '{ESC}'
-& $busca 'clip' '16-clip' 2000; [T]::Move([int]($b.Width / 2), 312); Start-Sleep -Milliseconds 300; [X.K]::Right(); Start-Sleep 2; & $k 's' 1500; [T]::Save('17-submenu'); & $k '{ESC}'; & $k '{ESC}'; & $k '{ESC}'; & $k '{ESC}'
-& $ram 'tras el menu'
-[T]::Move(($b.Width - 1), 300); Start-Sleep 1
-$c0 = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 10; $p.Refresh(); & $log "CPU en 10 s: $($p.TotalProcessorTime.TotalMilliseconds - $c0) ms, vivo $(-not $p.HasExited)"
+$menu = { [T]::Move([int]($b.Width / 2), 312); Start-Sleep -Milliseconds 300; [X.K]::Right(); Start-Sleep 2 }
+& $busca 'clip' '01-clip' 2000; & $menu; & $k 'n' 1500; [T]::Save('02-enviar'); & $k '{ESC}'; & $k '{ESC}'; & $k '{ESC}'
+& $busca 'clip' '03-clip' 1500; & $menu; & $k 'd' 2500; [T]::Save('04-eliminar'); & $k '{ENTER}' 1500; [T]::Save('05-eliminado')
+$bin = (New-Object -ComObject Shell.Application).NameSpace(10).Items() | % { $_.Name + ' <- ' + $_.Path }
+& $log "existe clip: $(Test-Path "$desc\clip.mp4")  papelera: $bin  dock vivo: $(-not $p.HasExited)"
+& $busca 'presentacion de ayer' '06-nada'; & $k '{ESC}'
+& $busca 'organizar escritorio' '07-escritorio'; & $k '{ESC}'
