@@ -2,6 +2,7 @@
 
 use crate::{config::{Config, Edge, Pin}, desk, draw::*, glass::Glass, install, shell::{self, wide}, update};
 pub mod finder;
+mod guide;
 mod motion;
 mod settings;
 mod spot;
@@ -86,6 +87,7 @@ enum Act {
     EmptyTrash,
     Keys(&'static [VIRTUAL_KEY]),
     Settings,
+    Guide,
     Quit,
 }
 
@@ -940,6 +942,7 @@ impl App {
             }
             Act::Keys(k) => shell::keys(k),
             Act::Settings => self.open_settings(),
+            Act::Guide => self.open_guide(None),
             Act::Quit => unsafe { PostQuitMessage(0) },
         }
     }
@@ -988,6 +991,7 @@ impl App {
         m.sep(root);
 
         m.add(root, "Ajustes…", false, Act::Settings);
+        m.add(root, "Manual de uso", false, Act::Guide);
         m.add(root, "Salir de Dockito", false, Act::Quit);
 
         let chosen = unsafe {
@@ -1246,6 +1250,8 @@ pub fn run() {
             mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, fullscreen: false, told_full: false, game: None, probe: (HWND::default(), 0), bounce: vec![],
             press: None, dragging: false, dirty: true, light: false, settings: None, sliding: None, docked: None,
         };
+        // Quien lo estrena empieza por el manual.
+        let new = !app.cfg_file.exists();
         app.load_config();
         app.apply();
         app.render();
@@ -1256,7 +1262,9 @@ pub fn run() {
         motion::listen();
         if std::env::args().nth(2).as_deref() == Some("ajustes") {
             app.open_settings();
-            app.show_updates();
+            app.show_tab(4);
+        } else if new {
+            app.open_guide(Some(0));
         }
 
         // En reposo el proceso duerme en GetMessage; solo da cuadros si algo se mueve.
