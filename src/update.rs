@@ -67,7 +67,7 @@ fn run() -> Result<State, String> {
     let bytes = fs::read(&new).map_err(|e| e.to_string())?;
     if !bytes.starts_with(b"MZ") || bytes.len() < 100_000 {
         let _ = fs::remove_file(&new);
-        return Err("la descarga llegó dañada".into());
+        return Err(crate::lang::tr("la descarga llegó dañada", "the download was damaged").into());
     }
     // Un .exe abierto no se puede sobrescribir, pero sí renombrar.
     let _ = fs::remove_file(&old);
@@ -89,7 +89,7 @@ fn download(url: &str, to: &Path) -> Result<(), String> {
         .status()
         .map_err(|e| e.to_string())?
         .success();
-    ok.then_some(()).ok_or_else(|| "no se pudo conectar".into())
+    ok.then_some(()).ok_or_else(|| crate::lang::tr("no se pudo conectar", "could not connect").into())
 }
 
 /// Abre la versión recién instalada, que espera a que esta se cierre.

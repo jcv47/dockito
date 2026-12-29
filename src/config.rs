@@ -38,8 +38,8 @@ pub struct Config {
     pub search_key: bool,
     pub switch: bool,
     pub finder: bool,
-    /// Idioma del manual: auto, es o en.
-    pub guide: String,
+    /// auto (el de Windows), es o en.
+    pub lang: String,
     pub update: bool,
     pub pins: Vec<Pin>,
 }
@@ -70,7 +70,7 @@ impl Default for Config {
             search_key: true,
             switch: true,
             finder: true,
-            guide: "auto".into(),
+            lang: "auto".into(),
             update: true,
             pins: vec![],
         }
@@ -79,7 +79,8 @@ impl Default for Config {
 
 impl Config {
     pub fn parse(text: &str) -> Self {
-        let mut c = Self::default();
+        // Un archivo sin idioma es de cuando la app solo hablaba español: no cambia por actualizarse.
+        let mut c = Self { lang: "es".into(), ..Self::default() };
         for line in text.trim_start_matches('\u{feff}').lines() {
             let line = line.trim();
             if line.starts_with('#') {
@@ -141,7 +142,9 @@ impl Config {
             "atajo_buscar" => flag(&mut self.search_key, v),
             "cambiar_apps" => flag(&mut self.switch, v),
             "finder" => flag(&mut self.finder, v),
-            "idioma_manual" if ["auto", "es", "en"].contains(&v) => self.guide = v.into(),
+            "idioma" if ["auto", "es", "en"].contains(&v) => self.lang = v.into(),
+            // Así se llamaba cuando solo era del manual (0.10.0).
+            "idioma_manual" if ["es", "en"].contains(&v) => self.lang = v.into(),
             "actualizar" => flag(&mut self.update, v),
             "app" if !v.is_empty() => {
                 // `|` no puede aparecer en una ruta de Windows.
@@ -189,12 +192,12 @@ impl Config {
              # Alt + Espacio abre la búsqueda\natajo_buscar = {}\n\
              # Alt + Tab con una fila de iconos, como en macOS\ncambiar_apps = {}\n\
              # Las carpetas se abren en una ventana estilo Finder\nfinder = {}\n\
-             # Manual de uso: auto | es | en\nidioma_manual = {}\nactualizar = {}\n\n\
+             # Idioma: auto (el de Windows) | es | en\nidioma = {}\nactualizar = {}\n\n\
              # Apps fijadas, en orden. Icono propio opcional: app = C:\\ruta\\app.exe | C:\\iconos\\app.png\n",
             self.size, self.zoom, self.spacing, self.theme, self.opacity, self.radius, self.margin,
             b(self.blur), b(self.auto_hide), b(self.reserve), b(self.hide_taskbar),
             b(self.labels), b(self.start), b(self.trash), b(self.clock), b(self.desktop),
-            self.effect, self.top, b(self.search_key), b(self.switch), b(self.finder), self.guide, b(self.update),
+            self.effect, self.top, b(self.search_key), b(self.switch), b(self.finder), self.lang, b(self.update),
         );
         for p in &self.pins {
             s += &match &p.icon {
@@ -243,6 +246,7 @@ mod tests {
     #[test]
     fn bad_values_are_harmless() {
         let c = Config::parse("\u{feff}tamano = 9999\nzoom = NaN\ntema = rosa\nbasura\nreloj = quizas\ncolor = #12");
-        assert_eq!(c, Config { size: 96.0, ..Default::default() });
+        assert_eq!(c, Config { size: 96.0, lang: "es".into(), ..Default::default() });
+        assert_eq!(["idioma = auto", "idioma_manual = en", "idioma_manual = auto", "idioma = fr"].map(|t| Config::parse(t).lang), ["auto", "en", "es", "es"]);
     }
 }

@@ -172,7 +172,7 @@ fn read(s: &Session, playing: bool, n: u32) -> Result<Song> {
     }
     let title = p.Title()?.to_string();
     Ok(Song {
-        title: if title.is_empty() { "Sin título".into() } else { title },
+        title: if title.is_empty() { crate::lang::tr("Sin título", "Untitled").into() } else { title },
         artist: p.Artist().unwrap_or_default().to_string(),
         playing,
         art: p.Thumbnail().and_then(|t| art(&t, n)).ok(),

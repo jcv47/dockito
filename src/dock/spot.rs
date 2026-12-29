@@ -263,19 +263,19 @@ fn tidy_up(h: &Hit) {
         }
         tidy::undo(&log)
     } else {
-        let text = format!("¿{}?\n\n{}\n\n{}\n\nNo se borra nada, y las carpetas y accesos directos se quedan donde están. Para volver atrás, escribe “deshacer” en la búsqueda.", h.name, h.path, h.detail);
+        let text = say!("¿{}?\n\n{}\n\n{}\n\nNo se borra nada, y las carpetas y accesos directos se quedan donde están. Para volver atrás, escribe “deshacer” en la búsqueda.", "{}?\n\n{}\n\n{}\n\nNothing is deleted, and folders and shortcuts stay where they are. To go back, type “undo” in the search.", h.name, h.path, h.detail);
         if h.path.is_empty() || install::ask(&text, MB_OKCANCEL | MB_ICONQUESTION) != IDOK {
             return;
         }
-        let result = tidy::run(std::path::Path::new(&h.path), &log);
+        let result = tidy::run(std::path::Path::new(&h.path), &log, lang::en());
         shell::open(&h.path, "");
         result
     };
     match result {
-        Ok((n, 0)) if h.kind == What::Undo => _ = install::ask(&format!("Listo: {n} archivos volvieron a su lugar."), MB_ICONINFORMATION),
+        Ok((n, 0)) if h.kind == What::Undo => _ = install::ask(&say!("Listo: {n} archivos volvieron a su lugar.", "Done: {n} files went back to where they were."), MB_ICONINFORMATION),
         Ok((_, 0)) => {}
-        Ok((n, failed)) => _ = install::ask(&format!("Se movieron {n} archivos, pero {failed} no: puede que estén abiertos en otra app o que ya haya otro con ese nombre."), MB_ICONWARNING),
-        Err(e) => _ = install::ask(&format!("No se pudo terminar: {e}"), MB_ICONWARNING),
+        Ok((n, failed)) => _ = install::ask(&say!("Se movieron {n} archivos, pero {failed} no: puede que estén abiertos en otra app o que ya haya otro con ese nombre.", "{n} files were moved, but {failed} were not: they may be open in another app, or there may already be a file with that name."), MB_ICONWARNING),
+        Err(e) => _ = install::ask(&say!("No se pudo terminar: {e}", "Could not finish: {e}"), MB_ICONWARNING),
     }
 }
 
@@ -317,7 +317,7 @@ impl Ui<'_> {
             self.fill(left + (a - skip).max(0.0), cy - 14.0, b - skip - (a - skip).max(0.0), 28.0, 3.0, ACCENT, 0.45);
         }
         if text.is_empty() {
-            self.text("Buscar apps, archivos o “pdf de ayer”", left + 2.0, cy, 0.0, 21.0, 400, self.dim());
+            self.text(tr("Buscar apps, archivos o “pdf de ayer”", "Search apps, files or “yesterday's pdfs”"), left + 2.0, cy, 0.0, 21.0, 400, self.dim());
         } else if skip == 0.0 {
             self.fit(text, left, cy, 0.0, 21.0, 400, self.fg, max);
         } else {

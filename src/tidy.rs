@@ -7,8 +7,8 @@ use std::{fs, io::{self, Write}, path::{Path, PathBuf}};
 /// Accesos directos y descargas a medias: se quedan donde están.
 const SKIP: [&str; 8] = ["lnk", "url", "ini", "tmp", "crdownload", "part", "partial", "opdownload"];
 
-/// Archivos sueltos de la carpeta y a cuál irían.
-pub fn plan(dir: &Path) -> Vec<(PathBuf, &'static str)> {
+/// Archivos sueltos de la carpeta y a cuál irían, con el nombre en inglés o en español.
+pub fn plan(dir: &Path, en: bool) -> Vec<(PathBuf, &'static str)> {
     let mut out = vec![];
     for f in fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = f.path();
@@ -17,16 +17,18 @@ pub fn plan(dir: &Path) -> Vec<(PathBuf, &'static str)> {
         if own || SKIP.contains(&ext.as_str()) || !f.metadata().is_ok_and(|m| m.is_file() && !hidden(&m)) {
             continue;
         }
-        let kind = TYPES.iter().find(|k| k.2.split(' ').any(|e| e == ext)).map_or("Otros", |k| k.0);
-        out.push((path, kind));
+        let kind = TYPES.iter().find(|k| k.2.split(' ').any(|e| e == ext)).map_or(["Otros", "Other"], |k| k.0);
+        // Si ya se ordenó en el otro idioma, sigue en esas carpetas.
+        let (kind, other) = (kind[en as usize], kind[!en as usize]);
+        out.push((path, if !dir.join(kind).exists() && dir.join(other).exists() { other } else { kind }));
     }
     out
 }
 
 /// Devuelve cuántos se movieron y cuántos no se pudo (abiertos en otra app, por ejemplo).
-pub fn run(dir: &Path, log: &Path) -> io::Result<(usize, usize)> {
+pub fn run(dir: &Path, log: &Path, en: bool) -> io::Result<(usize, usize)> {
     let (mut done, mut failed) = (0, 0);
-    let files = plan(dir);
+    let files = plan(dir, en);
     if files.is_empty() {
         return Ok((0, 0)); // Sin perder las notas de la vez anterior.
     }
@@ -108,7 +110,10 @@ mod tests {
             put(n, n);
         }
         put("Imágenes/a.JPG", "otra");
-        assert_eq!(run(&dir, &log).unwrap(), (4, 0));
+        // En inglés, pero "Imágenes" ya existe.
+        let kinds = |en| { let mut k: Vec<_> = plan(&dir, en).into_iter().map(|p| p.1).collect(); k.sort(); k };
+        assert_eq!((kinds(true), kinds(false)), (vec!["Documents", "Imágenes", "Other", "Other"], vec!["Documentos", "Imágenes", "Otros", "Otros"]));
+        assert_eq!(run(&dir, &log, false).unwrap(), (4, 0));
         // La que ya estaba no se pisa.
         assert_eq!((read("Imágenes/a.JPG").as_deref(), read("Imágenes/a (2).JPG").as_deref()), (Some("otra"), Some("a.JPG")));
         assert!(read("Documentos/b.pdf").is_some() && read("Otros/sin extension").is_some());

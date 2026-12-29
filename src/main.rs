@@ -1,5 +1,10 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
+#[macro_use]
+#[cfg_attr(not(windows), allow(dead_code, unused_macros))]
+mod lang;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod back;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod back;
 #[cfg_attr(not(windows), allow(dead_code))]
