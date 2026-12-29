@@ -18,6 +18,13 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   carpeta y el clic derecho abre el menú de Windows. `ordenar descargas` (o escritorio, o
   documentos) reparte los archivos sueltos en carpetas por tipo, después de preguntar;
   `deshacer` los devuelve. Son reglas, no IA: nada sale del computador.
+- **Alt + Tab**: una fila con un icono por app, como en macOS. Flechas o mouse para
+  elegir, Esc para cancelar. Alt + la tecla encima de Tab rota entre las ventanas de la
+  misma app. En juegos y a pantalla completa queda el de Windows.
+- **Finder**: las carpetas se abren en una ventana estilo macOS, con barra lateral,
+  iconos, lista o galería (Ctrl + 1, 2, 3), búsqueda (Ctrl + F) y carpeta nueva
+  (Ctrl + Shift + N). La lista de archivos es la de Windows. Corre en su propio proceso,
+  que se va al cerrarla, y no cambia nada del sistema: sin Dockito, vuelve el Explorador.
 - **Arrastrar** un icono fijado lo reordena; soltar un archivo o app en el dock lo fija.
 
 Los ajustes también se abren desde el menú Inicio con Dockito ya abierto. Se guardan en
