@@ -23,21 +23,15 @@ Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`ntema = oscuro" -En
 Start-Process notepad; Start-Process charmap; Start-Process mspaint -ErrorAction SilentlyContinue; Start-Process regedit -ErrorAction SilentlyContinue; Start-Sleep 3
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 4
 
-[X.K]::Tap(0x5B); Start-Sleep 1; [X.K]::Tap(27); Start-Sleep 1
-$np = Get-Process notepad | select -First 1; [T]::SetForegroundWindow($np.MainWindowHandle) | Out-Null; Start-Sleep 1; [void][T]::ShowWindow($np.MainWindowHandle, 6); Start-Sleep 1
-[X.K]::Down(18); 1..4 | % { [X.K]::Tap(9) }; Start-Sleep -Milliseconds 400; [T]::Save('01-minimizada'); [X.K]::Up(18); Start-Sleep 1; & $log "ultima, minimizada: $([X.K]::Fg()) minimizada=$([T]::IsIconic($np.MainWindowHandle))"
-[X.K]::Down(18); [X.K]::Down(16); [X.K]::Tap(9); [X.K]::Up(16); [X.K]::Up(18); Start-Sleep -Milliseconds 700; & $log "shift: $([X.K]::Fg())"
-Start-Process notepad; Start-Sleep 2; $a = [X.K]::Fg(); $h1 = [T]::GetForegroundWindow(); $q = { [X.K]::Down(18); [X.K]::keybd_event(0xC0, 0x29, 0, [IntPtr]::Zero); [X.K]::keybd_event(0xC0, 0x29, 2, [IntPtr]::Zero); Start-Sleep -Milliseconds 50; [X.K]::Up(18); Start-Sleep -Milliseconds 700 }; & $q; & $log "misma app: $([X.K]::Fg()) otra=$([T]::GetForegroundWindow() -ne $h1)"
-Start-Process ./target/release/dockito.exe '--finder'; Start-Sleep 2
-& $k '^+n' 1500; [T]::Save('13-carpeta-nueva'); & $k 'Mis cosas{ENTER}' 900; & $log "carpeta creada: $(Test-Path "$d\Mis cosas")"; [T]::Save('14-nombrada')
-& $k '^f' 300; & $k 'nota' 5000; [T]::Save('15-buscar'); & $k '{ESC}' 1500; & $log "sale de buscar: $([X.K]::Fg())"; & $k '^2' 700; & $k '^w' 900
+
 $sh = New-Object -ComObject Shell.Application
-foreach ($i in 1..2) { $sw = [Diagnostics.Stopwatch]::StartNew(); $sh.Open("$d\Proyectos"); while ([T]::FindWindow('DockitoFinder', [NullString]::Value) -eq 0 -and $sw.ElapsedMilliseconds -lt 9000) { Start-Sleep -Milliseconds 5 }; & $log "carpeta desde el escritorio: $($sw.ElapsedMilliseconds) ms"; Start-Sleep 2; if ($i -eq 1) { & $k '^w' 900 } }
-& $log "queda: $([X.K]::Wins())"; [T]::Save('20-lista')
-[void][T]::PostMessage([T]::FindWindow('DockitoFinder', [NullString]::Value), 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1
-[void][T]::PostMessage([T]::FindWindow('Dockito', [NullString]::Value), 0x8002, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 2
-$r = New-Object T+R; [void][T]::GetWindowRect([T]::FindWindow('DockitoAjustes', [NullString]::Value), [ref]$r); [T]::Move($r.L + 60, $r.T + 150); foreach ($y in 120, 135, 150) { [T]::Move($r.L + 60, $r.T + $y); [T]::Click(); Start-Sleep -Milliseconds 300 }; Start-Sleep 1; [T]::Save('30-ajustes')
-(Get-Content "$cfg\config.ini" -Raw) -replace 'finder = \w+', 'finder = no' -replace 'cambiar_apps = \w+', 'cambiar_apps = no' | Set-Content "$cfg\config.ini" -Encoding utf8; Start-Sleep 2
-$sh.Open("$d\Proyectos"); Start-Sleep 4; & $log "finder apagado: $([X.K]::Wins())"; [X.K]::Down(18); [X.K]::Tap(9); Start-Sleep -Milliseconds 700; [T]::Save('31-apagado'); [X.K]::Up(18)
-Get-Content "$cfg\config.ini" | sls 'finder|cambiar' | % { & $log $_ }
-$p.Refresh(); & $log "dock: privada $([int]($p.PrivateMemorySize64/1MB)) MB, vivo $(-not $p.HasExited)"
+$tab = { param($n) [X.K]::Down(18); [X.K]::Tap(9); Start-Sleep -Milliseconds 700; [T]::Save($n); & $log "$n panel propio: $([T]::FindWindow('DockitoCambiar', [NullString]::Value) -ne 0)"; [X.K]::Tap(27); [X.K]::Up(18); Start-Sleep -Milliseconds 500 }
+& $tab '01-encendido'
+$f = New-Object Windows.Forms.Form; $f.FormBorderStyle = 'None'; $f.BackColor = 'Black'; $f.Bounds = New-Object Drawing.Rectangle 0,0,1440,900; $f.StartPosition = 'Manual'; $f.Show(); $f.Activate(); 1..30 | % { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }
+& $log "pantalla completa: $([X.K]::Fg())"; & $tab '02-completa'; $f.Close(); [Windows.Forms.Application]::DoEvents(); Start-Sleep 3; & $tab '03-de-vuelta'
+Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`ntema = oscuro`nfinder = no`ncambiar_apps = no" -Encoding utf8; Start-Sleep 3
+& $tab '04-apagado'; $sh.Open("$d\Proyectos"); Start-Sleep 4; & $log "finder apagado: $([X.K]::Wins())"; [T]::Save('05-explorador')
+Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`ntema = oscuro" -Encoding utf8; Start-Sleep 3; & $log "encendido con uno ya abierto: $([X.K]::Wins())"
+& $tab '06-encendido'
+[void][T]::PostMessage([T]::FindWindow('Dockito', [NullString]::Value), 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 3; & $log "dockito cerrado: $($p.HasExited)"
+& $tab '07-cerrado'; $sh.Open("$d\Facturas"); Start-Sleep 4; & $log "sin dockito: $([X.K]::Wins())"
