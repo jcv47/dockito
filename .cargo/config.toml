@@ -1,0 +1,3 @@
+# Sin DLLs de runtime: el .exe funciona solo, en cualquier Windows 10/11.
+[target.'cfg(windows)']
+rustflags = ["-C", "target-feature=+crt-static"]

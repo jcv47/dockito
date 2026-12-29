@@ -1,0 +1,29 @@
+# Al subir a main una versión nueva en Cargo.toml, la compila y la publica.
+# Los docks instalados la descargan desde ahí.
+name: Publicar
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency: publicar
+jobs:
+  publicar:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if gh release view "v$v" >/dev/null 2>&1; then
+            echo "La versión $v ya está publicada."
+            exit 0
+          fi
+          echo "$v" > version.txt
+          gh release create "v$v" target/release/dockito.exe version.txt --target "$GITHUB_SHA" --title "Dockito $v" --generate-notes

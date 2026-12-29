@@ -1,0 +1,23 @@
+#![cfg_attr(not(test), windows_subsystem = "windows")]
+
+#[cfg_attr(not(windows), allow(dead_code))]
+mod config;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod draw;
+#[cfg(windows)]
+mod dock;
+#[cfg(windows)]
+mod glass;
+#[cfg(windows)]
+mod install;
+#[cfg(windows)]
+mod shell;
+#[cfg(windows)]
+mod update;
+
+fn main() {
+    #[cfg(windows)]
+    dock::run();
+    #[cfg(not(windows))]
+    eprintln!("Dockito solo funciona en Windows.");
+}

@@ -1,0 +1,578 @@
+//! Todo lo que se le pregunta o se le pide a Windows: ventanas, iconos, taskbar.
+
+use crate::draw::{Img, Mask};
+use std::{ffi::c_void, fs, mem::size_of, os::windows::ffi::OsStrExt, path::{Path, PathBuf}};
+use windows::{
+    Win32::{
+        Foundation::*,
+        Globalization::*,
+        Graphics::{Dwm::*, Gdi::*},
+        Storage::{EnhancedStorage::*, FileSystem::WIN32_FIND_DATAW, Packaging::Appx::GetApplicationUserModelId},
+        System::{Com::*, Registry::*, SystemInformation::GetLocalTime, Threading::*},
+        UI::{Controls::Dialogs::*, Input::KeyboardAndMouse::*, Shell::{Common::COMDLG_FILTERSPEC, PropertiesSystem::*, *}, WindowsAndMessaging::*},
+    },
+    core::*,
+};
+
+pub const TRASH: &str = "shell:::{645FF040-5081-101B-9F08-00AA002F954E}";
+
+pub fn wide(s: &str) -> Vec<u16> {
+    std::ffi::OsStr::new(s).encode_wide().chain([0]).collect()
+}
+
+pub fn dir() -> PathBuf {
+    PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("Dockito")
+}
+
+// ---------------------------------------------------------------- ventanas
+
+/// Ventanas que Windows mostraría en su barra, de la más reciente a la más antigua.
+pub fn windows() -> Vec<HWND> {
+    unsafe extern "system" fn each(h: HWND, out: LPARAM) -> BOOL {
+        unsafe {
+            let out = &mut *(out.0 as *mut Vec<HWND>);
+            let ex = WINDOW_EX_STYLE(GetWindowLongPtrW(h, GWL_EXSTYLE) as u32);
+            let app = ex.contains(WS_EX_APPWINDOW);
+            let owned = GetWindow(h, GW_OWNER).is_ok_and(|o| !o.is_invalid());
+            let skip = ex.contains(WS_EX_TOOLWINDOW) || (!app && (owned || ex.contains(WS_EX_NOACTIVATE)));
+            if IsWindowVisible(h).as_bool() && !skip && GetWindowTextLengthW(h) > 0 {
+                let mut cloaked = 0u32;
+                let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, (&raw mut cloaked).cast(), 4);
+                if cloaked == 0 {
+                    out.push(h);
+                }
+            }
+            true.into()
+        }
+    }
+    let mut out: Vec<HWND> = vec![];
+    let _ = unsafe { EnumWindows(Some(each), LPARAM(&raw mut out as isize)) };
+    out
+}
+
+/// Identidad de la app dueña de la ventana, que sirve también para abrirla: la
+/// ruta del .exe o `shell:AppsFolder\<AUMID>` si es de la Store (la ruta de
+/// esas cambia con cada actualización).
+pub fn app_of(h: HWND) -> Option<String> {
+    unsafe {
+        let mut pid = 0;
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; 1024];
+        let mut n = buf.len() as u32;
+        let exe = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut n)
+            .map(|_| String::from_utf16_lossy(&buf[..n as usize]));
+        let lower = exe.as_deref().unwrap_or_default().to_lowercase();
+        let mut n = buf.len() as u32;
+        let packaged = (lower.contains(r"\windowsapps\") || lower.contains(r"\systemapps\"))
+            && GetApplicationUserModelId(p, &mut n, Some(PWSTR(buf.as_mut_ptr()))) == ERROR_SUCCESS;
+        let _ = CloseHandle(p);
+        let exe = exe.ok()?;
+        let store = |id: String| format!(r"shell:AppsFolder\{id}");
+        // Las UWP viven dentro de ApplicationFrameHost; el AUMID está en la ventana.
+        if lower.ends_with(r"\applicationframehost.exe") {
+            let props: IPropertyStore = SHGetPropertyStoreForWindow(h).ok()?;
+            let id = props.GetValue(&PKEY_AppUserModel_ID).ok()?.to_string();
+            return (!id.is_empty()).then(|| store(id));
+        }
+        if packaged && n > 1 {
+            return Some(store(String::from_utf16_lossy(&buf[..n as usize - 1])));
+        }
+        Some(exe)
+    }
+}
+
+pub fn title(h: HWND) -> String {
+    let mut buf = [0u16; 80];
+    let n = unsafe { GetWindowTextW(h, &mut buf) };
+    String::from_utf16_lossy(&buf[..n as usize])
+}
+
+pub fn focus(h: HWND) {
+    unsafe {
+        if IsIconic(h).as_bool() {
+            let _ = ShowWindowAsync(h, SW_RESTORE);
+        }
+        let _ = SetForegroundWindow(h);
+    }
+}
+
+pub fn open(target: &str, args: &str) {
+    let (t, a) = (wide(target), wide(args));
+    unsafe { ShellExecuteW(None, w!("open"), PCWSTR(t.as_ptr()), PCWSTR(a.as_ptr()), None, SW_SHOWNORMAL) };
+}
+
+/// Pulsa una combinación de teclas, p. ej. Win+A.
+pub fn keys(combo: &[VIRTUAL_KEY]) {
+    let key = |vk: VIRTUAL_KEY, flags| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, dwFlags: flags, ..Default::default() } },
+    };
+    let mut seq: Vec<INPUT> = combo.iter().map(|&k| key(k, KEYBD_EVENT_FLAGS(0))).collect();
+    seq.extend(combo.iter().rev().map(|&k| key(k, KEYEVENTF_KEYUP)));
+    unsafe { SendInput(&seq, size_of::<INPUT>() as i32) };
+}
+
+// ---------------------------------------------------------------- accesos directos
+
+/// Destino y argumentos de un .lnk.
+fn link(path: &str) -> Option<(String, String)> {
+    if !path.to_lowercase().ends_with(".lnk") {
+        return None;
+    }
+    unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+        link.cast::<IPersistFile>().ok()?.Load(PCWSTR(wide(path).as_ptr()), STGM_READ).ok()?;
+        let (mut args, mut exe) = ([0u16; 1024], [0u16; 1024]);
+        link.GetArguments(&mut args).ok()?;
+        link.GetPath(&mut exe, std::ptr::null_mut::<WIN32_FIND_DATAW>(), 0).ok()?;
+        let s = |b: &[u16]| String::from_utf16_lossy(b.split(|&c| c == 0).next().unwrap_or_default());
+        let exe = s(&exe);
+        (exe.to_lowercase().ends_with(".exe") && Path::new(&exe).exists()).then(|| (exe, s(&args)))
+    }
+}
+
+/// Un .lnk que apunta a un .exe sin argumentos se cambia por el .exe.
+pub fn resolve(path: &str) -> String {
+    link(path).filter(|l| l.1.is_empty()).map_or_else(|| path.into(), |l| l.0)
+}
+
+/// Qué .exe tendrán las ventanas de un fijado (ver `draw::owns`). El .lnk de
+/// Chrome lleva el perfil como argumento, y el de Discord y similares abre un
+/// Update.exe que a su vez abre la versión instalada.
+pub fn target(path: &str) -> String {
+    let Some((exe, args)) = link(path) else { return path.into() };
+    let app = args.split_once("--processStart").map(|a| a.1.trim_start_matches([' ', '=']));
+    match (app, exe.rsplit_once('\\')) {
+        (Some(app), Some((dir, _))) => {
+            let app = app.strip_prefix('"').map_or_else(|| app.split(' ').next(), |a| a.split('"').next());
+            format!(r"{dir}\*\{}", app.unwrap_or_default())
+        }
+        _ => exe,
+    }
+}
+
+/// Primer arranque: el Explorador más lo que ya estaba fijado en la barra de Windows.
+pub fn taskbar_pins() -> Vec<String> {
+    let windir = std::env::var("WINDIR").unwrap_or(r"C:\Windows".into());
+    let mut pins = vec![format!(r"{windir}\explorer.exe")];
+    let folder = dir().with_file_name(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
+    for f in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let path = f.path().to_string_lossy().into_owned();
+        if path.to_lowercase().ends_with(".lnk") && !path.ends_with("File Explorer.lnk") {
+            let path = resolve(&path);
+            if !pins.iter().any(|p| p.eq_ignore_ascii_case(&path)) {
+                pins.push(path);
+            }
+        }
+    }
+    pins
+}
+
+// ---------------------------------------------------------------- iconos y texto
+
+fn item(path: &str) -> Option<IShellItem2> {
+    unsafe { SHCreateItemFromParsingName(PCWSTR(wide(path).as_ptr()), None) }.ok()
+}
+
+/// Icono de cualquier cosa que el shell conozca: exe, lnk, carpeta, app de la Store.
+/// `picture`: usar el contenido de la imagen y no el icono de su tipo de archivo.
+pub fn icon(path: &str, n: i32, picture: bool) -> Option<Img> {
+    unsafe {
+        let f: IShellItemImageFactory = item(path)?.cast().ok()?;
+        let flags = if picture { SIIGBF_RESIZETOFIT } else { SIIGBF_ICONONLY };
+        let bmp = f.GetImage(SIZE { cx: n, cy: n }, flags).ok()?;
+        let img = from_bitmap(bmp, n);
+        let _ = DeleteObject(bmp.into());
+        img
+    }
+}
+
+/// Plan B si el shell no da el icono: el del propio .exe.
+pub fn exe_icon(path: &str, n: i32) -> Option<Img> {
+    unsafe {
+        let mut name = [0u16; 260];
+        let w = wide(path);
+        name.get_mut(..w.len())?.copy_from_slice(&w);
+        let mut icon = [HICON::default()];
+        PrivateExtractIconsW(&name, 0, n, n, Some(&mut icon), None, 0);
+        let img = draw_icon(icon[0], n);
+        let _ = DestroyIcon(icon[0]);
+        img
+    }
+}
+
+/// Plan C: el icono que la ventana declara.
+pub fn window_icon(h: HWND, n: i32) -> Option<Img> {
+    unsafe {
+        let mut r = 0usize;
+        SendMessageTimeoutW(h, WM_GETICON, WPARAM(ICON_BIG as usize), LPARAM(0), SMTO_ABORTIFHUNG, 100, Some(&mut r));
+        if r == 0 {
+            r = GetClassLongPtrW(h, GCLP_HICON);
+        }
+        draw_icon(HICON(r as *mut c_void), n)
+    }
+}
+
+fn draw_icon(icon: HICON, n: i32) -> Option<Img> {
+    if icon.is_invalid() {
+        return None;
+    }
+    unsafe {
+        let (dc, bmp, px) = dib(n, n)?;
+        let _ = DrawIconEx(dc, 0, 0, icon, n, n, 0, None, DI_NORMAL);
+        let _ = GdiFlush();
+        let img = finish(n, std::slice::from_raw_parts(px, (n * n) as usize).to_vec());
+        let _ = DeleteDC(dc);
+        let _ = DeleteObject(bmp.into());
+        img
+    }
+}
+
+/// DC en memoria con un bitmap de 32 bits, de arriba hacia abajo.
+pub fn dib(w: i32, h: i32) -> Option<(HDC, HBITMAP, *mut u32)> {
+    unsafe {
+        let info = bmi(w, h);
+        let mut bits = std::ptr::null_mut();
+        let dc = CreateCompatibleDC(None);
+        let bmp = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0).ok()?;
+        SelectObject(dc, bmp.into());
+        Some((dc, bmp, bits.cast()))
+    }
+}
+
+fn bmi(w: i32, h: i32) -> BITMAPINFO {
+    BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: w,
+            biHeight: -h,
+            biPlanes: 1,
+            biBitCount: 32,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn from_bitmap(bmp: HBITMAP, n: i32) -> Option<Img> {
+    unsafe {
+        let mut b = BITMAP::default();
+        GetObjectW(bmp.into(), size_of::<BITMAP>() as i32, Some((&raw mut b).cast()));
+        let (w, h) = (b.bmWidth, b.bmHeight.abs());
+        if w <= 0 || h <= 0 {
+            return None;
+        }
+        let mut raw = vec![0u32; (w * h) as usize];
+        let dc = CreateCompatibleDC(None);
+        let got = GetDIBits(dc, bmp, 0, h as u32, Some(raw.as_mut_ptr().cast()), &mut bmi(w, h), DIB_RGB_COLORS);
+        let _ = DeleteDC(dc);
+        if got == 0 {
+            return None;
+        }
+        // Centrar en un cuadrado (una foto como icono puede no ser cuadrada).
+        let n = n.max(w).max(h);
+        let mut px = vec![0u32; (n * n) as usize];
+        for y in 0..h {
+            let to = ((y + (n - h) / 2) * n + (n - w) / 2) as usize;
+            px[to..to + w as usize].copy_from_slice(&raw[(y * w) as usize..((y + 1) * w) as usize]);
+        }
+        finish(n, px)
+    }
+}
+
+/// Windows entrega alpha premultiplicado, sin premultiplicar o ausente según
+/// el origen del icono; el lienzo necesita siempre lo primero.
+fn finish(n: i32, mut px: Vec<u32>) -> Option<Img> {
+    if px.iter().all(|&p| p == 0) {
+        return None;
+    }
+    let straight = px.iter().any(|p| (0..3).any(|i| (p >> (i * 8)) & 255 > p >> 24));
+    let no_alpha = px.iter().all(|p| p >> 24 == 0);
+    for p in &mut px {
+        if no_alpha {
+            *p = if *p == 0 { 0 } else { *p | 0xff000000 };
+        } else if straight {
+            let a = *p >> 24;
+            let c = |s: u32| (((*p >> s) & 255) * a / 255) << s;
+            *p = a << 24 | c(16) | c(8) | c(0);
+        }
+    }
+    Some(Img { n, px })
+}
+
+pub fn name(path: &str) -> String {
+    let stem = Path::new(path).file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let Some(i) = item(path) else { return stem };
+    let text = |p: Result<PWSTR>| unsafe {
+        let p = p.ok()?;
+        let s = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as *const c_void));
+        s.filter(|s| !s.trim().is_empty())
+    };
+    let exe = path.to_lowercase().ends_with(".exe");
+    let desc = if exe { text(unsafe { i.GetString(&PKEY_FileDescription) }) } else { None };
+    desc.or_else(|| if exe { None } else { text(unsafe { i.GetDisplayName(SIGDN_NORMALDISPLAY) }) })
+        .map(|s| s.trim_end_matches(".lnk").to_string())
+        .unwrap_or(stem)
+}
+
+/// Líneas de texto centradas: (texto, alto en px, peso). Se dibujan a 4x y se
+/// reducen: a tamaños pequeños GDI deja las letras dentadas.
+pub fn text(lines: &[(&str, f32, i32)]) -> Mask {
+    const K: i32 = 4;
+    unsafe {
+        let probe = CreateCompatibleDC(None);
+        let mut rows = vec![];
+        let (mut w, mut h) = (1, 1);
+        for &(s, px, weight) in lines {
+            let font = CreateFontW(
+                -(px * K as f32).round() as i32, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, 0, w!("Segoe UI"),
+            );
+            let s: Vec<u16> = s.encode_utf16().take(120).collect();
+            let old = SelectObject(probe, font.into());
+            let mut size = SIZE::default();
+            let _ = GetTextExtentPoint32W(probe, &s, &mut size);
+            SelectObject(probe, old);
+            rows.push((font, s, size.cx, h - 1));
+            w = w.max(size.cx);
+            h += size.cy;
+        }
+        let _ = DeleteDC(probe);
+        let (mw, mh) = ((w + K - 1) / K, (h + K - 1) / K);
+        let mut mask = Mask::default();
+        if let Some((dc, bmp, px)) = dib(mw * K, mh * K) {
+            SetTextColor(dc, COLORREF(0xffffff));
+            SetBkMode(dc, TRANSPARENT);
+            for (font, s, cx, y) in &rows {
+                let old = SelectObject(dc, (*font).into());
+                let _ = TextOutW(dc, (w - cx) / 2, *y, s);
+                SelectObject(dc, old);
+            }
+            let _ = GdiFlush();
+            let px = std::slice::from_raw_parts(px, (mw * mh * K * K) as usize);
+            let cell = |i: i32| {
+                let (x, y) = (i % mw * K, i / mw * K);
+                let sum: u32 = (0..K * K).map(|j| (px[((y + j / K) * mw * K + x + j % K) as usize] >> 8) & 255).sum();
+                (sum / (K * K) as u32) as u8
+            };
+            mask = Mask { w: mw, h: mh, a: (0..mw * mh).map(cell).collect() };
+            let _ = DeleteDC(dc);
+            let _ = DeleteObject(bmp.into());
+        }
+        for r in rows {
+            let _ = DeleteObject(r.0.into());
+        }
+        mask
+    }
+}
+
+/// Selector de archivos de Windows: una imagen para icono, o una app (abre en
+/// el menú Inicio, que es donde están los accesos directos).
+pub fn pick_file(owner: Option<HWND>, image: bool) -> Option<String> {
+    unsafe {
+        let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        if image {
+            let _ = d.SetTitle(w!("Elige un icono"));
+            let _ = d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Imágenes e iconos"), pszSpec: w!("*.png;*.ico;*.jpg;*.jpeg;*.bmp") }]);
+        } else {
+            let _ = d.SetTitle(w!("Elige una app"));
+            let _ = d.SetOptions(d.GetOptions().ok()? | FOS_NODEREFERENCELINKS);
+            if let Some(start) = item("shell:Common Programs") {
+                let _ = d.SetDefaultFolder(&start);
+            }
+        }
+        d.Show(owner).ok()?;
+        let p = d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let s = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as *const c_void));
+        s
+    }
+}
+
+/// Selector de color de Windows. Entrada y salida en 0xRRGGBB.
+pub fn pick_color(owner: Option<HWND>, rgb: u32) -> Option<u32> {
+    let swap = |c: u32| (c & 255) << 16 | (c & 0xff00) | (c >> 16) & 255; // COLORREF va al revés
+    let mut custom = [COLORREF(0xffffff); 16];
+    let mut c = CHOOSECOLORW {
+        lStructSize: size_of::<CHOOSECOLORW>() as u32,
+        hwndOwner: owner.unwrap_or_default(),
+        rgbResult: COLORREF(swap(rgb)),
+        lpCustColors: custom.as_mut_ptr(),
+        Flags: CC_RGBINIT | CC_FULLOPEN,
+        ..Default::default()
+    };
+    unsafe { ChooseColorW(&mut c) }.as_bool().then(|| swap(c.rgbResult.0))
+}
+
+/// Hora y fecha en el formato regional del usuario.
+pub fn clock() -> (String, String) {
+    unsafe {
+        let t = GetLocalTime();
+        let (mut a, mut b) = ([0u16; 40], [0u16; 40]);
+        let n = GetTimeFormatEx(PCWSTR::null(), TIME_NOSECONDS, Some(&t), None, Some(&mut a));
+        let m = GetDateFormatEx(PCWSTR::null(), ENUM_DATE_FORMATS_FLAGS(0), Some(&t), w!("ddd d MMM"), Some(&mut b), None);
+        let s = |b: &[u16], n: i32| String::from_utf16_lossy(&b[..(n - 1).max(0) as usize]);
+        (s(&a, n), s(&b, m))
+    }
+}
+
+// ---------------------------------------------------------------- registro
+
+fn personalize(name: PCWSTR, default: bool) -> bool {
+    let (mut v, mut n) = (0u32, 4u32);
+    let key = w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+    let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_DWORD, None, Some((&raw mut v).cast()), Some(&mut n)) };
+    if r == ERROR_SUCCESS { v == 1 } else { default }
+}
+
+pub fn light_theme() -> bool {
+    personalize(w!("SystemUsesLightTheme"), false)
+}
+
+const RUN: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
+
+pub fn autostart() -> bool {
+    unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN, w!("Dockito"), RRF_RT_REG_SZ, None, None, None) == ERROR_SUCCESS }
+}
+
+/// `--inicio` evita que una copia sin instalar pregunte en cada arranque.
+pub fn set_autostart(exe: Option<&Path>) {
+    unsafe {
+        if let Some(exe) = exe {
+            let v = wide(&format!("\"{}\" --inicio", exe.display()));
+            let _ = RegSetKeyValueW(HKEY_CURRENT_USER, RUN, w!("Dockito"), REG_SZ.0, Some(v.as_ptr().cast()), v.len() as u32 * 2);
+        } else {
+            let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, w!("Dockito"));
+        }
+    }
+}
+
+// ---------------------------------------------------------------- barra de Windows
+
+const GHOST: isize = (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0) as isize;
+
+fn taskbars() -> Vec<HWND> {
+    let mut out = vec![];
+    for class in [w!("Shell_TrayWnd"), w!("Shell_SecondaryTrayWnd")] {
+        let mut prev = None;
+        while let Ok(h) = unsafe { FindWindowExW(None, prev, class, None) } {
+            out.push(h);
+            prev = Some(h);
+        }
+    }
+    out
+}
+
+fn autohide(set: Option<bool>) -> bool {
+    let mut d = APPBARDATA {
+        cbSize: size_of::<APPBARDATA>() as u32,
+        hWnd: taskbars().first().copied().unwrap_or_default(),
+        ..Default::default()
+    };
+    unsafe {
+        if let Some(on) = set {
+            d.lParam = LPARAM(if on { ABS_AUTOHIDE } else { ABS_ALWAYSONTOP } as isize);
+            SHAppBarMessage(ABM_SETSTATE, &mut d);
+        }
+        SHAppBarMessage(ABM_GETSTATE, &mut d) as u32 & ABS_AUTOHIDE != 0
+    }
+}
+
+/// Oculta la barra de Windows. Se llama también cada segundo, porque Explorer
+/// la vuelve a mostrar. En Windows 11 SW_HIDE no aguanta: se deja en
+/// auto-ocultar (libera el espacio), transparente y sin recibir clics.
+pub fn hide_taskbar() {
+    let bars = taskbars();
+    let file = dir().join("taskbar-original");
+    if bars.is_empty() {
+        return;
+    }
+    // El estado original se guarda en disco antes de tocar nada: si el dock
+    // muere, el siguiente arranque no confunde nuestro auto-ocultar con el del usuario.
+    if !file.exists() && fs::write(&file, if autohide(None) { "1" } else { "0" }).is_err() {
+        return;
+    }
+    unsafe {
+        for h in bars {
+            let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+            let mut alpha = 255u8;
+            let _ = GetLayeredWindowAttributes(h, None, Some(&mut alpha), None);
+            if ex & GHOST != GHOST || alpha != 0 {
+                if !autohide(None) {
+                    autohide(Some(true));
+                }
+                SetWindowLongPtrW(h, GWL_EXSTYLE, ex | GHOST);
+                let _ = SetLayeredWindowAttributes(h, COLORREF(0), 0, LWA_ALPHA);
+            }
+        }
+    }
+}
+
+/// Devuelve la barra de Windows como estaba. No hace nada si no la ocultamos.
+pub fn restore_taskbar() {
+    let file = dir().join("taskbar-original");
+    let bars = taskbars();
+    let Ok(original) = fs::read_to_string(&file) else { return };
+    if bars.is_empty() {
+        return;
+    }
+    autohide(Some(original.trim() == "1"));
+    unsafe {
+        for h in bars {
+            let _ = SetLayeredWindowAttributes(h, COLORREF(0), 255, LWA_ALPHA);
+            SetWindowLongPtrW(h, GWL_EXSTYLE, GetWindowLongPtrW(h, GWL_EXSTYLE) & !GHOST);
+            let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_ASYNCWINDOWPOS;
+            let _ = SetWindowPos(h, None, 0, 0, 0, 0, flags);
+        }
+    }
+    let _ = fs::remove_file(file);
+}
+
+// ---------------------------------------------------------------- vidrio
+
+/// Función de una DLL del sistema que puede no estar.
+pub fn function(dll: PCWSTR, name: PCSTR) -> Option<unsafe extern "system" fn() -> isize> {
+    use windows::Win32::System::LibraryLoader::*;
+    unsafe { GetProcAddress(LoadLibraryExW(dll, None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?, name) }
+}
+
+/// Permite que la ventana muestre desenfocado lo que tiene detrás.
+pub fn allow_backdrop(h: HWND) -> Result<()> {
+    #[repr(C)]
+    struct Data(u32, *mut c_void, usize);
+    type Set = unsafe extern "system" fn(HWND, *mut Data) -> BOOL;
+    // Con los efectos de transparencia apagados en Windows, saldría negro.
+    if !personalize(w!("EnableTransparency"), true) {
+        return Err(E_NOTIMPL.into());
+    }
+    unsafe {
+        if windows_11() {
+            let on = BOOL::from(true);
+            return DwmSetWindowAttribute(h, DWMWA_USE_HOSTBACKDROPBRUSH, (&raw const on).cast(), 4);
+        }
+        let f = function(w!("user32.dll"), s!("SetWindowCompositionAttribute")).ok_or(E_NOTIMPL)?;
+        // Windows 10: ACCENT_ENABLE_HOSTBACKDROP = 5; WCA_ACCENT_POLICY = 19.
+        let mut accent = [5u32, 0, 0, 0];
+        std::mem::transmute::<unsafe extern "system" fn() -> isize, Set>(f)(h, &mut Data(19, accent.as_mut_ptr().cast(), 16)).ok()
+    }
+}
+
+pub fn windows_11() -> bool {
+    static YES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *YES.get_or_init(|| {
+        let (mut b, mut n) = ([0u16; 16], 32u32);
+        let key = w!(r"Software\Microsoft\Windows NT\CurrentVersion");
+        let r = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, key, w!("CurrentBuildNumber"), RRF_RT_REG_SZ, None, Some(b.as_mut_ptr().cast()), Some(&mut n)) };
+        let build = String::from_utf16_lossy(b.split(|&c| c == 0).next().unwrap_or_default());
+        r == ERROR_SUCCESS && build.parse::<u32>().is_ok_and(|v| v >= 22000)
+    })
+}
+
+/// La opción de accesibilidad "Efectos de animación" de Windows.
+pub fn animations_enabled() -> bool {
+    let mut on = BOOL::from(true);
+    let _ = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some((&raw mut on).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) };
+    on.as_bool()
+}

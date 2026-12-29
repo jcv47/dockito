@@ -1,0 +1,103 @@
+//! Actualización desde las versiones publicadas en GitHub.
+//!
+//! Descarga con el `curl.exe` que trae Windows desde 2018: nada de HTTP ni TLS
+//! dentro del dock, y cero memoria mientras no se usa.
+
+use crate::{config::newer, install};
+use std::{fs, os::windows::process::CommandExt, path::Path, process::Command, sync::Mutex, thread};
+use windows::Win32::{Foundation::*, System::Threading::CREATE_NO_WINDOW, UI::WindowsAndMessaging::PostMessageW};
+
+/// `usuario/repo`. GitHub Actions lo define al compilar; una copia compilada a
+/// mano no se actualiza sola.
+pub const REPO: Option<&str> = option_env!("GITHUB_REPOSITORY");
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[derive(Clone, PartialEq)]
+pub enum State {
+    Idle,
+    Busy,
+    Latest,
+    /// Descargada y en su sitio: falta reiniciar el dock.
+    Ready(String),
+    Failed(String),
+}
+
+static STATE: Mutex<State> = Mutex::new(State::Idle);
+
+pub fn state() -> State {
+    STATE.lock().map_or(State::Idle, |s| s.clone())
+}
+
+fn set(s: State) {
+    if let Ok(mut state) = STATE.lock() {
+        *state = s;
+    }
+}
+
+/// Solo se actualiza la copia instalada: el resto no sabemos de quién es.
+pub fn available() -> bool {
+    REPO.is_some() && install::is_installed()
+}
+
+/// Busca y descarga en segundo plano. Al terminar envía `msg` a `hwnd`.
+pub fn check(hwnd: HWND, msg: u32) {
+    if !available() || matches!(state(), State::Busy | State::Ready(_)) {
+        return;
+    }
+    set(State::Busy);
+    let hwnd = hwnd.0 as isize;
+    thread::spawn(move || {
+        set(run().unwrap_or_else(State::Failed));
+        let _ = unsafe { PostMessageW(Some(HWND(hwnd as *mut _)), msg, WPARAM(0), LPARAM(0)) };
+    });
+}
+
+fn run() -> Result<State, String> {
+    let exe = install::exe();
+    let (new, old, info) = (exe.with_extension("new"), exe.with_extension("old"), exe.with_extension("txt"));
+    let base = format!("https://github.com/{}/releases", REPO.unwrap_or_default());
+    download(&format!("{base}/latest/download/version.txt"), &info)?;
+    let version = fs::read_to_string(&info).unwrap_or_default().trim().to_string();
+    let _ = fs::remove_file(&info);
+    if !newer(&version, VERSION) {
+        return Ok(State::Latest);
+    }
+    download(&format!("{base}/download/v{version}/dockito.exe"), &new)?;
+    // Una página de error o una descarga cortada nunca debe reemplazar al dock.
+    let bytes = fs::read(&new).map_err(|e| e.to_string())?;
+    if !bytes.starts_with(b"MZ") || bytes.len() < 100_000 {
+        let _ = fs::remove_file(&new);
+        return Err("la descarga llegó dañada".into());
+    }
+    // Un .exe abierto no se puede sobrescribir, pero sí renombrar.
+    let _ = fs::remove_file(&old);
+    fs::rename(&exe, &old).map_err(|e| e.to_string())?;
+    if let Err(e) = fs::rename(&new, &exe) {
+        let _ = fs::rename(&old, &exe);
+        return Err(e.to_string());
+    }
+    Ok(State::Ready(version))
+}
+
+fn download(url: &str, to: &Path) -> Result<(), String> {
+    let curl = Path::new(&std::env::var_os("WINDIR").unwrap_or("C:\\Windows".into())).join(r"System32\curl.exe");
+    let ok = Command::new(curl)
+        .args(["-fsSL", "--proto", "=https", "--connect-timeout", "20", "--max-time", "180", "-o"])
+        .arg(to)
+        .arg(url)
+        .creation_flags(CREATE_NO_WINDOW.0)
+        .status()
+        .map_err(|e| e.to_string())?
+        .success();
+    ok.then_some(()).ok_or_else(|| "no se pudo conectar".into())
+}
+
+/// Abre la versión recién instalada, que espera a que esta se cierre.
+pub fn restart(show_settings: bool) {
+    let mut c = Command::new(install::exe());
+    c.arg("--actualizado");
+    if show_settings {
+        c.arg("ajustes");
+    }
+    let _ = c.spawn();
+}

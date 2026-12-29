@@ -1,0 +1,140 @@
+//! Instalación para el usuario actual, sin permisos de administrador.
+
+use crate::shell::{self, wide};
+use std::{env, fs, io, path::{Path, PathBuf}};
+use windows::{
+    Win32::{Foundation::*, System::{Com::*, Registry::*, Threading::*}, UI::{Shell::*, WindowsAndMessaging::*}},
+    core::*,
+};
+
+const UNINSTALL: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Dockito");
+
+pub fn exe() -> PathBuf {
+    PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default()).join(r"Programs\Dockito\dockito.exe")
+}
+
+pub fn is_installed() -> bool {
+    env::current_exe().is_ok_and(|me| me.to_string_lossy().eq_ignore_ascii_case(&exe().to_string_lossy()))
+}
+
+fn shortcut() -> PathBuf {
+    shell::dir().with_file_name(r"Microsoft\Windows\Start Menu\Programs\Dockito.lnk")
+}
+
+fn ask(text: &str, buttons: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
+    unsafe { MessageBoxW(None, PCWSTR(wide(text).as_ptr()), w!("Dockito"), buttons | MB_SETFOREGROUND) }
+}
+
+/// Al abrir una copia que no es la instalada, ofrece instalarla. Devuelve si
+/// este proceso ya terminó su trabajo.
+pub fn offer() -> bool {
+    let Ok(me) = env::current_exe() else { return false };
+    let exe = exe();
+    if is_installed() {
+        return false;
+    }
+    let update = exe.exists();
+    let text = if update {
+        "¿Actualizar Dockito a esta versión?\n\nTus ajustes y apps fijadas se conservan."
+    } else {
+        "¿Instalar Dockito en tu PC?\n\nQuedará en el menú Inicio y se abrirá solo al encender el equipo.\n\nSi eliges No, se abrirá esta vez sin instalarse."
+    };
+    match ask(text, MB_YESNOCANCEL | MB_ICONQUESTION) {
+        IDYES => {}
+        IDNO => return false,
+        _ => return true,
+    }
+    close_running();
+    match install(&me, &exe, update) {
+        Ok(()) => {
+            shell::open(&exe.to_string_lossy(), "");
+            true
+        }
+        Err(e) => {
+            ask(&format!("No se pudo instalar: {e}\n\nDockito se abrirá sin instalarse."), MB_ICONWARNING);
+            false
+        }
+    }
+}
+
+fn install(me: &Path, exe: &Path, update: bool) -> io::Result<()> {
+    if let Some(dir) = exe.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    // Leer y escribir en vez de `copy`: la copia no arrastra la marca de
+    // "descargado de internet", que haría preguntar a Windows en cada arranque.
+    fs::write(exe, fs::read(me)?)?;
+    register(exe)?;
+    // Al actualizar se respeta si el usuario lo había apagado.
+    if !update || shell::autostart() {
+        shell::set_autostart(Some(exe));
+    }
+    Ok(())
+}
+
+/// Acceso directo y ficha en Configuración > Aplicaciones.
+fn register(exe: &Path) -> io::Result<()> {
+    let path = wide(&exe.to_string_lossy());
+    unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+        link.SetPath(PCWSTR(path.as_ptr()))?;
+        link.SetDescription(w!("Dock estilo macOS"))?;
+        link.cast::<IPersistFile>()?.Save(PCWSTR(wide(&shortcut().to_string_lossy()).as_ptr()), true)?;
+    }
+    let quoted = format!("\"{}\" --desinstalar", exe.display());
+    for (name, value) in [
+        (w!("DisplayName"), "Dockito"),
+        (w!("DisplayVersion"), env!("CARGO_PKG_VERSION")),
+        (w!("DisplayIcon"), &*exe.to_string_lossy()),
+        (w!("UninstallString"), &*quoted),
+    ] {
+        let v = wide(value);
+        unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, UNINSTALL, name, REG_SZ.0, Some(v.as_ptr().cast()), v.len() as u32 * 2) }.ok()?;
+    }
+    let yes = 1u32;
+    for name in [w!("NoModify"), w!("NoRepair")] {
+        unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, UNINSTALL, name, REG_DWORD.0, Some((&raw const yes).cast()), 4) }.ok()?;
+    }
+    Ok(())
+}
+
+/// Primer arranque tras actualizarse solo.
+pub fn finish_update() {
+    close_running();
+    let _ = fs::remove_file(exe().with_extension("old"));
+    let _ = register(&exe());
+}
+
+pub fn uninstall() {
+    if ask("¿Desinstalar Dockito?\n\nLa barra de Windows volverá a la normalidad.", MB_OKCANCEL | MB_ICONQUESTION) != IDOK {
+        return;
+    }
+    close_running();
+    shell::restore_taskbar();
+    shell::set_autostart(None);
+    let _ = fs::remove_file(shortcut());
+    let _ = unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, UNINSTALL) };
+    // Un .exe en ejecución no se puede borrar pero sí mover: queda en la
+    // carpeta temporal, que Windows limpia.
+    let exe = exe();
+    let _ = fs::rename(&exe, env::temp_dir().join(format!("dockito-{}.old", std::process::id())));
+    if let Some(dir) = exe.parent() {
+        let _ = fs::remove_dir_all(dir);
+    }
+    ask("Dockito se desinstaló.", MB_ICONINFORMATION);
+}
+
+/// Cierra el dock abierto y espera a que devuelva la barra de Windows.
+fn close_running() {
+    unsafe {
+        let Ok(h) = FindWindowW(w!("Dockito"), None) else { return };
+        let mut pid = 0;
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        let process = OpenProcess(PROCESS_SYNCHRONIZE, false, pid);
+        let _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0));
+        if let Ok(p) = process {
+            WaitForSingleObject(p, 5000);
+            let _ = CloseHandle(p);
+        }
+    }
+}
