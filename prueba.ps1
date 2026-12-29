@@ -5,6 +5,10 @@ using System; using System.Drawing; using System.Collections.Generic; using Syst
 public static class T {
   [StructLayout(LayoutKind.Sequential)] public struct R { public int L,T,Rr,B; }
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a,uint b,IntPtr c,uint d);
+  [StructLayout(LayoutKind.Sequential)] public struct AI { public uint cb; public int on; }
+  [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a,uint b,ref AI c,uint d);
+  public static void Anim(){ var a=new AI{cb=8,on=1}; SystemParametersInfo(0x49,8,ref a,3); SystemParametersInfo(0x1043,0,(IntPtr)1,3); }
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
   [DllImport("user32.dll")] static extern void mouse_event(uint f,int x,int y,int d,IntPtr e);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h,int c);
@@ -36,10 +40,12 @@ public static class T {
 "@
 [T]::SetProcessDPIAware() | Out-Null
 mkdir out -Force | Out-Null
+[T]::Anim()
 $log = { param($m) Write-Host $m; Add-Content out/log.txt $m }
 $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 & $log "pantalla $($b.Width)x$($b.Height) windows $([Environment]::OSVersion.Version)"
 $cfg = "$env:APPDATA\Dockito"; mkdir $cfg -Force | Out-Null
 . ./casos.ps1
+if (Test-Path "$cfg\depura.txt") { Copy-Item "$cfg\depura.txt" out }
 Get-ChildItem $cfg | % { & $log $_.Name }
 if (Test-Path "$cfg\error.txt") { & $log (Get-Content "$cfg\error.txt" -Raw) }

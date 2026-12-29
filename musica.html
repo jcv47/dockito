@@ -1,0 +1,12 @@
+<!doctype html><title>Radio de prueba</title><body style="background:#456">
+<script>
+const c=document.createElement('canvas');c.width=512;c.height=288;const g=c.getContext('2d');const q=g.createLinearGradient(0,0,512,288);q.addColorStop(0,'#ff2d55');q.addColorStop(1,'#5e5ce6');g.fillStyle=q;g.fillRect(0,0,512,288);g.fillStyle='#fff';g.beginPath();g.arc(256,144,70,0,7);g.fill();
+const n=8000*200,b=new DataView(new ArrayBuffer(44+n));const w=(o,s)=>[...s].forEach((x,i)=>b.setUint8(o+i,x.charCodeAt()));
+w(0,'RIFF');b.setUint32(4,36+n,true);w(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);b.setUint32(24,8000,true);b.setUint32(28,8000,true);b.setUint16(32,1,true);b.setUint16(34,8,true);w(36,'data');b.setUint32(40,n,true);
+for(let i=0;i<n;i++)b.setUint8(44+i,128+40*Math.sin(i/6));
+const a=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));document.body.append(a);
+const songs=['Una canción con un título bastante largo para probar el recorte','Segunda canción'];let k=0;
+const meta=()=>{document.title=songs[k];navigator.mediaSession.metadata=new MediaMetadata({title:songs[k],artist:'Artista de prueba',artwork:[{src:c.toDataURL(),sizes:'512x288',type:'image/png'}]})};
+const m=navigator.mediaSession;m.setActionHandler('nexttrack',()=>{k=1;meta()});m.setActionHandler('previoustrack',()=>{k=0;meta()});m.setActionHandler('play',()=>a.play());m.setActionHandler('pause',()=>a.pause());m.setActionHandler('seekto',e=>{a.currentTime=e.seekTime});
+a.onplay=meta;a.play();
+</script>
