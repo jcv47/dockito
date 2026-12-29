@@ -1154,7 +1154,11 @@ pub fn run() {
             Some("--restaurar") => return shell::restore_taskbar(),
             Some("--desinstalar") => return install::uninstall(),
             Some("--inicio") => {}
-            Some("--actualizado") => install::finish_update(),
+            Some("--actualizado") => {
+                install::finish_update();
+                // Que Windows termine de acomodar el escritorio al irse la versión anterior.
+                std::thread::sleep(Duration::from_millis(1200));
+            }
             _ if install::offer() => return,
             _ => {}
         }
