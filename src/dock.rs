@@ -85,7 +85,9 @@ enum Act {
     Unpin(String),
     Set(&'static str, String),
     EmptyTrash,
-    Keys(&'static [VIRTUAL_KEY]),
+    Notices,
+    Quick,
+    Background,
     Settings,
     Guide,
     Quit,
@@ -733,6 +735,7 @@ impl App {
             Ev::Tick if self.sliding.is_some() => {}
             Ev::Tick => {
                 self.check_hover();
+                self.settings.iter_mut().filter(|s| s.watching()).for_each(|s| s.dirty = true);
                 if self.cfg.update && Instant::now() >= self.next_check {
                     self.next_check = Instant::now() + Duration::from_secs(6 * 3600);
                     update::check(self.hwnd, WM_UPDATE);
@@ -880,7 +883,7 @@ impl App {
                     shell::open(shell::TRASH, "");
                 }
             }
-            Kind::Clock => shell::keys(&[VK_LWIN, VK_N]),
+            Kind::Clock => shell::notifications(),
             Kind::Sep => {}
             Kind::App => {
                 let fg = unsafe { GetForegroundWindow() };
@@ -940,7 +943,12 @@ impl App {
                 self.icons.remove(&shell::TRASH.to_lowercase());
                 self.dirty = true;
             }
-            Act::Keys(k) => shell::keys(k),
+            Act::Notices => shell::notifications(),
+            Act::Quick => shell::quick_settings(),
+            Act::Background => {
+                self.open_settings();
+                self.show_tab(settings::BACK);
+            }
             Act::Settings => self.open_settings(),
             Act::Guide => self.open_guide(None),
             Act::Quit => unsafe { PostQuitMessage(0) },
@@ -986,8 +994,9 @@ impl App {
             m.add(root, "Vaciar papelera", false, Act::EmptyTrash);
             m.sep(root);
         }
-        m.add(root, "Wi-Fi, volumen y batería", false, Act::Keys(&[VK_LWIN, VK_A]));
-        m.add(root, "Notificaciones", false, Act::Keys(&[VK_LWIN, VK_N]));
+        m.add(root, "Wi-Fi, volumen y batería", false, Act::Quick);
+        m.add(root, "Notificaciones", false, Act::Notices);
+        m.add(root, "Apps en segundo plano…", false, Act::Background);
         m.sep(root);
 
         m.add(root, "Ajustes…", false, Act::Settings);
@@ -1262,7 +1271,7 @@ pub fn run() {
         motion::listen();
         if std::env::args().nth(2).as_deref() == Some("ajustes") {
             app.open_settings();
-            app.show_tab(4);
+            app.show_tab(settings::UPDATES);
         } else if new {
             app.open_guide(Some(0));
         }

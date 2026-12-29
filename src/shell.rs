@@ -1,6 +1,6 @@
 //! Todo lo que se le pregunta o se le pide a Windows: ventanas, iconos, taskbar.
 
-use crate::draw::{Img, Mask};
+use crate::{back::{Group, Proc}, draw::{Img, Mask}};
 use std::{cell::RefCell, ffi::c_void, fs, mem::size_of, os::windows::ffi::OsStrExt, path::{Path, PathBuf}};
 use windows::{
     Networking::Connectivity::NetworkInformation,
@@ -9,7 +9,7 @@ use windows::{
         Globalization::*,
         Graphics::{Dwm::*, Gdi::*},
         Storage::{EnhancedStorage::*, FileSystem::WIN32_FIND_DATAW, Packaging::Appx::GetApplicationUserModelId},
-        System::{Com::*, Power::*, Registry::*, SystemInformation::{GetLocalTime, GetSystemTimeAsFileTime}, Threading::*},
+        System::{Com::*, Diagnostics::ToolHelp::*, Power::*, ProcessStatus::*, RemoteDesktop::ProcessIdToSessionId, Registry::*, SystemInformation::{GetLocalTime, GetSystemTimeAsFileTime}, Threading::*},
         UI::{Controls::Dialogs::*, Input::KeyboardAndMouse::*, Shell::{Common::COMDLG_FILTERSPEC, PropertiesSystem::*, *}, WindowsAndMessaging::*},
     },
     core::*,
@@ -29,6 +29,17 @@ pub fn dir() -> PathBuf {
 
 /// Ventanas que Windows mostraría en su barra, de la más reciente a la más antigua.
 pub fn windows() -> Vec<HWND> {
+    let mut all = all_windows();
+    all.retain(|&h| {
+        let mut cloaked = 0u32;
+        let _ = unsafe { DwmGetWindowAttribute(h, DWMWA_CLOAKED, (&raw mut cloaked).cast(), 4) };
+        cloaked == 0
+    });
+    all
+}
+
+/// Las mismas más las de otros escritorios virtuales y las de apps en pausa.
+fn all_windows() -> Vec<HWND> {
     unsafe extern "system" fn each(h: HWND, out: LPARAM) -> BOOL {
         unsafe {
             let out = &mut *(out.0 as *mut Vec<HWND>);
@@ -37,11 +48,7 @@ pub fn windows() -> Vec<HWND> {
             let owned = GetWindow(h, GW_OWNER).is_ok_and(|o| !o.is_invalid());
             let skip = ex.contains(WS_EX_TOOLWINDOW) || (!app && (owned || ex.contains(WS_EX_NOACTIVATE)));
             if IsWindowVisible(h).as_bool() && !skip && GetWindowTextLengthW(h) > 0 {
-                let mut cloaked = 0u32;
-                let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, (&raw mut cloaked).cast(), 4);
-                if cloaked == 0 {
-                    out.push(h);
-                }
+                out.push(h);
             }
             true.into()
         }
@@ -155,6 +162,83 @@ pub fn app_of(h: HWND) -> Option<String> {
     }
 }
 
+// ---------------------------------------------------------------- segundo plano
+
+/// Apps del usuario que siguen abiertas sin ninguna ventana.
+pub fn background() -> Vec<Group> {
+    let pid_of = |h| {
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+        pid
+    };
+    // En las UWP el marco es de Windows y la app está en la ventana de adentro.
+    let inner = |h| unsafe { FindWindowExW(Some(h), None, w!("Windows.UI.Core.CoreWindow"), None) }.ok();
+    let shown: Vec<u32> = all_windows().into_iter().flat_map(|h| [Some(h), inner(h)]).flatten().map(pid_of).collect();
+    let mut procs = vec![];
+    unsafe {
+        let session = |pid| {
+            let mut s = u32::MAX;
+            ProcessIdToSessionId(pid, &mut s).ok().map(|_| s)
+        };
+        let mine = session(GetCurrentProcessId());
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return vec![] };
+        let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut more = Process32FirstW(snap, &mut e).is_ok();
+        while more {
+            let pid = e.th32ProcessID;
+            // Los servicios corren en otra sesión.
+            if let Some(p) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok().filter(|_| session(pid) == mine) {
+                let (mut born, mut x) = (FILETIME::default(), [FILETIME::default(); 3]);
+                let [a, b, c] = &mut x;
+                let _ = GetProcessTimes(p, &mut born, a, b, c);
+                let mut m = PROCESS_MEMORY_COUNTERS_EX::default();
+                let _ = GetProcessMemoryInfo(p, (&raw mut m).cast(), size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32);
+                if let Some(path) = image(p) {
+                    let born = (born.dwHighDateTime as u64) << 32 | born.dwLowDateTime as u64;
+                    procs.push(Proc { pid, parent: e.th32ParentProcessID, path, born, mem: m.PrivateUsage as u64, shown: shown.contains(&pid) });
+                }
+                let _ = CloseHandle(p);
+            }
+            more = Process32NextW(snap, &mut e).is_ok();
+        }
+        let _ = CloseHandle(snap);
+    }
+    let me = std::env::current_exe().unwrap_or_default();
+    crate::back::groups(procs, &std::env::var("WINDIR").unwrap_or(r"C:\Windows".into()), &me.to_string_lossy())
+}
+
+/// Le pide a la app que se cierre y, si solo se esconde, la termina. Espera
+/// hasta dos segundos: va en su propio hilo. Devuelve si ya no queda nada.
+pub fn quit(path: &str) -> bool {
+    unsafe extern "system" fn each(h: HWND, pids: LPARAM) -> BOOL {
+        unsafe {
+            let mut pid = 0;
+            GetWindowThreadProcessId(h, Some(&mut pid));
+            if (*(pids.0 as *const Vec<u32>)).contains(&pid) {
+                let _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0));
+            }
+        }
+        true.into()
+    }
+    // Se vuelve a mirar: desde que se dibujó la lista pudo abrir una ventana.
+    let Some(g) = background().into_iter().find(|g| g.path == path) else { return true };
+    unsafe {
+        // Con el proceso abierto, su número no se le puede dar a otro.
+        let open: Vec<_> = g.pids.iter().map(|&p| OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, p)).collect();
+        let _ = EnumWindows(Some(each), LPARAM(&raw const g.pids as isize));
+        let until = std::time::Instant::now() + std::time::Duration::from_millis(1500);
+        for p in open.iter().flatten() {
+            WaitForSingleObject(*p, until.saturating_duration_since(std::time::Instant::now()).as_millis() as u32);
+        }
+        for p in open.into_iter().flatten() {
+            let _ = TerminateProcess(p, 0);
+            WaitForSingleObject(p, 500);
+            let _ = CloseHandle(p);
+        }
+    }
+    !background().iter().any(|n| n.path == path && n.pids.iter().any(|p| g.pids.contains(p)))
+}
+
 pub fn class_is(h: HWND, name: PCWSTR) -> bool {
     let mut buf = [0u16; 32];
     let n = unsafe { GetClassNameW(h, &mut buf) } as usize;
@@ -219,7 +303,27 @@ pub fn menu_message(msg: u32, wp: WPARAM, lp: LPARAM) -> bool {
     menu.is_some_and(|m| unsafe { m.HandleMenuMsg(msg, wp, lp) }.is_ok())
 }
 
-/// Pulsa una combinación de teclas, p. ej. Win+A.
+/// Panel de notificaciones. En Windows 10 es Win + A; Win + N no existe.
+pub fn notifications() {
+    keys(&[VK_LWIN, if windows_11() { VK_N } else { VK_A }]);
+}
+
+/// Volumen, brillo y batería. Windows 10 no tiene un panel aparte: lo más
+/// parecido es la página de Configuración.
+pub fn quick_settings() {
+    if windows_11() {
+        keys(&[VK_LWIN, VK_A]);
+    } else {
+        open(if battery().is_some() { "ms-settings:batterysaver" } else { "ms-settings:sound" }, "");
+    }
+}
+
+/// Si Windows está en español.
+pub fn spanish() -> bool {
+    unsafe { GetUserDefaultUILanguage() & 0x3ff == 0x0a }
+}
+
+/// Pulsa una combinación de teclas, p. ej. Win+D.
 pub fn keys(combo: &[VIRTUAL_KEY]) {
     let key = |vk: VIRTUAL_KEY, flags| INPUT {
         r#type: INPUT_KEYBOARD,
