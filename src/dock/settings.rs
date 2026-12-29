@@ -81,6 +81,8 @@ pub struct Ui<'a> {
     pub fg: u32,
     pub card: u32,
     pub y: f32,
+    /// Opacidad de todo lo que se dibuje.
+    pub a: f32,
 }
 
 impl Ui<'_> {
@@ -90,19 +92,23 @@ impl Ui<'_> {
     }
 
     pub fn fill(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32, a: f32) {
-        self.c.rrect(self.px(x, y, w, h), r * self.s, rgb, a, 0.0);
+        self.c.rrect(self.px(x, y, w, h), r * self.s, rgb, a * self.a, 0.0);
     }
 
     pub fn ring(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32, a: f32, t: f32) {
-        self.c.rrect(self.px(x, y, w, h), r * self.s, rgb, a, t * self.s);
+        self.c.rrect(self.px(x, y, w, h), r * self.s, rgb, a * self.a, t * self.s);
     }
 
     /// Texto centrado en vertical sobre `cy`. `align`: 0 izquierda, 0.5 centro, 1 derecha.
     pub fn text(&mut self, t: &str, x: f32, cy: f32, align: f32, size: f32, weight: i32, rgb: u32) {
-        let size = size * self.s;
-        let m = self.texts.entry((t.into(), size as u32, weight)).or_insert_with(|| Rc::new(shell::text(&[(t, size, weight)]))).clone();
+        let m = self.mask(t, size, weight);
         let (px, py) = (x * self.s - m.w as f32 * align, cy * self.s - m.h as f32 / 2.0);
-        self.c.text(&m, px.round() as i32, py.round() as i32, rgb);
+        self.c.text(&m, px.round() as i32, py.round() as i32, rgb, self.a);
+    }
+
+    pub fn mask(&mut self, t: &str, size: f32, weight: i32) -> Rc<Mask> {
+        let size = size * self.s;
+        self.texts.entry((t.into(), size as u32, weight)).or_insert_with(|| Rc::new(shell::text(&[(t, size, weight)]))).clone()
     }
 
     pub fn zone(&mut self, x: f32, y: f32, w: f32, h: f32, act: Do) -> bool {
@@ -345,7 +351,7 @@ impl Ui<'_> {
             let i = first + n;
             let cy = self.y + ROW / 2.0;
             if let Some(img) = icon {
-                self.c.image(img, self.px(SIDE + 38.0, cy - 15.0, 30.0, 30.0));
+                self.c.image(img, self.px(SIDE + 38.0, cy - 15.0, 30.0, 30.0), 1.0);
             } else {
                 self.fill(SIDE + 38.0, cy - 15.0, 30.0, 30.0, 7.0, self.fg, 0.2);
             }
@@ -445,7 +451,7 @@ impl App {
         let px = unsafe { std::slice::from_raw_parts_mut(s.px, (w * h) as usize) };
         let (bg, card, fg) = if self.light { (0xf2f2f7, 0xffffff, 0x1c1c1e) } else { (0x1e1e20, 0x2c2c2f, 0xf5f5f7) };
         px.fill(0xff000000 | bg);
-        let mut ui = Ui { c: Canvas { w, h, px }, s: s.s, texts: &mut s.texts, zones: vec![], mouse: s.mouse, cfg: &self.cfg, fg, card, y: 0.0 };
+        let mut ui = Ui { c: Canvas { w, h, px }, s: s.s, texts: &mut s.texts, zones: vec![], mouse: s.mouse, cfg: &self.cfg, fg, card, y: 0.0, a: 1.0 };
         ui.sidebar(s.tab);
         match s.tab {
             0 => ui.appearance(),

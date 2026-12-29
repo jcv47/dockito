@@ -2,7 +2,7 @@
 //! multimedia): Spotify, navegadores, reproductores… Un hilo duerme hasta que
 //! Windows avisa de un cambio, lo lee y lo deja en `state`.
 
-use crate::{draw::{Img, Shot}, shell};
+use crate::{draw::{Img, Shot, palette}, shell};
 use std::{sync::{Arc, Mutex, mpsc::{Receiver, Sender, channel}}, thread, time::{Duration, Instant}};
 use windows::{
     Foundation::TypedEventHandler,
@@ -24,12 +24,19 @@ pub enum Cmd {
     Quit,
 }
 
+pub struct Art {
+    pub big: Img,
+    pub small: Img,
+    /// Sus colores, para el fondo y los detalles.
+    pub blur: Img,
+    pub tint: u32,
+}
+
 pub struct Song {
     pub title: String,
     pub artist: String,
     pub playing: bool,
-    /// Carátula, y la misma en pequeño.
-    pub art: Option<(Img, Img)>,
+    pub art: Option<Art>,
     /// Segundos. `length` = 0 si la app no lo dice (una radio, un directo).
     pub length: f32,
     position: f32,
@@ -176,7 +183,7 @@ fn read(s: &Session, playing: bool, n: u32) -> Result<Song> {
 }
 
 /// Carátula recortada en cuadrado, con las esquinas redondeadas.
-fn art(source: &IRandomAccessStreamReference, n: u32) -> Result<(Img, Img)> {
+fn art(source: &IRandomAccessStreamReference, n: u32) -> Result<Art> {
     let d = BitmapDecoder::CreateAsync(&source.OpenReadAsync()?.join()?)?.join()?;
     let (w, h) = (d.PixelWidth()?.max(1), d.PixelHeight()?.max(1));
     let k = n as f64 / w.min(h) as f64;
@@ -194,9 +201,10 @@ fn art(source: &IRandomAccessStreamReference, n: u32) -> Result<(Img, Img)> {
     if px.len() != (n * n) as usize {
         return Err(E_FAIL.into());
     }
+    let (blur, tint) = palette(&px, n as usize);
     let mut big = Shot { w: n as i32, h: n as i32, px };
     let mut small = big.half().half();
     big.round(n as f32 * 0.16);
     small.round(small.w as f32 * 0.22);
-    Ok((Img { n: big.w, px: big.px }, Img { n: small.w, px: small.px }))
+    Ok(Art { big: Img { n: big.w, px: big.px }, small: Img { n: small.w, px: small.px }, blur, tint })
 }
