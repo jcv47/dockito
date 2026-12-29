@@ -24,28 +24,9 @@ $z = [IntPtr]::Zero; $null_ = [NullString]::Value
 $win = { [T]::FindWindow('DockitoAjustes', $null_) }
 $at = { param($x, $y) $r = New-Object T+R; [void][T]::GetWindowRect((& $win), [ref]$r); $e = [int](($r.Rr - $r.L - 760) / 2); [T]::Move($r.L + $e + $x, $r.B - $e - 560 + $y); [T]::Click(); Start-Sleep -Milliseconds 450 }
 $bar = { param($x, $n) [T]::Move($x, 14); Start-Sleep -Milliseconds 300; [T]::Click(); Start-Sleep -Milliseconds 2500; & $log "$n -> $([X.K]::Fg())"; [T]::Save($n) }
-mkdir C:\demo\a, C:\demo\b -Force | Out-Null
-$src = @'
-using System; using System.IO; using System.Windows.Forms; using System.Diagnostics; using System.Reflection;
-[assembly: AssemblyTitle("NOMBRE")]
-class F : Form { bool ok; public F(bool ok){ this.ok=ok; Text="oculta"; var h=Handle; }
- protected override void SetVisibleCore(bool v){ base.SetVisibleCore(false); }
- protected override void WndProc(ref Message m){ if(m.Msg==0x10){ if(!ok) return; File.WriteAllText(@"C:\demo\cerrada.txt","bien"); Application.Exit(); return; } base.WndProc(ref m); } }
-class P { static void Main(string[] a){ if(a.Length==0) Process.Start(Application.ExecutablePath,"hijo"); var f=new F(!Application.ExecutablePath.Contains(@"\b\")); Application.Run(); } }
-'@
-Add-Type -TypeDefinition $src.Replace('NOMBRE','App Amable') -OutputAssembly C:\demo\a\amable.exe -OutputType WindowsApplication -ReferencedAssemblies System.Windows.Forms, System
-Add-Type -TypeDefinition $src.Replace('NOMBRE','App Terca') -OutputAssembly C:\demo\b\terca.exe -OutputType WindowsApplication -ReferencedAssemblies System.Windows.Forms, System
-Start-Process C:\demo\a\amable.exe; Start-Process C:\demo\b\terca.exe; Start-Process notepad; Start-Process node '-e "setInterval(()=>{},999)"' -WindowStyle Hidden
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5; $p.Refresh(); & $log "dock: privada $([int]($p.PrivateMemorySize64/1MB)) MB"
-& $bar 1140 'fondo'; [T]::Move(5, 500); $p.Refresh(); $c0 = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 5; $p.Refresh(); & $log "lista abierta: privada $([int]($p.PrivateMemorySize64/1MB)) MB, CPU $([int]($p.TotalProcessorTime.TotalMilliseconds - $c0)) ms en 5 s"
-$vivas = { "amable=$(@(Get-Process amable -ErrorAction SilentlyContinue).Count) terca=$(@(Get-Process terca -ErrorAction SilentlyContinue).Count) node=$(@(Get-Process node -ErrorAction SilentlyContinue).Count)" }
-& $log "vivas: $(& $vivas)"
-& $at 676 92; Start-Sleep 1; [T]::Save('preguntar'); & $k '{ESC}' 800; & $log "cancelar: $(& $vivas)"
-& $at 676 92; & $k '{ENTER}' 3500; & $log "cerrar la primera: $(& $vivas), aviso de cierre: $(Test-Path C:\demo\cerrada.txt)"
-& $at 676 92; & $k '{ENTER}' 3500; & $log "cerrar la segunda: $(& $vivas)"; [T]::Move(5, 500); Start-Sleep 1; [T]::Save('fondo-despues')
-& $at 100 294; & $at 700 38; [T]::Save('en-indice'); & $at 660 38; & $log "idioma: $(Get-Content "$cfg\config.ini" | sls '^idioma')"
+$id = { Get-Content "$cfg\config.ini" | sls '^idioma' }
+& $bar 1140 'fondo'; & $at 100 336; & $at 682 38; & $log "ES: $(& $id)"
 [T]::Move(5, 500); Start-Sleep -Milliseconds 300; [T]::Save('es-indice'); & $at 480 92
 0..6 | % { [T]::Move(5, 500); Start-Sleep -Milliseconds 300; [T]::Save("es$_"); & $at 620 526 }
-& $at 480 92; & $at 586 38; & $log "idioma: $(Get-Content "$cfg\config.ini" | sls '^idioma')"
-[void][T]::PostMessage((& $win), 0x10, $z, $z); Start-Sleep 1
-[T]::Move(720, 862); Start-Sleep 1; [void][T]::PostMessage([T]::FindWindow('Dockito', $null_), 0x205, $z, $z); Start-Sleep 1; [T]::Save('menu'); & $k '{UP}' 200; & $k '{UP}' 200; & $k '{UP}' 200; & $k '{UP}' 200; & $k '{ENTER}' 1500; [T]::Save('menu-fondo'); & $log "menu: $([X.K]::Fg())"
+& $at 480 92; & $at 586 38; & $log "EN: $(& $id)"; & $at 550 38; & $log "ES: $(& $id)"
