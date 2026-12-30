@@ -19,7 +19,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   cambiar desde fuera abre su página. Se apaga en Ajustes > Elementos.
 - **Panel de notificaciones**: clic en la hora. Música, accesos rápidos, volumen, brillo,
   avisos y calendario; cada parte se puede quitar.
-- **Widgets** en el dock: calendario, clima, sistema, tiempo en pantalla, música y batería. Se
+- **Widgets** en el dock: calendario, clima, sistema, tiempo en pantalla, música, batería y
+  límites de IA (abre la página oficial de uso de ChatGPT, Claude o Gemini). Se
   eligen y ordenan en Ajustes > Widgets, y cada uno abre su tarjeta. El clima viene de
   [Open-Meteo](https://open-meteo.com), que solo recibe las coordenadas de la ciudad; el tiempo en pantalla no
   sale del PC.
@@ -34,6 +35,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   ventana maximizada o con batería, y en los juegos se cierran del todo.
 - **Fotos animadas**: le da vida a una foto quieta, en el propio PC y sin internet: 3D, cámara,
   brisa (corren el cielo y el agua, se mecen las plantas), agua, lluvia, nieve, luces y niebla.
+- **Mascotas** que pasean, se sientan y duermen en el borde del dock. Los clics las atraviesan, y
+  se van con una app maximizada o un juego.
 - **Novedades**: después de cada actualización, una tarjeta pequeña cuenta lo nuevo.
 - **Orden del escritorio**: cada icono vuelve a su lugar después de un juego, un cambio de
   resolución o una actualización. También se puede guardar y restaurar a mano.

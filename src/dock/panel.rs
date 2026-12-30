@@ -49,6 +49,7 @@ pub enum Part {
     Weather,
     System,
     Usage,
+    Ai,
 }
 
 /// La red elegida en la lista.
@@ -146,7 +147,7 @@ fn wifi_card(w: &Wifi, pick: Option<&str>, room: f32) -> (f32, f32, Vec<(Part, R
 
 /// Una sola tarjeta de ese alto.
 fn solo(part: Part) -> Option<(f32, f32, Vec<(Part, Rect)>)> {
-    let h = match part { Part::Song => 152.0, Part::Weather => 250.0, Part::System => 248.0, Part::Usage => 336.0, _ => return None };
+    let h = match part { Part::Song => 152.0, Part::Weather => 250.0, Part::System => 248.0, Part::Usage => 336.0, Part::Ai => 246.0, _ => return None };
     Some((COL, h, vec![(part, Rect { x: 0.0, y: 0.0, w: COL, h })]))
 }
 
@@ -472,6 +473,10 @@ impl App {
                 self.panel = None;
                 shell::open("taskmgr.exe", "");
             }
+            Do::Ai(i) => {
+                self.panel = None;
+                shell::small_window(super::gadget::AIS[i].2);
+            }
             Do::Tile(i) => self.tile(i),
             _ => {}
         }
@@ -560,6 +565,7 @@ impl Ui<'_> {
                 Part::Music | Part::Song => self.music(r, l.song),
                 Part::Weather => self.weather_card(r, l.facts.weather.as_ref()),
                 Part::System => self.system_card(r, l.facts.cpu),
+                Part::Ai => self.ai_card(r),
                 Part::Usage => self.usage_card(r, &l.facts.days, &l.facts.apps),
                 Part::Quick => self.quick(r, l.state),
                 Part::Notes => self.notes(r, l.state, l.first),

@@ -39,6 +39,7 @@ const TOPICS: [Topic; 10] = [
             (["Soltar una app o un archivo en el dock", "Drop an app or a file on the dock"], ["Queda fijo, siempre a mano.", "It stays pinned, always at hand."], Do::Nothing),
             (["Arrastrar un icono fijo", "Drag a pinned icon"], ["Lo cambia de lugar.", "Moves it to another spot."], Do::Nothing),
             (["Papelera", "Recycle Bin"], ["Clic para abrirla. Clic derecho para vaciarla.", "Click to open it. Right-click to empty it."], Do::Nothing),
+            (["Mascotas", "Pets"], ["Un gato, un perro o un dinosaurio que pasean por el dock.", "A cat, a dog or a dinosaur that stroll along the dock."], Do::Tab(super::settings::PETS)),
         ],
     },
     Topic {
@@ -106,7 +107,8 @@ const TOPICS: [Topic; 10] = [
     Topic {
         name: ["Widgets y calendario", "Widgets and calendar"], hint: ["El clima, tus eventos y más, en el dock.", "Weather, your events and more, on the dock."], glyph: "\u{e787}", rgb: 0xffb340, try_it: Some((["Abrir el calendario", "Open the calendar"], Do::Day(0))),
         rows: &[
-            (["Elegir los widgets", "Choose your widgets"], ["Calendario, clima, sistema, tiempo en pantalla, música y batería.", "Calendar, weather, system, screen time, music and battery."], Do::Tab(GADGETS)),
+            (["Elegir los widgets", "Choose your widgets"], ["Calendario, clima, sistema, tiempo en pantalla, música y más.", "Calendar, weather, system, screen time, music and more."], Do::Tab(GADGETS)),
+            (["Límites de IA", "AI limits"], ["Tu uso de ChatGPT, Claude y Gemini, en su página oficial.", "Your ChatGPT, Claude and Gemini usage, on their official page."], Do::Tab(GADGETS)),
             (["Clic en un widget", "Click a widget"], ["Abre su tarjeta. Clic derecho para quitarlo.", "Opens its card. Right-click to remove it."], Do::Nothing),
             (["Añadir un evento", "Add an event"], ["Abre el calendario, elige el día y escribe “10:30 Dentista”.", "Open the calendar, choose the day and type “10:30 Dentist”."], Do::Nothing),
             (["Que se repita", "Make it repeat"], ["Termina con “cada día”, “cada semana”, “cada mes” o “cada año”.", "End it with “every day”, “every week”, “every month” or “every year”."], Do::Nothing),
