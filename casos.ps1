@@ -231,7 +231,7 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
 if ([int]$env:PARTE -eq 2) {
-  & $cierra; W8 1500; Get-Process dockito -ea 0 | Stop-Process -Force; W8 800
+  & $cierra; W8 1500; Remove-Item $cfg\cancion.txt -ea 0; Get-Process dockito -ea 0 | Stop-Process -Force; W8 800
   try { powershell -NoProfile -File store\pack.ps1 2>&1 | select -Last 3 | % { & $log "pack $_" } } catch { & $log "pack $_" }
   & $log "msix $((Get-Item store\Dockito.msix -ea 0).Length)"
   Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' AllowDevelopmentWithoutDevLicense 1 -ea 0
