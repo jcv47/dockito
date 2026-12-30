@@ -14,6 +14,7 @@ mod calendar;
 mod gadget;
 pub mod wall;
 mod bulletin;
+mod toast;
 mod pets;
 mod desktop;
 mod settings;
@@ -43,6 +44,8 @@ const WM_FOUND: u32 = WM_APP + 5;
 const WM_QUICK: u32 = WM_APP + 6;
 /// Llegaron eventos, el clima o un clic en un aviso.
 const WM_NEWS: u32 = WM_APP + 7;
+/// El aviso a la vista cambió o se fue.
+const WM_TOAST: u32 = WM_APP + 9;
 /// Cambiaron los iconos de Windows.
 pub const WM_ICONS: u32 = WM_APP + 8;
 
@@ -81,6 +84,9 @@ enum Ev {
     /// Mensaje del calendario, tal cual.
     Calendar(u32, WPARAM, LPARAM),
     Bulletin(u32, LPARAM),
+    /// Mensaje de la tarjeta de un aviso, tal cual.
+    Toast(u32, LPARAM),
+    ToastNews,
     /// La píldora del volumen ya sabe cuánto hay.
     Volume,
     /// Un paso de las mascotas.
@@ -205,6 +211,9 @@ struct App {
     book: calendar::Book,
     cal: Option<calendar::Cal>,
     bulletin: Option<bulletin::Bulletin>,
+    toast: Option<toast::Toast>,
+    /// La ventana donde Windows muestra los avisos, desde que se conoce.
+    toast_window: Option<HWND>,
     slide: Option<slide::Slide>,
     volume: Option<volume::Volume>,
     /// Si ya se puso el modo de la noche o el del día.
@@ -490,14 +499,17 @@ impl App {
 
     fn icon_of(&mut self, i: usize) -> Option<Rc<Img>> {
         let it = &self.items[i];
-        let key = it.path.to_lowercase();
+        let first = it.kind == Kind::Start;
+        // El de inicio cambia con sus ajustes, así que van en la clave.
+        let key = if first { format!("inicio|{:?}", self.cfg.start_look()) } else { it.path.to_lowercase() };
         if let Some(img) = self.icons.get(&key) {
             return img.clone();
         }
         let n = self.icon_px;
         let custom = self.cfg.pins.iter().find(|p| p.path == it.path).and_then(|p| p.icon.clone());
-        let img = if it.kind == Kind::Start {
-            Some(launchpad(n))
+        let img = if first {
+            self.icons.retain(|k, _| !k.starts_with("inicio|"));
+            Some(self.cfg.start_look().icon(n))
         } else if self.cfg.finder && custom.is_none() && is_explorer(&it.path) {
             Some(finder::icon(n))
         } else {
@@ -507,7 +519,8 @@ impl App {
                 .or_else(|| shell::exe_icon(&shell::target(&it.path), n))
                 .or_else(|| shell::window_icon(*it.wins.first()?, n))
         };
-        let img = img.map(|i| Rc::new(if self.dressed == (Skin::Plain, false) { i } else { i.dressed(self.dressed.0, self.dressed.1) }));
+        // Con un color elegido, manda ese.
+        let img = img.map(|i| Rc::new(if self.dressed == (Skin::Plain, false) || first && self.cfg.start_color != "normal" { i } else { i.dressed(self.dressed.0, self.dressed.1) }));
         self.icons.insert(key, img.clone());
         img
     }
@@ -936,6 +949,8 @@ impl App {
             Ev::Pets => if self.pets_welcome() { self.step_pets() } else { self.tick_pets() },
             Ev::Spin => self.spin_board(),
             Ev::Desktop(h, msg, lp) => self.board_event(h, msg, lp),
+            Ev::Toast(msg, lp) => self.toast_event(msg, lp),
+            Ev::ToastNews => self.toast_news(),
             Ev::Bulletin(msg, lp) => self.bulletin_event(msg, lp),
             Ev::Volume => self.volume_news(),
             Ev::Calendar(msg, wp, lp) => self.calendar_event(msg, wp, lp),
@@ -976,6 +991,7 @@ impl App {
         let on = self.told_full.is_some() || shell::covers(fg, Self::screen());
         if on != self.fullscreen {
             self.fullscreen = on;
+            self.toast = None;
             self.bulletin = None;
             self.dirty = true;
             self.hotkeys();
@@ -1279,22 +1295,6 @@ fn is_explorer(path: &str) -> bool {
     path.to_lowercase().ends_with(r"\explorer.exe")
 }
 
-/// Icono del botón de inicio: cuadrícula de colores estilo Launchpad.
-fn launchpad(n: i32) -> Img {
-    let mut px = vec![0; (n * n) as usize];
-    let f = n as f32;
-    let mut c = Canvas { w: n, h: n, px: &mut px };
-    let m = f * 0.06;
-    c.rrect(Rect { x: m, y: m, w: f - 2.0 * m, h: f - 2.0 * m }, f * 0.2, 0xe8e8ee, 1.0, 0.0);
-    let colors = [0xff5f57, 0xfebc2e, 0x28c840, 0x0a84ff, 0xbf5af2, 0xff9f0a, 0x30d5c8, 0xff375f, 0x5e5ce6];
-    for (i, rgb) in colors.into_iter().enumerate() {
-        let (x, y) = ((i % 3) as f32, (i / 3) as f32);
-        let r = Rect { x: f * (0.2 + 0.225 * x), y: f * (0.2 + 0.225 * y), w: f * 0.15, h: f * 0.15 };
-        c.rrect(r, f * 0.04, rgb, 1.0, 0.0);
-    }
-    Img { n, px }
-}
-
 fn update_layered(hwnd: HWND, pos: POINT, size: SIZE, dc: HDC, alpha: f32) {
     let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, SourceConstantAlpha: (alpha * 255.0) as u8, AlphaFormat: AC_SRC_ALPHA as u8, ..Default::default() };
     let _ = unsafe { UpdateLayeredWindow(hwnd, None, Some(&pos), Some(&size), Some(dc), Some(&POINT::default()), COLORREF(0), Some(&blend), ULW_ALPHA) };
@@ -1400,14 +1400,15 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             push(Ev::Calendar(msg, wp, lp));
             return LRESULT(0);
         }
-        if class[..n] == *w!("DockitoNovedades").as_wide() {
+        let toast = class[..n] == *w!("DockitoAviso").as_wide();
+        if toast || class[..n] == *w!("DockitoNovedades").as_wide() {
             match msg {
                 WM_MOUSEMOVE => track_leave(h),
                 WM_MOUSELEAVE | WM_LBUTTONUP => {}
                 WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
                 _ => return DefWindowProcW(h, msg, wp, lp),
             }
-            push(Ev::Bulletin(msg, lp));
+            push(if toast { Ev::Toast(msg, lp) } else { Ev::Bulletin(msg, lp) });
             return LRESULT(0);
         }
         if class[..n] == *w!("DockitoVolumen").as_wide() {
@@ -1479,6 +1480,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             WM_ICONS => push(Ev::Icons),
             WM_UPDATE => push(Ev::Updated),
             WM_HOTKEY => push(Ev::Hotkey(wp.0)),
+            WM_TOAST => push(Ev::ToastNews),
             WM_FOUND => push(Ev::Spot(msg, wp, lp)),
             WM_NEWS => push(Ev::News([NIN_BALLOONUSERCLICK, WM_LBUTTONUP].contains(&(lp.0 as u32 & 0xffff)))),
             WM_APPBAR if wp.0 as u32 == ABN_FULLSCREENAPP => push(Ev::Fullscreen(lp.0 != 0)),
@@ -1559,7 +1561,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), minute: 0, switch: None, keys: Default::default(), folders: Default::default(), finder: None,
+            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), minute: 0, switch: None, keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
@@ -1611,12 +1613,13 @@ pub fn run() {
             }
             let dt = last.elapsed().as_secs_f32().min(0.05);
             last = Instant::now();
-            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_volume(dt) | app.step_switch(dt) | app.step_slide();
+            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_toast(dt) | app.step_volume(dt) | app.step_switch(dt) | app.step_slide();
             app.draw_top();
             app.draw_spot();
             app.draw_panel();
             app.draw_calendar();
             app.draw_bulletin();
+            app.draw_toast();
             app.draw_volume();
             app.draw_boards();
             app.draw_switch();

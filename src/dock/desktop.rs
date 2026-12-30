@@ -274,7 +274,7 @@ impl App {
         let today = shell::today();
         for b in &mut self.desktop.list {
             let said = match BOARDS[b.kind] {
-                "reloj" | "profundidad" => format!("{}", shell::minute()),
+                "reloj" | "profundidad" => format!("{}{}", shell::minute(), self.cfg.clock_style),
                 "musica" => song.map_or(String::new(), |s| format!("{}{}{}{}", s.title, s.artist, s.playing, s.position() as i32)),
                 "disco" => song.map_or(String::new(), |s| format!("{}{}", s.title, s.art.is_some())),
                 "clima" => format!("{:?}{}", self.gadgets.weather().map(|w| (w.now, w.code, w.day)), self.cfg.weather_unit),
