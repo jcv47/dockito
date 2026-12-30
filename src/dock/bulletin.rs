@@ -16,7 +16,10 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 15] = [
+const NEWS: [(&str, &[Item]); 16] = [
+    ("0.31.0", &[
+        ("\u{e9f5}", 0x0a84ff, ["Actividades en vivo", "Live activities"], ["Copias, descargas e instalaciones en el notch, mientras pasan.", "Copies, downloads and installs on the notch, as they happen."], ITEMS),
+    ]),
     ("0.30.0", &[
         ("\u{e8ea}", 0x0a84ff, ["Dockito Drop", "Dockito Drop"], ["Pasa archivos entre el PC y el celular con un código QR, desde el notch.", "Move files between your PC and phone with a QR code, from the notch."], GUIDE),
         ("\u{e756}", 0x5e5ce6, ["Consolas de cristal", "Glass consoles"], ["PowerShell y cmd translúcidos y con tu color.", "See-through PowerShell and cmd, in your color."], STYLE),

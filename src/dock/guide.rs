@@ -174,6 +174,7 @@ const TOPICS: [Topic; 11] = [
             (["Temporizador", "Timer"], ["Mientras corre, el tiempo se ve en el notch cerrado.", "While it runs, the time shows on the closed notch."], Do::Nothing),
             (["Recordatorios", "Reminders"], ["Como lo dirías: “llamar a mamá mañana a las 9” o “en 20 minutos sacar la ropa”.", "As you would say it: “call mom tomorrow at 9” or “in 20 minutes take out the laundry”."], Do::Nothing),
             (["Dockito Drop", "Dockito Drop"], ["En la bandeja, “Al celular”: escanea el código QR y pasa archivos en los dos sentidos por tu Wi-Fi.", "On the shelf, “To phone”: scan the QR code and move files both ways over your Wi-Fi."], Do::Nothing),
+            (["Actividades en vivo", "Live activities"], ["Copias, descargas e instalaciones salen solas en el notch. Tócalas para ver el archivo o la ventana.", "Copies, downloads and installs show up on the notch by themselves. Click one to see its file or window."], Do::Nothing),
         ],
     },
 ];

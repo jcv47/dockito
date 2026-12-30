@@ -24,6 +24,8 @@ mod draw;
 #[cfg(windows)]
 mod dock;
 #[cfg(windows)]
+mod jobs;
+#[cfg(windows)]
 mod find;
 #[cfg(windows)]
 mod film;

@@ -172,9 +172,14 @@ impl Ui<'_> {
         };
         if large > 0.0 {
             self.a = large;
-            self.tray_tabs(mid, h - tray::TABS / 2.0 - 4.0, tray.page, ready);
+            self.tray_tabs(mid, h - tray::TABS / 2.0 - 4.0, tray, ready);
         }
-        let clock = tray::running(tray);
+        let peek = tray::peek(tray, song.is_some(), t.secs);
+        if let Some(p) = peek.as_ref().and_then(|p| p.part.filter(|v| small > 0.0 && *v < 1.0).map(|v| (v, p.rgb))) {
+            // Un hilo de luz abajo, con lo que lleva.
+            let r = self.exact(x + 14.0, BAR - 3.5, ((w - 28.0) * p.0).max(2.0), 2.0);
+            self.c.rrect(r, r.h, p.1, small, 0.0);
+        }
         if tray.page != tray::MUSIC {
             if large > 0.0 {
                 self.a = large;
@@ -186,10 +191,17 @@ impl Ui<'_> {
                 return;
             }
         }
-        if let (Some(c), true) = (&clock, song.is_none() && small > 0.0) {
+        if let (Some(p), true) = (&peek, song.is_none() && small > 0.0) {
             self.a = small;
-            self.text("\u{e916}", mid - 26.0, BAR / 2.0, 0.5, 12.0, 400, 0xff9f0a);
-            self.text(c, mid + 8.0, BAR / 2.0, 0.5, 12.5, 600, WHITE);
+            if p.job {
+                self.text(p.glyph, x + 20.0, BAR / 2.0, 0.5, 12.0, 400, p.rgb);
+                let side = self.mask(&p.side, 12.0, 600).w as f32 / self.s;
+                self.text(&p.side, x + w - 14.0, BAR / 2.0, 1.0, 12.0, 600, WHITE);
+                self.fit(&p.text, x + 34.0, BAR / 2.0, 0.0, 12.0, 400, WHITE, w - 56.0 - side);
+            } else {
+                self.text(p.glyph, mid - 26.0, BAR / 2.0, 0.5, 12.0, 400, p.rgb);
+                self.text(&p.text, mid + 8.0, BAR / 2.0, 0.5, 12.5, 600, WHITE);
+            }
         }
         let large = if tray.page == tray::MUSIC { large } else { 0.0 };
         let Some(song) = song else {
@@ -237,7 +249,8 @@ impl Ui<'_> {
         if small > 0.0 {
             for (s, k) in both() {
                 self.a = small * k;
-                self.fit(clock.as_deref().unwrap_or(&s.title), mid + 1.0, BAR / 2.0, 0.5, 12.0, 600, WHITE, t.width - 78.0);
+                let said = peek.as_ref().map(|p| if p.side.is_empty() { p.text.clone() } else { format!("{}  {}", p.side, p.text) });
+                self.fit(said.as_deref().unwrap_or(&s.title), mid + 1.0, BAR / 2.0, 0.5, 12.0, 600, WHITE, t.width - 78.0);
             }
         }
         if large == 0.0 {
@@ -481,10 +494,17 @@ impl App {
         let wide = match &song {
             // La carátula, el ecualizador y, entre medias, lo que quepa del título.
             Some(s) => (shell_width(&mut t.texts, &s.title, dpi) + 82.0).clamp(150.0, 300.0),
+            None if !self.tray.jobs.is_empty() => 250.0,
             None => 150.0,
         };
+        // Sin música, lo primero que se ve al abrirlo es lo que está en curso.
+        if t.hover && t.quick.is_none() && song.is_none() && !self.tray.jobs.is_empty() && self.tray.page == tray::MUSIC {
+            self.tray.page = tray::LIVE;
+        } else if !t.hover && t.open == 0.0 && self.tray.page == tray::LIVE {
+            self.tray.page = tray::MUSIC;
+        }
         let goal = if t.hover || self.tray.pinned() { 1.0 } else { 0.0 };
-        let tall = match self.tray.page { tray::MUSIC => tray::TABS + if song.is_some() { OPEN.1 } else { 96.0 }, _ => tray::TALL };
+        let tall = match self.tray.page { tray::MUSIC => tray::TABS + if song.is_some() { OPEN.1 } else { 96.0 }, _ => tray::deep(&self.tray) };
         if t.open == 0.0 {
             t.tall = tall;
         }

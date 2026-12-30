@@ -728,8 +728,9 @@ impl Ui<'_> {
 
     fn elements(&mut self) {
         self.title(tr("Elementos", "Items"));
-        self.card(11);
+        self.card(12);
         self.top_bar();
+        self.flag(tr("Actividades en vivo", "Live activities"), tr("Copias, descargas e instalaciones, en el notch.", "Copies, downloads and installs, on the notch."), "actividades");
         self.flag(tr("Buscar con Alt + Espacio", "Search with Alt + Space"), tr("Abre la búsqueda desde cualquier app, sin usar la lupa.", "Opens the search from any app, without the magnifying glass."), "atajo_buscar");
         self.flag(tr("Cambiar de app como en Mac", "Switch apps like on a Mac"), tr("Alt + Tab muestra una fila con el icono de cada app.", "Alt + Tab shows a row with the icon of each app."), "cambiar_apps");
         self.flag(tr("Configuración propia", "Own Settings"), tr("Mi PC, en esta ventana, se abre en vez de la de Windows.", "My PC, in this window, opens instead of the Windows one."), "configuracion");

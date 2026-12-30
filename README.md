@@ -18,6 +18,9 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Sonido**: el altavoz de la barra superior trae el volumen y las salidas de audio, para pasar
   de los altavoces a los audífonos con un clic. En Ajustes > Mi PC > Sonido, más graves y volumen
   parejo con las mejoras del propio Windows, si el controlador de la salida las usa.
+- **Actividades en vivo**: mientras se copia, se descarga o se instala algo, el notch lo muestra. Las
+  copias llevan su porcentaje; de una descarga se ve cuánto lleva y la velocidad, porque los
+  navegadores no comparten el total. Mira la carpeta Descargas. Se apaga en Ajustes > Elementos.
 - **Potenciador de sonido** (experimental, apagado de fábrica): más volumen, graves y claridad en
   todas las apps, con un limitador para que no distorsione y sin instalar controladores. En Ajustes >
   Mi PC > Sonido > Potenciador. Necesita Windows 11 y añade unas centésimas de segundo de retraso.

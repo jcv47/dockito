@@ -811,7 +811,7 @@ impl Ui<'_> {
         self.y += 14.0;
         for t in [
             tr("Un limitador cuida que no se distorsione por más que subas.", "A limiter keeps it from distorting, however high you go."),
-            tr("Mientras está encendido, en el mezclador de Windows tus apps salen en 0:", "While it is on, your apps show 0 in the Windows volume mixer:"),
+            tr("Mientras está encendido, en el mezclador de Windows tus apps salen casi en 0:", "While it is on, your apps show almost 0 in the Windows volume mixer:"),
             tr("es normal, y al apagarlo vuelven a como estaban. En los juegos descansa.", "that is normal, and they go back when you turn it off. It rests during games."),
         ] {
             self.text(t, SIDE + 32.0, self.y + 8.0, 0.0, 12.0, 400, self.dim());
