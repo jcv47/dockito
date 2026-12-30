@@ -161,8 +161,9 @@ fn wear(c: &Config, dir: &Path) {
         const SIZE: SYSTEM_PARAMETERS_INFO_ACTION = SYSTEM_PARAMETERS_INFO_ACTION(0x2029);
         let size = read(CURSORS, "CursorBaseSize").and_then(|(_, b)| Some(u32::from_le_bytes(b.try_into().ok()?))).unwrap_or(32);
         unsafe {
-            let _ = SystemParametersInfoW(SIZE, 0, Some(size as usize as *mut _), SPIF_SENDCHANGE);
             let _ = SystemParametersInfoW(SPI_SETCURSORS, 0, None, SPIF_SENDCHANGE);
+            // Sin guardarlo, Windows no lo aplica.
+            let _ = SystemParametersInfoW(SIZE, 0, Some(size as usize as *mut _), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
         }
     }
 
