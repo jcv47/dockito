@@ -1,0 +1,49 @@
+# Privacidad
+
+Dockito no tiene cuentas, anuncios, telemetría ni servidor propio. Nadie recibe datos de uso.
+
+## Qué se queda en tu PC
+
+Ajustes, notas, recordatorios, eventos, la lista de la bandeja y los enlaces iCal se guardan en tu
+carpeta de usuario (`%APPDATA%\Dockito`). El historial del portapapeles solo vive en la memoria: se
+pierde al cerrar Dockito y omite lo que un gestor marca como contraseña. Los avisos de otras apps se
+leen para mostrarlos con otro diseño; no se guardan ni se envían.
+
+## Con quién se conecta
+
+| Con quién | Para qué | Cuándo |
+|---|---|---|
+| github.com y raw.githubusercontent.com | Buscar y bajar versiones, y los videos del manual | Cada 6 horas si las actualizaciones están encendidas; los videos, al abrirlos |
+| open-meteo.com | El clima. Recibe la ciudad que escribiste y sus coordenadas | Si pones el widget del clima |
+| La dirección de tu enlace iCal | Leer ese calendario | Si agregas un enlace |
+| google.com | Buscar en internet, en tu navegador | Si eliges esa opción en la lupa |
+
+Todas reciben tu dirección IP, como cualquier página que visitas.
+
+**Dockito Drop** pasa archivos entre el PC y el celular por la red de la casa, cifrados con una clave
+que solo está en el código QR. No pasan por internet.
+
+## Borrar todo
+
+Desinstala Dockito desde Configuración > Aplicaciones y borra la carpeta `%APPDATA%\Dockito`.
+
+---
+
+# Privacy
+
+Dockito has no accounts, ads, telemetry or server of its own. Nobody receives usage data.
+
+**On your PC:** settings, notes, reminders, events, the shelf list and iCal links are kept in your user
+folder (`%APPDATA%\Dockito`). Clipboard history lives in memory only: it is lost when Dockito closes and
+skips anything a password manager marks as a password. Notifications from other apps are read to show them
+with another design; they are not stored or sent.
+
+**Connections:** GitHub (updates every 6 hours if turned on, and the manual videos when you open them),
+open-meteo.com (weather widget only; it receives the city you typed and its coordinates), the address of
+any iCal link you add, and google.com in your own browser if you choose to search the web. Each of them
+sees your IP address, like any page you visit.
+
+**Dockito Drop** moves files between the PC and the phone over your home network, encrypted with a key that
+is only in the QR code. They never go through the internet.
+
+**Delete everything:** uninstall Dockito from Settings > Apps and delete the `%APPDATA%\Dockito` folder.
