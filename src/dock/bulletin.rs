@@ -19,6 +19,7 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 const NEWS: [(&str, &[Item]); 9] = [
     ("0.24.0", &[
         ("\u{e7c4}", 0xff9f0a, ["Organizador de apps", "Stage Manager"], ["La que usas al centro y las demás en pequeño a un lado. En Comportamiento.", "The one you use in the center, the rest small at the side. In Behavior."], BEHAVIOR),
+        ("\u{e8b7}", 0x0a84ff, ["Todas tus carpetas", "All your folders"], ["Al elegir su color cambian también las normales, con tu permiso.", "Picking their color now changes regular ones too, with your permission."], STYLE),
     ]),
     ("0.23.0", &[
         ("\u{e8bd}", 0x30d158, ["Responde desde el aviso", "Reply from the notification"], ["Los avisos con botones o respuesta, como WhatsApp, también son de cristal.", "Notifications with buttons or a reply box, like WhatsApp, are glass too."], GADGETS),

@@ -1195,10 +1195,12 @@ impl App {
                 self.act(Act::Set(key, v.into()));
             }
             Do::Pick(key, v) => {
-                let back = key == "iconos_windows" && v == "windows" && crate::theme::everywhere();
+                // Las carpetas normales van aparte: Windows pide permiso.
+                let on = v != "windows";
+                let folders = key == "iconos_windows" && on != crate::theme::everywhere();
                 self.act(Act::Set(key, v));
-                if back {
-                    self.run_folders(false, owner);
+                if folders {
+                    self.run_folders(on, owner);
                 }
             }
             Do::Folders(on) => self.run_folders(on, owner),
