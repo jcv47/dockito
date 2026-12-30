@@ -86,6 +86,9 @@ pub enum Do {
     Month(i64),
     Note(usize),
     Dismiss(u32),
+    /// En un aviso: escribir la respuesta, o uno de sus botones.
+    Answer(usize),
+    Verb(usize, usize),
     Clear,
     /// Elige una imagen para el fondo de escritorio.
     Wallpaper,
