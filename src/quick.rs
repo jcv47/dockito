@@ -7,7 +7,7 @@ use std::{collections::HashMap, sync::{Arc, Mutex, MutexGuard, mpsc::{Receiver, 
 use windows::{
     Devices::Radios::{Radio, RadioKind, RadioState},
     Networking::Connectivity::NetworkInformation,
-    UI::Notifications::{KnownNotificationBindings, NotificationKinds, UserNotification, Management::{UserNotificationListener as Listener, UserNotificationListenerAccessStatus as Access}},
+    UI::Notifications::{KnownNotificationBindings, NotificationKinds, ToastNotificationManager, UserNotification, Management::{UserNotificationListener as Listener, UserNotificationListenerAccessStatus as Access}},
     Win32::{
         Foundation::*,
         Media::Audio::{DEVICE_STATE_ACTIVE, ERole, Endpoints::IAudioEndpointVolume, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, eCommunications, eConsole, eMultimedia, eRender},
@@ -119,8 +119,8 @@ impl Quick {
             Cmd::Light(v) => s.light = Some(v),
             Cmd::Join(ref name, _) => (s.wifi.trying, s.wifi.failed) = (Some(name.clone()), None),
             Cmd::Leave => s.wifi.nets.iter_mut().for_each(|n| n.on = false),
-            Cmd::Dismiss(id) => s.notes.retain(|n| n.id != id),
-            Cmd::Clear => s.notes.clear(),
+            Cmd::Dismiss(id) => s.notes.retain(|n| n.id != id || hide(n)),
+            Cmd::Clear => s.notes.retain(hide),
         }
         let _ = self.tx.send(cmd);
     }
@@ -224,7 +224,7 @@ fn obey(c: &Cmd, sound: Option<&IAudioEndpointVolume>, screen: Option<&IDispatch
             Cmd::Radio(i, on) => _ = radios[i].as_ref().map(|r| r.SetStateAsync(if on { RadioState::On } else { RadioState::Off }).and_then(|r| r.join())),
             Cmd::Join(..) | Cmd::Leave | Cmd::Bass(_) | Cmd::Even(_) => {}
             Cmd::Dismiss(id) => _ = listener.map(|l| l.RemoveNotification(id)),
-            Cmd::Clear => _ = listener.map(|l| l.ClearNotifications()),
+            Cmd::Clear => _ = listener.map(clear),
         }
     }
 }
@@ -359,8 +359,32 @@ pub fn icon_of(title: &str, n: i32) -> Option<Arc<Img>> {
     shell::icon(&note.path, n, false).map(Arc::new)
 }
 
+/// Las que la persona ya borró: si Windows no suelta alguna, aquí no vuelve a salir.
+static GONE: Mutex<Vec<(u32, i64)>> = Mutex::new(vec![]);
+
+fn hide(n: &Note) -> bool {
+    GONE.lock().unwrap_or_else(|e| e.into_inner()).push((n.id, n.when));
+    false
+}
+
+/// `ClearNotifications` no siempre las borra: también una por una, y las de cada app.
+fn clear(l: &Listener) -> Result<()> {
+    let history = ToastNotificationManager::History();
+    for u in l.GetNotificationsAsync(NotificationKinds::Toast)?.join()? {
+        let _ = u.Id().and_then(|id| l.RemoveNotification(id));
+        if let (Ok(h), Ok(app)) = (&history, u.AppInfo().and_then(|a| a.AppUserModelId())) {
+            let _ = h.ClearWithId(&app);
+        }
+    }
+    l.ClearNotifications()
+}
+
 fn notes(l: &Listener, n: i32, icons: &mut HashMap<String, Option<Arc<Img>>>) -> Result<Vec<Note>> {
     let mut out: Vec<Note> = l.GetNotificationsAsync(NotificationKinds::Toast)?.join()?.into_iter().filter_map(|u| read(&u).ok()).collect();
+    let mut gone = GONE.lock().unwrap_or_else(|e| e.into_inner());
+    gone.retain(|g| out.iter().any(|n| (n.id, n.when) == *g));
+    out.retain(|n| !gone.contains(&(n.id, n.when)));
+    drop(gone);
     out.sort_by_key(|n| std::cmp::Reverse(n.when));
     for note in &mut out {
         note.icon = icons.entry(note.path.clone()).or_insert_with(|| shell::icon(&note.path, n, false).map(Arc::new)).clone();
