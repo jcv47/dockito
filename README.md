@@ -114,7 +114,7 @@ Los ajustes también se abren desde el menú Inicio con Dockito ya abierto. Se g
 ## Instalar
 
 Ejecuta `dockito.exe` y acepta: queda en el menú Inicio y arranca con Windows.
-Se actualiza solo (Ajustes > Actualizaciones) y se desinstala desde
+Se actualiza solo (Ajustes > Actualizaciones), y solo si la huella de lo que baja es la publicada, y se desinstala desde
 Configuración > Aplicaciones.
 
 La primera vez, Windows puede decir que protegió tu PC: avisa así de los programas que aún

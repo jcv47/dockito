@@ -458,7 +458,9 @@ impl Photo {
 
 fn sweep(px: &[u32], w: usize, h: usize, r: usize) -> Vec<u32> {
     let mut out = vec![0; w * h];
-    let n = (2 * r + 1) as u32;
+    // Dividir es lo más lento de todo esto: se multiplica por el inverso.
+    let n = (1u64 << 32).div_ceil(2 * r as u64 + 1);
+    let mean = |s: u32| (s as u64 * n >> 32) as u32;
     let split = |p: u32| [p >> 16 & 255, p >> 8 & 255, p & 255];
     for y in 0..h {
         let row = &px[y * w..(y + 1) * w];
@@ -468,7 +470,7 @@ fn sweep(px: &[u32], w: usize, h: usize, r: usize) -> Vec<u32> {
             (0..3).for_each(|i| sum[i] += at(x)[i]);
         }
         for x in 0..w {
-            out[x * h + y] = sum[0] / n << 16 | sum[1] / n << 8 | sum[2] / n;
+            out[x * h + y] = mean(sum[0]) << 16 | mean(sum[1]) << 8 | mean(sum[2]);
             let (new, old) = (at((x + r + 1) as isize), at(x as isize - r as isize));
             (0..3).for_each(|i| sum[i] = sum[i] + new[i] - old[i]);
         }
@@ -1089,6 +1091,19 @@ pub fn fly(c: &mut Canvas, shot: &Shot, win: Rect, slot: Rect, flow: super::conf
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blur_is_an_exact_mean() {
+        let px: Vec<u32> = (0..64 * 9u32).map(|i| i.wrapping_mul(2654435761) & 0xffffff).collect();
+        for r in [1usize, 7, 40] {
+            let out = sweep(&px, 64, 9, r);
+            for (x, y) in [(0, 0), (31, 4), (63, 8)] {
+                let sum: u32 = (0..=2 * r).map(|d| px[y * 64 + (x + d).saturating_sub(r).min(63)] & 255).sum();
+                assert_eq!(out[x * 9 + y] & 255, sum / (2 * r as u32 + 1));
+            }
+        }
+        assert!(Photo::new(&[0xffffff; 64], 8, 8, (0.0, 0.0), 1).blurred(6.0).px.iter().all(|p| *p == 0xffffff));
+    }
 
     #[test]
     fn layout_rest_and_zoom() {
