@@ -4,7 +4,7 @@
 //! Lo copiado vive solo en memoria, y lo que un gestor de contraseñas marca como privado no entra.
 
 use super::{settings::*, spot::{ends, field, read, Typed}, *};
-use crate::{agenda, beam::{self, Beam}, jobs::{Job, Kind, Watch}};
+use crate::{agenda, beam::{self, Beam}, boost::Voice, jobs::{Job, Kind, Watch}};
 use std::{path::Path, sync::Mutex};
 use windows::ApplicationModel::DataTransfer::{Clipboard, ClipboardHistoryItemsResultStatus};
 use windows::Win32::{
@@ -19,6 +19,8 @@ pub const NOTES: usize = 3;
 pub const TIMER: usize = 4;
 pub const TODO: usize = 5;
 pub const SHOT: usize = 6;
+/// El volumen de cada app.
+pub const MIX: usize = 8;
 /// Solo está mientras haya algo en curso.
 pub const LIVE: usize = 7;
 /// Alto de cada actividad, y cuántas caben.
@@ -71,6 +73,9 @@ pub struct Tray {
     pub clock: Option<Clock>,
     pub edit: Option<HWND>,
     pub caret: bool,
+    /// Las apps que suenan, y el volumen general, mientras se ve su pestaña.
+    pub voices: Option<Vec<Voice>>,
+    pub volume: Option<(f32, bool)>,
     first: usize,
     /// Lo que se responde al último clic.
     said: Option<(String, Instant)>,
@@ -252,12 +257,21 @@ impl Tray {
     }
 
     fn len(&self) -> usize {
-        match self.page { CLIPS => self.clips.len(), SHELF => self.files.len(), NOTES => self.notes.len(), TODO => self.todo.len(), LIVE => self.jobs.len(), _ => 0 }
+        match self.page { CLIPS => self.clips.len(), SHELF => self.files.len(), NOTES => self.notes.len(), TODO => self.todo.len(), LIVE => self.jobs.len(), MIX => self.voices.as_ref().map_or(0, Vec::len), _ => 0 }
     }
 
     pub fn scroll(&mut self, up: bool) {
         let (step, seen) = match self.page { SHELF => (5, 10), LIVE => (1, DEEDS), _ => (1, ROWS) };
         self.first = if up { self.first.saturating_sub(step) } else if self.first + seen < self.len() { self.first + step } else { self.first };
+    }
+
+    pub fn voice(&self, i: usize) -> Option<Voice> {
+        self.voices.as_ref()?.get(i).cloned()
+    }
+
+    /// Si la lista se acortó sola, que no quede en blanco.
+    pub fn fit(&mut self) {
+        self.first = self.first.min(self.len().saturating_sub(ROWS));
     }
 
     fn say(&mut self, t: &str) {
@@ -438,7 +452,10 @@ impl App {
             t.todo.push(new);
             t.todo.sort();
         }
+        // Se guarda la lista de la pestaña que se ve.
+        let page = std::mem::replace(&mut t.page, if remind { TODO } else { NOTES });
         t.save();
+        t.page = page;
         self.touch_top();
     }
 
@@ -557,15 +574,53 @@ impl App {
 impl Ui<'_> {
     /// La fila de pestañas.
     pub fn tray_tabs(&mut self, mid: f32, cy: f32, t: &Tray, ready: bool) {
-        let (page, n) = (t.page, if t.jobs.is_empty() && t.page != LIVE { 7 } else { 8 });
-        for (i, glyph) in ["\u{e8d6}", "\u{e77f}", "\u{e7b8}", "\u{e70b}", "\u{e916}", "\u{ea8f}", "\u{e7a8}", "\u{e895}"].into_iter().enumerate().take(n) {
-            let x = mid + (i as f32 - (n - 1) as f32 / 2.0) * 46.0;
+        const ALL: [(usize, &str); 9] = [(MUSIC, "\u{e8d6}"), (MIX, "\u{e9e9}"), (CLIPS, "\u{e77f}"), (SHELF, "\u{e7b8}"), (NOTES, "\u{e70b}"), (TIMER, "\u{e916}"), (TODO, "\u{ea8f}"), (SHOT, "\u{e7a8}"), (LIVE, "\u{e895}")];
+        let (page, n) = (t.page, if t.jobs.is_empty() && t.page != LIVE { 8 } else { 9 });
+        for (at, (i, glyph)) in ALL.into_iter().enumerate().take(n) {
+            let x = mid + (at as f32 - (n - 1) as f32 / 2.0) * 46.0;
             let hot = ready && self.zone(x - 23.0, cy - 15.0, 46.0, 30.0, Do::Page(i));
             if hot || i == page {
                 self.fill(x - 18.0, cy - 13.0, 36.0, 26.0, 13.0, 0xffffff, if i == page { 0.2 } else { 0.1 });
             }
             self.text(glyph, x, cy, 0.5, 14.0, 400, if i == page { WHITE } else { GRAY });
         }
+    }
+
+    /// El volumen general y, debajo, el de cada app.
+    fn mixer(&mut self, left: f32, right: f32, t: &Tray, ready: bool) {
+        self.loudness(left, right, 31.0, t.volume, ready);
+        let Some(all) = &t.voices else { return };
+        if all.is_empty() {
+            return self.text(tr("Ninguna app está sonando", "No app is playing sound"), (left + right) / 2.0, 140.0, 0.5, 13.0, 400, GRAY);
+        }
+        for (row, (i, v)) in all.iter().enumerate().skip(t.first).take(ROWS).enumerate() {
+            let cy = TOP + 14.0 + row as f32 * LINE;
+            let level = if v.mute { 0.0 } else { v.level };
+            if ready {
+                self.zone(left - 4.0, cy - 15.0, 136.0, 30.0, Do::Hush(i));
+            }
+            let r = self.px(left, cy - 11.0, 22.0, 22.0);
+            let a = self.a;
+            match &v.icon {
+                Some(img) => self.c.image(img, r, if v.mute { 0.35 * a } else { a }),
+                None => self.text("\u{ecaa}", left + 11.0, cy, 0.5, 18.0, 400, WHITE),
+            }
+            self.fit(&v.name, left + 32.0, cy, 0.0, 13.0, 400, if v.mute { GRAY } else { WHITE }, 98.0);
+            let (x, w) = (left + 140.0, right - left - 174.0);
+            let hot = ready && self.zone(x, cy - 12.0, w, 24.0, Do::Voice(i));
+            let h = if hot { 7.0 } else { 5.0 };
+            let (whole, part) = (self.exact(x, cy - h / 2.0, w, h), self.exact(x, cy - h / 2.0, (w * level).max(h), h));
+            self.c.rrect(whole, whole.h, 0xffffff, 0.22 * a, 0.0);
+            if level > 0.0 {
+                self.c.rrect(part, part.h, 0xffffff, 0.95 * a, 0.0);
+            }
+            if v.mute {
+                self.text("\u{e74f}", right, cy, 1.0, 12.0, 400, GRAY);
+            } else {
+                self.text(&format!("{:.0}", level * 100.0), right, cy, 1.0, 11.0, 400, 0xc8c8ce);
+            }
+        }
+        self.bar(Rect { x: right - 4.0, y: TOP, w: 18.0, h: ROWS as f32 * LINE }, t.first as f32, ROWS as f32, all.len() as f32);
     }
 
     fn cross(&mut self, x: f32, cy: f32, act: Do) {
@@ -578,6 +633,9 @@ impl Ui<'_> {
         let said = t.said.as_ref().filter(|s| s.1.elapsed() < Duration::from_secs(4)).map(|s| &*s.0);
         if t.page == TIMER {
             return self.tray_clock(left, right, t, ready);
+        }
+        if t.page == MIX {
+            return self.mixer(left, right, t, ready);
         }
         if t.page == LIVE {
             return self.deeds(left, right, t, ready);

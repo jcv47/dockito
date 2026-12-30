@@ -172,7 +172,7 @@ const TOPICS: [Topic; 12] = [
         ],
     },
     Topic {
-        name: ["Las pestañas del notch", "The notch tabs"], hint: ["Portapapeles, archivos, notas, temporizador y recordatorios.", "Clipboard, files, notes, timer and reminders."], glyph: "\u{e77f}", rgb: 0xffd60a, try_it: None,
+        name: ["Las pestañas del notch", "The notch tabs"], hint: ["Volumen por app, portapapeles, archivos, notas y más.", "Volume per app, clipboard, files, notes and more."], glyph: "\u{e77f}", rgb: 0xffd60a, try_it: None,
         rows: &[
             (["Portapapeles", "Clipboard"], ["Los textos que copiaste, los mismos de Windows + V. Toca uno y pégalo.", "The texts you copied, same as Windows + V. Click one and paste it."], Do::Nothing),
             (["Tu privacidad", "Your privacy"], ["No se guarda en disco ni entra lo que tu gestor marca como contraseña. Se puede apagar.", "Never saved to disk, and what your manager marks as a password stays out. You can turn it off."], Do::Nothing),
@@ -182,6 +182,7 @@ const TOPICS: [Topic; 12] = [
             (["Recordatorios", "Reminders"], ["Como lo dirías: “llamar a mamá mañana a las 9” o “en 20 minutos sacar la ropa”.", "As you would say it: “call mom tomorrow at 9” or “in 20 minutes take out the laundry”."], Do::Nothing),
             (["Dockito Drop", "Dockito Drop"], ["En la bandeja, “Al celular”: escanea el código QR y pasa archivos en los dos sentidos por tu Wi-Fi. Todo viaja cifrado.", "On the shelf, “To phone”: scan the QR code and move files both ways over your Wi-Fi. It all travels encrypted."], Do::Nothing),
             (["Actividades en vivo", "Live activities"], ["Copias, descargas e instalaciones salen solas en el notch. Tócalas para ver el archivo o la ventana.", "Copies, downloads and installs show up on the notch by themselves. Click one to see its file or window."], Do::Nothing),
+            (["Volumen por app", "Volume per app"], ["Una barrita para cada programa que tiene sonido. Un toque en su icono lo calla; la rueda sobre la barrita lo ajusta fino.", "A slider for each program with sound. Click its icon to mute it; the wheel over the slider fine-tunes it."], Do::Nothing),
         ],
     },
     Topic {

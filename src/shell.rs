@@ -71,6 +71,12 @@ pub fn exe_of(h: HWND) -> Option<String> {
     unsafe {
         let mut pid = 0;
         GetWindowThreadProcessId(h, Some(&mut pid));
+        exe_of_pid(pid)
+    }
+}
+
+pub fn exe_of_pid(pid: u32) -> Option<String> {
+    unsafe {
         let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let exe = image(p);
         let _ = CloseHandle(p);
