@@ -173,10 +173,10 @@ const TOPICS: [Topic; 11] = [
     },
 ];
 
-/// "The dock" y "Click an app": `the-dock-click-an-app`. Así se llama su video, sin importar el orden.
 /// Las que no se pueden filmar: un juego, algo que se quita solo, y desinstalar.
 const UNSEEN: [&str; 3] = ["In games and full screen", "The top bar disappeared", "Uninstall"];
 
+/// "The dock" y "Click an app": `the-dock-click-an-app`. Así se llama su video, sin importar el orden.
 fn slug(t: &Topic, row: &Row) -> String {
     let words = format!("{} {}", t.name[1], row.0[1]).to_lowercase();
     words.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join("-")
@@ -192,7 +192,7 @@ pub fn watch(name: &str, title: &str) {
     if !to.exists() {
         let part = dir.join("bajando.tmp");
         let _ = fs::create_dir_all(&dir);
-        let url = format!("https://github.com/{}/releases/download/{CLIPS}/{name}-{lang}.mp4", update::REPO.unwrap_or_default());
+        let url = format!("https://raw.githubusercontent.com/{}/videos/{CLIPS}/{name}-{lang}.mp4", update::REPO.unwrap_or_default());
         let got = update::download(&url, &part, 60).is_ok() && fs::read(&part).is_ok_and(|b| b.get(4..8) == Some(b"ftyp")) && fs::rename(&part, &to).is_ok();
         if !got {
             let _ = fs::remove_file(part);
