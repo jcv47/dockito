@@ -107,7 +107,8 @@ fn render(path: &str, e: Edit, now: &Mutex<Now>, stop: &AtomicBool) -> Result<St
     let all = clip.OriginalDuration()?.Duration as f64 / 1e7;
     clip.SetTrimTimeFromStart(span(e.from))?;
     clip.SetTrimTimeFromEnd(span((all - e.to).max(0.0)))?;
-    if e.mute {
+    // Uno que ya es mudo no tiene qué callar, y pedirlo es un error.
+    if e.mute && clip.EmbeddedAudioTracks()?.Size()? > 0 {
         clip.SetVolume(0.0)?;
     }
     let profile = film.CreateDefaultEncodingProfile()?;
