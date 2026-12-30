@@ -72,37 +72,33 @@ $cal = { param($x, $y, $ms = 700) $r = & $rect 'DockitoCalendario'; & $clic ($r.
 $hay = { param($c) (& $win $c) -ne $z }
 
 
+
 $url = 'https://raw.githubusercontent.com/jcv47/dockito/prueba/prueba.ics'
 $xs = 715,740,690,765,665
-$h = Get-Date; $pron = $h.AddMinutes(2).ToString('HH:mm')
+$n = { (Get-Content "$cfg\eventos.txt").Count }
+$fin = { param($m) & $log "$m : abierto $(& $hay 'DockitoCalendario'), eventos $(& $n)" }
 & $conf ''
 $tar = { foreach ($x in $xs) { & $clic $x 864 700; if (& $hay 'DockitoCalendario') { return $x } ; & $k '{ESC}' 200 }; & $log 'NO abre'; 0 }
 $cx = & $tar
-& $k "$pron Reunión con Ñoño{ENTER}" 500; & $k 'Comprar tiquetes{ENTER}' 500; & $k 'Gym a las 7 pm cada semana{ENTER}' 500
-& $cal 662 62 900; [T]::Save('d-enlaces')
-& $k 'hola{ENTER}' 500; [T]::Save('d-malo'); & $k '^a' 200; & $k 'https://example.com/no.ics{ENTER}' 4000; & $k "$url{ENTER}" 4000; [T]::Save('d-agregado')
-& $cal 48 224 700; [T]::Save('d-color'); & $k '{ESC}' 700; & $shot 'd-todos'
-# encima de un evento propio, cambiarlo y borrarlo
-$r = & $rect 'DockitoCalendario'; $n = (Get-Content "$cfg\eventos.txt").Count
-[T]::Move($r.L + 740, $r.T + 197); Start-Sleep -m 500; [T]::Save('d-encima')
-& $cal 740 197 600; [T]::Save('d-cambia'); & $k '{ESC}' 400
-& $cal 876 197 600; [T]::Save('d-borra1'); & $log "antes $n, tras un clic $((Get-Content "$cfg\eventos.txt").Count)"; & $cal 850 197 700; [T]::Save('d-borra2'); & $log "tras confirmar $((Get-Content "$cfg\eventos.txt").Count)"
-& $k '{LEFT}' 500; & $shot 'd-ayer'; & $k '{ESC}' 500
+& $clic $cx 864 700; & $log "otro clic en el widget lo cierra: $(-not (& $hay 'DockitoCalendario'))"; & $clic $cx 864 700
+& $k '11:45 pm Cena{ENTER}' 500; & $k 'Comprar tiquetes' 300; & $cal 840 546 600; & $fin 'boton agregar'
+& $cal 435 269 600; & $k 'Cita el 17{ENTER}' 600; [T]::Save('k-dia'); & $cal 840 62 500; [T]::Save('k-sig'); & $cal 803 62 300; & $cal 803 62 500; [T]::Save('k-ant'); & $cal 750 62 500
+[T]::Move(($r = & $rect 'DockitoCalendario').L + 700, $r.T + 197); Start-Sleep -m 500; [T]::Save('k-encima')
+& $cal 740 197 600; [T]::Save('k-cambia'); & $k '^a' 200; & $k '11:50 pm Cena familiar{ENTER}' 600; [T]::Save('k-cambiado'); & $fin 'cambiado'
+& $cal 871 197 600; [T]::Save('k-borra1'); & $fin 'un clic en la papelera'; & $cal 852 197 700; [T]::Save('k-borra2'); & $fin 'confirmado'
+& $cal 662 62 700; [T]::Save('k-enlaces'); & $k 'hola{ENTER}' 500; [T]::Save('k-malo'); & $k '^a' 200; & $k "$url{ENTER}" 4000
+& $cal 70 219 600; [T]::Save('k-color'); & $cal 795 62 600; [T]::Save('k-mes')
+& $cal 662 62 700; & $cal 843 219 600; [T]::Save('k-quita'); & $cal 795 62 500; & $cal 879 62 600; & $fin 'la x'
+& $clic $cx 864 700; & $clic 60 600 700; & $fin 'clic fuera'
 Get-Content "$cfg\eventos.txt" -Encoding utf8 | % { & $log "  $_" }; Get-Content "$cfg\config.ini" -Encoding utf8 | Select-String '^calendario' | % { & $log "  $_" }
-& $mem 'con calendarios'
-[T]::Save('d-aviso1'); Start-Sleep 5
-# panel de notificaciones con los dias marcados: clic en uno abre el calendario
-[T]::Move(1330, 14); Start-Sleep -m 300; [T]::Click(); Start-Sleep 2; [T]::Save('d-panel'); & $k '{ESC}' 500
-# manual
-& $der $cx 864; & $k '{UP}{UP}{ENTER}' 2500; [T]::Save('m-lista'); & $at 480 (68 + 48 * 7 + 24) 700; [T]::Save('m-wid'); & $at 480 (68 + 48 * 8 + 24) 200
-& $tab 12; & $at 480 (68 + 48 * 8 + 24) 700; [T]::Save('m-fondo'); & $cierra
+& $mem 'con calendario'
+# el panel de la hora: clic en un dia
+[T]::Move(1330, 14); Start-Sleep -m 300; [T]::Click(); Start-Sleep 2; & $clic 1320 368 900; [T]::Save('k-panel'); & $fin 'dia del panel'; & $k '{ESC}' 500
+# manual: boton para abrirlo
+& $der 5 700; & $k '{ESC}'; & $der $cx 864; & $k '{UP}{UP}{ENTER}' 2500; & $at 480 (68 + 48 * 7 + 24) 700; & $at 254 582 1200; [T]::Save('k-manual'); & $fin 'boton del manual'; & $k '{ESC}' 300; & $cierra
+# aviso: un evento en 3 minutos, avisa al cambiar el minuto
+& $clic $cx 864 700; & $k "$((Get-Date).AddMinutes(3).ToString('HH:mm')) Llamar al banco{ENTER}" 500; & $k '{ESC}' 300; [T]::Move(700, 300)
+Start-Sleep (61 - (Get-Date).Second); 1..7 | % { [T]::Save("v-$_"); Start-Sleep -m 900 }
 # en ingles
-& $conf "idioma = en`nwidgets = calendario,clima,sistema,tiempo`nclima_lugar = 4.610,-74.082 Bogotá`ncalendario = #30b158 | Work | $url"; Start-Sleep 5; & $shot 'e-dock'
-$xs = 400,450,500,350; [void](& $tar); [T]::Save('e-cal'); & $cal 662 62 900; [T]::Save('e-feeds'); & $k '{ESC}' 300; & $k '{ESC}' 500
-& $der 400 864; [T]::Save('e-menu'); & $k '{ESC}'
-& $der 400 864; & $k '{UP}{UP}{UP}{ENTER}' 2500; & $tab 3; [T]::Save('e-wid'); & $tab 2; Start-Sleep 1; [T]::Save('e-fondo'); & $tab 1; [T]::Save('e-iconos'); & $cierra
-# se oculta solo, con widgets
-& $conf "auto_ocultar = si"; [T]::Move(700, 400); Start-Sleep 2; [T]::Save('o-1'); [T]::Move(715, 899); Start-Sleep 1; [T]::Save('o-2'); [T]::Move(700, 400); Start-Sleep 2; [T]::Save('o-3')
-Start-Sleep 20; $c0 = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 10; $p.Refresh(); & $log "CPU en reposo: $([int](($p.TotalProcessorTime.TotalMilliseconds - $c0) / 100)) por mil"
-& $conf ''; [T]::Move(700, 400); Start-Sleep 3; $p.Refresh(); $c0 = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 10; $p.Refresh(); & $log "CPU con widgets a la vista: $([int](($p.TotalProcessorTime.TotalMilliseconds - $c0) / 100)) por mil"
-[T]::Save('d-aviso2'); & $mem 'fin'
+& $conf "idioma = en`ncalendario = #30b158 | Work | $url"; Start-Sleep 3; & $clic $cx 864 900; [T]::Save('k-en'); & $cal 662 62 700; [T]::Save('k-en2'); & $k '{ESC}' 300; & $k '{ESC}' 500
+& $mem 'fin'
