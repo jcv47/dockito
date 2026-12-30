@@ -41,22 +41,29 @@ impl Liquid {
     }
 }
 
+pub fn crystal(cfg: &Config, tint: u32, dpi: f32) -> Lens {
+    let [_, opacity, bend, shine] = cfg.glass;
+    Lens { tint, opacity, bend: bend * dpi, shine, radius: cfg.glass_radius * dpi, air: AIR * dpi }
+}
+
+/// Lo que un panel de ese tamaño va a tapar. Hay que pedirlo antes de mostrarlo.
+pub fn behind(cfg: &Config, tint: u32, dpi: f32, s: RECT, at: POINT, size: SIZE) -> Liquid {
+    let blur = cfg.glass[0] * dpi;
+    // Cuanto más borroso, menos detalle hace falta guardar.
+    let k = if blur < 3.0 { 1 } else if blur < 18.0 { 2 } else { 4 };
+    // Fuera de la pantalla solo hay negro.
+    let from = POINT { x: at.x.max(s.left), y: at.y.max(s.top) };
+    let size = SIZE { cx: (at.x + size.cx).min(s.right) - from.x, cy: (at.y + size.cy).min(s.bottom) - from.y };
+    let photo = (cfg.glass[1] < 1.0 && size.cx > 0 && size.cy > 0).then(|| shell::photo(from, size, k)).flatten();
+    Liquid::new(photo.unwrap_or_else(|| Photo::plain(tint)))
+}
+
 impl App {
     pub fn crystal(&self) -> Lens {
-        let ([_, opacity, bend, shine], d) = (self.cfg.glass, self.dpi);
-        Lens { tint: self.background(), opacity, bend: bend * d, shine, radius: self.cfg.glass_radius * d, air: AIR * d }
+        crystal(&self.cfg, self.background(), self.dpi)
     }
 
-    /// Lo que un panel de ese tamaño va a tapar. Hay que pedirlo antes de mostrarlo.
     pub fn behind(&self, at: POINT, size: SIZE) -> Liquid {
-        let blur = self.cfg.glass[0] * self.dpi;
-        // Cuanto más borroso, menos detalle hace falta guardar.
-        let k = if blur < 3.0 { 1 } else if blur < 18.0 { 2 } else { 4 };
-        let s = Self::screen();
-        // Fuera de la pantalla solo hay negro.
-        let from = POINT { x: at.x.max(s.left), y: at.y.max(s.top) };
-        let size = SIZE { cx: (at.x + size.cx).min(s.right) - from.x, cy: (at.y + size.cy).min(s.bottom) - from.y };
-        let photo = (self.cfg.glass[1] < 1.0 && size.cx > 0 && size.cy > 0).then(|| shell::photo(from, size, k)).flatten();
-        Liquid::new(photo.unwrap_or_else(|| Photo::plain(self.background())))
+        behind(&self.cfg, self.background(), self.dpi, Self::screen(), at, size)
     }
 }

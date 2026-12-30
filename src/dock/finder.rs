@@ -10,7 +10,7 @@ use windows::Win32::{
     Graphics::Dwm::*,
     Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives},
     Storage::EnhancedStorage::PKEY_ItemNameDisplay,
-    System::{Ole::OleInitialize, Search::{Common::COP_VALUE_CONTAINS, *}, SystemServices::SFGAO_FOLDER, Variant::VARIANT},
+    System::{Ole::{IObjectWithSite, OleInitialize}, Search::{Common::COP_VALUE_CONTAINS, *}, SystemServices::SFGAO_FOLDER, Variant::VARIANT},
     UI::{Accessibility::*, Controls::MARGINS, Shell::Common::ITEMIDLIST},
 };
 
@@ -306,6 +306,8 @@ impl IExplorerBrowserEvents_Impl for Events_Impl {
     fn OnViewCreated(&self, v: Ref<IShellView>) -> Result<()> {
         if let (Some(f), Some(v)) = (this(), v.as_ref()) {
             f.shape(&v.cast()?);
+            // El menú de clic derecho lo pide esta ventana.
+            unsafe { SetWindowSubclass(v.GetWindow()?, Some(list_proc), 1, 0).ok()? };
         }
         Ok(())
     }
@@ -372,6 +374,38 @@ impl Finder {
     fn shape(&self, v: &IFolderView2) {
         let (_, mode, size) = MODES[self.m.borrow().mode];
         let _ = unsafe { v.SetViewModeAndIconSize(mode, self.px(size as f32)) };
+    }
+
+    /// El clic derecho de Windows, con el cristal de los demás menús.
+    fn context(&self, at: LPARAM) -> bool {
+        let Some(v) = self.view() else { return false };
+        let run = || -> Result<()> {
+            unsafe {
+                let list: IShellView = v.cast()?;
+                let some = v.ItemCount(SVGIO_SELECTION).unwrap_or(0) > 0;
+                let menu: IContextMenu = list.GetItemObject(if some { SVGIO_SELECTION } else { SVGIO_BACKGROUND })?;
+                if let Ok(m) = menu.cast::<IObjectWithSite>() {
+                    let _ = m.SetSite(&list);
+                }
+                // Con el teclado no hay punto: en medio de la ventana.
+                let mut r = RECT::default();
+                GetWindowRect(self.hwnd, &mut r)?;
+                let spot = (at.0 as i32 == -1).then_some((POINT { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }, 0.5, 0.5));
+                shell::context_menu(&menu, self.hwnd, self.hwnd, if some { CMF_CANRENAME } else { CMF_NORMAL }, spot, |verb| match verb {
+                    "rename" => v.DoRename().is_ok(),
+                    // Una carpeta se abre aquí mismo, no en otra ventana.
+                    "open" => {
+                        let one = v.GetSelection(false).ok().filter(|s| s.GetCount().is_ok_and(|n| n == 1)).and_then(|s| s.GetItemAt(0).ok());
+                        let folder = one.filter(|i| i.GetAttributes(SFGAO_FOLDER).is_ok_and(|a| a.0 != 0));
+                        folder.iter().for_each(|i| self.go(i));
+                        folder.is_some()
+                    }
+                    _ => false,
+                });
+            }
+            Ok(())
+        };
+        run().is_ok()
     }
 
     fn go(&self, item: &IShellItem) {
@@ -852,6 +886,13 @@ fn field(light: bool) -> u32 {
 /// Vista y tamaño de la última ventana que se cerró.
 fn notes() -> PathBuf {
     shell::dir().join("finder.txt")
+}
+
+unsafe extern "system" fn list_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: usize, _: usize) -> LRESULT {
+    if msg == WM_CONTEXTMENU && this().is_some_and(|f| f.context(lp)) {
+        return LRESULT(0);
+    }
+    unsafe { DefSubclassProc(h, msg, wp, lp) }
 }
 
 extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {

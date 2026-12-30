@@ -170,25 +170,26 @@ impl Home {
     }
 }
 
-fn load(rx: &Receiver<()>, data: &Mutex<Data>, pins: Vec<String>, n: i32, recent: bool, tell: impl Fn()) {
+fn load(rx: &Receiver<()>, data: &Mutex<Data>, pins: Vec<String>, n: i32, (skin, plate): (Skin, bool), recent: bool, tell: impl Fn()) {
     let put = |f: &mut dyn FnMut(&mut Data)| {
         if let Ok(mut d) = data.lock() {
             f(&mut d);
         }
         tell();
     };
-    let icon = |path: &str| {
-        if let Some(i) = shell::icon(path, n, false).map(Arc::new) {
+    let icon = |path: &str, app: bool| {
+        let img = shell::icon(path, n, false).map(|i| if app && (skin, plate) != (Skin::Plain, false) { i.dressed(skin, plate) } else { i });
+        if let Some(i) = img.map(Arc::new) {
             put(&mut |d| _ = d.icons.insert(path.into(), i.clone()));
         }
     };
-    pins.iter().for_each(|p| icon(p));
+    pins.iter().for_each(|p| icon(p, true));
     let mut user = Some(shell::user(n.max(48)));
     put(&mut |d| d.user = user.take().unwrap_or_default());
     if recent {
         let list = shell::recent(12);
         put(&mut |d| d.recent = list.clone());
-        list.iter().for_each(|r| icon(&r.1));
+        list.iter().for_each(|r| icon(&r.1, false));
     }
     let mut apps = find::installed();
     // Los enlaces a páginas y manuales que dejan los instaladores no son apps.
@@ -202,7 +203,7 @@ fn load(rx: &Receiver<()>, data: &Mutex<Data>, pins: Vec<String>, n: i32, recent
         if rx.try_recv() == Err(TryRecvError::Disconnected) {
             return;
         }
-        icon(path);
+        icon(path, true);
     }
 }
 
@@ -240,10 +241,11 @@ impl App {
         let (tx, rx) = channel();
         let data = Arc::new(Mutex::new(Data::default()));
         let (out, paths, hwnd) = (data.clone(), pins.iter().map(|p| p.1.clone()).collect(), self.hwnd.0 as isize);
+        let dress = self.dressed;
         let (n, recent) = ((self.cfg.menu_icon * d).ceil() as i32, p.recent.is_some());
         std::thread::spawn(move || {
             let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
-            load(&rx, &out, paths, n, recent, || {
+            load(&rx, &out, paths, n, dress, recent, || {
                 let _ = unsafe { PostMessageW(Some(HWND(hwnd as *mut _)), WM_FOUND, WPARAM(1), LPARAM(0)) };
             });
         });
@@ -341,7 +343,7 @@ impl App {
                 for (i, t) in [tr("Bloquear", "Lock"), tr("Suspender", "Sleep"), tr("Reiniciar", "Restart"), tr("Apagar", "Shut Down"), tr("Cerrar sesión", "Sign Out")].into_iter().enumerate() {
                     m.add(root, t, false, Act::Power(i));
                 }
-                self.choose(m, root, owner);
+                self.choose(m, root, owner, None);
             }
             _ => {}
         }
@@ -356,7 +358,7 @@ impl App {
         m.add(root, tr("Mantener en el dock", "Keep in Dock"), false, Act::Pin(path.clone()));
         m.sep(root);
         m.add(root, tr("Más opciones…", "More Options…"), false, Act::More(owner, path));
-        self.choose(m, root, owner);
+        self.choose(m, root, owner, None);
     }
 
     /// Carpeta o página de Configuración.
@@ -444,7 +446,7 @@ impl Ui<'_> {
                 self.fill(x + 3.0, y + 1.0, p.cell.0 - 6.0, p.cell.1 - 2.0, 14.0, self.fg, if h.sel == Some(i) { 0.2 } else { 0.13 });
             }
             let mut b = rect(x + (p.cell.0 - icon) / 2.0, y + 9.0, icon, icon);
-            if app.cfg.menu_plates {
+            if app.cfg.menu_plates && !app.cfg.plate {
                 let rgb = if self.fg > 0x808080 { 0x101014 } else { 0xffffff };
                 self.fill(b.x, b.y, b.w, b.h, icon * 0.26, rgb, 0.5);
                 self.ring(b.x, b.y, b.w, b.h, icon * 0.26, 0xffffff, 0.22, 1.0);
@@ -456,7 +458,7 @@ impl Ui<'_> {
             let ready = app.icons.get(&path.to_lowercase()).and_then(|i| i.as_deref()).filter(|_| !h.all);
             match ready.or_else(|| data.icons.get(path).map(|i| &**i)) {
                 Some(img) => self.c.image(img, place, 1.0),
-                None if app.cfg.menu_plates => {}
+                None if (app.cfg.menu_plates && !app.cfg.plate) => {}
                 None => self.fill(b.x + 4.0, b.y + 4.0, b.w - 8.0, b.h - 8.0, icon * 0.22, self.fg, 0.1),
             }
             self.fit(name, x + p.cell.0 / 2.0, y + 9.0 + icon + 14.0, 0.5, 12.0, 400, self.fg, p.cell.0 - 8.0);

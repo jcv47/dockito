@@ -289,24 +289,32 @@ thread_local!(static MENU: RefCell<Option<IContextMenu2>> = const { RefCell::new
 /// El mismo menú de clic derecho que da el Explorador: abrir con, copiar,
 /// eliminar, propiedades… Devuelve si se eligió algo.
 pub fn file_menu(owner: HWND, after: HWND, path: &str) -> bool {
-    let run = || unsafe {
-        let menu: IContextMenu = item(path)?.BindToHandler(None, &BHID_SFUIObject).ok()?;
-        let m = CreatePopupMenu().ok()?;
-        let _ = menu.QueryContextMenu(m, 0, 1, 0x7fff, CMF_NORMAL);
+    let menu = item(path).and_then(|i| unsafe { i.BindToHandler::<_, IContextMenu>(None, &BHID_SFUIObject) }.ok());
+    menu.is_some_and(|m| context_menu(&m, owner, after, CMF_NORMAL, None, |_| false))
+}
+
+/// Muestra un menú del Explorador. `own` recibe el nombre de lo elegido y dice
+/// si ya lo hizo.
+pub fn context_menu(menu: &IContextMenu, owner: HWND, after: HWND, flags: u32, spot: Option<crate::dock::pop::Spot>, own: impl FnOnce(&str) -> bool) -> bool {
+    unsafe {
+        let Ok(m) = CreatePopupMenu() else { return false };
+        let _ = menu.QueryContextMenu(m, 0, 1, 0x7fff, flags);
         MENU.set(menu.cast().ok());
-        let mut p = POINT::default();
-        let _ = GetCursorPos(&mut p);
-        let id = TrackPopupMenu(m, TPM_RETURNCMD, p.x, p.y, None, owner, None).0;
+        let id = crate::dock::pop::track(m, owner, spot);
         if id > 0 {
-            // `after` sigue viva cuando la búsqueda se cierra: es la dueña de lo que se abra.
-            let c = CMINVOKECOMMANDINFO { cbSize: size_of::<CMINVOKECOMMANDINFO>() as u32, hwnd: after, lpVerb: PCSTR((id - 1) as usize as *const u8), nShow: SW_SHOWNORMAL.0, ..Default::default() };
-            let _ = menu.InvokeCommand(&c);
+            let mut verb = [0u16; 64];
+            // Lo que ponen otros programas puede no tener nombre.
+            let _ = menu.GetCommandString((id - 1) as usize, GCS_VERBW, None, PSTR(verb.as_mut_ptr().cast()), verb.len() as u32 - 1);
+            if !own(&text_of(&verb)) {
+                // `after` sigue viva cuando la búsqueda se cierra: es la dueña de lo que se abra.
+                let c = CMINVOKECOMMANDINFO { cbSize: size_of::<CMINVOKECOMMANDINFO>() as u32, hwnd: after, lpVerb: PCSTR((id - 1) as usize as *const u8), nShow: SW_SHOWNORMAL.0, ..Default::default() };
+                let _ = menu.InvokeCommand(&c);
+            }
         }
         MENU.set(None);
         let _ = DestroyMenu(m);
-        Some(id > 0)
-    };
-    run().unwrap_or(false)
+        id > 0
+    }
 }
 
 /// "Abrir con" y "Enviar a" se llenan y se dibujan por medio de la ventana dueña.
@@ -510,7 +518,7 @@ fn bmi(w: i32, h: i32) -> BITMAPINFO {
     }
 }
 
-fn from_bitmap(bmp: HBITMAP, n: i32) -> Option<Img> {
+pub fn from_bitmap(bmp: HBITMAP, n: i32) -> Option<Img> {
     unsafe {
         let mut b = BITMAP::default();
         GetObjectW(bmp.into(), size_of::<BITMAP>() as i32, Some((&raw mut b).cast()));
@@ -875,6 +883,11 @@ pub fn restore_taskbar() {
 }
 
 // ---------------------------------------------------------------- vidrio
+
+/// Hasta el primer cero.
+pub fn text_of(s: &[u16]) -> String {
+    String::from_utf16_lossy(&s[..s.iter().position(|c| *c == 0).unwrap_or(s.len())])
+}
 
 /// Función de una DLL del sistema que puede no estar.
 pub fn function(dll: PCWSTR, name: PCSTR) -> Option<unsafe extern "system" fn() -> isize> {
