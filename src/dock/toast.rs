@@ -93,7 +93,7 @@ struct Face {
 }
 
 /// Parte el texto en renglones de `max` de ancho; lo que sobra se corta en el último.
-fn wrap(text: &str, max: f32, most: usize, width: impl Fn(&str) -> f32) -> Vec<String> {
+pub fn wrap(text: &str, max: f32, most: usize, width: impl Fn(&str) -> f32) -> Vec<String> {
     let mut out = vec![String::new()];
     for word in text.split_whitespace() {
         let last = out.last_mut().unwrap();

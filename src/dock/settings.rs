@@ -133,6 +133,15 @@ pub enum Do {
     Sweep(bool),
     /// Pone o quita el icono de Dockito en las carpetas normales.
     Folders(bool),
+    /// Los accesos directos sin flecha, o con ella.
+    Arrows(bool),
+    /// Mostrar el código QR con ese archivo de la bandeja, o con todos.
+    Beam(Option<usize>),
+    BeamOff,
+    /// Los permisos del firewall de Windows.
+    Firewall,
+    /// Ver el salvapantallas ya.
+    Saver,
     Bin,
     Boot(usize),
     /// Vuelve a mostrar las novedades.
@@ -1221,6 +1230,8 @@ impl App {
                 }
             }
             Do::Folders(on) => self.run_folders(on, owner),
+            Do::Arrows(hide) => self.run_arrows(hide, owner),
+            Do::Saver => _ = std::env::current_exe().and_then(|e| std::process::Command::new(e).arg("/s").spawn()),
             Do::Keep => crate::desk::keep(),
             Do::PutBack => crate::desk::put_back(),
             Do::Day(_) => self.toggle_calendar(None),

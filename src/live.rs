@@ -427,7 +427,7 @@ fn behind() -> Option<(HWND, Option<HWND>, bool)> {
     }
 }
 
-fn monitors() -> Vec<RECT> {
+pub fn monitors() -> Vec<RECT> {
     unsafe extern "system" fn add(_: HMONITOR, _: HDC, r: *mut RECT, out: LPARAM) -> BOOL {
         unsafe { (*(out.0 as *mut Vec<RECT>)).push(*r) };
         true.into()

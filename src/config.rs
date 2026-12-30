@@ -146,6 +146,14 @@ pub struct Config {
     pub sounds: String,
     /// La pantalla de bloqueo lleva el fondo del escritorio.
     pub lock_wall: bool,
+    /// Nombres con su terminación, carpetas más juntas y consolas de cristal.
+    pub endings: bool,
+    pub compact: bool,
+    pub terminal: bool,
+    /// Ancho del cursor de texto, en píxeles; 1 = el de Windows.
+    pub caret: f32,
+    /// Salvapantallas propio, a los minutos que diga; 0 = el de Windows.
+    pub saver: f32,
     /// Oscuro de noche y claro de día.
     pub night: bool,
     /// La píldora de volumen en vez del cuadro de Windows.
@@ -271,6 +279,11 @@ impl Default for Config {
             win_icons: "windows".into(),
             sounds: "windows".into(),
             lock_wall: false,
+            endings: false,
+            compact: false,
+            terminal: false,
+            caret: 1.0,
+            saver: 0.0,
             night: false,
             volume: true,
             clips: true,
@@ -440,6 +453,11 @@ impl Config {
             "iconos_windows" if ["windows", "azul", "acento", "oscuro"].contains(&v) => self.win_icons = v.into(),
             "sonidos" if ["windows", "suave", "nada"].contains(&v) => self.sounds = v.into(),
             "bloqueo" => flag(&mut self.lock_wall, v),
+            "terminaciones" => flag(&mut self.endings, v),
+            "explorador_compacto" => flag(&mut self.compact, v),
+            "terminal" => flag(&mut self.terminal, v),
+            "cursor_texto" => num(&mut self.caret, v, 1.0, 8.0),
+            "salvapantallas" => num(&mut self.saver, v, 0.0, 30.0),
             "noche" => flag(&mut self.night, v),
             "avisos" if ["windows", "arriba", "abajo"].contains(&v) => self.toasts = v.into(),
             "volumen" => flag(&mut self.volume, v),
@@ -578,7 +596,7 @@ impl Config {
              # gato, perro, conejo, pato, dino, fantasma\nmascotas = {}\nmascotas_tamano = {}\n\
              # Sueltos en el escritorio, con su lugar: reloj 40 60, musica 40 190. Color: cristal | fondo | caratula\n\
              escritorio_widgets = {}\nescritorio_color = {}\nreloj_estilo = {}\nescritorio_tamano = {}\n\
-             punteros = {}\npunteros_tamano = {}\nacento_windows = {}\nbordes_windows = {}\niconos_windows = {}\nsonidos = {}\nbloqueo = {}\nnoche = {}\nvolumen = {}\nportapapeles = {}\npotenciador = {}\npotenciador_volumen = {}\npotenciador_graves = {}\npotenciador_claridad = {}\navisos = {}\nrecorte = {} | {}\n\
+             punteros = {}\npunteros_tamano = {}\nacento_windows = {}\nbordes_windows = {}\niconos_windows = {}\nsonidos = {}\nbloqueo = {}\nterminaciones = {}\nexplorador_compacto = {}\nterminal = {}\ncursor_texto = {}\nsalvapantallas = {}\nnoche = {}\nvolumen = {}\nportapapeles = {}\npotenciador = {}\npotenciador_volumen = {}\npotenciador_graves = {}\npotenciador_claridad = {}\navisos = {}\nrecorte = {} | {}\n\
              # Minutos antes de cada evento; 0 = sin aviso\naviso_eventos = {}\n\n\
              # Fondo de pantalla: la imagen original y sus efectos\n\
              fondo = {}\nfondo_desenfoque = {}\nfondo_luz = {}\nfondo_color = {}\nfondo_tinte = {}\n\
@@ -608,7 +626,7 @@ impl Config {
             self.accent, self.skin, self.skin_tint, b(self.plate),
             self.widgets.join(","), b(self.widgets_small), self.weather_place, self.weather_unit, self.pets.join(","), self.pet_size,
             self.boards.iter().map(|b| format!("{} {} {}", b.0, b.1, b.2)).collect::<Vec<_>>().join(", "), self.board_tint, self.clock_style, self.board_size,
-            self.cursors, self.cursor_size, b(self.win_accent), b(self.win_borders), self.win_icons, self.sounds, b(self.lock_wall), b(self.night), b(self.volume), b(self.clips), b(self.boost), self.boost_gain, self.boost_bass, self.boost_clear, self.toasts,
+            self.cursors, self.cursor_size, b(self.win_accent), b(self.win_borders), self.win_icons, self.sounds, b(self.lock_wall), b(self.endings), b(self.compact), b(self.terminal), self.caret, self.saver, b(self.night), b(self.volume), b(self.clips), b(self.boost), self.boost_gain, self.boost_bass, self.boost_clear, self.toasts,
             self.cut.0.iter().map(|t| format!("{:.3} {:.3} {}", t.0, t.1, t.2 as u8)).collect::<Vec<_>>().join(", "), self.cut.1, self.remind,
             self.wall, self.wall_blur, self.wall_light, self.wall_color, self.wall_tint, self.wall_fit, self.wall_dir, self.wall_every,
             self.live, self.live_speed, self.live_force, self.live_fps, b(self.live_battery),

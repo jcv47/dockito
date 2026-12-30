@@ -298,6 +298,20 @@ pub fn focus(h: HWND) {
 /// Si la Configuración que se abre es la de Dockito.
 static OWN: AtomicBool = AtomicBool::new(true);
 
+/// La dirección de este PC en la red de la casa. Las de VPN y máquinas virtuales no sirven: el
+/// celular no llega a ellas.
+pub fn home_address() -> Option<std::net::IpAddr> {
+    let route = || { let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?; s.connect("8.8.8.8:80").ok()?; Some(s.local_addr().ok()?.ip()) };
+    let route = route(); // No envía nada: solo dice por dónde saldría.
+    let list: Vec<(u32, std::net::IpAddr)> = NetworkInformation::GetHostNames().ok()?.into_iter().filter_map(|h| {
+        let kind = h.IPInformation().ok()?.NetworkAdapter().ok()?.IanaInterfaceType().ok()?;
+        let ip: std::net::Ipv4Addr = h.CanonicalName().ok()?.to_string().parse().ok()?;
+        ([6, 71].contains(&kind) && !ip.is_link_local()).then_some((kind, ip.into()))
+    }).collect();
+    // Primero por donde sale a internet; si no, el Wi-Fi antes que el cable.
+    list.iter().max_by_key(|(kind, ip)| (Some(*ip) == route, *kind)).map(|l| l.1)
+}
+
 pub fn open(target: &str, args: &str) {
     // Por aquí pasa todo lo que abre Dockito: el dock, la búsqueda, el menú Inicio y Finder.
     if OWN.load(Relaxed) && (target == "ms-settings:" || target.contains("windows.immersivecontrolpanel_")) {
