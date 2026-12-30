@@ -19,6 +19,7 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 const NEWS: [(&str, &[Item]); 10] = [
     ("0.25.0", &[
         ("\u{e77f}", 0xffd60a, ["Un notch para todo", "A notch for everything"], ["Portapapeles, archivos, notas, temporizador y recordatorios. Pasa el mouse.", "Clipboard, files, notes, timer and reminders. Hover over it."], ITEMS),
+        ("\u{ea8f}", 0xff375f, ["Avisos de cristal en Windows 11", "Glass notifications on Windows 11"], ["Ahora sí: también con foto o para responder.", "Now they do show up: with photos or replies too."], PANEL),
         ("\u{e7e7}", 0x64d2ff, ["Todas tus notificaciones", "All your notifications"], ["Más a la vez en el panel de cristal, también con Windows + N.", "See more at once on the glass panel, also with Windows + N."], PANEL),
     ]),
     ("0.24.0", &[
