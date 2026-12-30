@@ -468,6 +468,7 @@ fn hidden(all: &[RECT]) -> Vec<bool> {
 }
 
 pub fn unplugged() -> bool {
+    if shell::dir().join("bateria.txt").exists() { return true; }
     let mut p = SYSTEM_POWER_STATUS::default();
     unsafe { GetSystemPowerStatus(&mut p) }.is_ok() && p.ACLineStatus == 0
 }
