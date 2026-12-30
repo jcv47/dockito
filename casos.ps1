@@ -172,7 +172,9 @@ $tam = { param($n) & $log "$n | base $((Get-ItemProperty 'HKCU:\Control Panel\Cu
 $np = Start-Process notepad -PassThru; Start-Sleep 3; [X.V]::ShowWindow($np.MainWindowHandle, 9) | Out-Null; & $k 'hola{HOME}+{END}' 500; $r = New-Object T+R; [void][T]::GetWindowRect($np.MainWindowHandle, [ref]$r); [T]::Move($r.L + 300, $r.T + 200); Start-Sleep 1; & $log "sobre el bloc: $([Raton]::Ver())"; [T]::Save('v-amarillo'); Stop-Process -Id $np.Id -Force
 & $log ("resaltado {0:x6} texto {1:x6}" -f [Raton]::GetSysColor(13), [Raton]::GetSysColor(14))
 & $cf "punteros_tamano = 48"; Start-Sleep 4; & $tam 'p-windows48'
-foreach ($i in 1..4) { & $cf "acento = #ffd60a`nacento_windows = si`nbordes_windows = si"; Start-Sleep 5; & $cf ''; Start-Sleep 6; & $dif "vuelta $i" $antes }
+$dwm = { $q = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\DWM'; '{0:x8} {1:x8} menu {2:x8}' -f $q.ColorizationColor, $q.AccentColor, (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent' -ea 0).AccentColorMenu }
+$linea = { param($n, $s) $u = ''; $w = [Diagnostics.Stopwatch]::StartNew(); while ($w.Elapsed.TotalSeconds -lt $s) { $v = & $dwm; if ($v -ne $u) { & $log "   $n $([int]$w.ElapsedMilliseconds) ms $v"; $u = $v }; Start-Sleep -m 100 } }
+foreach ($i in 1..3) { & $cf "acento = #ffd60a`nacento_windows = si`nbordes_windows = si"; & $linea "pone $i" 6; & $cf ''; & $linea "quita $i" 11; & $dif "vuelta $i" $antes }
 & $cf "punteros = negro`npunteros_tamano = 96"; Start-Sleep 4; & $fuera; [void][X.P2]::SystemParametersInfo(0x57, 0, [IntPtr]::Zero, 0); & $tam 'p-reinicio'; & $abre $nuevo; & $tam 'p-reabierto'
 # cerrar y volver a abrir no pierde el original
 & $fuera; & $abre $nuevo; & $cf ''; Start-Sleep 7; & $raton 'p-vuelta'; & $dif 'todo apagado' $antes; & $log "bloqueo al volver $(powershell -NoProfile -Command $bloq)"; & $log "guardado: $((Get-Content "$cfg\windows-original.txt" -Raw -ea 0).Length) letras"
