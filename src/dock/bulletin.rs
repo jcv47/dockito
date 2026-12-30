@@ -16,7 +16,10 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 7] = [
+const NEWS: [(&str, &[Item]); 8] = [
+    ("0.23.0", &[
+        ("\u{e787}", 0x4285f4, ["Tu calendario de Google", "Your Google Calendar"], ["En el calendario: Calendarios > Conectar con Google.", "In the calendar: Calendars > Connect to Google."], GADGETS),
+    ]),
     ("0.22.0", &[
         ("\u{ea8f}", 0xff375f, ["Avisos de cristal", "Glass notifications"], ["Los que llegan, con el estilo de Dockito.", "Incoming ones, in the Dockito style."], PANEL),
         ("\u{e81e}", 0xff9f0a, ["Cuatro relojes de cristal", "Four glass clocks"], ["Relleno, plantilla, rieles y alto.", "Filled, stencil, rails and tall."], GADGETS),

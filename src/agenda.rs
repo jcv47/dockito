@@ -362,6 +362,25 @@ pub fn parse_ics(text: &str) -> Vec<Entry> {
     out.into_iter().map(|(_, e)| e).collect()
 }
 
+/// `2026-12-30T10:15:00-05:00` o `2026-12-30` -> como lo escribe iCal.
+fn ics_time(v: &str) -> Option<String> {
+    let n = |a: usize, b: usize| v.get(a..b)?.parse::<i64>().ok();
+    let (y, m, d) = (n(0, 4)?, n(5, 7)?, n(8, 10)?);
+    if v.len() == 10 {
+        return Some(format!("{y:04}{m:02}{d:02}"));
+    }
+    let away = v.get(19..)?.trim_start_matches(|c: char| c == '.' || c.is_ascii_digit()).replace(':', "");
+    let t = days(y, m, d) * DAY + n(11, 13)? * 60 + n(14, 16)? - offset(&away);
+    let (y, m, d) = date(t.div_euclid(DAY));
+    Some(format!("{y:04}{m:02}{d:02}T{:02}{:02}00Z", t.rem_euclid(DAY) / 60, t.rem_euclid(60)))
+}
+
+/// Un evento suelto, escrito en iCal. En `more` se busca la videollamada.
+pub fn ics_event(from: &str, to: &str, title: &str, place: &str, more: &str) -> Option<String> {
+    let line = |t: &str| t.replace('\\', "\\\\").replace(['\r', '\n'], " ");
+    Some(format!("BEGIN:VEVENT\nDTSTART:{}\nDTEND:{}\nSUMMARY:{}\nLOCATION:{}\nURL:{}\nEND:VEVENT\n", ics_time(from)?, ics_time(to)?, line(title), line(place), call(more).unwrap_or_default()))
+}
+
 // ---------------------------------------------------------------- los propios
 
 /// Una línea por evento: `2026-12-30 10:30 60 semana | Reunión`. Sin hora: `todo`.
@@ -485,6 +504,18 @@ mod tests {
             let t = o.start.rem_euclid(DAY);
             format!("{m}/{d} {}:{:02} {} {}", t / 60, t % 60, o.len, all[o.from].title)
         }).collect()
+    }
+
+    #[test]
+    fn written_as_ics() {
+        let one = |a, b, t, p, m| parse_ics(&format!("BEGIN:VCALENDAR\n{}END:VCALENDAR\n", ics_event(a, b, t, p, m).unwrap())).remove(0);
+        let e = one("2026-12-30T20:15:00-05:00", "2026-12-30T21:00:00.000-05:00", "Cita: a\\b\nEND:VEVENT", "Calle 1", "x https://meet.google.com/abc-defg y");
+        assert_eq!((e.start, e.len, e.all, e.zone), (days(2026, 12, 31) * DAY + 75, 45, false, UTC));
+        assert_eq!((&*e.title, &*e.place, &*e.link), ("Cita: a\\b END:VEVENT", "Calle 1", "https://meet.google.com/abc-defg"));
+        let e = one("2026-12-30", "2027-01-01", "Viaje", "", "");
+        assert_eq!((e.start, e.len, e.all), (days(2026, 12, 30) * DAY, 2 * DAY, true));
+        assert_eq!(ics_time("2026-12-30T10:15:00Z").as_deref(), Some("20261230T101500Z"));
+        assert_eq!((ics_time("ñandú"), ics_time("")), (None, None));
     }
 
     #[test]

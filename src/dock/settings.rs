@@ -98,6 +98,7 @@ pub enum Do {
     /// Una videollamada.
     Link(String),
     Feeds,
+    Google,
     FeedColor(usize),
     Erased(usize),
     /// Busca la ciudad escrita, borra el tiempo en pantalla y abre el Administrador de tareas.
