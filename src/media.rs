@@ -77,6 +77,7 @@ impl Media {
     }
 
     pub fn song(&self) -> Option<Arc<Song>> {
+        if let Some(s) = fake_song() { return Some(s); }
         self.state.lock().ok()?.clone()
     }
 
@@ -268,4 +269,12 @@ fn art(source: &IRandomAccessStreamReference, n: u32) -> Result<Art> {
     big.round(n as f32 * 0.16);
     small.round(small.w as f32 * 0.22);
     Ok(Art { big: Img { n: big.w, px: big.px }, small: Img { n: small.w, px: small.px }, blur, tint })
+}
+
+fn fake_song() -> Option<Arc<Song>> {
+    if !crate::shell::dir().join("cancion.txt").exists() { return None; }
+    let n = 96; let mut px = vec![0u32; n * n];
+    for (i, p) in px.iter_mut().enumerate() { let (x, y) = ((i % n) as u32, (i / n) as u32); *p = 0xff000000 | (200 - x) << 16 | (40 + y) << 8 | (90 + x); }
+    let img = || Img { n: n as i32, px: px.clone() };
+    Some(Arc::new(Song { title: "Una canción con nombre largo".into(), artist: "Artista de prueba".into(), playing: true, art: Some(Art { big: img(), small: img(), blur: img(), tint: 0xff5577 }), length: 200.0, position: 60.0, at: Instant::now() }))
 }

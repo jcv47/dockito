@@ -83,6 +83,7 @@ impl Slide {
             let _ = BitBlt(dc, -next, 0, w, h, Some(self.to.dc), 0, 0, SRCCOPY);
             let _ = PatBlt(dc, if self.way > 0.0 { w - gone } else { -gone - gap }, 0, gap, h, BLACKNESS);
             let _ = GdiFlush();
+            depura(dc, w, h, k, self.start);
             ReleaseDC(Some(self.hwnd), dc);
         }
     }
@@ -186,4 +187,20 @@ mod tests {
         // Medido en el Mac: a los 117 ms va por el 40 %, y a los 300 por el 92 %.
         assert!((spring(0.117) - 0.45).abs() < 0.08 && (spring(0.3) - 0.92).abs() < 0.04);
     }
+}
+
+fn depura(from: HDC, w: i32, h: i32, k: f32, start: Option<Instant>) {
+    use std::io::Write;
+    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let dir = shell::dir();
+    let Ok(what) = fs::read_to_string(dir.join("desliza.txt")) else { return };
+    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(dir.join("cuadros.txt")) { let _ = writeln!(f, "{} {k:.3}", start.map_or(-1, |s| s.elapsed().as_millis() as i32)); }
+    if what.trim() != "fotos" { return; }
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    if n % 3 != 0 { return; }
+    if let Some((dc, bmp, px)) = shell::dib(w, h) { unsafe {
+        let _ = BitBlt(dc, 0, 0, w, h, Some(from), 0, 0, SRCCOPY); let _ = GdiFlush();
+        let _ = fs::write(dir.join(format!("cuadro-{n:03}.bmp")), Photo::new(std::slice::from_raw_parts(px, (w * h) as usize), w, h, (0.0, 0.0), 3).bmp());
+        let _ = DeleteDC(dc); let _ = DeleteObject(bmp.into());
+    } }
 }
