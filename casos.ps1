@@ -231,23 +231,6 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-# ---------- volumen por app ----------
-if ([int]$env:PARTE -eq 0) {
-  Set-Content $cfg\cancion.txt x;  & $sim 2; Set-Content $cfg\voces.txt 7; Remove-Item $cfg\depura.txt -ea 0; & $conf; W8 1000
-  Mezcla; W8 1500; [T]::Save('m-1'); Go 960 72; W8 300; [T]::Save('m-2')
-  Go 1000 72; Drag 1060 72 700; W8 900; [T]::Save('m-3')
-  Go 1000 106; foreach ($n in 1..5) { [G]::Wheel(1); W8 90 }; W8 700; [T]::Save('m-4')
-  Go 850 140; [T]::Click(); W8 900; [T]::Save('m-5')
-  foreach ($n in 1..3) { [G]::Wheel(-1); W8 150 }; W8 500; [T]::Save('m-6')
-  Go 1000 31; [T]::Click(); W8 700; [T]::Save('m-7'); [T]::Move(200, 600); W8 1500
-  Get-Content $cfg\depura.txt -Encoding utf8 -ea 0 | Select -Last 25 | % { & $log "mez: $_" }
-}
-if ([int]$env:PARTE -eq 1) {
-  Set-Content $cfg\cancion.txt x;  Set-Content $cfg\voces.txt 0; & $conf; W8 1000; Mezcla; W8 1500; [T]::Save('m-8'); Set-Content $cfg\voces.txt 2; W8 2500; [T]::Save('m-9'); [T]::Move(200, 600); W8 1200
-  Remove-Item $cfg\voces.txt; Mezcla; W8 1500; [T]::Save('m-10'); & $log "audio real: vivo $((Get-Process dockito).Id)"; [T]::Move(200, 600); W8 1200
-  foreach ($i in 0..6) { Isla $i; [T]::Save("m-t$i"); [T]::Move(200, 600); W8 900 }
-}
-
 # ---------- tarjeta de audifonos ----------
 $pod = { param($what, $more = 0) [void][T]::PostMessage([T]::FindWindow('Dockito', $null_), 0x800B, [IntPtr]$what, [IntPtr]$more) }
 if ([int]$env:PARTE -eq 2) {
@@ -257,7 +240,7 @@ if ([int]$env:PARTE -eq 2) {
   Set-Content $cfg\audifonos.txt '|0|' -Encoding ascii; & $pod 0; W8 900; & $log "altavoces, nada: $(& $hay 'DockitoAudifonos')"
   & $conf 'audifonos = no'; Set-Content $cfg\audifonos.txt 'JBL|1|15' -Encoding ascii; & $pod 0; W8 1200; & $log "apagada: $(& $hay 'DockitoAudifonos')"
   & $conf 'tema = claro'; Set-Content $cfg\audifonos.txt 'JBL Flip 6|1|15' -Encoding ascii; W8 31000; & $pod 0; W8 2200; [T]::Save('h-4'); Remove-Item $cfg\audifonos.txt
-  & $conf; PonAj 10; W8 600; [T]::Save('h-5'); $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + 681, $r.T + 38); [T]::Click(); W8 700; [T]::Save('h-6'); & $cierraV 'DockitoAjustes'
+  Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 1500; PonAj 10; W8 600; [T]::Save('h-5'); $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + 681, $r.T + 38); [T]::Click(); W8 700; [T]::Save('h-6'); & $cierraV 'DockitoAjustes'
 }
 
 # ---------- cuánta CPU gasta ----------
@@ -270,8 +253,7 @@ if ([int]$env:PARTE -eq 0) {
   Set-Content $cfg\cancion.txt x; & $mide 'musica'; & $mide 'musica, solo notch' "barra_superior = notch`nwidgets = "
 }
 if ([int]$env:PARTE -eq 1) {
-  Remove-Item $cfg\cancion.txt -ea 0; & $mide 'mascota' 'mascotas = gato'; & $mide 'widgets escritorio' 'escritorio_widgets = reloj 40 60, sistema 40 190'
-  Set-Content $cfg\cancion.txt x; & $mide 'vinilo con musica' 'escritorio_widgets = disco 40 190'; & $mide 'organizador' 'organizador = si'
+  Set-Content $cfg\cancion.txt x; & $mide 'musica'; & $mide 'disco con musica' 'escritorio_widgets = disco 40 190'; Remove-Item $cfg\cancion.txt; & $mide 'mascota' 'mascotas = gato'; & $mide 'organizador' 'organizador = si'
 }
 if ([int]$env:PARTE -eq 2) {
   Remove-Item $cfg\cancion.txt -ea 0; & $mide 'fondo vivo' 'vivo = aurora'; & $mide 'potenciador' 'potenciador = si'; & $mide 'quieto otra vez'
