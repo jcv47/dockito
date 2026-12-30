@@ -302,8 +302,16 @@ impl App {
             self.tray.files.insert(0, (f, None));
         }
         self.tray.files.truncate(MOST);
+        self.tray_files();
         self.tray.save();
         self.touch_top();
+    }
+
+    /// Los que ya no existen se van solos, y los demás quedan con su icono.
+    fn tray_files(&mut self) {
+        let n = (48.0 * self.dpi) as i32;
+        self.tray.files.retain(|f| Path::new(&f.0).exists());
+        self.tray.files.iter_mut().filter(|f| f.1.is_none()).for_each(|f| f.1 = shell::icon(&f.0, n, true).map(Rc::new));
     }
 
     /// Una vez por segundo: lo que ya toca.
@@ -341,10 +349,7 @@ impl App {
                     history(self.hwnd, Ask::Read(false));
                 }
                 if p == SHELF {
-                    // Los que ya no existen se van solos.
-                    let n = (48.0 * self.dpi) as i32;
-                    self.tray.files.retain(|f| Path::new(&f.0).exists());
-                    self.tray.files.iter_mut().filter(|f| f.1.is_none()).for_each(|f| f.1 = shell::icon(&f.0, n, true).map(Rc::new));
+                    self.tray_files();
                 }
             }
             Do::Write => self.tray_write(h),
