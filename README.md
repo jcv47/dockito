@@ -43,6 +43,9 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Mascotas** que pasean, se sientan y duermen en el borde del dock. Los clics las atraviesan, y
   se van con una app maximizada o un juego.
 - **Novedades**: después de cada actualización, una tarjeta pequeña cuenta lo nuevo.
+- **Estilo Dockito para Windows** (Ajustes > Mi PC): punteros estilo Mac, color de acento en botones,
+  menús y bordes, sonidos suaves, tu fondo en la pantalla de bloqueo, modo oscuro de noche y una
+  píldora de volumen. Solo usa ajustes del usuario: al apagarlo o desinstalar, vuelve lo que había.
 - **Orden del escritorio**: cada icono vuelve a su lugar después de un juego, un cambio de
   resolución o una actualización. También se puede guardar y restaurar a mano.
 - **Wi-Fi**: las redes, la contraseña y la conexión, en una tarjeta de cristal.
