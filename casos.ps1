@@ -266,7 +266,7 @@ $pan = { ('HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\Sof
 & $log "mutex antes $([X.Q]::M())"
 $i = Start-Process msiexec "/i $env:TEMP\g.msi /qn ALLUSERS=1" -PassThru
 $v = $false; 1..40 | % { W8 500; if ([X.Q]::M() -and -not $v) { $v = $true; & $log "mutex a los $($_ * 500) ms"; W8 1700; & $shot 'a-instala' } ; if ($i.HasExited) { return } }
-$i.WaitForExit(); & $log "salio $($i.ExitCode) $(& $pan)"; W8 500; & $shot 'a-i0'; W8 3500; & $shot 'a-instalo'; [T]::Move(960, 10); W8 1600; [T]::Save('a-instalo-abierto'); [T]::Move(5,500)
+$sw = [Diagnostics.Stopwatch]::StartNew(); $n = 0; while (-not $i.HasExited -and $n -lt 25) { $n++; [T]::Save("a-m$n"); & $log "m$n $($sw.ElapsedMilliseconds) mutex $([X.Q]::M()) $(& $pan)"; W8 900 }; $i.WaitForExit(); & $log "salio $($i.ExitCode) $(& $pan)"; W8 500; & $shot 'a-i0'; W8 3500; & $shot 'a-instalo'; [T]::Move(960, 10); W8 1600; [T]::Save('a-instalo-abierto'); [T]::Move(5,500)
 W8 12000; & $log "mutex despues $([X.Q]::M())"; & $shot 'a-despues'
 & $conf 'actividades = no'; W8 2500; $p.Refresh(); $c = $p.TotalProcessorTime; W8 10000; $p.Refresh(); & $log "cpu sin, en 10 s: $([int]($p.TotalProcessorTime - $c).TotalMilliseconds) ms"; & $mem 'apagado'
 & $conf 'actividades = si'; W8 2500; $p.Refresh(); $c = $p.TotalProcessorTime; W8 10000; $p.Refresh(); & $log "cpu en 10 s: $([int]($p.TotalProcessorTime - $c).TotalMilliseconds) ms"; & $mem 'encendido'
@@ -278,7 +278,7 @@ if ([int]$env:PARTE -eq 0) {
 python -m pip install -q opencv-python-headless 2>&1 | Out-Null
 Set-Content $env:TEMP\qr.py "import cv2,sys`nprint(cv2.QRCodeDetector().detectAndDecode(cv2.resize(cv2.imread(sys.argv[1]),None,fx=2,fy=2,interpolation=0))[0])"
 $orig = "$docs\$(L 'Portada' 'Cover').jpg"; $isla = [X.Sh]::Isla()
-[X.Sh]::Suelta($isla, @($orig)); W8 900; [T]::Move(960, 12); W8 1200; [T]::Move(960, 100); W8 700; [T]::Move(1045, 31); W8 300; [T]::Click(); W8 1200; [T]::Move(900, 700); W8 1500; [T]::Save('q-1')
+& $log "existe: $(Test-Path $orig) $orig"; [X.Sh]::Suelta($isla, @($orig)); W8 900; & $log "bandeja: $(Get-Content "$cfg\bandeja.txt" -ea 0)"; [T]::Move(960, 12); W8 1200; [T]::Move(960, 100); W8 700; [T]::Move(1045, 31); W8 300; [T]::Click(); W8 1200; [T]::Move(900, 700); W8 1500; [T]::Save('q-1')
 $u = python $env:TEMP\qr.py (Get-ChildItem -Recurse -Filter '*q-1*.png' | select -First 1).FullName; & $log "qr: $([bool]($u -match '^http://[\d.]+:\d+/[\w-]{10}/#[\w-]{43}$'))"
 $cl = $u; $dom = & "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" --headless=new --disable-gpu --user-data-dir="$env:TEMP\ch" --virtual-time-budget=4000 --dump-dom $u 2>$null | Out-String
 & $log "pagina descifra el nombre: $($dom.Contains((Split-Path $orig -Leaf))) ; en claro: $((curl.exe -s ($u -replace '#.*') | Out-String).Contains((Split-Path $orig -Leaf)))"
