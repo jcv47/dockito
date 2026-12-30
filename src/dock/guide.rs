@@ -56,6 +56,7 @@ const TOPICS: [Topic; 11] = [
             (["Botón junto a la hora", "Button next to the clock"], ["Volumen, brillo y accesos rápidos.", "Volume, brightness and quick settings."], Do::Nothing),
             (["Fecha y hora", "Date and time"], ["Abre el panel de notificaciones.", "Opens the notification panel."], Do::Guide(Some(3))),
             (["Notch", "Notch"], ["Pasa el mouse para pausar, cambiar de canción y mover el volumen. También con la rueda.", "Hover to pause, change the song and set the volume. The mouse wheel works too."], Do::Guide(Some(10))),
+            (["Modos", "Modes"], ["La luna: Estudio, Trabajo, Juego o Stream. Cada uno con su dock y su fondo, con o sin avisos.", "The moon: Study, Work, Gaming or Stream. Each with its own dock and wallpaper, with or without notifications."], Do::Tab(super::settings::MODE)),
         ],
     },
     Topic {

@@ -79,8 +79,17 @@ pub struct Feed {
 /// Estilos de cristal: desenfoque, color, refracción y brillo.
 const STYLES: [(&str, [f32; 4]); 3] = [("liquido", [10.0, 0.2, 36.0, 0.8]), ("esmerilado", [40.0, 0.5, 14.0, 0.5]), ("solido", [0.0, 1.0, 0.0, 0.3])];
 
+pub const MODES: [&str; 5] = ["normal", "estudio", "trabajo", "juego", "stream"];
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct Config {
+    /// El modo de ahora (ver `MODES`), y en cuáles no salen avisos.
+    pub mode: String,
+    pub calm: Vec<String>,
+    /// Lo que cada modo cierra al entrar: modo y app.
+    pub shut: Vec<(String, String)>,
+    /// El dock y el fondo de los demás modos: modo, clave y valor, como en el archivo.
+    pub kept: Vec<[String; 3]>,
     pub size: f32,
     pub zoom: f32,
     pub edge: Edge,
@@ -295,6 +304,10 @@ impl Default for Config {
             boost_bass: 5.0,
             boost_clear: 3.0,
             toasts: "arriba".into(),
+            mode: MODES[0].into(),
+            calm: ["estudio", "juego", "stream"].map(String::from).into(),
+            shut: vec![],
+            kept: vec![],
             cut: Default::default(),
             pet_size: 2.0,
             weather_place: String::new(),
@@ -498,6 +511,18 @@ impl Config {
             "vivo" => self.live = v.into(),
             "vivo_velocidad" => num(&mut self.live_speed, v, 0.25, 2.0),
             "novedades" => self.news = v.into(),
+            "modo" if MODES.contains(&v) => self.mode = v.into(),
+            "modo_sin_avisos" => self.calm = MODES.iter().filter(|m| v.split(',').any(|v| v.trim() == **m)).map(|m| m.to_string()).collect(),
+            "modo_cierra" => {
+                if let Some((m, app)) = v.split_once('|').filter(|p| MODES.contains(&p.0.trim())) {
+                    self.shut.push((m.trim().into(), app.trim().into()));
+                }
+            }
+            "modo_guarda" => {
+                if let Some((m, (k, v))) = v.split_once('|').and_then(|(m, r)| Some((m.trim(), r.split_once('=')?))).filter(|p| MODES.contains(&p.0)) {
+                    self.kept.push([m.into(), k.trim().into(), v.trim().into()]);
+                }
+            }
             "vivo_fuerza" => num(&mut self.live_force, v, 0.25, 2.0),
             "vivo_cuadros" => num(&mut self.live_fps, v, 15.0, 60.0),
             "vivo_bateria" => flag(&mut self.live_battery, v),
@@ -546,6 +571,31 @@ impl Config {
             }
             _ => {}
         }
+    }
+
+    /// Lo que es de cada modo: las apps del dock y el fondo.
+    fn mine(&self) -> Vec<(String, String)> {
+        let own = |k: &str| k == "app" || k.starts_with("vivo") || k.starts_with("fondo");
+        self.dump().lines().filter_map(|l| l.split_once('=')).map(|(k, v)| (k.trim().to_string(), v.trim().to_string())).filter(|p| own(&p.0)).collect()
+    }
+
+    /// Guarda el dock y el fondo del modo que se deja, y pone los del otro. La primera vez que se
+    /// entra a uno son los de ahora; en Juego, con el fondo quieto. Devuelve si cambió el fondo.
+    pub fn enter(&mut self, mode: &str) -> bool {
+        let now = self.mine();
+        self.kept.retain(|k| k[0] != self.mode);
+        self.kept.extend(now.iter().map(|(k, v)| [self.mode.clone(), k.clone(), v.clone()]));
+        let next: Vec<_> = self.kept.iter().filter(|k| k[0] == mode).cloned().collect();
+        self.mode = mode.into();
+        if next.is_empty() && mode == "juego" {
+            self.live.clear();
+        }
+        if !next.is_empty() {
+            self.pins.clear();
+        }
+        next.iter().for_each(|k| self.set(&k[1], &k[2]));
+        let walls = |l: Vec<(String, String)>| l.into_iter().filter(|p| p.0.starts_with("fondo")).collect::<Vec<_>>();
+        walls(now) != walls(self.mine())
     }
 
     /// Valor actual de una clave, tal como se escribe en el archivo.
@@ -640,6 +690,13 @@ impl Config {
             b(self.panel), self.panel_cols, b(self.panel_music), b(self.panel_quick), b(self.panel_notes), b(self.panel_calendar), self.tiles.join(","),
             self.lang, b(self.update), self.news,
         );
+        s += &format!("# Modos: normal | estudio | trabajo | juego | stream. Cada uno recuerda su dock y su fondo\nmodo = {}\nmodo_sin_avisos = {}\n", self.mode, self.calm.join(","));
+        for (m, app) in &self.shut {
+            s += &format!("modo_cierra = {m} | {app}\n");
+        }
+        for [m, k, v] in &self.kept {
+            s += &format!("modo_guarda = {m} | {k} = {v}\n");
+        }
         for f in &self.feeds {
             s += &format!("calendario = #{:06x} | {} | {}\n", f.rgb, f.name, f.url);
         }
@@ -691,6 +748,22 @@ mod tests {
         c.set("cristal_color", "0.3");
         assert_eq!(c.get("cristal"), "");
         assert_eq!(c.pins[0].icon.as_deref(), Some(r"C:\i.png"));
+    }
+
+    #[test]
+    fn modes_remember() {
+        let mut c = Config::parse("app = C:\\a.exe | C:\\i.png\nfondo = C:\\uno=1.jpg\nvivo = mar");
+        assert!(!c.enter("juego") && c.live.is_empty() && c.pins.len() == 1);
+        c.set("app", r"C:\b.exe");
+        c.set("fondo", r"C:\dos.jpg");
+        c.set("modo_cierra", r"juego | C:\x.exe");
+        c.set("modo_cierra", r"nada | C:\y.exe");
+        let mut c = Config::parse(&c.dump());
+        assert!(c.enter("normal"));
+        assert_eq!((c.wall.as_str(), c.live.as_str(), c.pins.len(), c.pins[0].icon.as_deref()), (r"C:\uno=1.jpg", "mar", 1, Some(r"C:\i.png")));
+        assert_eq!(Config::parse(&c.dump()), c);
+        assert!(c.enter("juego"));
+        assert_eq!((c.wall.as_str(), c.pins.len(), c.shut.len()), (r"C:\dos.jpg", 2, 1));
     }
 
     #[test]

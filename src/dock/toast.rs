@@ -323,7 +323,7 @@ fn watch(h: HWND, home: RECT, known: bool, dpi: f32, rx: &Receiver<(usize, Act)>
 impl App {
     /// Salió a la vista una ventana de otra app: puede ser un aviso.
     pub fn toast_seen(&mut self, h: HWND) {
-        if self.cfg.toasts == "windows" || !shell::class_is(h, w!("Windows.UI.Core.CoreWindow")) {
+        if self.cfg.toasts == "windows" && !self.calm() || !shell::class_is(h, w!("Windows.UI.Core.CoreWindow")) {
             return;
         }
         if !shell::exe_of(h).is_some_and(|e| e.to_lowercase().ends_with(r"\shellexperiencehost.exe")) {
@@ -358,7 +358,7 @@ impl App {
     /// Una vez por segundo, por si Windows no avisó que salió.
     pub fn toast_tick(&mut self) {
         // Si alguien lo acompaña, ya decidió qué hacer con él.
-        if self.cfg.toasts == "windows" || self.toast.as_ref().is_some_and(|t| Arc::strong_count(&t.cards) > 1) {
+        if self.cfg.toasts == "windows" && !self.calm() || self.toast.as_ref().is_some_and(|t| Arc::strong_count(&t.cards) > 1) {
             return;
         }
         let mut h = HWND::default();
@@ -378,6 +378,8 @@ impl App {
         let Some(mut t) = self.toast.take() else { return };
         let cards = t.cards.lock().unwrap_or_else(|e| e.into_inner()).clone();
         // Con el panel abierto ya sale en su lista, y taparía el botón de borrarlas.
+        // Con los avisos en silencio no sale ninguno, salvo los recordatorios propios.
+        let cards = if self.calm() { cards.into_iter().filter(|c| c.from.to_lowercase().contains("dockito")).collect() } else { cards };
         let listed = self.cfg.panel_notes && self.panel.as_ref().is_some_and(|p| p.lists());
         if cards.is_empty() || listed {
             // Se guarda: mientras su ventana siga a la vista pueden llegar más.
