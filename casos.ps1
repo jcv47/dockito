@@ -54,7 +54,7 @@ $hd = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons
 foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c5-5595fe6b30ee}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}') { Set-ItemProperty $hd $g 0 -Type DWord }
 mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
 Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.30.0'
+Add-Content "$cfg\config.ini" 'novedades = 0.31.0'
 $in = 'HKCU:\Control Panel\International'; Set-ItemProperty $in sShortTime 'hh:mm tt'; Set-ItemProperty $in s1159 'a. m.'; Set-ItemProperty $in s2359 'p. m.'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
@@ -130,7 +130,7 @@ Add-Type -Namespace X -Name Sh -MemberDefinition '[DllImport("shell32.dll")] pub
 public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"DockitoBarra",null))!=IntPtr.Zero){ R r; GetWindowRect(h,out r); if(r.Ri-r.L<900) return h; } return h; }
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
-& $conf "novedades = 0.30.0"
+& $conf "novedades = 0.31.0"
 
 
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
@@ -156,7 +156,7 @@ $calc = "$env:WINDIR\System32\win32calc.exe"; $paint = "$env:WINDIR\System32\msp
 $apps = @("$env:WINDIR\explorer.exe","$env:WINDIR\System32\notepad.exe",$calc,$paint,$wp,"$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:ProgramFiles\Mozilla Firefox\firefox.exe") | ? { Test-Path $_ }
 & $log "apps $($apps -join ' | ')"
 $base = ($apps | % { "app = $_" }) -join "`n"
-$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.30.0`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.31.0`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
 & $sim 3; & $conf
 
 # ---------- grabar ----------
@@ -230,45 +230,47 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-if ([int]$env:PARTE -eq 2) {
-Set-Content "$env:TEMP\cuenta.ps1" @'
-param($que)
-Add-Type -AssemblyName System.Runtime.WindowsRuntime
-[void][Windows.UI.Notifications.Management.UserNotificationListener,Windows.UI.Notifications.Management,ContentType=WindowsRuntime]
-[void][Windows.UI.Notifications.UserNotification,Windows.UI.Notifications,ContentType=WindowsRuntime]
-$l = [Windows.UI.Notifications.Management.UserNotificationListener]::Current
-$m = [WindowsRuntimeSystemExtensions].GetMethods() | ? { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | select -First 1
-function Todas { $t = $m.MakeGenericMethod([Collections.Generic.IReadOnlyList[Windows.UI.Notifications.UserNotification]]).Invoke($null, @($l.GetNotificationsAsync(1))); [void]$t.Wait(5000); @($t.Result) }
-$a = Todas
-if ($que -eq 'todas') { try { $l.ClearNotifications(); 'orden de todas: sin error' } catch { "orden de todas: $($_.Exception.Message)" } }
-if ($que -eq 'una') { foreach ($n in $a) { try { $l.RemoveNotification($n.Id); "una $($n.Id): sin error" } catch { "una: $($_.Exception.Message)" } } }
-Start-Sleep 1; "permiso $($l.GetAccessStatus()), antes $($a.Count), despues $((Todas).Count)"
+Add-Type -Name Q -Namespace X -MemberDefinition '[DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder b, int n); public static string T(IntPtr h) { var b = new System.Text.StringBuilder(200); GetWindowText(h, b, 200); return b.ToString(); } [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern IntPtr OpenMutex(uint a, bool i, string n); [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h); public static bool M() { var h = OpenMutex(0x100000, false, "Global\\_MSIExecute"); int e = System.Runtime.InteropServices.Marshal.GetLastWin32Error(); if (h != IntPtr.Zero) CloseHandle(h); return h != IntPtr.Zero; }'
+if ([int]$env:PARTE -ne 0) {
+$bajas = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path
+Set-Content "$env:TEMP\lento.py" @'
+import http.server, time
+N = 60 << 20
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(s):
+        s.send_response(200); s.send_header('Content-Type','application/octet-stream'); s.send_header('Content-Length', str(N))
+        s.send_header('Content-Disposition','attachment; filename="Vacaciones.mp4"'); s.end_headers()
+        b = b'\7' * (N // 100)
+        for _ in range(100): s.wfile.write(b); time.sleep(0.16)
+        s.wfile.write(b'\7' * (N - len(b) * 100))
+http.server.ThreadingHTTPServer(('127.0.0.1', 8123), H).serve_forever()
 '@
-$cta = { param($q) powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\cuenta.ps1" $q 2>&1 | % { & $log "  avisos: $_" } }
-$abre = { [X.K]::Down(0x5B); [X.K]::Tap(0x4E); [X.K]::Up(0x5B); W8 3000 }
-1..3 | % { & $aviso "Aviso $_" 'hola' }; W8 1500; & $log 'orden sola'; & $cta todas
-1..3 | % { & $aviso "Otro $_" 'hola' }; W8 1500; & $log 'una por una'; & $cta una
-foreach ($esp in 1200, 7000) {
-1..3 | % { & $aviso "Boton $_" 'hola' }; W8 $esp; & $log 'boton del panel'; & $cta nada
-& $abre; $r = & $rect 'DockitoPanel'; & $log "panel $($r.L) $($r.T) $($r.Rr) $($r.B)"; & $shot "$esp-antes"
-$dx = -58; $dy = 57; $px = $r.Rr; & $log "clic en $($px + $dx) $($r.T + $dy)"; [T]::Move($px + $dx, $r.T + $dy); W8 200; [T]::Click(); W8 2500; & $shot "$esp-despues"; & $cta nada
-& $abre; W8 600; & $abre; & $shot "$esp-reabre"; & $abre
+$srv = Start-Process python "$env:TEMP\lento.py" -PassThru -WindowStyle Hidden
 }
+if ([int]$env:PARTE -eq 1) {
+& $log "descargas en $bajas"; W8 1500
+$abre = { [T]::Move(960, 10); W8 1600 }
+$chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+Start-Process $chrome "--no-first-run --no-default-browser-check --window-position=100,700 --window-size=700,260 http://127.0.0.1:8123/x"
+W8 5000; Get-ChildItem $bajas | % { & $log "  $($_.Name) $($_.Length)" }
+& $shot 'a-baja'; & $abre; [T]::Save('a-baja-abierto'); [T]::Move(5, 500)
+1..14 | % { W8 1000; if (Test-Path "$bajas\Vacaciones.mp4") { return } }; W8 3500; Get-ChildItem $bajas | % { & $log "  fin $($_.Name) $($_.Length)" }; & $shot 'a-bajo'
+Get-Process chrome -ea 0 | Stop-Process -Force; W8 9000; & $shot 'a-nada'
+$f = [IO.File]::Create('C:\grande.bin'); $f.SetLength(12GB); $f.Close(); New-Item D:\destino -ItemType Directory -Force | Out-Null
+Start-Process powershell '-NoProfile -Command "(New-Object -ComObject Shell.Application).NameSpace(\"D:\destino\").CopyHere(\"C:\grande.bin\"); Start-Sleep 60"' -WindowStyle Hidden
+1..12 | % { W8 700; $o = [T]::FindWindow('OperationStatusWindow', $null_); if ($o -ne $z) { $t = New-Object Text.StringBuilder 200; & $log "copia: $([X.Q]::T($o))"; if ($_ -eq 6 -or $_ -eq 4) { [T]::Save("a-copia$_") } } }
+& $abre; [T]::Save('a-copia-abierto'); [T]::Move(5, 500); W8 2000; & $mem 'copiando'
 }
-
-if ([int]$env:PARTE -eq 0) {
-$mot = { Get-CimInstance Win32_Process -Filter "name='dockito.exe'" | ? CommandLine -match '--sonido' }
-$dm = { $m = @(& $mot); "motores $($m.Count) $(($m | % { "$([math]::Round($_.PrivatePageCount/1MB,1)) MB" }) -join ' ')" }
-$salidas = (Get-CimInstance Win32_SoundDevice -ea 0 | % Name) -join ', '; & $log "tarjetas de sonido: [$salidas] servicio $((Get-Service Audiosrv).Status)"
-& $conf ''; W8 1500; & $log "apagado: $(& $dm)"
-PonAj 13; & $at 55 57 900; & $at 100 213 1200; [T]::Save('p-1'); & $at 674 38 1000; [T]::Save('p-2')
-& $at 640 86 2500; [T]::Save('p-3'); & $log "encendido: $(& $dm)"; $m0 = (& $mot).ProcessId
-W8 6000; $c1 = (Get-Process -Id $m0 -ea 0).TotalProcessorTime.TotalMilliseconds; W8 10000; $c2 = (Get-Process -Id $m0 -ea 0).TotalProcessorTime.TotalMilliseconds; & $log "tras 16 s: $(& $dm) mismo $((& $mot).ProcessId -eq $m0) cpu en 10 s: $($c2-$c1) ms"
-& $at 587 134 900; [T]::Save('p-4'); & $log "gusto: $((Select-String -Path "$cfg\config.ini" -Pattern '^potenciador' | % Line) -join ' | ')"
-& $at 640 86 2500; & $log "apagado otra vez: $(& $dm)"
-& $at 640 86 2500; & $log "encendido: $(& $dm)"; Stop-Process -Id (& $mot).ProcessId -Force; W8 3500; & $log "tras matarlo: $(& $dm)"
-Set-Content "$cfg\volumenes.txt" "0.8 {no}|existe%b" ; & $cierraV 'DockitoAjustes'; Get-Process dockito | ? { $_.Id -ne (& $mot).ProcessId } | Stop-Process -Force; W8 2500; & $log "tras matar el dock: $(& $dm)"
-& $log "libreta: $(Get-Content "$cfg\volumenes.txt" -ea 0)"
+if ([int]$env:PARTE -eq 2) {
+curl.exe -sSL -o "$env:TEMP\g.msi" "https://github.com/cli/cli/releases/download/v2.60.0/gh_2.60.0_windows_amd64.msi"; & $log "msi $((Get-Item $env:TEMP\g.msi).Length)"
+& $log "mutex antes $([X.Q]::M())"
+$i = Start-Process msiexec "/i $env:TEMP\g.msi /qn" -PassThru
+$v = $false; 1..40 | % { W8 500; if ([X.Q]::M() -and -not $v) { $v = $true; & $log "mutex a los $($_ * 500) ms"; W8 1700; & $shot 'a-instala' } ; if ($i.HasExited) { return } }
+$i.WaitForExit(); & $log "salio $($i.ExitCode)"; W8 3500; & $shot 'a-instalo'; [T]::Move(960, 10); W8 1600; [T]::Save('a-instalo-abierto'); [T]::Move(5,500)
+W8 12000; & $log "mutex despues $([X.Q]::M())"; & $shot 'a-despues'
+& $conf 'actividades = no'; W8 1500; & $mem 'apagado'
+& $conf 'actividades = si'; W8 2500; $c = $p.TotalProcessorTime; W8 10000; $p.Refresh(); & $log "cpu en 10 s: $([int]($p.TotalProcessorTime - $c).TotalMilliseconds) ms"; & $mem 'encendido'
+PonAj; & $shot 'a-ajustes'
 }
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
