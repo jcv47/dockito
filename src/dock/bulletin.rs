@@ -18,7 +18,7 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
 const NEWS: [(&str, &[Item]); 7] = [
     ("0.22.0", &[
-        ("\u{ea8f}", 0xff375f, ["Avisos de cristal", "Glass notifications"], ["Los que llegan, con el estilo de Dockito.", "Incoming ones, in the Dockito style."], STYLE),
+        ("\u{ea8f}", 0xff375f, ["Avisos de cristal", "Glass notifications"], ["Los que llegan, con el estilo de Dockito.", "Incoming ones, in the Dockito style."], PANEL),
         ("\u{e81e}", 0xff9f0a, ["Cuatro relojes de cristal", "Four glass clocks"], ["Relleno, plantilla, rieles y alto.", "Filled, stencil, rails and tall."], GADGETS),
         ("\u{e782}", 0x0a84ff, ["Tu botón de Inicio", "Your Start button"], ["Logo, color, efectos y tamaño.", "Logo, color, effects and size."], START),
         ("\u{e767}", 0x5e5ce6, ["Mejor sonido", "Better sound"], ["Más graves y volumen parejo, si tu PC los trae.", "Bass boost and even volume, if your PC has them."], SOUND),
