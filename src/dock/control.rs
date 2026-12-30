@@ -210,19 +210,27 @@ impl Ui<'_> {
         self.sheet(56.0);
         let (fill, edge) = match &*c.cursors { "blanco" => (0xffffff, 0x202024), "acento" => (c.accent, 0xffffff), _ => (0x101012, 0xffffff) };
         let all = crate::cursor::pointers();
-        let step = (IN - 32.0) / all.len() as f32;
-        for (i, p) in all.iter().enumerate() {
-            let r = self.px(SIDE + 40.0 + i as f32 * step, self.y + 14.0, 28.0, 28.0);
+        let straight = |px: Vec<u32>| px.iter().map(|c| { let a = c >> 24; a << 24 | [16, 8, 0].iter().map(|s| (c >> s & 255) * a / 255 << s).sum::<u32>() }).collect::<Vec<u32>>();
+        for (i, p) in all.iter().take(8).enumerate() {
+            let r = self.px(SIDE + 40.0 + i as f32 * 29.0, self.y + 14.0, 28.0, 28.0);
             let n = r.w.round() as usize;
-            let px = p.draw(n, fill, edge, 0).iter().map(|c| { let a = c >> 24; a << 24 | [16, 8, 0].iter().map(|s| (c >> s & 255) * a / 255 << s).sum::<u32>() }).collect();
+            let px = straight(p.draw(n, fill, edge, 0));
             self.c.image(&Img { n: n as i32, px }, r, if c.cursors == "windows" { 0.35 } else { 1.0 });
+        }
+        let rgb = crate::theme::folder_color(c);
+        for (i, name) in ["carpeta", "descargas", "equipo", "red", "papelera", "disco"].iter().enumerate() {
+            let r = self.px(W - 40.0 - 36.0 - (5 - i) as f32 * 38.0, self.y + 10.0, 36.0, 36.0);
+            let n = r.w.round() as usize;
+            let px = straight(crate::icons::draw(name, rgb, n));
+            self.c.image(&Img { n: n as i32, px }, r, if c.win_icons == "windows" { 0.35 } else { 1.0 });
         }
         self.y += 66.0;
         self.card(2);
         self.segments(tr("Puntero", "Pointer"), "punteros", &[("Windows", "windows"), (tr("Negro", "Black"), "negro"), (tr("Blanco", "White"), "blanco"), (tr("Acento", "Accent"), "acento")]);
         self.slider(tr("Tamaño", "Size"), "punteros_tamano", (32.0, 96.0, 16.0), |v| format!("{v:.0} px"));
         self.y += 10.0;
-        self.card(2);
+        self.card(3);
+        self.segments(tr("Carpetas e iconos", "Folders and icons"), "iconos_windows", &[("Windows", "windows"), (tr("Azul", "Blue"), "azul"), (tr("Acento", "Accent"), "acento"), (tr("Oscuro", "Dark"), "oscuro")]);
         self.flag(tr("Windows con tu color de acento", "Windows in your accent color"), tr("Botones, selección y menús, con el color de Dockito.", "Buttons, selection and menus, in Dockito's color."), "acento_windows");
         self.flag(tr("También en los bordes de las ventanas", "On window borders too"), tr("Necesita la opción de arriba.", "Needs the option above."), "bordes_windows");
         self.y += 10.0;
@@ -231,7 +239,7 @@ impl Ui<'_> {
         self.flag(tr("Tu fondo en la pantalla de bloqueo", "Your wallpaper on the lock screen"), tr("Cambia cuando cambies el fondo.", "Changes when you change the wallpaper."), "bloqueo");
         self.flag(tr("Oscuro de noche", "Dark at night"), tr("De 7 p. m. a 7 a. m., en Windows y en tus apps.", "From 7 pm to 7 am, in Windows and your apps."), "noche");
         self.flag(tr("Volumen de cristal", "Glass volume"), tr("Con las teclas de volumen, en vez del cuadro de Windows.", "With the volume keys, instead of the Windows box."), "volumen");
-        self.text(tr("Al apagar algo, Windows vuelve a como estaba.", "Turn something off and Windows goes back to how it was."), SIDE + 24.0, H - 26.0, 0.0, 11.5, 400, self.dim());
+        self.text(tr("Al apagar algo, Windows vuelve a como estaba.", "Turn something off and Windows goes back to how it was."), SIDE + 24.0, H - 18.0, 0.0, 11.5, 400, self.dim());
     }
 
     /// Las páginas de Windows de esa sección, en dos columnas.

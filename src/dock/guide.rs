@@ -101,6 +101,7 @@ const TOPICS: [Topic; 10] = [
             (["Alt + Shift + Tab", "Alt + Shift + Tab"], ["Avanza en sentido contrario.", "Moves the other way."], Do::Nothing),
             (["Con la fila abierta", "With the row open"], ["También sirven las flechas y el mouse. Esc cancela.", "The arrow keys and the mouse work too. Esc cancels."], Do::Nothing),
             (["Alt + la tecla encima de Tab", "Alt + the key above Tab"], ["Cambia entre las ventanas de una misma app.", "Switches between windows of the same app."], Do::Nothing),
+            (["La pantalla se desliza", "The screen slides"], ["Hacia donde está la app en el dock. Se apaga en Comportamiento.", "Towards the app's place in the dock. Turn it off in Behavior."], Do::Tab(BEHAVIOR)),
             (["En juegos y a pantalla completa", "In games and full screen"], ["Queda el Alt + Tab normal de Windows.", "You get the regular Windows Alt + Tab."], Do::Nothing),
         ],
     },
@@ -129,7 +130,7 @@ const TOPICS: [Topic; 10] = [
             (["Animar una foto tuya", "Animate your own photo"], ["“Animar esta foto”, y elige el efecto: 3D, agua, lluvia…", "“Animate This Photo”, then pick an effect: 3D, water, rain…"], Do::Tab(WALL)),
             (["Que gaste menos", "Make it use less"], ["En Retoques: velocidad, fluidez y batería. En los juegos se cierra.", "In Edit: speed, smoothness and battery. It closes during games."], Do::Tab(WALL)),
             (["Que cambie solo", "Change it automatically"], ["En Retoques: cada 30 minutos, cada hora o cada día.", "In Edit: every 30 minutes, every hour or every day."], Do::Tab(WALL)),
-            (["Darle tu estilo a Windows", "Give Windows your style"], ["Punteros, color, sonidos, bloqueo y noche. Todo se puede deshacer.", "Pointers, color, sounds, lock screen, night. All reversible."], Do::Tab(super::control::STYLE)),
+            (["Darle tu estilo a Windows", "Give Windows your style"], ["Punteros, carpetas, color, sonidos y más. Todo se puede deshacer.", "Pointers, folders, color, sounds and more. All reversible."], Do::Tab(super::control::STYLE)),
         ],
     },
     Topic {

@@ -43,7 +43,7 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Mascotas** que pasean, se sientan y duermen en el borde del dock. Los clics las atraviesan, y
   se van con una app maximizada o un juego.
 - **Novedades**: después de cada actualización, una tarjeta pequeña cuenta lo nuevo.
-- **Estilo Dockito para Windows** (Ajustes > Mi PC): punteros estilo Mac, color de acento en botones,
+- **Estilo Dockito para Windows** (Ajustes > Mi PC): punteros, carpetas e iconos de sistema estilo Mac, color de acento en botones,
   menús y bordes, sonidos suaves, tu fondo en la pantalla de bloqueo, modo oscuro de noche y una
   píldora de volumen. Solo usa ajustes del usuario: al apagarlo o desinstalar, vuelve lo que había.
 - **Orden del escritorio**: cada icono vuelve a su lugar después de un juego, un cambio de
@@ -62,7 +62,7 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   carpeta y el clic derecho abre el menú de Windows. `ordenar descargas` (o escritorio, o
   documentos) reparte los archivos sueltos en carpetas por tipo, después de preguntar;
   `deshacer` los devuelve. Son reglas, no IA: nada sale del computador.
-- **Alt + Tab**: una fila con un icono por app, como en macOS. Flechas o mouse para
+- **Alt + Tab**: una fila con un icono por app, y la pantalla se desliza, como en macOS. Flechas o mouse para
   elegir, Esc para cancelar. Alt + la tecla encima de Tab rota entre las ventanas de la
   misma app. En juegos y a pantalla completa queda el de Windows.
 - **Finder**: las carpetas se abren en una ventana estilo macOS, con barra lateral,

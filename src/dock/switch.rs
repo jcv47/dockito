@@ -157,6 +157,13 @@ pub struct Switch {
     cursor: POINT,
 }
 
+impl Switch {
+    /// Si ya se ve en pantalla.
+    pub fn seen(&self) -> bool {
+        self.shown > 0.0
+    }
+}
+
 impl App {
     /// En un juego o a pantalla completa Alt + Tab vuelve a ser el de Windows:
     /// el panel no puede dibujarse encima, y ahí no se toca el teclado.
@@ -185,7 +192,7 @@ impl App {
             SAME => {
                 let fg = unsafe { GetForegroundWindow() };
                 if let Some(&[_, .., last]) = self.items.iter().map(|i| i.wins.as_slice()).find(|w| w.contains(&fg)) {
-                    self.focus(last);
+                    self.slide_to(last);
                 }
             }
             CONTROL => self.open_control(),
@@ -236,7 +243,7 @@ impl App {
         let h = s.apps[s.sel].2;
         OPEN.store(false, Relaxed);
         if go {
-            self.focus(h);
+            self.slide_to(h);
         }
     }
 

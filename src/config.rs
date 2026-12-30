@@ -105,6 +105,8 @@ pub struct Config {
     /// Vista previa de archivos con Espacio.
     pub look: bool,
     pub switch: bool,
+    /// Al cambiar de app se desliza la pantalla entera.
+    pub slide: bool,
     pub finder: bool,
     /// Configuración propia, o la de Windows.
     pub control: bool,
@@ -129,6 +131,8 @@ pub struct Config {
     /// Windows usa el color de acento de Dockito; y también en los bordes.
     pub win_accent: bool,
     pub win_borders: bool,
+    /// Carpetas e iconos de sistema: windows, azul, acento u oscuro.
+    pub win_icons: String,
     /// windows, suave o nada.
     pub sounds: String,
     /// La pantalla de bloqueo lleva el fondo del escritorio.
@@ -224,6 +228,7 @@ impl Default for Config {
             search_key: true,
             look: true,
             switch: true,
+            slide: true,
             finder: true,
             control: true,
             accent: 0x0a84ff,
@@ -240,6 +245,7 @@ impl Default for Config {
             cursor_size: 32.0,
             win_accent: false,
             win_borders: false,
+            win_icons: "windows".into(),
             sounds: "windows".into(),
             lock_wall: false,
             night: false,
@@ -351,6 +357,7 @@ impl Config {
             "vista_previa" => flag(&mut self.look, v),
             "atajo_buscar" => flag(&mut self.search_key, v),
             "cambiar_apps" => flag(&mut self.switch, v),
+            "deslizar_apps" => flag(&mut self.slide, v),
             "finder" => flag(&mut self.finder, v),
             "configuracion" => flag(&mut self.control, v),
             "acento" => self.accent = color(v).unwrap_or(self.accent),
@@ -394,6 +401,7 @@ impl Config {
             "punteros_tamano" => num(&mut self.cursor_size, v, 32.0, 96.0),
             "acento_windows" => flag(&mut self.win_accent, v),
             "bordes_windows" => flag(&mut self.win_borders, v),
+            "iconos_windows" if ["windows", "azul", "acento", "oscuro"].contains(&v) => self.win_icons = v.into(),
             "sonidos" if ["windows", "suave", "nada"].contains(&v) => self.sounds = v.into(),
             "bloqueo" => flag(&mut self.lock_wall, v),
             "noche" => flag(&mut self.night, v),
@@ -501,7 +509,7 @@ impl Config {
              # Barra de arriba con notch para la música: completa | notch | no\nbarra_superior = {}\n\
              # Alt + Espacio abre la búsqueda\natajo_buscar = {}\n\
              # Espacio muestra el archivo elegido sin abrirlo\nvista_previa = {}\n\
-             # Alt + Tab con una fila de iconos, como en macOS\ncambiar_apps = {}\n\
+             # Alt + Tab con una fila de iconos, como en macOS\ncambiar_apps = {}\ndeslizar_apps = {}\n\
              # Las carpetas se abren en una ventana estilo Finder\nfinder = {}\n\
              # La Configuración de Windows, en la ventana de ajustes\nconfiguracion = {}\n\
              # Color de lo que está elegido o encendido\nacento = #{:06x}\n\n\
@@ -512,7 +520,7 @@ impl Config {
              # gato, perro, conejo, pato, dino, fantasma\nmascotas = {}\nmascotas_tamano = {}\n\
              # Sueltos en el escritorio, con su lugar: reloj 40 60, musica 40 190. Color: cristal | fondo | caratula\n\
              escritorio_widgets = {}\nescritorio_color = {}\nescritorio_tamano = {}\n\
-             punteros = {}\npunteros_tamano = {}\nacento_windows = {}\nbordes_windows = {}\nsonidos = {}\nbloqueo = {}\nnoche = {}\nvolumen = {}\nrecorte = {} | {}\n\
+             punteros = {}\npunteros_tamano = {}\nacento_windows = {}\nbordes_windows = {}\niconos_windows = {}\nsonidos = {}\nbloqueo = {}\nnoche = {}\nvolumen = {}\nrecorte = {} | {}\n\
              # Minutos antes de cada evento; 0 = sin aviso\naviso_eventos = {}\n\n\
              # Fondo de pantalla: la imagen original y sus efectos\n\
              fondo = {}\nfondo_desenfoque = {}\nfondo_luz = {}\nfondo_color = {}\nfondo_tinte = {}\n\
@@ -537,11 +545,11 @@ impl Config {
             self.size, self.zoom, self.spacing, self.theme, self.opacity, self.radius, self.margin,
             b(self.blur), b(self.auto_hide), b(self.reserve), b(self.hide_taskbar),
             b(self.labels), b(self.start), b(self.trash), b(self.clock), b(self.desktop),
-            self.effect, self.top, b(self.search_key), b(self.look), b(self.switch), b(self.finder), b(self.control),
+            self.effect, self.top, b(self.search_key), b(self.look), b(self.switch), b(self.slide), b(self.finder), b(self.control),
             self.accent, self.skin, self.skin_tint, b(self.plate),
             self.widgets.join(","), b(self.widgets_small), self.weather_place, self.weather_unit, self.pets.join(","), self.pet_size,
             self.boards.iter().map(|b| format!("{} {} {}", b.0, b.1, b.2)).collect::<Vec<_>>().join(", "), self.board_tint, self.board_size,
-            self.cursors, self.cursor_size, b(self.win_accent), b(self.win_borders), self.sounds, b(self.lock_wall), b(self.night), b(self.volume),
+            self.cursors, self.cursor_size, b(self.win_accent), b(self.win_borders), self.win_icons, self.sounds, b(self.lock_wall), b(self.night), b(self.volume),
             self.cut.0.iter().map(|t| format!("{:.3} {:.3} {}", t.0, t.1, t.2 as u8)).collect::<Vec<_>>().join(", "), self.cut.1, self.remind,
             self.wall, self.wall_blur, self.wall_light, self.wall_color, self.wall_tint, self.wall_fit, self.wall_dir, self.wall_every,
             self.live, self.live_speed, self.live_force, self.live_fps, b(self.live_battery),
