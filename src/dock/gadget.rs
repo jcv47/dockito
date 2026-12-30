@@ -42,7 +42,7 @@ pub struct Gadgets {
     pub ram: f32,
     /// Tiempo ocioso y total del procesador en la última medida.
     times: (u64, u64),
-    ticks: u32,
+    pub ticks: u32,
     net: Arc<Mutex<Net>>,
     /// Para qué ciudad se pidió el clima, y cuándo.
     asked: Option<(String, Instant)>,
@@ -155,7 +155,8 @@ impl App {
     /// Una vez por segundo.
     pub fn tick_gadgets(&mut self) {
         let has = |id: &str| self.cfg.widgets.iter().any(|w| w == id);
-        let (weather, system, time, music) = (has("clima"), has("sistema"), has("tiempo"), has("musica"));
+        let (weather, system, time, music) = (has("clima") || self.on_desktop("clima"), has("sistema"), has("tiempo"), has("musica") || self.on_desktop("musica") || self.on_desktop("disco"));
+        let graph = self.on_desktop("sistema");
         // Solo si la barra superior no la está escuchando ya.
         if music && self.top.is_none() {
             if self.gadgets.media.is_none() {
@@ -168,7 +169,7 @@ impl App {
         let g = &mut self.gadgets;
         g.ticks = g.ticks.wrapping_add(1);
         // Nada de esto se mide si no se está viendo.
-        if card || (system && !self.fullscreen && self.hide < 1.0 && g.ticks % 2 == 0) {
+        if card || ((graph || system && self.hide < 1.0) && !self.fullscreen && g.ticks % 2 == 0) {
             g.sample();
         }
         if time {
@@ -507,9 +508,24 @@ impl Ui<'_> {
         }
     }
 
+    /// De qué widgets son los ajustes: los del dock o los del escritorio.
+    pub fn places(&mut self, desk: bool) {
+        let (x, w) = (W - 24.0 - 220.0, 110.0);
+        self.fill(x, 24.0, 2.0 * w, 28.0, 14.0, self.fg, 0.1);
+        for (i, t) in [tr("En el dock", "On the dock"), tr("En el escritorio", "On the desktop")].into_iter().enumerate() {
+            let (x, on) = (x + i as f32 * w, desk == (i == 1));
+            self.zone(x, 24.0, w, 28.0, Do::Guide((i == 1).then_some(1)));
+            if on {
+                self.fill(x + 2.0, 26.0, w - 4.0, 24.0, 12.0, accent(), 1.0);
+            }
+            self.text(t, x + w / 2.0, 38.0, 0.5, 12.5, 400, if on { 0xffffff } else { self.fg });
+        }
+    }
+
     /// La pestaña de ajustes.
     pub fn gadgets(&mut self, typed: &str, caret: bool, city: Option<bool>, offline: bool) {
         self.title("Widgets");
+        self.places(false);
         // Más bajas que las demás: así cabe todo en la página.
         const ROW: f32 = 41.0;
         self.sheet(WIDGETS.len() as f32 * ROW);

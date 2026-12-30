@@ -15,6 +15,7 @@ mod gadget;
 pub mod wall;
 mod bulletin;
 mod pets;
+mod desktop;
 mod settings;
 mod spot;
 mod start;
@@ -76,6 +77,10 @@ enum Ev {
     Bulletin(u32, LPARAM),
     /// Un paso de las mascotas.
     Pets,
+    /// El disco del escritorio gira un poco.
+    Spin,
+    /// Mensaje de un widget del escritorio, tal cual.
+    Desktop(HWND, u32, LPARAM),
     /// Llegó algo de internet; con `true`, se pulsó un aviso.
     News(bool),
     /// La búsqueda de actualizaciones terminó.
@@ -193,6 +198,7 @@ struct App {
     cal: Option<calendar::Cal>,
     bulletin: Option<bulletin::Bulletin>,
     pets: pets::Pets,
+    desktop: desktop::Desktop,
     gadgets: gadget::Gadgets,
     /// Último minuto en que se miró la agenda.
     minute: i64,
@@ -447,19 +453,21 @@ impl App {
         self.dirty = true;
     }
 
+    /// El color que domina en el fondo de pantalla.
+    fn wall_color(&self) -> u32 {
+        let c = self.wall_tint.get().or_else(|| Some(shell::wallpaper(Self::screen(), 16)?.tint())).unwrap_or(self.cfg.accent);
+        self.wall_tint.set(Some(c));
+        c
+    }
+
     /// El estilo de iconos con ese nombre, con los colores de ahora.
     fn skin_like(&self, name: &str) -> Skin {
-        let wall = || {
-            let c = self.wall_tint.get().or_else(|| Some(shell::wallpaper(Self::screen(), 16)?.tint())).unwrap_or(self.cfg.accent);
-            self.wall_tint.set(Some(c));
-            c
-        };
         match name {
             "oscuro" => Skin::Dark,
             "transparente" => Skin::Clear(ink(self.background())),
             "tenido" => Skin::Tinted(match &*self.cfg.skin_tint {
                 "acento" => self.cfg.accent,
-                "fondo" => wall(),
+                "fondo" => self.wall_color(),
                 c => crate::config::color(c).unwrap_or(self.cfg.accent),
             }),
             _ => Skin::Plain,
@@ -852,6 +860,7 @@ impl App {
                 self.tick_pets();
                 self.each_minute();
                 self.tick_gadgets();
+                self.tick_desktop();
                 let time = fs::metadata(&self.cfg_file).and_then(|m| m.modified()).ok();
                 if time.is_some() && time != self.cfg_time {
                     self.load_config();
@@ -906,6 +915,8 @@ impl App {
             Ev::Spot(msg, wp, lp) => self.spot_event(msg, wp, lp),
             Ev::Panel(msg, wp, lp) => self.panel_event(msg, wp, lp),
             Ev::Pets => if self.pets_welcome() { self.step_pets() } else { self.tick_pets() },
+            Ev::Spin => self.spin_board(),
+            Ev::Desktop(h, msg, lp) => self.board_event(h, msg, lp),
             Ev::Bulletin(msg, lp) => self.bulletin_event(msg, lp),
             Ev::Calendar(msg, wp, lp) => self.calendar_event(msg, wp, lp),
             Ev::News(true) => {
@@ -1370,6 +1381,16 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             push(Ev::Bulletin(msg, lp));
             return LRESULT(0);
         }
+        if class[..n] == *w!("DockitoEscritorio").as_wide() {
+            match msg {
+                WM_MOUSEMOVE => track_leave(h),
+                WM_MOUSELEAVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONUP | WM_CAPTURECHANGED => {}
+                WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
+                _ => return DefWindowProcW(h, msg, wp, lp),
+            }
+            push(Ev::Desktop(h, msg, lp));
+            return LRESULT(0);
+        }
         if class[..n] == *w!("DockitoPanel").as_wide() {
             match msg {
                 WM_MOUSEMOVE => track_leave(h),
@@ -1410,7 +1431,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             WM_DROPFILES => {
                 push(Ev::Drop(dropped(wp)));
             }
-            WM_TIMER => push(if wp.0 == 2 { Ev::Pets } else { Ev::Tick }),
+            WM_TIMER => push(match wp.0 { 2 => Ev::Pets, 3 => Ev::Spin, _ => Ev::Tick }),
             WM_DISPLAYCHANGE | WM_DPICHANGED => {
                 desk::shake();
                 push(Ev::Relayout);
@@ -1502,7 +1523,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, pets: Default::default(), gadgets: Default::default(), minute: 0, switch: None, keys: Default::default(), folders: Default::default(), finder: None,
+            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), minute: 0, switch: None, keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
@@ -1560,6 +1581,7 @@ pub fn run() {
             app.draw_panel();
             app.draw_calendar();
             app.draw_bulletin();
+            app.draw_boards();
             app.draw_switch();
             if app.dirty {
                 app.render();

@@ -24,6 +24,9 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   eligen y ordenan en Ajustes > Widgets, y cada uno abre su tarjeta. El clima viene de
   [Open-Meteo](https://open-meteo.com), que solo recibe las coordenadas de la ciudad; el tiempo en pantalla no
   sale del PC.
+- **Widgets en el escritorio**: reloj, música, un vinilo que gira con la carátula, clima, gráfica del
+  sistema, calendario y tus apps, en cristal o del color del fondo o de la canción. Se arrastran a
+  cualquier parte y quedan siempre debajo de las ventanas.
 - **Calendario**: el mes, la agenda del día y tus eventos, que se escriben como se dicen:
   `10:30 Dentista`, `Gym a las 7 pm cada semana`. Los de Google, Outlook e iCloud se leen con
   su enlace iCal, sin dar la cuenta. Avisa antes de cada evento.
