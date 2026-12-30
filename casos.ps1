@@ -157,4 +157,4 @@ $regs = { param($n) foreach ($r in 'Software\Classes\Dockito.Video\shell\open\co
 Start-Process $inst '--actualizado'; Start-Sleep 5; & $regs 'puesto'
 $c = (Get-Item 'HKCU:\Software\Classes\Dockito.Video\shell\open\command' -ea 0); if ($c) { $c = $c.GetValue('') -replace '%1', (Resolve-Path muestras/vertical.mp4).Path; & $log "orden $c"; Start-Process cmd "/c start `"`" $c" -WindowStyle Hidden; Start-Sleep 4; $q = Get-Process dockito | sort StartTime | select -Last 1; & $dv 'desde Abrir con'; [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 1 }
 Start-Process 'ms-settings:defaultapps?registeredAppUser=Dockito'; Start-Sleep 6; [T]::Save('v-14'); Get-Process SystemSettings -ea 0 | Stop-Process -Force; Start-Sleep 1
-Start-Process $inst '--desinstalar'; Start-Sleep 2; [X.K]::Tap(13); Start-Sleep 4; [X.K]::Tap(13); Start-Sleep 1; & $regs 'quitado'; & $log "exe queda $(Test-Path $inst)"
+Start-Process $inst '--desinstalar'; foreach ($i in 1..2) { Start-Sleep 3; $m = & $win '#32770'; & $log "cuadro $($m -ne $z)"; [void][T]::PostMessage($m, 0x111, [IntPtr]1, $z) }; Start-Sleep 3; & $regs 'quitado'; & $log "exe queda $(Test-Path $inst)"
