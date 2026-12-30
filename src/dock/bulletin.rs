@@ -19,6 +19,7 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 const NEWS: [(&str, &[Item]); 8] = [
     ("0.23.0", &[
         ("\u{e787}", 0x4285f4, ["Tu calendario de Google", "Your Google Calendar"], ["En el calendario: Calendarios > Conectar con Google.", "In the calendar: Calendars > Connect to Google."], GADGETS),
+        ("\u{e8bd}", 0x30d158, ["Responde desde el aviso", "Reply from the notification"], ["Los avisos con botones o respuesta, como WhatsApp, también son de cristal.", "Notifications with buttons or a reply box, like WhatsApp, are glass too."], GADGETS),
     ]),
     ("0.22.0", &[
         ("\u{ea8f}", 0xff375f, ["Avisos de cristal", "Glass notifications"], ["Los que llegan, con el estilo de Dockito.", "Incoming ones, in the Dockito style."], PANEL),
