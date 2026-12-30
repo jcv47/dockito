@@ -18,6 +18,9 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Sonido**: el altavoz de la barra superior trae el volumen y las salidas de audio, para pasar
   de los altavoces a los audífonos con un clic. En Ajustes > Mi PC > Sonido, más graves y volumen
   parejo con las mejoras del propio Windows, si el controlador de la salida las usa.
+- **Potenciador de sonido** (experimental, apagado de fábrica): más volumen, graves y claridad en
+  todas las apps, con un limitador para que no distorsione y sin instalar controladores. En Ajustes >
+  Mi PC > Sonido > Potenciador. Necesita Windows 11 y añade unas centésimas de segundo de retraso.
 - **Avisos de cristal**: los que llegan salen en una tarjeta de Dockito, arriba o abajo, y ahí mismo se
   responde o se usan sus botones. Los que traen una foto grande, una lista o un avance quedan con los de Windows. Respetan No molestar.
 - **Configuración**: con Win + I, la de Windows en la ventana de Dockito: Wi-Fi, Bluetooth,

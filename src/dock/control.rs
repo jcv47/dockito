@@ -635,7 +635,7 @@ impl Ui<'_> {
         }
     }
 
-    pub fn control(&mut self, tab: usize, first: usize, p: &Pc, text: &str, raw: &Photo, lens: Lens) {
+    pub fn control(&mut self, tab: usize, second: bool, first: usize, p: &Pc, text: &str, raw: &Photo, lens: Lens) {
         let s = &*p.quick.state();
         if !text.trim().is_empty() {
             return self.found(text.trim());
@@ -663,7 +663,13 @@ impl Ui<'_> {
                 self.track(tr("Líneas por giro de la rueda", "Lines per scroll"), pc::get("pc_rueda"), "pc_rueda", (1.0, 20.0, 1.0), |v| format!("{v:.0}"));
                 self.own(tr("Mouse para zurdos", "Left-handed mouse"), tr("Cambia el botón izquierdo por el derecho.", "Swaps the left and right buttons."), "pc_zurdo");
             }
+            SOUND if second => {
+                self.halves(halves_of_sound(), true);
+                self.booster();
+                return;
+            }
             SOUND => {
+                self.halves(halves_of_sound(), false);
                 self.card(1 + s.volume.is_some() as usize * 2 + s.extras.is_some() as usize);
                 self.volume_row(s);
                 if let Some((_, quiet)) = s.volume {
@@ -768,6 +774,34 @@ impl Ui<'_> {
         }
         self.pages(tab - PC);
     }
+}
+
+impl Ui<'_> {
+    fn booster(&mut self) {
+        let unfit = crate::boost::UNFIT.load(std::sync::atomic::Ordering::Relaxed);
+        self.card(5);
+        let hint = if unfit { tr("Este Windows no deja tomar el sonido de las apps: hace falta Windows 11.", "This Windows does not let Dockito process app sound: Windows 11 is needed.") } else { tr("Experimental. Más volumen, graves y claridad en tus apps.", "Experimental. More volume, bass and clarity in your apps.") };
+        self.flag(tr("Potenciador de sonido", "Sound booster"), hint, "potenciador");
+        self.segments(tr("Para", "For"), "potenciador_gusto", &[(tr("Música", "Music"), "4 5 3"), (tr("Películas", "Movies"), "7 4 4"), (tr("Voces", "Voices"), "5 0 6")]);
+        let db = |v: f32| if v > 0.0 { format!("+{v:.0} dB") } else { tr("No", "Off").into() };
+        self.slider(tr("Volumen extra", "Extra volume"), "potenciador_volumen", (0.0, 12.0, 1.0), db);
+        self.slider(tr("Graves", "Bass"), "potenciador_graves", (0.0, 12.0, 1.0), db);
+        self.slider(tr("Claridad", "Clarity"), "potenciador_claridad", (0.0, 12.0, 1.0), db);
+        self.y += 14.0;
+        for t in [
+            tr("Un limitador cuida que no se distorsione por más que subas.", "A limiter keeps it from distorting, however high you go."),
+            tr("Mientras está encendido, en el mezclador de Windows tus apps salen en 0:", "While it is on, your apps show 0 in the Windows volume mixer:"),
+            tr("es normal, y al apagarlo vuelven a como estaban. En los juegos descansa.", "that is normal, and they go back when you turn it off. It rests during games."),
+        ] {
+            self.text(t, SIDE + 32.0, self.y + 8.0, 0.0, 12.0, 400, self.dim());
+            self.y += 18.0;
+        }
+    }
+}
+
+/// Las dos mitades de Sonido.
+fn halves_of_sound() -> [&'static str; 2] {
+    [tr("Salida", "Output"), tr("Potenciador", "Booster")]
 }
 
 /// Resolución y escala de la pantalla principal.

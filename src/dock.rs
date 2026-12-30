@@ -255,6 +255,7 @@ struct App {
     docked: Option<(Edge, bool, bool, i32)>,
     /// El fondo en movimiento.
     live: wall::Live,
+    booster: crate::boost::Booster,
 }
 
 impl App {
@@ -1574,6 +1575,7 @@ pub fn run() {
                 return;
             }
             Some("--fondo") => return crate::live::run(std::env::args().nth(2).as_deref()),
+            Some("--sonido") => std::process::exit(crate::boost::run()),
             Some("--restaurar") => return shell::restore_taskbar(),
             Some("--desinstalar") => return install::uninstall(),
             Some("--inicio") => {}
@@ -1622,7 +1624,7 @@ pub fn run() {
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
             dpi: 1.0, icon: 48.0, pad: 8.0, room: 0.0, win: App::screen(), pos: POINT::default(), size: SIZE::default(), surface: None,
             mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, fullscreen: false, told_full: None, game: None, probe: (HWND::default(), 0), bounce: vec![],
-            live: Default::default(), press: None, dragging: false, dirty: true, light: false, settings: None, sliding: None, docked: None,
+            live: Default::default(), booster: Default::default(), press: None, dragging: false, dirty: true, light: false, settings: None, sliding: None, docked: None,
         };
         // Quien lo estrena empieza por el manual.
         let new = !app.cfg_file.exists();

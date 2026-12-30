@@ -7,6 +7,8 @@ mod lang;
 mod agenda;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod back;
+#[cfg(windows)]
+mod boost;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod config;
 mod cut;
