@@ -488,6 +488,74 @@ pub fn read(text: &str) -> Option<(Option<i64>, i64, String, Option<Every>)> {
     (!title.is_empty()).then_some((start, if start.is_some() { len } else { DAY }, title, every))
 }
 
+/// Un recordatorio como se diría: "llamar a mamá mañana a las 9", "in 20 minutes turn off the stove".
+/// Devuelve el minuto y el resto; `None` si no dice cuándo.
+pub fn when(text: &str, now: i64) -> Option<(i64, String)> {
+    let mut text = format!(" {} ", text.split_whitespace().collect::<Vec<_>>().join(" "));
+    // Antes que "mañana", que también es un día.
+    for (from, to) in [(" de la mañana ", " am "), (" de la tarde ", " pm "), (" de la noche ", " pm "), (" in the morning ", " am "), (" in the afternoon ", " pm "), (" in the evening ", " pm "), (" pasado mañana ", " pasadomañana "), (" media hora ", " 30 min "), (" half an hour ", " 30 min "), (" una hora ", " 1 hora "), (" an hour ", " 1 hour "), (" un minuto ", " 1 min "), (" a minute ", " 1 min ")] {
+        text = text.replace(from, to);
+    }
+    let mut words: Vec<String> = text.split_whitespace().map(String::from).collect();
+    let low: Vec<String> = words.iter().map(|w| w.to_lowercase().trim_end_matches([',', '.']).to_string()).collect();
+    // "en 20 minutos"
+    for i in 0..low.len().saturating_sub(2) {
+        let (Ok(n), true) = (low[i + 1].parse::<i64>(), ["en", "in", "dentro"].contains(&&*low[i])) else { continue };
+        let unit = match &*low[i + 2] {
+            "min" | "mins" | "minuto" | "minutos" | "minute" | "minutes" => 1,
+            "h" | "hora" | "horas" | "hour" | "hours" => 60,
+            "día" | "días" | "dia" | "dias" | "day" | "days" => DAY,
+            _ => continue,
+        };
+        words.drain(i..i + 3);
+        let title = words.join(" ");
+        return ((1..=10_000).contains(&n) && !title.is_empty()).then_some((now + n * unit, title));
+    }
+    const WEEK: [[&str; 3]; 7] = [["lunes", "monday", "lunes"], ["martes", "tuesday", "martes"], ["miércoles", "wednesday", "miercoles"], ["jueves", "thursday", "jueves"], ["viernes", "friday", "viernes"], ["sábado", "saturday", "sabado"], ["domingo", "sunday", "domingo"]];
+    let today = now.div_euclid(DAY);
+    let mut day = None;
+    for i in 0..low.len() {
+        let on = match &*low[i] {
+            "hoy" | "today" => 0,
+            "mañana" | "tomorrow" => 1,
+            "pasadomañana" => 2,
+            w => match WEEK.iter().position(|d| d.contains(&w)) {
+                // El día 0 fue jueves. El mismo día de la semana es el de la próxima.
+                Some(d) => match (d as i64 - (today + 3)).rem_euclid(7) { 0 => 7, n => n },
+                None => continue,
+            },
+        };
+        day = Some(today + on);
+        words.remove(i);
+        if i > 0 && ["el", "on", "este"].contains(&&*low[i - 1]) {
+            words.remove(i - 1);
+        }
+        break;
+    }
+    // "a las 9": aquí sí es una hora.
+    let mut loose = false;
+    for i in 1..words.len() {
+        let next = words.get(i + 1).map(|w| w.to_lowercase().replace('.', ""));
+        if ["las", "la", "at"].contains(&&*words[i - 1].to_lowercase()) && words[i].parse::<i64>().is_ok_and(|h| (0..24).contains(&h)) && !next.is_some_and(|n| n == "am" || n == "pm") {
+            loose = words[i].parse::<i64>().is_ok_and(|h| (1..12).contains(&h));
+            words[i] += ":00";
+        }
+    }
+    let (min, _, title, _) = read(&words.join(" "))?;
+    let at = match (day, min) {
+        (None, None) => return None,
+        // Un día sin hora: a las 9.
+        (Some(d), None) => d * DAY + 540,
+        (Some(d), Some(m)) if d > today => d * DAY + m,
+        (_, Some(m)) => {
+            let at = today * DAY + m;
+            // Las 9 ya pasaron: las de la noche, y si no, las de mañana.
+            if at > now { at } else if loose && at + 720 > now { at + 720 } else { at + DAY }
+        }
+    };
+    Some((if at > now { at } else { now + 60 }, title))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -595,6 +663,31 @@ BEGIN:VEVENT\nUID:3\nSUMMARY:No va\nSTATUS:CANCELLED\nDTSTART:20261230T100000Z\n
         for t in ["", "BEGIN:VEVENT", "END:VEVENT\nEND:X", "BEGIN:VEVENT\nDTSTART:2026\nEND:VEVENT", "BEGIN:VEVENT\nDTSTART:20261399T999999\nRRULE:FREQ=MONTHLY;INTERVAL=0;BYDAY=ñ,9XX,,MO;BYMONTHDAY=x\nEND:VEVENT", "<html>ñ:ñ;ñ</html>", "BEGIN:VEVENT\nDTSTART:2026ñ230T1\nEND:VEVENT"] {
             let all = parse_ics(t);
             between(all.iter(), days(2026, 1, 1), days(2027, 12, 31), &here);
+        }
+    }
+
+    #[test]
+    fn reminders() {
+        // Un miércoles, a las 10:00.
+        let d = days(2026, 12, 30);
+        let now = d * DAY + 600;
+        for (text, at, title) in [
+            ("llamar a mamá mañana a las 9", (1, 540), "llamar a mamá"),
+            ("en 20 minutos apagar la estufa", (0, 620), "apagar la estufa"),
+            ("turn off the stove in half an hour", (0, 630), "turn off the stove"),
+            ("reunión a las 9", (0, 1260), "reunión"),
+            ("reunión 3 pm", (0, 900), "reunión"),
+            ("gym a las 7 de la mañana", (1, 420), "gym"),
+            ("pagar la luz el viernes", (2, 540), "pagar la luz"),
+            ("call Ana on wednesday at 5pm", (7, 1020), "call Ana"),
+            ("pasado mañana dentista 8:30", (2, 510), "dentista"),
+            ("mañana a las 8 de la noche cena", (1, 1200), "cena"),
+            ("correr hoy a las 8:00", (1, 480), "correr"),
+        ] {
+            assert_eq!(when(text, now), Some(((d + at.0) * DAY + at.1, title.into())), "{text}");
+        }
+        for text in ["comprar pan", "", "en 20 minutos", "leer capítulo 7", "in 0 minutes x"] {
+            assert_eq!(when(text, now), None, "{text}");
         }
     }
 

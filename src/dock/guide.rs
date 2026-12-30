@@ -19,7 +19,7 @@ struct Topic {
     try_it: Option<(Both, Do)>,
 }
 
-const TOPICS: [Topic; 10] = [
+const TOPICS: [Topic; 11] = [
     Topic {
         name: ["Primeros pasos", "Getting started"], hint: ["Qué es cada cosa en tu pantalla.", "What everything on your screen is."], glyph: "\u{e80f}", rgb: 0x0a84ff, try_it: None,
         rows: &[
@@ -52,7 +52,7 @@ const TOPICS: [Topic; 10] = [
             (["Altavoz", "Speaker"], ["Volumen y por dónde suena: altavoces, audífonos… La rueda encima también lo cambia.", "Volume and where it plays: speakers, headphones… Scrolling over it works too."], Do::Nothing),
             (["Botón junto a la hora", "Button next to the clock"], ["Volumen, brillo y accesos rápidos.", "Volume, brightness and quick settings."], Do::Nothing),
             (["Fecha y hora", "Date and time"], ["Abre el panel de notificaciones.", "Opens the notification panel."], Do::Guide(Some(3))),
-            (["Notch", "Notch"], ["Pasa el mouse para pausar, cambiar de canción y mover el volumen. También con la rueda.", "Hover to pause, change the song and set the volume. The mouse wheel works too."], Do::Nothing),
+            (["Notch", "Notch"], ["Pasa el mouse para pausar, cambiar de canción y mover el volumen. También con la rueda.", "Hover to pause, change the song and set the volume. The mouse wheel works too."], Do::Guide(Some(10))),
         ],
     },
     Topic {
@@ -152,6 +152,17 @@ const TOPICS: [Topic; 10] = [
             (["Desapareció la barra de arriba", "The top bar disappeared"], ["Se quita sola en los juegos y vuelve al cerrarlos.", "It hides during games and comes back when you close them."], Do::Nothing),
             (["Volver a la barra de Windows", "Go back to the Windows taskbar"], ["Clic derecho en el dock > Salir de Dockito.", "Right-click the dock > Quit Dockito."], Do::Nothing),
             (["Desinstalar", "Uninstall"], ["Configuración de Windows > Aplicaciones > Dockito.", "Windows Settings > Apps > Dockito."], Do::Nothing),
+        ],
+    },
+    Topic {
+        name: ["Las pestañas del notch", "The notch tabs"], hint: ["Portapapeles, archivos, notas, temporizador y recordatorios.", "Clipboard, files, notes, timer and reminders."], glyph: "\u{e77f}", rgb: 0xffd60a, try_it: None,
+        rows: &[
+            (["Portapapeles", "Clipboard"], ["Los últimos textos que copiaste. Toca uno y pégalo con Ctrl + V.", "The last texts you copied. Click one and paste it with Ctrl + V."], Do::Nothing),
+            (["Tu privacidad", "Your privacy"], ["No se guarda en disco ni entra lo que tu gestor marca como contraseña. Se puede apagar.", "Never saved to disk, and what your manager marks as a password stays out. You can turn it off."], Do::Nothing),
+            (["Bandeja", "Shelf"], ["Suelta archivos sobre el notch y luego arrástralos a otra app. Se copian; el original no se mueve.", "Drop files on the notch, then drag them into another app. They are copied; the original stays."], Do::Nothing),
+            (["Notas", "Notes"], ["Escribe y pulsa Enter. Un toque copia la nota; la X la borra.", "Type and press Enter. Click a note to copy it; the X deletes it."], Do::Nothing),
+            (["Temporizador", "Timer"], ["Mientras corre, el tiempo se ve en el notch cerrado.", "While it runs, the time shows on the closed notch."], Do::Nothing),
+            (["Recordatorios", "Reminders"], ["Como lo dirías: “llamar a mamá mañana a las 9” o “en 20 minutos sacar la ropa”.", "As you would say it: “call mom tomorrow at 9” or “in 20 minutes take out the laundry”."], Do::Nothing),
         ],
     },
 ];
