@@ -35,6 +35,8 @@ static WIN: AtomicBool = AtomicBool::new(false);
 static LOOKS: AtomicBool = AtomicBool::new(false);
 /// Cuándo se escribió la última letra.
 static WROTE: AtomicU32 = AtomicU32::new(0);
+/// Espacio sigue pulsado: repetirse no cuenta.
+static SPACE: AtomicBool = AtomicBool::new(false);
 /// La tecla Windows está pulsada, y ninguna otra desde entonces.
 static ALONE: AtomicBool = AtomicBool::new(false);
 static HELD: AtomicBool = AtomicBool::new(false);
@@ -88,7 +90,8 @@ unsafe extern "system" fn pressed(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT 
                 }
             }
         }
-        if code >= 0 && down && LOOKS.load(Relaxed) {
+        let held = code >= 0 && k.vkCode == VK_SPACE.0 as u32 && SPACE.swap(down, Relaxed);
+        if code >= 0 && down && !held && LOOKS.load(Relaxed) {
             if (VK_0.0 as u32..=VK_Z.0 as u32).contains(&k.vkCode) {
                 WROTE.store(k.time, Relaxed);
             } else if k.vkCode == VK_SPACE.0 as u32 && k.time.wrapping_sub(WROTE.load(Relaxed)) > 900 && on_files() {
