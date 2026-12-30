@@ -129,20 +129,11 @@ $nt = { [X.N]::Core() | ? { [X.N]::One($_) -match 'ShellExperience.*cloak 0' } |
 $card = { if (& $hay 'DockitoAviso') { $r = & $rect 'DockitoAviso'; "tarjeta $($r.L),$($r.T) $($r.Rr-$r.L)x$($r.B-$r.T)" } else { 'sin tarjeta' } }
 $dice = { param($a,$b,$extra='') & $xml "<toast launch=`"hola`"><visual><binding template=`"ToastGeneric`"><text>$a</text><text>$b</text></binding></visual>$extra</toast>" }
 
-$foco = { "frente $([X.N]::One([T]::GetForegroundWindow()))" }
-$en = { param($dx, $dy, $ms = 700) if (& $hay 'DockitoAviso') { $r = & $rect 'DockitoAviso'; & $clic ($r.Rr - $dx) ($r.B - $dy) $ms } else { & $log 'NO HAY TARJETA' } }
-$verb = '<actions><input id="r" type="text" placeHolderContent="Escribe tu respuesta"/><action content="Enviar" arguments="a" hint-inputId="r"/></actions>'
-& $conf "novedades = 0.23.0"
+
+& $conf "novedades = 0.22.0"; Start-Sleep 2; [T]::Save('c-boletin'); & $conf "novedades = 0.23.0"
 & $dice 'Primero' 'Para despertar al que muestra avisos'; Start-Sleep 8
-& $dice 'Ana Torres' 'Y siii' $verb; Start-Sleep -m 1800; & $log "responder | $(& $card) | $(& $nt)"; [T]::Save('b-1')
-[X.N]::Core() | ? { [X.N]::One($_) -match 'ShellExperience.*cloak 0' } | % { & $arbol $_ }
-& $en 250 47 900; & $log "tras clic | $(& $card) | $(& $nt) | $(& $foco)"; [T]::Save('b-2')
-& $k 'hola, ya voy' 600; [T]::Save('b-3'); & $k ' para allá' 600; [T]::Save('b-4')
-foreach ($t in 1..5) { Start-Sleep 2; & $log "  escribiendo $($t*2) s | $(& $card) | $(& $nt)" }
-[X.N]::Core() | ? { [X.N]::One($_) -match 'ShellExperience.*cloak 0' } | % { & $arbol $_ }
-& $en 74 47 1500; & $log "enviado | $(& $card) | $(& $nt)"; [T]::Save('b-5'); Start-Sleep 4
-& $dice 'Reunion' 'Empieza en diez minutos' '<actions><action content="Unirse" arguments="a"/><action content="Aplazar" arguments="b"/><action content="Descartar" arguments="c"/></actions>'; Start-Sleep -m 1800; & $log "tres botones | $(& $card) | $(& $nt)"; [T]::Save('b-6')
-& $en 80 47 1500; & $log "descartado | $(& $card) | $(& $nt)"; Start-Sleep 4
-& $dice 'Luis' 'Responde o luego' '<actions><input id="r" type="text" placeHolderContent="Responder"/><action content="Enviar" arguments="a"/><action content="Luego" arguments="b"/></actions>'; Start-Sleep -m 1800; & $log "dos y campo | $(& $card) | $(& $nt)"; [T]::Save('b-7'); Start-Sleep 7; & $log "se fue | $(& $card) | $(& $nt)"
-& $dice 'Lista' 'con opciones' '<actions><input id="t" type="selection" defaultInput="1"><selection id="1" content="Uno"/><selection id="2" content="Dos"/></input><action content="Ok" arguments="a"/></actions>'; Start-Sleep -m 1800; & $log "lista, de Windows | $(& $card) | $(& $nt)"; [T]::Save('b-8'); Start-Sleep 7
-& $dice 'Corto' 'Una linea'; Start-Sleep -m 1800; & $log "simple | $(& $card) | $(& $nt)"; [T]::Save('b-9'); & $mem 'fin'
+& $dice 'Simple' 'y luego botones'; & $dice 'Botones' 'despues' '<actions><action content="Si" arguments="a"/></actions>'; foreach ($t in 1..12) { Start-Sleep -m 1000; & $log "  mezcla $t | $(& $card) | $(& $nt)" }
+& $dice 'Uno' 'primero'; & $dice 'Dos' 'segundo'; foreach ($t in 1..14) { Start-Sleep -m 1000; & $log "  seguidos $t | $(& $card) | $(& $nt)" }
+& $conf "novedades = 0.23.0`navisos = windows"; & $dice 'Normal' 'de Windows'; Start-Sleep -m 1800; & $log "windows | $(& $card) | $(& $nt)"; Start-Sleep 6
+& $conf "novedades = 0.23.0"; foreach ($x in 940,980,1020,900,860) { if (& $hay 'DockitoCalendario') { break }; & $clic $x 1035 900 }
+$cal2 = { param($x,$y) $r = & $rect 'DockitoCalendario'; & $clic ($r.L+$x) ($r.T+$y) 900 }; & $cal2 (30 + 880 - 16 - 30 - 8 - 30 - 8 - 30 - 8 - 60 - 8 - 50) 62; [T]::Save('c-cal'); & $mem 'fin'
