@@ -156,9 +156,12 @@ $q = & $video "$dir\Mi video.mp4"; [T]::Move(960, 540); Start-Sleep -m 400; & $d
 
 
 $ed = (Get-ChildItem "$dir\Mi video (editado).mp4" -ea 0).FullName; if ($ed) { $q = & $video $ed; Start-Sleep 1; [T]::Save('e-13'); [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 1 }
-mkdir "$env:TEMP\m" -Force | Out-Null; Copy-Item muestras/celular.mp4 "$env:TEMP\m\celular.mp4"; $env:VIDEO = "$env:TEMP\m\celular.mp4"
-cargo test every_edit -- --ignored --nocapture 2>&1 | Select-String 'panicked|bien|error|result' | % { "matriz $_" } | Add-Content out\log.txt -Encoding utf8
-Get-ChildItem "$env:TEMP\m\*.mp4" | % { Copy-Item $_ ("out\" + ($_.Name -replace '[ ()]','_')) }
+
+# lo mismo a pantalla completa
+$q = & $video "$dir\parado.mp4"; [T]::Move(960, 540); Start-Sleep -m 400; [X.K]::Tap(70); Start-Sleep 1; [T]::Move(900, 500); Start-Sleep 1; [T]::Save('e-14')
+$b2 = { param([int]$dx, [int]$dy, [int]$ms = 500) $r = & $rect (& $win 'DockitoMando'); }
+[void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 1
+
 # uno sin sonido, callado
 $q = & $video "$dir\mudo.mp4"; [T]::Move(960, 540); Start-Sleep -m 400; & $b -34 28 900; [X.K]::Tap(40); Start-Sleep -m 200; [X.K]::Tap(13); Start-Sleep -m 600; & $b 81 27; & $b -60 27 15000; [T]::Save('e-11'); & $todo 'mudo'
 [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 2
