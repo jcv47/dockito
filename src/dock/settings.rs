@@ -677,9 +677,10 @@ impl Ui<'_> {
             self.text(t, x + w / 2.0, y + h + 14.0, 0.5, 12.5, 400, self.fg);
         }
         self.y += 146.0;
-        self.card(8);
+        self.card(9);
         self.segments(tr("Animación al minimizar", "Minimize animation"), "animacion", &[("Genie", "genie"), (tr("Escala", "Scale"), "escala"), (tr("Ninguna", "None"), "no")]);
         self.flag(tr("Deslizar al cambiar de app", "Slide when switching apps"), tr("Con Alt + Tab, la pantalla se corre como en el Mac.", "With Alt + Tab, the screen slides like on a Mac."), "deslizar_apps");
+        self.flag(tr("Organizador de apps", "Stage Manager"), tr("La que usas, sola; las demás esperan en pequeño a un lado.", "The one you use, alone; the rest wait small at the side."), "organizador");
         self.slider(tr("Distancia al borde", "Distance from the edge"), "margen", (0.0, 60.0, 1.0), |v| format!("{v:.0} px"));
         self.flag(tr("Ocultar automáticamente", "Hide automatically"), tr("Aparece al llevar el mouse al borde de la pantalla.", "It shows up when the mouse reaches the edge of the screen."), "auto_ocultar");
         self.flag(tr("Reservar espacio", "Reserve space"), tr("Las ventanas maximizadas no quedan debajo del dock.", "Maximized windows do not go under the dock."), "reservar_espacio");
@@ -1194,10 +1195,12 @@ impl App {
                 self.act(Act::Set(key, v.into()));
             }
             Do::Pick(key, v) => {
-                let back = key == "iconos_windows" && v == "windows" && crate::theme::everywhere();
+                // Las carpetas normales van aparte: Windows pide permiso.
+                let on = v != "windows";
+                let folders = key == "iconos_windows" && on != crate::theme::everywhere();
                 self.act(Act::Set(key, v));
-                if back {
-                    self.run_folders(false, owner);
+                if folders {
+                    self.run_folders(on, owner);
                 }
             }
             Do::Folders(on) => self.run_folders(on, owner),

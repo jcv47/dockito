@@ -127,13 +127,13 @@ pub fn listen() {
     }
 }
 
-fn transitions(h: HWND, on: bool) {
+pub fn transitions(h: HWND, on: bool) {
     let off = BOOL::from(!on);
     let _ = unsafe { DwmSetWindowAttribute(h, DWMWA_TRANSITIONS_FORCEDISABLED, (&raw const off).cast(), 4) };
 }
 
 /// Rectángulo visible, sin los bordes invisibles de Windows 10/11.
-fn bounds(h: HWND) -> Option<RECT> {
+pub fn bounds(h: HWND) -> Option<RECT> {
     let mut r = RECT::default();
     unsafe {
         if IsIconic(h).as_bool() || !IsWindowVisible(h).as_bool() {
@@ -247,6 +247,9 @@ impl App {
 
     /// Enfocar una ventana; si está minimizada y hay foto, sale volando del icono.
     pub fn focus(&mut self, h: HWND) {
+        if self.stage_bring(h) {
+            return;
+        }
         let stored = self.stored.iter().position(|s| s.hwnd == h).filter(|_| self.animates() && unsafe { IsIconic(h) }.as_bool());
         if let Some(i) = stored {
             let s = self.stored.remove(i);
@@ -263,7 +266,7 @@ impl App {
     fn minimized(&mut self, h: HWND) {
         let recent = self.last_minimize.replace(Instant::now()).is_some_and(|t| t.elapsed() < Duration::from_millis(400));
         // Varias a la vez es "mostrar escritorio": animarlas todas sería un atasco.
-        if recent || !self.animates() || self.flights.iter().any(|f| f.hwnd == h) {
+        if recent || !self.animates() || self.stage_holds(h) || self.flights.iter().any(|f| f.hwnd == h) {
             return;
         }
         let Some(&(rect, maximized)) = self.rects.get(&(h.0 as isize)) else { return };
@@ -322,6 +325,7 @@ impl App {
                 if let Some(r) = bounds(h) {
                     self.rects.insert(h.0 as isize, (r, unsafe { IsZoomed(h) }.as_bool()));
                 }
+                self.stage_sync();
             }
             EVENT_SYSTEM_CAPTURESTART => {
                 // Un botón pulsado en la esquina superior derecha: probablemente la X.

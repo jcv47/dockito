@@ -22,6 +22,7 @@ mod settings;
 mod slide;
 mod spot;
 mod start;
+mod stage;
 mod switch;
 mod top;
 mod volume;
@@ -78,6 +79,7 @@ enum Ev {
     Hotkey(usize),
     /// Mensaje del panel de Alt + Tab.
     Switch(u32, LPARAM),
+    Stage(HWND, u32, LPARAM),
     /// Mensaje de la ventana de búsqueda, tal cual.
     Spot(u32, WPARAM, LPARAM),
     /// Mensaje del panel de notificaciones, tal cual.
@@ -225,6 +227,7 @@ struct App {
     /// Último minuto en que se miró la agenda.
     minute: i64,
     switch: Option<switch::Switch>,
+    stage: Option<stage::Stage>,
     keys: switch::Keys,
     /// Aviso de Windows cuando el Explorador abre una carpeta.
     folders: finder::Watch,
@@ -458,6 +461,7 @@ impl App {
             self.relayout();
         }
         self.check_top();
+        self.stage_sync();
         self.check_full();
     }
 
@@ -945,6 +949,7 @@ impl App {
             Ev::Hotkey(switch::START) => self.toggle_start(false),
             Ev::Hotkey(id) => self.hotkey(id),
             Ev::Switch(msg, lp) => self.switch_event(msg, lp),
+            Ev::Stage(h, msg, lp) => self.stage_event(h, msg, lp),
             Ev::Spot(msg, wp, lp) => self.spot_event(msg, wp, lp),
             Ev::Panel(msg, wp, lp) => self.panel_event(msg, wp, lp),
             Ev::Pets => if self.pets_welcome() { self.step_pets() } else { self.tick_pets() },
@@ -997,6 +1002,7 @@ impl App {
             self.dirty = true;
             self.hotkeys();
             self.touch_top();
+            self.stage_sync();
             for h in [Some(self.hwnd), self.glass.as_ref().map(|g| g.hwnd), self.corner].into_iter().flatten().chain(self.top_windows()) {
                 let _ = unsafe { ShowWindow(h, if on { SW_HIDE } else { SW_SHOWNOACTIVATE }) };
             }
@@ -1418,6 +1424,16 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             }
             return DefWindowProcW(h, msg, wp, lp);
         }
+        if class[..n] == *w!("DockitoEscena").as_wide() {
+            match msg {
+                WM_MOUSEMOVE => track_leave(h),
+                WM_MOUSELEAVE | WM_LBUTTONUP => {}
+                WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
+                _ => return DefWindowProcW(h, msg, wp, lp),
+            }
+            push(Ev::Stage(h, msg, lp));
+            return LRESULT(0);
+        }
         if class[..n] == *w!("DockitoEscritorio").as_wide() {
             match msg {
                 WM_MOUSEMOVE => track_leave(h),
@@ -1562,7 +1578,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), minute: 0, switch: None, keys: Default::default(), folders: Default::default(), finder: None,
+            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), minute: 0, switch: None, stage: None, keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
@@ -1614,7 +1630,7 @@ pub fn run() {
             }
             let dt = last.elapsed().as_secs_f32().min(0.05);
             last = Instant::now();
-            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_toast(dt) | app.step_volume(dt) | app.step_switch(dt) | app.step_slide();
+            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_toast(dt) | app.step_volume(dt) | app.step_switch(dt) | app.step_slide() | app.step_stage(dt);
             app.draw_top();
             app.draw_spot();
             app.draw_panel();
@@ -1624,6 +1640,7 @@ pub fn run() {
             app.draw_volume();
             app.draw_boards();
             app.draw_switch();
+            app.draw_stage();
             if app.dirty {
                 app.render();
             }
@@ -1639,6 +1656,7 @@ pub fn run() {
             }
         }
 
+        app.stage_end();
         app.uncalm();
         app.gadgets.save();
         app.live = Default::default();

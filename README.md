@@ -16,8 +16,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Sonido**: el altavoz de la barra superior trae el volumen y las salidas de audio, para pasar
   de los altavoces a los audífonos con un clic. En Ajustes > Mi PC > Sonido, más graves y volumen
   parejo con las mejoras del propio Windows, si el controlador de la salida las usa.
-- **Avisos de cristal**: los que llegan salen en una tarjeta de Dockito, arriba o abajo. Los que traen
-  botones o dónde responder se quedan como los de Windows. Respetan No molestar.
+- **Avisos de cristal**: los que llegan salen en una tarjeta de Dockito, arriba o abajo, y ahí mismo se
+  responde o se usan sus botones. Los que traen una foto grande, una lista o un avance quedan con los de Windows. Respetan No molestar.
 - **Configuración**: con Win + I, la de Windows en la ventana de Dockito: Wi-Fi, Bluetooth,
   sonido, brillo, fondo, modo oscuro, mouse… Escribe para buscar. Lo que Windows no deja
   cambiar desde fuera abre su página. Se apaga en Ajustes > Elementos.
@@ -68,6 +68,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   carpeta y el clic derecho abre el menú de Windows. `ordenar descargas` (o escritorio, o
   documentos) reparte los archivos sueltos en carpetas por tipo, después de preguntar;
   `deshacer` los devuelve. Son reglas, no IA: nada sale del computador.
+- **Organizador de apps**: como el Stage Manager del Mac. La app que usas queda en el centro y las demás
+  esperan en pequeño a un lado; clic para cambiar. Se enciende en Comportamiento.
 - **Alt + Tab**: una fila con un icono por app, y la pantalla se desliza, como en macOS. Flechas o mouse para
   elegir, Esc para cancelar. Alt + la tecla encima de Tab rota entre las ventanas de la
   misma app. En juegos y a pantalla completa queda el de Windows.

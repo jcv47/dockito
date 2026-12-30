@@ -107,6 +107,8 @@ pub struct Config {
     pub switch: bool,
     /// Al cambiar de app se desliza la pantalla entera.
     pub slide: bool,
+    /// La app que se usa, sola; las demás, en pequeño a un lado.
+    pub stage: bool,
     pub finder: bool,
     /// Configuración propia, o la de Windows.
     pub control: bool,
@@ -238,6 +240,7 @@ impl Default for Config {
             look: true,
             switch: true,
             slide: true,
+            stage: false,
             finder: true,
             control: true,
             accent: 0x0a84ff,
@@ -377,6 +380,7 @@ impl Config {
             "atajo_buscar" => flag(&mut self.search_key, v),
             "cambiar_apps" => flag(&mut self.switch, v),
             "deslizar_apps" => flag(&mut self.slide, v),
+            "organizador" => flag(&mut self.stage, v),
             "finder" => flag(&mut self.finder, v),
             "configuracion" => flag(&mut self.control, v),
             "acento" => self.accent = color(v).unwrap_or(self.accent),
@@ -538,6 +542,7 @@ impl Config {
              # Alt + Espacio abre la búsqueda\natajo_buscar = {}\n\
              # Espacio muestra el archivo elegido sin abrirlo\nvista_previa = {}\n\
              # Alt + Tab con una fila de iconos, como en macOS\ncambiar_apps = {}\ndeslizar_apps = {}\n\
+             # La app que usas en el centro y las demás en pequeño a un lado, como Stage Manager\norganizador = {}\n\
              # Las carpetas se abren en una ventana estilo Finder\nfinder = {}\n\
              # La Configuración de Windows, en la ventana de ajustes\nconfiguracion = {}\n\
              # Color de lo que está elegido o encendido\nacento = #{:06x}\n\n\
@@ -574,7 +579,7 @@ impl Config {
             self.size, self.zoom, self.spacing, self.theme, self.opacity, self.radius, self.margin,
             b(self.blur), b(self.auto_hide), b(self.reserve), b(self.hide_taskbar),
             b(self.labels), b(self.start), b(self.trash), b(self.clock), b(self.desktop),
-            self.effect, self.top, b(self.search_key), b(self.look), b(self.switch), b(self.slide), b(self.finder), b(self.control),
+            self.effect, self.top, b(self.search_key), b(self.look), b(self.switch), b(self.slide), b(self.stage), b(self.finder), b(self.control),
             self.accent, self.skin, self.skin_tint, b(self.plate),
             self.widgets.join(","), b(self.widgets_small), self.weather_place, self.weather_unit, self.pets.join(","), self.pet_size,
             self.boards.iter().map(|b| format!("{} {} {}", b.0, b.1, b.2)).collect::<Vec<_>>().join(", "), self.board_tint, self.clock_style, self.board_size,
