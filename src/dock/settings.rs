@@ -122,6 +122,13 @@ pub enum Do {
     /// Uno en movimiento, o un video por elegir.
     Live(String),
     LiveVideo,
+    /// De Optimizar: borra los temporales (y con `true` pone lo recomendado), vacía la papelera
+    /// y decide si una app abre con Windows.
+    Sweep(bool),
+    /// Pone o quita el icono de Dockito en las carpetas normales.
+    Folders(bool),
+    Bin,
+    Boot(usize),
     /// Vuelve a mostrar las novedades.
     Bulletin,
     /// Quita los retoques.
@@ -422,17 +429,18 @@ impl Ui<'_> {
             let n = t.chars().count();
             self.text(&t.chars().skip(n.saturating_sub(20)).collect::<String>(), 40.0, 92.0, 0.0, 12.5, 400, rgb);
         }
-        let (list, first, top, step) = if mine { (&SECTIONS[..], PC, 111.0, 33.6) } else { (&TABS[..], 0, 80.0, 34.5) };
+        let (list, first, top, step) = if mine { (&SECTIONS[..], PC, 109.0, 31.4f32) } else { (&TABS[..], 0, 80.0, 34.5) };
         let tab = if mine && !text.trim().is_empty() { usize::MAX } else { tab };
+        let h = step.min(34.0);
         for (i, &(name, glyph, rgb)) in list.iter().enumerate() {
             let (i, y) = (i + first, top + i as f32 * step);
-            let hot = self.zone(12.0, y, SIDE - 24.0, 34.0, Do::Tab(i));
+            let hot = self.zone(12.0, y, SIDE - 24.0, h, Do::Tab(i));
             if i == tab || hot {
-                self.fill(12.0, y, SIDE - 24.0, 34.0, 11.0, if i == tab { accent() } else { self.fg }, if i == tab { 1.0 } else { 0.08 });
+                self.fill(12.0, y, SIDE - 24.0, h, 11.0, if i == tab { accent() } else { self.fg }, if i == tab { 1.0 } else { 0.08 });
             }
-            self.fill(22.0, y + 6.0, 22.0, 22.0, 6.5, if i == tab { 0xffffff } else { rgb }, if i == tab { 0.25 } else { 1.0 });
-            self.text(glyph, 33.0, y + 17.0, 0.5, 12.5, 400, 0xffffff);
-            self.text(name[lang::en() as usize], 54.0, y + 17.0, 0.0, 14.0, 400, if i == tab { 0xffffff } else { self.fg });
+            self.fill(22.0, y + h / 2.0 - 11.0, 22.0, 22.0, 6.5, if i == tab { 0xffffff } else { rgb }, if i == tab { 0.25 } else { 1.0 });
+            self.text(glyph, 33.0, y + h / 2.0, 0.5, 12.5, 400, 0xffffff);
+            self.text(name[lang::en() as usize], 54.0, y + h / 2.0, 0.0, 14.0, 400, if i == tab { 0xffffff } else { self.fg });
         }
         if !mine {
             self.button(tr("Restablecer ajustes", "Reset Settings"), 20.0, H - 34.0, SIDE - 40.0, self.fg, Do::Reset);
@@ -715,10 +723,10 @@ impl Ui<'_> {
         }
     }
 
-    fn scrollbar(&mut self, top: f32, first: usize, total: usize) {
-        if total > VISIBLE {
-            let h = VISIBLE as f32 * ROW;
-            self.fill(W - 18.0, top + h * first as f32 / total as f32, 4.0, h * VISIBLE as f32 / total as f32, 2.0, self.fg, 0.35);
+    pub fn scrollbar(&mut self, top: f32, first: usize, total: usize, seen: usize) {
+        if total > seen {
+            let h = seen as f32 * ROW;
+            self.fill(W - 18.0, top + h * first as f32 / total as f32, 4.0, h * seen as f32 / total as f32, 2.0, self.fg, 0.35);
         }
     }
 
@@ -743,7 +751,7 @@ impl Ui<'_> {
             }
             self.y += ROW;
         }
-        self.scrollbar(top, first, all.len());
+        self.scrollbar(top, first, all.len(), VISIBLE);
         let sum = match all.len() {
             0 => String::new(),
             1 => format!("1 app, {}.", megas(all[0].mem)),
@@ -781,7 +789,7 @@ impl Ui<'_> {
             }
             self.y += ROW;
         }
-        self.scrollbar(top, first, total);
+        self.scrollbar(top, first, total, VISIBLE);
         self.text(tr("También puedes soltar apps o archivos en el dock, y arrastrar sus iconos para ordenarlos.", "You can also drop apps or files on the dock, and drag their icons to rearrange them."), SIDE + 24.0, H - 40.0, 0.0, 11.5, 400, self.dim());
         self.text(tr("Para una app de la Store: ábrela, clic derecho en su icono y “Mantener en el dock”.", "For a Store app: open it, right-click its icon and choose “Keep in Dock”."), SIDE + 24.0, H - 22.0, 0.0, 11.5, 400, self.dim());
     }
@@ -866,11 +874,11 @@ impl App {
         }
         let total = match (&s.pc, s.tab) {
             (_, WALL) => wall::rows(&s, &self.cfg) + 4,
-            (Some(p), _) => p.quick.state().outputs.as_ref().map_or(0, Vec::len),
+            (Some(p), _) => p.list().0,
             (_, BACK) => s.back.len(),
             _ => self.cfg.pins.len(),
         };
-        s.scroll = s.scroll.min(total.saturating_sub(if s.pc.is_some() { control::OUTPUTS } else { VISIBLE }));
+        s.scroll = s.scroll.min(total.saturating_sub(s.pc.as_ref().map_or(VISIBLE, |p| p.list().1)));
         let mut rows = vec![];
         if s.tab == APPS {
             // Los fijados están en `items` en el mismo orden que en la configuración.
@@ -1109,6 +1117,7 @@ impl App {
         let owner = self.settings.as_ref().map(|s| s.hwnd);
         match act {
             Do::Start => self.toggle_start(false),
+            Do::Sweep(_) | Do::Bin | Do::Boot(_) => self.run_tune(act),
             Do::Bulletin => self.open_bulletin(),
             Do::Notices => self.act(Act::Notices),
             Do::Close => self.settings_event(WM_CLOSE, WPARAM(0), LPARAM(0)),
@@ -1157,7 +1166,14 @@ impl App {
                 let v = if self.cfg.get(key) == "si" { "no" } else { "si" };
                 self.act(Act::Set(key, v.into()));
             }
-            Do::Pick(key, v) => self.act(Act::Set(key, v)),
+            Do::Pick(key, v) => {
+                let back = key == "iconos_windows" && v == "windows" && crate::theme::everywhere();
+                self.act(Act::Set(key, v));
+                if back {
+                    self.run_folders(false, owner);
+                }
+            }
+            Do::Folders(on) => self.run_folders(on, owner),
             Do::Keep => crate::desk::keep(),
             Do::PutBack => crate::desk::put_back(),
             Do::Day(_) => self.toggle_calendar(None),

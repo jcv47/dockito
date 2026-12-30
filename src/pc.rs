@@ -13,6 +13,8 @@ use windows::{
 
 const GAMES: PCWSTR = w!(r"Software\Microsoft\GameBar");
 
+const DVR: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\GameDVR");
+
 /// Lo que no cambia mientras la ventana está abierta.
 pub struct Facts {
     /// Nombre y foto del usuario; tardan un poco más.
@@ -84,6 +86,8 @@ pub fn get(key: &str) -> f32 {
         "pc_transparencia" => shell::dword(shell::PERSONALIZE, w!("EnableTransparency")).unwrap_or(1).min(1) as f32,
         "pc_animaciones" => shell::animations_enabled() as u8 as f32,
         "pc_juego" => shell::dword(GAMES, w!("AutoGameModeEnabled")).unwrap_or(1).min(1) as f32,
+        "pc_grabar" => shell::dword(DVR, w!("HistoricalCaptureEnabled")).unwrap_or(0).min(1) as f32,
+        "pc_sugerencias" => crate::tune::ads() as u8 as f32,
         "pc_raton" => ask(SPI_GETMOUSESPEED),
         "pc_rueda" => ask(SPI_GETWHEELSCROLLLINES).clamp(1.0, 20.0),
         "pc_zurdo" => (unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0) as u8 as f32,
@@ -101,6 +105,8 @@ pub fn set(key: &str, v: f32) {
             shell::recolor();
         }
         "pc_juego" => shell::set_dword(GAMES, w!("AutoGameModeEnabled"), on as u32),
+        "pc_grabar" => shell::set_dword(DVR, w!("HistoricalCaptureEnabled"), on as u32),
+        "pc_sugerencias" => crate::tune::set_ads(on),
         // En otro hilo: avisa a todas las ventanas, y alguna puede no responder.
         "pc_animaciones" => _ = std::thread::spawn(move || unsafe { SystemParametersInfoW(SPI_SETCLIENTAREAANIMATION, 0, Some(on as usize as *mut _), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE) }),
         "pc_raton" => put(SPI_SETMOUSESPEED, 0, v as usize),
