@@ -62,22 +62,9 @@ $sec = { param($i, $ms = 450) & $at 100 ([int](131 + 35.5 * $i)) $ms }
 $wini = { [X.K]::Down(0x5B); [X.K]::Tap(0x49); [X.K]::Up(0x5B); Start-Sleep 2 }
 $reg = { param($n) $q = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'; & $log "$n | oscuro $(1-$q.AppsUseLightTheme) transp $($q.EnableTransparency) juego $((Get-ItemProperty 'HKCU:\Software\Microsoft\GameBar' -ErrorAction SilentlyContinue).AutoGameModeEnabled) mouse $((Get-ItemProperty 'HKCU:\Control Panel\Mouse').MouseSensitivity) rueda $((Get-ItemProperty 'HKCU:\Control Panel\Desktop').WheelScrollLines) fondo $((Get-ItemProperty 'HKCU:\Control Panel\Desktop').WallPaper)" }
 foreach ($t in 'Performance Options','System Properties') { $q = [T]::FindWindow('#32770', $t); if ($q -ne $z) { [void][T]::PostMessage($q, 0x10, $z, $z); Start-Sleep 1 } }
-& $reg 'antes'
-& $sim 7; & $wini; & $mem 'Win+I'; & $shot 'c00'
-1..13 | % { & $sec $_; [T]::Save("c$('{0:d2}' -f $_)") }
-& $mem 'secciones'
-& $sec 3; $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + 460, $r.T + 300); [T]::Wheel(-120); [T]::Wheel(-120); Start-Sleep 1; [T]::Save('c-rueda')
-& $sec 2; & $at 700 92; $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + 440, $r.T + 140); [T]::Drag(60, 0); Start-Sleep 1; [T]::Save('c-mouse'); & $reg 'mouse mas rapido'; [X.K]::Tap(0x09)
-& $sec 10; & $at 600 92; & $reg 'juego cambiado'
-& $sec 5; & $at 600 276 1500; & $reg 'transparencia'; & $at 600 228 2500; & $reg 'oscuro cambiado'; [T]::Save('c-claro5'); & $sec 0; & $shot 'c-claro0'
-& $k 'panta' 700; [T]::Save('c-buscar'); & $k 'zzz' 500; [T]::Save('c-nada'); & $k '{ESC}' 500; & $mem 'tras Esc'; & $k 'fuentes' 500; & $k '{ENTER}' 4000; & $mem 'Enter en fuentes'; [T]::Save('c-fuentes')
-Stop-Process -Name SystemSettings -Force -ErrorAction SilentlyContinue
-& $wini; & $at 144 56 700; & $shot 'c-dockito'; & $tab 5; & $shot 'c-elementos'; & $tab 0; & $at 650 500 900; [T]::Save('c-ap')
-& $cierra; & $mem 'cerrada'
-Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`ntema = oscuro`nidioma = en`ncristal_ajustes = no" -Encoding utf8; Start-Sleep 3
-& $wini; & $shot 'c-en0'; & $sec 6; [T]::Save('c-en6'); & $sec 12; [T]::Save('c-en12'); & $cierra
-Remove-Item "$cfg\simula.txt"; & $wini; & $shot 'c-real'; & $cierra
-[T]::Move(5,500); Start-Process 'ms-settings:' ; Start-Sleep 4; & $mem 'ms-settings desde otra app'; Stop-Process -Name SystemSettings -Force -ErrorAction SilentlyContinue
-Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`ntema = oscuro`nidioma = es`nconfiguracion = no" -Encoding utf8; Start-Sleep 3
-& $wini; Start-Sleep 2; & $mem 'Win+I apagado'
-& $mem 'final'
+& $sim 3
+[X.K]::Down(0x12); [X.K]::Tap(0x20); [X.K]::Up(0x12); Start-Sleep 2; & $k 'settings' 2500; [T]::Save('d-busca'); & $k '{ENTER}' 3000; & $mem 'desde la busqueda'; [T]::Save('d-abre'); & $cierra
+[X.K]::Tap(0x5B); Start-Sleep 2; & $k 'settings' 2500; & $k '{ENTER}' 3000; & $mem 'desde el menu Inicio'
+& $sec 3; & $at 460 286 800; $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + 520, $r.T + 92); [T]::Drag(80, 0); Start-Sleep 1; [T]::Save('d-sonido'); & $at 600 140 800; [T]::Save('d-mudo')
+& $sec 0; & $at 34 166 10; [X.K]::Tap(0x1B); Start-Sleep 1; & $log "Esc la cierra: $((& $win) -eq $z)"
+& $wini; & $sec 0; & $at 252 166 800; [T]::Save('d-wifi'); & $cierra; & $mem 'final'
