@@ -51,6 +51,8 @@ const WM_QUICK: u32 = WM_APP + 6;
 const WM_NEWS: u32 = WM_APP + 7;
 /// El aviso a la vista cambió o se fue.
 const WM_TOAST: u32 = WM_APP + 9;
+/// Llegó el historial de Windows + V (ver `tray`).
+const WM_CLIPS: u32 = WM_APP + 10;
 /// Cambiaron los iconos de Windows.
 pub const WM_ICONS: u32 = WM_APP + 8;
 
@@ -67,6 +69,7 @@ enum Ev {
     Tick,
     /// Alguien copió algo, o soltó archivos en el notch.
     Copied,
+    Clips,
     Shelf(Vec<String>),
     Fullscreen(bool),
     Relayout,
@@ -874,6 +877,7 @@ impl App {
             }
             Ev::Windows => self.refresh(),
             Ev::Copied => self.tray_copied(),
+            Ev::Clips => self.tray_history(),
             Ev::Shelf(files) => self.tray_drop(files),
             Ev::Opened(h) if self.cfg.finder => finder::take(h),
             Ev::Opened(_) => {}
@@ -1521,6 +1525,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             WM_TOAST => push(Ev::ToastNews),
             WM_FOUND => push(Ev::Spot(msg, wp, lp)),
             WM_CLIPBOARDUPDATE => push(Ev::Copied),
+            WM_CLIPS => push(Ev::Clips),
             WM_NEWS => push(Ev::News([NIN_BALLOONUSERCLICK, WM_LBUTTONUP].contains(&(lp.0 as u32 & 0xffff)))),
             WM_APPBAR if wp.0 as u32 == ABN_FULLSCREENAPP => push(Ev::Fullscreen(lp.0 != 0)),
             // Al apagar no hay más bucle de mensajes: se restaura aquí mismo.
@@ -1558,6 +1563,10 @@ pub fn run() {
         match std::env::args().nth(1).as_deref() {
             Some("--finder") => return finder::run(),
             Some("--video") => return cinema::run(std::env::args().nth(2)),
+            Some("--escenas") => {
+                let _ = crate::live::shots(&std::env::args().skip(2).collect::<Vec<_>>());
+                return;
+            }
             Some("--fondo") => return crate::live::run(std::env::args().nth(2).as_deref()),
             Some("--restaurar") => return shell::restore_taskbar(),
             Some("--desinstalar") => return install::uninstall(),

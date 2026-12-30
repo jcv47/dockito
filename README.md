@@ -7,7 +7,7 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Clic central**: ventana nueva.
 - **Clic derecho**: ventanas de la app, fijar/quitar y **Ajustes…**
 - **Esquina inferior derecha**: mostrar el escritorio.
-- **Barra superior**: inicio, app activa, Wi-Fi, ajustes rápidos y reloj. El notch del
+- **Barra superior**: inicio, app activa, Wi-Fi, ajustes, controles rápidos y reloj. El notch del
   centro muestra lo que suena; al pasar el mouse crece con los controles y el volumen, que
   también cambia con la rueda. Trae pestañas: historial del portapapeles (solo en memoria, y sin
   lo que un gestor marca como contraseña), bandeja para dejar archivos y arrastrarlos a otra app,
@@ -62,8 +62,12 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   ajustan, y la propia ventana de ajustes los usa.
 - **Vista previa**: Espacio sobre un archivo, en Finder, el escritorio o el Explorador, lo
   muestra sin abrirlo: imágenes, PDF, texto, video, música y lo que tu Office permita.
+- **Espacio**: en qué se va el disco, archivos duplicados o de nombre parecido, los más pesados y
+  las apps. Solo mira tus carpetas personales, y lo que borras va a la Papelera.
 - **Reproductor de video** con controles de cristal que se esconden solos: velocidad, siempre
   visible y pantalla completa. Se elige con clic derecho > Abrir con > Dockito.
+  En sus tres puntos se edita: recortar, girar, quitar el sonido (siempre en una copia) o guardar un
+  cuadro como foto.
 - **Lupa** de la barra superior o **Alt + Espacio**: busca apps y archivos, hace cuentas
   y, si no hay nada, busca en la web. Flechas y Enter para abrir, Esc para cerrar.
 - **Archivos**: en la misma búsqueda, `pdf de ayer`, `videos más grandes en descargas`,

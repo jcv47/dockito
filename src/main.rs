@@ -22,6 +22,8 @@ mod dock;
 #[cfg(windows)]
 mod find;
 #[cfg(windows)]
+mod film;
+#[cfg(windows)]
 mod glass;
 #[cfg(windows)]
 mod install;
@@ -35,6 +37,8 @@ mod query;
 mod pc;
 #[cfg(windows)]
 mod quick;
+#[cfg(windows)]
+mod space;
 #[cfg(windows)]
 mod shell;
 #[cfg(windows)]

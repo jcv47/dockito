@@ -236,7 +236,8 @@ fn moves(p: &Photo) -> Photo {
 }
 
 impl Scene {
-    fn new(hwnd: HWND, w: i32, h: i32, name: &str, colors: &[u32], photo: Option<Photo>) -> Result<Self> {
+    /// `whole`: a toda resolución aunque dibuje el procesador; es para un solo cuadro.
+    fn new(hwnd: HWND, w: i32, h: i32, name: &str, colors: &[u32], photo: Option<Photo>, whole: bool) -> Result<Self> {
         let (body, part) = scene(name);
         let code = format!("{HEAD}{body}{TAIL}");
         let create: Create = api(w!("d3d11.dll"), s!("D3D11CreateDeviceAndSwapChain"))?;
@@ -258,7 +259,10 @@ impl Scene {
                 create(std::ptr::null_mut(), kind, HMODULE::default(), 0, std::ptr::null(), 0, D3D11_SDK_VERSION, &desc(w, h), &mut swap, &mut dev, std::ptr::null_mut(), &mut ctx).ok().map(|_| (w, h))
             };
             // Sin tarjeta gráfica (una máquina virtual) dibuja el procesador: mucho más pequeño.
-            let (w, h) = if painted_by_cpu() { start(D3D_DRIVER_TYPE_WARP, if photo.is_some() { 2 } else { part.max(2) * 2 })? } else { start(D3D_DRIVER_TYPE_HARDWARE, part)? };
+            let (small, part) = if whole { (1, 1) } else { (if photo.is_some() { 2 } else { part.max(2) * 2 }, part) };
+            let gpu = if painted_by_cpu() { Err(E_FAIL.into()) } else { start(D3D_DRIVER_TYPE_HARDWARE, part) };
+            // O si la tarjeta no pudo.
+            let (w, h) = gpu.or_else(|_| start(D3D_DRIVER_TYPE_WARP, small))?;
             let (Some(swap), Some(dev), Some(ctx)) = (swap, dev, ctx) else { return Err(E_FAIL.into()) };
             let (vs, ps) = (build(&code, s!("vs"), s!("vs_4_0"))?, build(&code, s!("ps"), s!("ps_4_0"))?);
             let (mut v, mut p, mut push, mut view) = (None, None, None, None);
@@ -289,13 +293,36 @@ impl Scene {
         }
     }
 
-    fn draw(&self, t: f32, z: f32, mouse: [f32; 2], every: u32) -> bool {
+    /// Lo dibujado, para guardarlo.
+    fn copy(&self) -> Result<Photo> {
+        unsafe {
+            let back: ID3D11Texture2D = self.swap.GetBuffer(0)?;
+            let (dev, mut desc, mut tex) = (back.GetDevice()?, D3D11_TEXTURE2D_DESC::default(), None);
+            back.GetDesc(&mut desc);
+            (desc.Usage, desc.BindFlags, desc.CPUAccessFlags, desc.MiscFlags) = (D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0 as u32, 0);
+            dev.CreateTexture2D(&desc, None, Some(&mut tex))?;
+            let tex = tex.ok_or_else(|| Error::from(E_FAIL))?;
+            self.ctx.CopyResource(&tex, &back);
+            let mut map = D3D11_MAPPED_SUBRESOURCE::default();
+            self.ctx.Map(&tex, 0, D3D11_MAP_READ, 0, Some(&mut map))?;
+            let (w, h) = self.size;
+            let px: Vec<u32> = (0..h as usize).flat_map(|y| std::slice::from_raw_parts(map.pData.cast::<u8>().add(y * map.RowPitch as usize).cast::<u32>(), w as usize)).map(|c| c & 0xffffff).collect();
+            self.ctx.Unmap(&tex, 0);
+            Ok(Photo::new(&px, w, h, (0.0, 0.0), 1))
+        }
+    }
+
+    fn paint(&self, t: f32, z: f32, mouse: [f32; 2]) {
         let push = Push { size: [self.size.0 as f32, self.size.1 as f32], t, z, mouse, y: self.part, colors: self.colors };
         unsafe {
             self.ctx.UpdateSubresource(&self.push, 0, None, (&raw const push).cast(), 0, 0);
             self.ctx.Draw(3, 0);
-            self.swap.Present(every, DXGI_PRESENT(0)).is_ok()
         }
+    }
+
+    fn draw(&self, t: f32, z: f32, mouse: [f32; 2], every: u32) -> bool {
+        self.paint(t, z, mouse);
+        unsafe { self.swap.Present(every, DXGI_PRESENT(0)) }.is_ok()
     }
 }
 
@@ -306,7 +333,8 @@ struct Ears(isize);
 impl IMFMediaEngineNotify_Impl for Ears_Impl {
     fn EventNotify(&self, event: u32, _: usize, _: u32) -> Result<()> {
         let msg = match MF_MEDIA_ENGINE_EVENT(event as i32) {
-            MF_MEDIA_ENGINE_EVENT_LOADEDMETADATA => WM_READY,
+            // Con el primer cuadro otra vez: antes de él, a veces no hace caso de la medida.
+            MF_MEDIA_ENGINE_EVENT_LOADEDMETADATA | MF_MEDIA_ENGINE_EVENT_FIRSTFRAMEREADY => WM_READY,
             MF_MEDIA_ENGINE_EVENT_ERROR => WM_BAD,
             _ => return Ok(()),
         };
@@ -440,7 +468,7 @@ fn hidden(all: &[RECT]) -> Vec<bool> {
     s.1
 }
 
-fn unplugged() -> bool {
+pub fn unplugged() -> bool {
     let mut p = SYSTEM_POWER_STATUS::default();
     unsafe { GetSystemPowerStatus(&mut p) }.is_ok() && p.ACLineStatus == 0
 }
@@ -454,6 +482,8 @@ struct Screen {
     area: RECT,
     show: Show,
     asleep: bool,
+    /// Ya se vio algo: antes de eso no descansa, o se quedaría vacío.
+    seen: bool,
 }
 
 thread_local!(static LEAVE: Cell<Option<i32>> = const { Cell::new(None) });
@@ -470,6 +500,21 @@ extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         _ => return unsafe { DefWindowProcW(h, msg, wp, lp) },
     }
     LRESULT(0)
+}
+
+/// `--escenas <carpeta> <ancho> <alto> [cuál]`: un cuadro de cada escena, para las muestras y
+/// para la imagen quieta. En su proceso, para que el dock no cargue la tarjeta gráfica.
+pub fn shots(args: &[String]) -> Result<()> {
+    let [dir, w, h, which @ ..] = args else { return Err(E_INVALIDARG.into()) };
+    let (w, h) = (w.parse().unwrap_or(1), h.parse().unwrap_or(1));
+    let hwnd = unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), None, WS_POPUP, 0, 0, w, h, None, None, None, None)? };
+    for (i, spec) in config::LIVE.iter().map(|l| l.2).enumerate().filter(|(_, s)| which.is_empty() || which[0] == *s) {
+        let (name, colors) = config::live(spec).ok_or_else(|| Error::from(E_INVALIDARG))?;
+        let s = Scene::new(hwnd, w, h, name, &colors, None, true)?;
+        s.paint(40.0, 1.0, [0.0; 2]);
+        std::fs::write(std::path::Path::new(dir).join(format!("{i}.bmp")), s.copy()?.bmp()).map_err(|_| Error::from(E_FAIL))?;
+    }
+    Ok(())
 }
 
 /// `--fondo <ventana del dock>`. Lo que hay que mostrar está en la configuración.
@@ -511,14 +556,14 @@ fn show(dock: HWND, cfg: &Config) -> Result<i32> {
                 (Some(name), _) => {
                     // La borraron o no se puede leer: queda la quieta.
                     let Some(photo) = wall::photo(cfg, w, h) else { return Ok(UNREADABLE) };
-                    Show::Scene(Scene::new(hwnd, w, h, name, &[0], Some(photo))?)
+                    Show::Scene(Scene::new(hwnd, w, h, name, &[0], Some(photo), false)?)
                 }
-                (_, Some((name, colors))) => Show::Scene(Scene::new(hwnd, w, h, name, &colors, None)?),
+                (_, Some((name, colors))) => Show::Scene(Scene::new(hwnd, w, h, name, &colors, None, false)?),
                 _ => Show::Video(video(hwnd, &cfg.live, cfg.live_speed as f64)?),
             };
             // Justo debajo de los iconos y encima del fondo quieto.
             let _ = SetWindowPos(hwnd, under, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-            all.push(Screen { area: *area, show, asleep: false });
+            all.push(Screen { area: *area, show, asleep: false, seen: false });
         }
         let hz = GetDeviceCaps(GetDC(None).into(), VREFRESH).max(30) as f32;
         let every = (hz / cfg.live_fps).round().clamp(1.0, 4.0) as u32;
@@ -559,7 +604,10 @@ fn show(dock: HWND, cfg: &Config) -> Result<i32> {
                 }
                 let rest = cfg.live_battery && unplugged();
                 for (s, hid) in all.iter_mut().zip(hidden(&areas)) {
-                    let asleep = hid || rest;
+                    if let Show::Video(e) = &s.show {
+                        s.seen |= e.GetCurrentTime() > 0.0;
+                    }
+                    let asleep = s.seen && (hid || rest);
                     if asleep != s.asleep {
                         s.asleep = asleep;
                         if let Show::Video(e) = &s.show {
@@ -584,7 +632,7 @@ fn show(dock: HWND, cfg: &Config) -> Result<i32> {
             let mut p = POINT::default();
             let _ = GetCursorPos(&mut p);
             let mut first = true;
-            for s in &all {
+            for s in &mut all {
                 let Show::Scene(d) = &s.show else { continue };
                 if s.asleep {
                     continue;
@@ -599,7 +647,7 @@ fn show(dock: HWND, cfg: &Config) -> Result<i32> {
                 if !d.draw(t, z, mouse, if first { every } else { 0 }) {
                     return Ok(0);
                 }
-                first = false;
+                (first, s.seen) = (false, true);
             }
             // Con la pantalla apagada no hay a quién esperar.
             if now.elapsed() < frame / 2 {

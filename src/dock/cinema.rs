@@ -3,7 +3,7 @@
 //! lee lo mismo que él. Vive en su propio proceso: el dock no carga con nada.
 
 use super::{settings::*, top::{loud, Pane}, *};
-use crate::live::{engine, WM_BAD, WM_READY};
+use crate::{film::{Edit, Job, Now}, live::{engine, WM_BAD, WM_READY}};
 use windows::Win32::{
     Graphics::{Dwm::DwmExtendFrameIntoClientArea, Gdi::*},
     Media::MediaFoundation::*,
@@ -15,10 +15,32 @@ pub const TYPES: [&str; 10] = ["mp4", "m4v", "mov", "mkv", "webm", "avi", "wmv",
 const BAR: (f32, f32) = (620.0, 84.0);
 const HEAD: (f32, f32) = (460.0, 38.0);
 const EDGE: f32 = 16.0;
+/// De qué tan lejos se agarra una punta.
+const GRIP: f32 = 14.0;
 /// Sin mover el mouse este rato, los controles se van.
 const REST: Duration = Duration::from_millis(2400);
 const SPEEDS: [f64; 6] = [1.0, 1.25, 1.5, 2.0, 0.5, 0.75];
 const WHITE: u32 = 0xf5f5f7;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Cut {
+    Menu,
+    Mute,
+    Turn,
+    Cancel,
+    Save,
+    /// La barrita con las dos puntas.
+    Ends,
+}
+
+/// Lo que se arrastra.
+#[derive(Clone, Copy, PartialEq)]
+enum Grip {
+    Time,
+    Volume,
+    From,
+    To,
+}
 
 thread_local! {
     static CINEMA: RefCell<Option<Cinema>> = const { RefCell::new(None) };
@@ -27,6 +49,8 @@ thread_local! {
 
 struct Cinema {
     hwnd: HWND,
+    /// Donde se ve el video. Aparte y a su medida: Windows siempre llena la ventana entera, y lo estiraría.
+    screen: HWND,
     film: Option<IMFMediaEngineEx>,
     path: String,
     cfg: Config,
@@ -40,8 +64,11 @@ struct Cinema {
     moved: Instant,
     mouse: POINT,
     press: Option<POINT>,
-    /// Qué barrita se arrastra: `true` es la del tiempo.
-    slide: Option<(bool, Rect)>,
+    slide: Option<(Grip, Rect)>,
+    edit: Option<Edit>,
+    job: Option<Job>,
+    /// Lo que se contesta, un momento, en lugar del nombre.
+    said: Option<(String, Instant)>,
     speed: usize,
     pinned: bool,
     /// Cómo estaba antes de llenar la pantalla.
@@ -92,8 +119,10 @@ fn open(path: String) -> Option<()> {
         RegisterClassW(&WNDCLASSW { style: CS_DBLCLKS, lpfnWndProc: Some(proc), hInstance: inst, lpszClassName: class, hIcon: icon, hbrBackground: HBRUSH(GetStockObject(BLACK_BRUSH).0), hCursor: LoadCursorW(None, IDC_ARROW).ok()?, ..Default::default() });
         // Registrada aquí primero: sus mensajes llegan a esta ventana y no a los del dock.
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst, lpszClassName: w!("DockitoMando"), hCursor: LoadCursorW(None, IDC_ARROW).ok()?, ..Default::default() });
+        RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(screen), hInstance: inst, lpszClassName: w!("DockitoPantalla"), ..Default::default() });
         let hwnd = CreateWindowExW(WS_EX_ACCEPTFILES, class, w!("Dockito"), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 960, 560, None, None, Some(inst), None).ok()?;
         let _ = DwmExtendFrameIntoClientArea(hwnd, &MARGINS { cyTopHeight: 1, ..Default::default() });
+        let screen = CreateWindowExW(WINDOW_EX_STYLE(0), w!("DockitoPantalla"), None, WS_CHILD | WS_VISIBLE, 0, 0, 1, 1, Some(hwnd), None, Some(inst), None).ok()?;
         let s = GetDpiForWindow(hwnd).max(96) as f32 / 96.0;
         let bar = Pane::new(w!("DockitoMando"), BAR.0 * s, BAR.1 * s)?;
         let head = Pane::new(w!("DockitoMando"), HEAD.0 * s, HEAD.1 * s)?;
@@ -106,7 +135,7 @@ fn open(path: String) -> Option<()> {
             let _ = SetWindowPos(h, Some(HWND_NOTOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
         let mut c = Cinema {
-            hwnd, film: None, path: String::new(), cfg, s, texts: Texts::new(), bar, head, glass, alpha: 0.0, moved: Instant::now(), mouse: POINT::default(), press: None, slide: None, speed: 0,
+            hwnd, screen, film: None, path: String::new(), cfg, s, texts: Texts::new(), bar, head, glass, alpha: 0.0, moved: Instant::now(), mouse: POINT::default(), press: None, slide: None, edit: None, job: None, said: None, speed: 0,
             pinned: false, full: None, bad: false, shown: false, awake: false,
         };
         c.play(path);
@@ -185,16 +214,34 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
     }
 }
 
+unsafe extern "system" fn screen(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    unsafe {
+        match msg {
+            // El mouse es asunto de la ventana.
+            WM_NCHITTEST => LRESULT(HTTRANSPARENT as isize),
+            WM_READY | WM_BAD => {
+                let _ = GetParent(h).and_then(|p| PostMessageW(Some(p), msg, wp, lp));
+                LRESULT(0)
+            }
+            _ => DefWindowProcW(h, msg, wp, lp),
+        }
+    }
+}
+
 fn hidden() -> bool {
     CINEMA.with(|c| c.try_borrow().is_ok_and(|c| c.as_ref().is_some_and(|c| c.alpha == 0.0)))
 }
 
 impl Cinema {
     fn play(&mut self, path: String) {
+        if let Some(e) = self.film.take() {
+            let _ = unsafe { e.Shutdown() };
+        }
+        self.speed = 0;
         let name = PathBuf::from(&path).file_stem().map_or(path.clone(), |n| n.to_string_lossy().into_owned());
         unsafe {
             let _ = SetWindowTextW(self.hwnd, PCWSTR(wide(&name).as_ptr()));
-            self.film = engine(self.hwnd, false).and_then(|e| {
+            self.film = engine(self.screen, false).and_then(|e| {
                 e.SetSource(&BSTR::from(&*path))?;
                 e.Play()?;
                 Ok(e)
@@ -229,7 +276,7 @@ impl Cinema {
     /// Del tamaño del video, sin pasarse de la pantalla.
     fn appear(&mut self) {
         if std::mem::replace(&mut self.shown, true) {
-            return;
+            return self.stretch();
         }
         unsafe {
             let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
@@ -241,12 +288,15 @@ impl Cinema {
                 (w, h) = (640.0 * self.s, 360.0 * self.s);
             }
             let k = (aw * 0.8 / w).min(ah * 0.8 / h).min(1.0).max(460.0 * self.s / w);
-            let (mut out, mut c) = (RECT::default(), RECT::default());
-            let _ = GetWindowRect(self.hwnd, &mut out);
-            let _ = GetClientRect(self.hwnd, &mut c);
-            // Más los bordes invisibles.
-            let (w, h) = ((w * k) as i32 + (out.right - out.left) - c.right, (h * k) as i32 + (out.bottom - out.top) - c.bottom);
-            let _ = SetWindowPos(self.hwnd, None, a.left + (aw as i32 - w) / 2, a.top + (ah as i32 - h) / 2, w, h, SWP_NOZORDER);
+            // Dos veces: hasta la primera, Windows aún le cuenta la barra de título.
+            for _ in 0..2 {
+                let (mut out, mut c) = (RECT::default(), RECT::default());
+                let _ = GetWindowRect(self.hwnd, &mut out);
+                let _ = GetClientRect(self.hwnd, &mut c);
+                // Más los bordes invisibles.
+                let (w, h) = ((w * k).round() as i32 + (out.right - out.left) - c.right, (h * k).round() as i32 + (out.bottom - out.top) - c.bottom);
+                let _ = SetWindowPos(self.hwnd, None, a.left + (aw as i32 - w) / 2, a.top + (ah as i32 - h) / 2, w, h, SWP_NOZORDER);
+            }
             let _ = ShowWindow(self.hwnd, SW_SHOWNORMAL);
             shell::focus(self.hwnd);
         }
@@ -259,8 +309,11 @@ impl Cinema {
         let size = self.client();
         if let Some(e) = &self.film {
             let r = fit(self.native(), size);
-            let to = RECT { left: r.x as i32, top: r.y as i32, right: (r.x + r.w).round() as i32, bottom: (r.y + r.h).round() as i32 };
-            let _ = unsafe { e.UpdateVideoStream(None, Some(&to), Some(&MFARGB { rgbAlpha: 255, ..Default::default() })) };
+            let (w, h) = (r.w.round() as i32, r.h.round() as i32);
+            unsafe {
+                let _ = SetWindowPos(self.screen, None, r.x as i32, r.y as i32, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+                let _ = e.UpdateVideoStream(None, Some(&RECT { left: 0, top: 0, right: w, bottom: h }), Some(&MFARGB { rgbAlpha: 255, ..Default::default() }));
+            }
         }
         (self.bar.dirty, self.head.dirty) = (true, true);
     }
@@ -342,15 +395,130 @@ impl Cinema {
                 let path = wide(&self.path);
                 let _ = unsafe { SHOpenWithDialog(Some(self.hwnd), &OPENASINFO { pcszFile: PCWSTR(path.as_ptr()), pcszClass: PCWSTR::null(), oaifInFlags: OAIF_EXEC }) };
             },
+            Do::Cut(c) => self.cut(c),
             _ => {}
         }
         self.wake();
     }
 
+    fn say(&mut self, t: String) {
+        self.said = Some((t, Instant::now()));
+        self.head.dirty = true;
+        self.wake();
+    }
+
+    fn hush(&self, on: bool) {
+        let _ = self.film.as_ref().map(|e| unsafe { e.SetMuted(on) });
+    }
+
+    fn cut(&mut self, act: Cut) {
+        let (now, all) = self.time();
+        match act {
+            Cut::Menu => self.menu(),
+            Cut::Cancel => {
+                // Si está guardando, eso es lo que se cancela.
+                if self.job.take().is_none() {
+                    self.edit = None;
+                    self.hush(false);
+                }
+            }
+            // Mientras se guarda no se cambia nada.
+            _ if self.job.is_some() => {}
+            Cut::Mute => {
+                let on = self.edit.as_mut().is_some_and(|e| { e.mute = !e.mute; e.mute });
+                self.hush(on);
+            }
+            Cut::Turn => _ = self.edit.as_mut().map(|e| e.turn = (e.turn + 1) % 4),
+            Cut::Save => match self.edit {
+                Some(e) if e.same(all) => self.say(tr("No hay cambios que guardar", "There are no changes to save").into()),
+                Some(e) => {
+                    let _ = self.film.as_ref().map(|f| unsafe { f.Pause() });
+                    self.job = Some(Job::save(self.path.clone(), e));
+                }
+                None => {}
+            },
+            Cut::Ends => self.jump(now),
+        }
+    }
+
+    fn menu(&mut self) {
+        let (ready, native, (now, all)) = (self.film.is_some() && !self.bad && self.job.is_none() && self.time().1 > 0.0, self.native(), self.time());
+        let speed = SPEEDS[(self.speed + 1) % SPEEDS.len()];
+        let list = [
+            (ready, tr("Editar video…", "Edit Video…").to_string()), (ready, tr("Guardar este cuadro como foto", "Save This Frame as a Photo").into()), (true, String::new()),
+            (ready, say!("Velocidad: {}×", "Speed: {}×", speed)), (true, if self.pinned { tr("No dejar siempre encima", "Don't Keep on Top") } else { tr("Siempre encima", "Keep on Top") }.into()), (true, String::new()),
+            (true, tr("Mostrar en su carpeta", "Show in Folder").into()), (true, tr("Abrir con otra app…", "Open with Another App…").into()),
+        ];
+        let id = unsafe {
+            let Ok(m) = CreatePopupMenu() else { return };
+            for (i, (on, t)) in list.iter().enumerate() {
+                let kind = if t.is_empty() { MF_SEPARATOR } else if *on { MF_STRING } else { MF_STRING | MF_GRAYED };
+                let _ = AppendMenuW(m, kind, i + 1, PCWSTR(wide(t).as_ptr()));
+            }
+            let id = pop::track(m, self.hwnd, None);
+            let _ = DestroyMenu(m);
+            id
+        };
+        match id {
+            1 => self.edit = Some(Edit { to: all, ..Default::default() }),
+            2 => self.job = Some(Job::picture(self.path.clone(), now, (native.0 as i32, native.1 as i32))),
+            4 => self.click(Do::Go),
+            5 => self.click(Do::Keep),
+            7 => shell::open("explorer.exe", &format!("/select,\"{}\"", self.path)),
+            8 => self.click(Do::Files),
+            _ => {}
+        }
+    }
+
+    /// Cómo va lo que se está guardando, y al llegar al final, de vuelta al principio.
+    fn follow(&mut self) {
+        match self.job.as_ref().map(|j| j.now()) {
+            None => {}
+            Some(Now::Working(_)) => return self.wake(),
+            Some(end) => {
+                self.job = None;
+                let name = |p: &str| std::path::Path::new(p).file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
+                match end {
+                    Now::Done(p) => {
+                        self.say(say!("Guardado: {}", "Saved: {}", name(&p)));
+                        // Se queda viendo lo que hizo.
+                        if self.edit.take().is_some() {
+                            // La ventana, a la medida del nuevo.
+                            self.shown = self.full.is_some();
+                            self.play(p);
+                        }
+                    }
+                    _ => self.say(tr("Windows no pudo con este video", "Windows could not do it with this video").into()),
+                }
+            }
+        }
+        if let (Some(e), None) = (self.edit, self.slide) && !self.paused() && self.time().0 >= e.to - 0.03 {
+            let _ = self.film.as_ref().map(|f| unsafe { f.SetCurrentTime(e.from) });
+        }
+    }
+
     fn slide_to(&mut self, x: f32) {
-        let Some((time, r)) = self.slide else { return };
-        let k = ((x - r.x) / r.w).clamp(0.0, 1.0) as f64;
-        if time { self.jump(k * self.time().1) } else { self.volume(k) }
+        let Some((grip, r)) = self.slide else { return };
+        let (k, all) = (((x - r.x) / r.w).clamp(0.0, 1.0) as f64, self.time().1);
+        match (grip, &mut self.edit) {
+            (Grip::Time, None) => self.jump(k * all),
+            (Grip::Time, Some(e)) => { let t = (k * all).clamp(e.from, e.to); self.jump(t) }
+            (Grip::Volume, _) => self.volume(k),
+            (_, Some(e)) => {
+                e.pull(grip == Grip::From, k * all, all);
+                // Se ve el cuadro donde va a quedar el corte.
+                let t = if grip == Grip::From { e.from } else { e.to - 0.05 };
+                self.jump(t);
+            }
+            _ => {}
+        }
+    }
+
+    /// De la barrita con dos puntas, la que quedó más cerca del mouse; si ninguna, el tiempo.
+    fn nearest(&self, x: f32, r: Rect) -> Grip {
+        let (Some(e), all) = (self.edit, self.time().1.max(0.01)) else { return Grip::Time };
+        let [a, b] = [e.from, e.to].map(|t| (x - r.x - r.w * (t / all) as f32).abs());
+        if a.min(b) > GRIP * self.s { Grip::Time } else if a < b { Grip::From } else { Grip::To }
     }
 
     fn handle(&mut self, h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) {
@@ -401,7 +569,10 @@ impl Cinema {
             }
             WM_LBUTTONDBLCLK => self.fill_screen(),
             WM_LBUTTONDOWN if h == self.bar.hwnd => {
-                let grab = match self.bar.hit() { Some((r, Do::Seek)) => Some((true, r)), Some((r, Do::Volume)) => Some((false, r)), _ => None };
+                let grab = match self.bar.hit() { Some((r, Do::Seek)) => Some((Grip::Time, r)), Some((r, Do::Volume)) => Some((Grip::Volume, r)), Some((r, Do::Cut(Cut::Ends))) if self.job.is_none() => {
+                        let r = Rect { x: r.x + GRIP * self.s, w: r.w - 2.0 * GRIP * self.s, ..r };
+                        Some((self.nearest(self.bar.mouse.0, r), r))
+                    } _ => None };
                 if grab.is_some() {
                     self.slide = grab;
                     unsafe { SetCapture(h) };
@@ -425,6 +596,7 @@ impl Cinema {
                 VK_DOWN => self.louder(-0.05),
                 VK_M => self.click(Do::Mute),
                 VK_F | VK_F11 | VK_RETURN => self.fill_screen(),
+                VK_ESCAPE if self.edit.is_some() => self.cut(Cut::Cancel),
                 VK_ESCAPE if self.full.is_some() => self.fill_screen(),
                 VK_ESCAPE => self.click(Do::Close),
                 _ => {}
@@ -440,6 +612,7 @@ impl Cinema {
 
     /// Cada cuadro: los controles aparecen o se van, y el tiempo corre.
     fn step(&mut self) {
+        self.follow();
         let paused = self.paused();
         if self.awake == paused {
             self.awake = !paused;
@@ -450,7 +623,7 @@ impl Cinema {
             return;
         }
         let over = self.bar.mouse.0 >= 0.0 || self.head.mouse.0 >= 0.0;
-        let goal = if paused || over || self.slide.is_some() || self.bad || self.moved.elapsed() < REST { 1.0 } else { 0.0f32 };
+        let goal = if paused || over || self.edit.is_some() || self.slide.is_some() || self.bad || self.moved.elapsed() < REST { 1.0 } else { 0.0f32 };
         if self.alpha != goal {
             self.alpha = if goal > self.alpha { (self.alpha + 0.12).min(1.0) } else { (self.alpha - 0.08).max(0.0) };
             for g in &self.glass {
@@ -483,13 +656,18 @@ impl Cinema {
         let bar = Rect { x: o.x as f32 + (size.0 - w * s) / 2.0, y: o.y as f32 + size.1 - (BAR.1 + EDGE) * s, w: w * s, h: BAR.1 * s };
         let mut buf = [0u16; 200];
         let n = unsafe { GetWindowTextW(self.hwnd, &mut buf) } as usize;
-        let name = String::from_utf16_lossy(&buf[..n]);
+        if self.said.as_ref().is_some_and(|s| s.1.elapsed() > Duration::from_secs(5)) {
+            self.said = None;
+        }
+        let name = self.said.as_ref().map_or_else(|| String::from_utf16_lossy(&buf[..n]), |s| s.0.clone());
         let long = self.texts.entry((name.clone(), (13.0 * s) as u32, 600)).or_insert_with(|| Rc::new(shell::text(&[(&name, 13.0 * s, 600)]))).w as f32 / s;
         let hw = (long + 100.0).min(HEAD.0).min(size.0 / s - 2.0 * EDGE);
         let head = Rect { x: o.x as f32 + EDGE * s, y: o.y as f32 + EDGE * s, w: hw * s, h: HEAD.1 * s };
         let (now, all) = self.time();
         let v = self.film.as_ref().map_or((0.0, true), |e| unsafe { (e.GetVolume() as f32, e.GetMuted().as_bool()) });
         let (paused, speed, pinned, full, bad, film, glazed) = (self.paused(), SPEEDS[self.speed], self.pinned, self.full.is_some(), self.bad, self.film.is_some(), self.glass.len() == 2);
+        let work = self.job.as_ref().map(|j| if let Now::Working(p) = j.now() { p } else { 100.0 });
+        let edit = self.edit;
         (self.bar.alpha, self.head.alpha) = (self.alpha, self.alpha);
         let place = |r: Rect| POINT { x: r.x.round() as i32, y: r.y.round() as i32 };
         self.bar.paint(&self.cfg, s, &mut self.texts, WHITE, place(bar), i32::MAX, |ui| {
@@ -497,6 +675,9 @@ impl Cinema {
             if bad {
                 ui.fit(tr("Windows no puede leer este video", "Windows cannot read this video"), w / 2.0, 26.0, 0.5, 14.0, 600, WHITE, w - 30.0);
                 return ui.button(tr("Abrir con otra app…", "Open with another app…"), w / 2.0 - 90.0, 56.0, 180.0, WHITE, Do::Files);
+            }
+            if let Some(e) = edit {
+                return ui.trim(w, now, all, paused, e, work);
             }
             ui.film(w, now, all, paused, v, speed, pinned, full, film);
         });
@@ -537,6 +718,46 @@ impl Ui<'_> {
         }
     }
 
+    /// Los controles mientras se edita.
+    fn trim(&mut self, w: f32, now: f64, all: f64, paused: bool, e: Edit, work: Option<f64>) {
+        let cy = 27.0;
+        let hot = self.zone(18.0, cy - 17.0, 34.0, 34.0, Do::Media(crate::media::Cmd::Toggle));
+        self.fill(18.0, cy - 17.0, 34.0, 34.0, 17.0, 0xffffff, if hot { 0.3 } else { 0.16 });
+        self.text(if paused { "\u{e768}" } else { "\u{e769}" }, 35.0, cy, 0.5, 15.0, 400, WHITE);
+        if let Some(p) = work {
+            self.text(&say!("Guardando una copia… {} %", "Saving a copy… {}%", p as u32), 66.0, cy, 0.0, 13.0, 600, WHITE);
+        } else {
+            for (x, wide, glyph, on, act) in [(62.0, 38.0, if e.mute { "\u{e74f}" } else { "\u{e767}" }, e.mute, Cut::Mute), (106.0, if e.turn > 0 { 74.0 } else { 38.0 }, "\u{e7ad}", e.turn > 0, Cut::Turn)] {
+                let hot = self.zone(x, cy - 16.0, wide, 32.0, Do::Cut(act));
+                self.fill(x, cy - 16.0, wide, 32.0, 16.0, 0xffffff, if on { 0.34 } else if hot { 0.24 } else { 0.12 });
+                self.text(glyph, x + 19.0, cy, 0.5, 14.0, 400, WHITE);
+                if wide > 40.0 {
+                    self.text(&format!("{}°", e.turn * 90), x + 34.0, cy, 0.0, 12.5, 600, WHITE);
+                }
+            }
+            self.button(tr("Guardar copia", "Save Copy"), w - 18.0 - 116.0, cy, 116.0, WHITE, Do::Cut(Cut::Save));
+        }
+        self.button(tr("Cancelar", "Cancel"), w - if work.is_some() { 18.0 + 90.0 } else { 18.0 + 116.0 + 8.0 + 90.0 }, cy, 90.0, WHITE, Do::Cut(Cut::Cancel));
+        let (y, x0, long) = (63.0, 72.0, w - 144.0);
+        self.text(&clock(e.from), 22.0, y, 0.0, 11.5, 400, WHITE);
+        self.text(&clock(e.to), w - 22.0, y, 1.0, 11.5, 400, WHITE);
+        if all <= 0.0 {
+            return;
+        }
+        let at = |t: f64| x0 + long * (t / all).clamp(0.0, 1.0) as f32;
+        // Más ancha que la barrita: las puntas sobresalen.
+        self.zone(x0 - GRIP, y - 14.0, long + 2.0 * GRIP, 28.0, Do::Cut(Cut::Ends));
+        self.fill(x0, y - 9.0, long, 18.0, 5.0, 0xffffff, 0.16);
+        let (a, b) = (at(e.from), at(e.to));
+        self.fill(a, y - 9.0, b - a, 18.0, 5.0, 0xffd60a, 0.35);
+        self.ring(a, y - 9.0, b - a, 18.0, 5.0, 0xffd60a, 1.0, 2.0);
+        self.fill(at(now) - 1.0, y - 11.0, 2.0, 22.0, 1.0, 0xffffff, 1.0);
+        for x in [a, b] {
+            self.fill(x - 5.0, y - 12.0, 10.0, 24.0, 4.0, 0xffd60a, 1.0);
+            self.fill(x - 0.75, y - 5.0, 1.5, 10.0, 0.5, 0x3a3000, 0.8);
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn film(&mut self, w: f32, now: f64, all: f64, paused: bool, (v, quiet): (f32, bool), speed: f64, pinned: bool, full: bool, film: bool) {
         let (mid, cy) = (w / 2.0, 28.0);
@@ -550,9 +771,13 @@ impl Ui<'_> {
         key(self, 34.0, 34.0, loud(v, quiet), 15.0, false, Do::Mute);
         key(self, mid - 58.0, 44.0, "\u{ed3c}", 18.0, false, Do::Month(-10));
         key(self, mid + 58.0, 44.0, "\u{ed3d}", 18.0, false, Do::Month(30));
-        key(self, w - 34.0, 34.0, if full { "\u{e73f}" } else { "\u{e740}" }, 14.0, false, Do::All(true));
-        key(self, w - 72.0, 34.0, if pinned { "\u{e842}" } else { "\u{e718}" }, 14.0, pinned, Do::Keep);
-        key(self, w - 114.0, 46.0, &format!("{speed}×"), 13.0, speed != 1.0, Do::Go);
+        key(self, w - 34.0, 34.0, "\u{e712}", 15.0, false, Do::Cut(Cut::Menu));
+        key(self, w - 72.0, 34.0, if full { "\u{e73f}" } else { "\u{e740}" }, 14.0, false, Do::All(true));
+        // Si no caben, siguen en los tres puntos.
+        if w > 560.0 {
+            key(self, w - 110.0, 34.0, if pinned { "\u{e842}" } else { "\u{e718}" }, 14.0, pinned, Do::Keep);
+            key(self, w - 152.0, 46.0, &format!("{speed}×"), 13.0, speed != 1.0, Do::Go);
+        }
         if w > 480.0 {
             self.line(58.0, cy, 84.0, if quiet { 0.0 } else { v }, Do::Volume);
         }

@@ -2,7 +2,7 @@
 //! Lo que Windows deja cambiar se cambia aquí; lo demás abre su página.
 
 use super::{settings::*, *};
-use crate::{pc, query, quick::{Cmd, Quick, State}, tune::Tune};
+use crate::{pc, query, quick::{Cmd, Quick, State}, shell::day, space::{self, File, Space}, tune::Tune};
 
 /// Desde aquí, las pestañas son de Windows y no de Dockito.
 pub const PC: usize = 100;
@@ -22,9 +22,10 @@ const WINDOWS: usize = PC + 13;
 pub const PROGRAMS: usize = PC + 7;
 pub const STYLE: usize = PC + 14;
 pub const TUNE: usize = PC + 15;
+pub const SPACE: usize = PC + 16;
 /// Apps de inicio que caben a la vez.
 const BOOTS: usize = 4;
-pub const SECTIONS: [([&str; 2], &str, u32); 16] = [
+pub const SECTIONS: [([&str; 2], &str, u32); 17] = [
     (["Inicio", "Home"], "\u{e80f}", 0x0a84ff),
     (["Red e Internet", "Network"], "\u{e774}", 0x32ade6),
     (["Dispositivos", "Devices"], "\u{e702}", 0x0a84ff),
@@ -41,6 +42,7 @@ pub const SECTIONS: [([&str; 2], &str, u32); 16] = [
     (["Windows Update", "Windows Update"], "\u{e895}", 0xff9f0a),
     (["Estilo Dockito", "Dockito Style"], "\u{e790}", 0xff2d92),
     (["Optimizar", "Optimize"], "\u{ec4a}", 0x30b158),
+    (["Espacio", "Storage"], "\u{eda2}", 0xff9f0a),
 ];
 
 /// Páginas de la Configuración de Windows: sección, nombre y dirección. Si una
@@ -146,14 +148,33 @@ pub struct Pc {
     facts: pc::Facts,
     /// Solo mientras se ve Optimizar.
     pub tune: Option<Tune>,
+    /// Se conserva mientras se esté en "Mi PC": volver a mirar el disco tarda.
+    pub space: Option<Space>,
 }
+
+#[derive(Clone)]
+pub enum Clean {
+    Scan,
+    View(usize),
+    /// Muestra el archivo en su carpeta.
+    Show(String),
+    Trash(String),
+    /// Las copias de un archivo: el primero se queda.
+    Copies(Vec<String>),
+    AllCopies,
+    Remove(space::Program),
+}
+
+/// Filas que caben en las listas del escáner.
+const SEEN: usize = 9;
 
 impl Pc {
     /// Filas de la lista que se desliza, y cuántas caben.
-    pub fn list(&self) -> (usize, usize) {
-        match &self.tune {
-            Some(t) => (t.boot.len(), BOOTS),
-            None => (self.quick.state().outputs.as_ref().map_or(0, Vec::len), OUTPUTS),
+    pub fn list(&self, tab: usize) -> (usize, usize) {
+        match (&self.tune, &self.space) {
+            (_, Some(s)) if tab == SPACE => (s.rows(), SEEN),
+            (Some(t), _) => (t.boot.len(), BOOTS),
+            _ => (self.quick.state().outputs.as_ref().map_or(0, Vec::len), OUTPUTS),
         }
     }
 }
@@ -166,12 +187,36 @@ pub fn results(text: &str) -> Vec<Hit> {
     let sections = SECTIONS.iter().enumerate().map(|(i, s)| (s.0, tr("Mi PC", "My PC"), s, Do::Tab(PC + i)));
     let own = TABS.iter().enumerate().map(|(i, s)| (s.0, "Dockito", s, Do::Tab(i)));
     let pages = PAGES.iter().map(|&(i, name, page)| (name, SECTIONS[i].0[l], &SECTIONS[i], Do::Open(page)));
-    let mut out: Vec<(usize, Hit)> = sections.chain(own).chain(pages).chain([(["Borrar archivos temporales", "Delete temporary files"], SECTIONS[15].0[l], &SECTIONS[15], Do::Tab(TUNE))])
+    let mut out: Vec<(usize, Hit)> = sections.chain(own).chain(pages).chain([(["Borrar archivos temporales", "Delete temporary files"], SECTIONS[15].0[l], &SECTIONS[15], Do::Tab(TUNE)), (["Archivos duplicados", "Duplicate files"], SECTIONS[16].0[l], &SECTIONS[16], Do::Tab(SPACE)), (["Desinstalar apps", "Uninstall apps"], SECTIONS[16].0[l], &SECTIONS[16], Do::Tab(SPACE))])
         // Vale en cualquiera de los dos idiomas: se ve el nombre en el de la app.
         .filter_map(|(name, place, s, act)| Some((name.iter().filter_map(|n| query::score(n, text)).min()?, (name[l], place, s.1, s.2, act))))
         .collect();
     out.sort_by_key(|h| h.0);
     out.into_iter().map(|h| h.1).take(10).collect()
+}
+
+/// Cada clase de `space`, lo de Windows, y los accesos del resumen: nombre, dibujo y color.
+const SORTS: [([&str; 2], &str, u32); space::KINDS + 4] = [
+    (["Apps", "Apps"], "\u{e71d}", 0x0a84ff),
+    (["Videos", "Videos"], "\u{e714}", 0xbf5af2),
+    (["Imágenes", "Pictures"], "\u{e91b}", 0xff9f0a),
+    (["Música", "Music"], "\u{e8d6}", 0xff375f),
+    (["Documentos", "Documents"], "\u{e8a5}", 0x30b158),
+    (["Comprimidos e instaladores", "Archives & installers"], "\u{e7b8}", 0xac8e68),
+    (["Otros archivos tuyos", "Your other files"], "\u{e7c3}", 0x32ade6),
+    (["Datos de tus apps", "App data"], "\u{e950}", 0x5e5ce6),
+    (["Windows y lo demás", "Windows and the rest"], "\u{e782}", 0x8e8e93),
+    (["", ""], "\u{e8c8}", 0xff9f0a),
+    (["", ""], "\u{eda2}", 0xff375f),
+    (["", ""], "\u{e74d}", 0x8e8e93),
+];
+
+fn files(n: usize) -> String {
+    if n == 1 { tr("1 archivo", "1 file").into() } else { say!("{n} archivos", "{n} files") }
+}
+
+fn copies(n: usize) -> String {
+    if n == 1 { tr("1 copia", "1 copy").into() } else { say!("{n} copias", "{n} copies") }
 }
 
 fn free(what: Option<(u64, u64)>) -> String {
@@ -266,6 +311,172 @@ impl Ui<'_> {
             self.fit(b.label(), SIDE + 40.0, self.y - ROW / 2.0, 0.0, 14.0, 400, self.fg, IN - 100.0);
         }
         self.scrollbar(top, first, t.boot.len(), BOOTS);
+    }
+
+    /// El escáner: en qué se va el disco, y qué se puede borrar.
+    fn space(&mut self, p: &Pc, first: usize) {
+        let Some(x) = &p.space else { return };
+        let f = x.found.lock().unwrap();
+        if f.busy || f.adding {
+            let text = if f.done && f.busy { tr("Un momento…", "One moment…").into() } else { say!("Analizando… {} archivos", "Scanning… {} files", f.seen) };
+            self.text(&text, W - 24.0, 38.0, 1.0, 12.5, 400, self.dim());
+        } else {
+            self.button(tr("Volver a analizar", "Scan Again"), W - 24.0 - 130.0, 38.0, 130.0, self.fg, Do::Space(Clean::Scan));
+        }
+        let w = IN / 4.0;
+        self.fill(SIDE + 24.0, self.y, IN, 32.0, 16.0, self.fg, 0.1);
+        for (i, name) in [tr("Resumen", "Summary"), tr("Duplicados", "Duplicates"), tr("Más pesados", "Largest"), "Apps"].into_iter().enumerate() {
+            let at = SIDE + 24.0 + i as f32 * w;
+            self.zone(at, self.y, w, 32.0, Do::Space(Clean::View(i)));
+            if i == x.view {
+                self.fill(at + 2.0, self.y + 2.0, w - 4.0, 28.0, 14.0, accent(), 1.0);
+            }
+            self.text(name, at + w / 2.0, self.y + 16.0, 0.5, 12.5, 400, if i == x.view { 0xffffff } else { self.fg });
+        }
+        self.y += 44.0;
+        if x.view == 0 {
+            return self.summary(&f);
+        }
+        let total = match x.view { 1 => f.groups.iter().map(|g| 1 + g.files.len()).sum(), 2 => f.big.len(), _ => f.apps.len() };
+        let first = first.min(total.saturating_sub(SEEN));
+        self.card(total.clamp(1, SEEN));
+        if total == 0 {
+            self.row(if !f.done { tr("Buscando…", "Searching…") } else if x.view == 1 { tr("No hay archivos repetidos.", "There are no repeated files.") } else { tr("No hay nada por aquí.", "Nothing here.") });
+        }
+        let top = self.y;
+        match x.view {
+            1 => {
+                let rows = f.groups.iter().flat_map(|g| std::iter::once((g, None)).chain((0..g.files.len()).map(move |i| (g, Some(i)))));
+                for (g, i) in rows.skip(first).take(SEEN) {
+                    let Some(i) = i else {
+                        let one = &g.files[0];
+                        let hint = if g.same { say!("{} iguales. Dejar uno libera {}.", "{} identical. Keeping one frees {}.", g.files.len(), query::bytes(g.spare())) } else { tr("Nombre parecido, contenido distinto. Revísalos.", "Similar name, different content. Take a look.").into() };
+                        self.fill(SIDE + 24.0, self.y, IN, ROW, 12.0, self.fg, 0.05);
+                        self.item(one.kind(), one.name(), &hint, 140.0);
+                        if g.same && !f.busy {
+                            self.button(tr("Dejar uno", "Keep One"), W - 40.0 - 100.0, self.y + ROW / 2.0, 100.0, 0xff453a, Do::Space(Clean::Copies(g.files.iter().map(|f| f.path.clone()).collect())));
+                        }
+                        self.y += ROW;
+                        continue;
+                    };
+                    let keep = g.same && i == 0;
+                    let when = if g.same { String::new() } else { format!("{} · ", query::bytes(g.files[i].size)) };
+                    self.found_file(&g.files[i], &format!("{when}{}", g.files[i].place()), if keep { Some(tr("Se queda", "Stays")) } else { None }, f.busy, true);
+                }
+            }
+            2 => {
+                for file in f.big.iter().skip(first).take(SEEN) {
+                    self.found_file(file, &format!("{} · {}", query::bytes(file.size), file.place()), None, f.busy, false);
+                }
+            }
+            _ => {
+                for a in f.apps.iter().skip(first).take(SEEN) {
+                    self.item(space::APPS, &a.name, &if a.size > 0 { query::bytes(a.size) } else { tr("No dice cuánto ocupa", "It does not say how much it takes").into() }, 150.0);
+                    self.button(tr("Desinstalar", "Uninstall"), W - 40.0 - 110.0, self.y + ROW / 2.0, 110.0, 0xff453a, Do::Space(Clean::Remove(a.clone())));
+                    self.y += ROW;
+                }
+            }
+        }
+        self.scrollbar(top, first, total, SEEN);
+        let note = self.gone(&f).unwrap_or_else(|| match x.view {
+            1 => tr("Clic en uno para verlo. No mira carpetas de programas.", "Click one to see it. Program folders are left out.").into(),
+            2 => tr("De tus carpetas personales, de 20 MB en adelante.", "From your personal folders, 20 MB and up.").into(),
+            _ => tr("Las de la Microsoft Store se quitan desde Windows.", "Microsoft Store apps are removed from Windows.").to_string(),
+        });
+        self.fit(&note, SIDE + 24.0, H - 24.0, 0.0, 11.5, 400, self.dim(), IN - 180.0);
+        if x.view == 3 {
+            self.button(tr("Ver todas", "See All"), W - 24.0 - 100.0, H - 24.0, 100.0, self.fg, Do::Open("ms-settings:appsfeatures"));
+        } else if x.view == 1 && !f.busy && f.groups.iter().any(|g| g.same) {
+            self.button(tr("Borrar todas las copias", "Delete All Copies"), W - 24.0 - 170.0, H - 24.0, 170.0, 0xff453a, Do::Space(Clean::AllCopies));
+        }
+    }
+
+    /// Qué pasó con lo último que se borró.
+    fn gone(&self, f: &space::Found) -> Option<String> {
+        let (n, size, left) = f.gone?;
+        Some(match (n, left) {
+            (0, _) => tr("No se borró nada: cambió, está en uso o lo cancelaste.", "Nothing was deleted: it changed, is in use or you canceled.").into(),
+            (_, 0) => say!("En la Papelera: {}, {}.", "In the Recycle Bin: {}, {}.", files(n), query::bytes(size)),
+            _ => say!("En la Papelera: {}, {}. {left} no se pudo.", "In the Recycle Bin: {}, {}. {left} could not go.", files(n), query::bytes(size)),
+        })
+    }
+
+    fn item(&mut self, kind: usize, name: &str, hint: &str, room: f32) {
+        let cy = self.y + ROW / 2.0;
+        let (_, glyph, rgb) = SORTS[kind];
+        self.fill(SIDE + 38.0, cy - 14.0, 28.0, 28.0, 7.0, rgb, 1.0);
+        self.text(glyph, SIDE + 52.0, cy, 0.5, 14.0, 400, 0xffffff);
+        self.fit(name, SIDE + 80.0, cy - 8.0, 0.0, 14.0, 400, self.fg, IN - 72.0 - room);
+        self.fit(hint, SIDE + 80.0, cy + 10.0, 0.0, 11.5, 400, self.dim(), IN - 72.0 - room);
+    }
+
+    /// Un archivo: clic lo muestra en su carpeta, y su botón lo borra.
+    fn found_file(&mut self, file: &File, hint: &str, stays: Option<&str>, busy: bool, inner: bool) {
+        let cy = self.y + ROW / 2.0;
+        if self.zone(SIDE + 24.0, self.y, IN, ROW, Do::Space(Clean::Show(file.path.clone()))) {
+            self.fill(SIDE + 24.0, self.y, IN, ROW, 12.0, self.fg, 0.06);
+        }
+        if inner {
+            // Debajo de su grupo.
+            let t = file.time as i64 / 10_000_000 - 11_644_473_600;
+            let (name, when) = (file.name(), day(query::date(t.div_euclid(86400)), w!("d MMM yyyy")));
+            self.fit(name, SIDE + 80.0, cy - 8.0, 0.0, 13.0, 400, self.fg, IN - 180.0);
+            self.fit(&format!("{when} · {hint}"), SIDE + 80.0, cy + 10.0, 0.0, 11.5, 400, self.dim(), IN - 180.0);
+        } else {
+            self.item(file.kind(), file.name(), hint, 110.0);
+        }
+        match stays {
+            Some(t) => self.text(t, W - 40.0 - 40.0, cy, 0.5, 12.5, 400, self.dim()),
+            None if !busy => self.button(tr("Borrar", "Delete"), W - 40.0 - 80.0, cy, 80.0, 0xff453a, Do::Space(Clean::Trash(file.path.clone()))),
+            None => {}
+        }
+        self.y += ROW;
+    }
+
+    fn summary(&mut self, f: &space::Found) {
+        let l = lang::en() as usize;
+        self.sheet(236.0);
+        let (x, w) = (SIDE + 40.0, IN - 32.0);
+        let (left, all) = f.disk.or_else(pc::disk).unwrap_or((0, 1));
+        self.text(tr("Disco de Windows", "Windows drive"), x, self.y + 22.0, 0.0, 14.0, 600, self.fg);
+        self.text(&free(Some((left, all))), x + w, self.y + 22.0, 1.0, 12.5, 400, self.dim());
+        let known: u64 = f.kinds.iter().sum();
+        // Lo que no se recorre: Windows, sus copias de seguridad y lo de otros usuarios.
+        let rest = if !f.adding && f.done { (all - left).saturating_sub(known) } else { 0 };
+        let parts: Vec<(usize, u64)> = f.kinds.iter().copied().enumerate().chain([(space::KINDS, rest)]).collect();
+        self.fill(x, self.y + 40.0, w, 18.0, 6.0, self.fg, 0.12);
+        let mut at = x;
+        for &(k, n) in &parts {
+            let part = (w * n as f32 / all as f32).min(x + w - at);
+            if part >= 1.0 {
+                self.fill(at, self.y + 40.0, part - 1.0, 18.0, 3.0_f32.min(part / 2.0), SORTS[k].2, 1.0);
+                at += part;
+            }
+        }
+        for (i, &(k, n)) in parts.iter().enumerate() {
+            let (cx, cy) = (x + (i % 2) as f32 * (w / 2.0 + 8.0), self.y + 82.0 + (i / 2) as f32 * 32.0);
+            self.fill(cx, cy - 5.0, 10.0, 10.0, 5.0, SORTS[k].2, 1.0);
+            self.text(SORTS[k].0[l], cx + 18.0, cy, 0.0, 13.0, 400, self.fg);
+            self.text(&if f.done && !f.adding { query::bytes(n) } else { "…".into() }, cx + w / 2.0 - 16.0, cy, 1.0, 13.0, 400, self.dim());
+        }
+        self.y += 236.0 + 14.0;
+        self.card(4);
+        let same: u64 = f.groups.iter().filter(|g| g.same).map(|g| g.spare()).sum();
+        let big: u64 = f.big.iter().map(|b| b.size).sum();
+        let wait = |t: String| if f.done { t } else { tr("Buscando…", "Searching…").into() };
+        for (k, name, hint, act) in [
+            (space::KINDS + 1, tr("Archivos duplicados", "Duplicate files"), wait(say!("Dejar uno de cada uno libera {}.", "Keeping one of each frees {}.", query::bytes(same))), Do::Space(Clean::View(1))),
+            (space::KINDS + 2, tr("Archivos más pesados", "Largest files"), wait(say!("{} archivos, {}.", "{} files, {}.", f.big.len(), query::bytes(big))), Do::Space(Clean::View(2))),
+            (space::APPS, tr("Apps instaladas", "Installed apps"), wait(say!("{} que puedes desinstalar.", "{} you can uninstall.", f.apps.len())), Do::Space(Clean::View(3))),
+            (space::KINDS + 3, tr("Temporales y Papelera", "Temporary files and Recycle Bin"), tr("Lo que borras se queda en la Papelera hasta vaciarla.", "What you delete stays in the Recycle Bin until you empty it.").into(), Do::Tab(TUNE)),
+        ] {
+            if self.zone(SIDE + 24.0, self.y, IN, ROW, act) {
+                self.fill(SIDE + 24.0, self.y, IN, ROW, 12.0, self.fg, 0.06);
+            }
+            self.item(k, name, &hint, 40.0);
+            self.text("\u{e76c}", W - 40.0, self.y + ROW / 2.0, 1.0, 11.0, 400, self.dim());
+            self.y += ROW;
+        }
     }
 
     /// Windows vestido de Dockito; lo pone `theme`.
@@ -552,6 +763,7 @@ impl Ui<'_> {
             }
             STYLE => return self.style(),
             TUNE => return self.tune(p, first),
+            SPACE => return self.space(p, first),
             _ => self.y -= 14.0,
         }
         self.pages(tab - PC);
@@ -576,9 +788,14 @@ impl App {
         if s.tab < PC {
             s.pc = None;
         } else if s.pc.is_none() {
-            s.pc = Some(Pc { quick: Quick::new(s.hwnd, WM_QUICK, Some(0), false), facts: pc::facts(s.hwnd, WM_QUICK, (60.0 * self.dpi) as i32), tune: None });
+            s.pc = Some(Pc { quick: Quick::new(s.hwnd, WM_QUICK, Some(0), false), facts: pc::facts(s.hwnd, WM_QUICK, (60.0 * self.dpi) as i32), tune: None, space: None });
         }
         let Some(p) = &mut s.pc else { return };
+        if s.tab == SPACE && p.space.is_none() {
+            let x = Space::new();
+            x.scan(s.hwnd, WM_QUICK);
+            p.space = Some(x);
+        }
         if s.tab != TUNE {
             p.tune = None;
         } else if p.tune.is_none() {
@@ -595,6 +812,49 @@ impl App {
             return;
         }
         std::thread::spawn(move || crate::theme::all_folders(on, &shell::dir()));
+    }
+
+    /// Los botones del escáner. Todo lo que borra o quita algo pregunta antes.
+    pub fn run_space(&mut self, act: Clean, owner: Option<HWND>) {
+        let Some(s) = &mut self.settings else { return };
+        let (hwnd, Some(x)) = (s.hwnd, s.pc.as_mut().and_then(|p| p.space.as_mut())) else { return };
+        let sure = |text: String| unsafe { MessageBoxW(owner, PCWSTR(wide(&text).as_ptr()), w!("Dockito"), MB_OKCANCEL | MB_ICONQUESTION) } == IDOK;
+        let bin = tr("Puedes recuperarlo desde la Papelera. El espacio se libera al vaciarla.", "You can get it back from the Recycle Bin. The space is freed when you empty it.");
+        let name = |p: &str| p.rsplit('\\').next().unwrap_or(p).to_string();
+        match act {
+            Clean::Scan => x.scan(hwnd, WM_QUICK),
+            Clean::View(n) => {
+                x.view = n;
+                if n == 3 {
+                    x.list_apps();
+                }
+                s.scroll = 0;
+            }
+            Clean::Show(path) => shell::open("explorer.exe", &format!("/select,\"{path}\"")),
+            Clean::Trash(path) => {
+                if sure(say!("¿Mandar “{}” a la Papelera?\n\n{path}\n\n{bin}", "Move “{}” to the Recycle Bin?\n\n{path}\n\n{bin}", name(&path))) {
+                    x.trash(hwnd, WM_QUICK, vec![(None, path)]);
+                }
+            }
+            Clean::Copies(files) => {
+                let Some((keep, rest)) = files.split_first() else { return };
+                if sure(say!("¿Mandar {} a la Papelera y dejar solo este?\n\n{keep}\n\n{bin}", "Move {} to the Recycle Bin and keep only this one?\n\n{keep}\n\n{bin}", copies(rest.len()))) {
+                    x.trash(hwnd, WM_QUICK, rest.iter().map(|r| (Some(keep.clone()), r.clone())).collect());
+                }
+            }
+            Clean::AllCopies => {
+                let all: Vec<_> = x.found.lock().unwrap().groups.iter().filter(|g| g.same).flat_map(|g| g.files[1..].iter().map(|f| (Some(g.files[0].path.clone()), f.path.clone())).collect::<Vec<_>>()).collect();
+                if !all.is_empty() && sure(say!("¿Mandar {} a la Papelera?\n\nDe cada archivo repetido se queda uno, el marcado como “Se queda”. Los que solo se parecen en el nombre no se tocan.\n\n{bin}", "Move {} to the Recycle Bin?\n\nOne of each repeated file stays, the one marked “Stays”. Files that only have a similar name are not touched.\n\n{bin}", copies(all.len()))) {
+                    x.trash(hwnd, WM_QUICK, all);
+                }
+            }
+            Clean::Remove(app) => {
+                if sure(say!("¿Desinstalar {}?\n\nSe abre el desinstalador de la propia app.", "Uninstall {}?\n\nThe app's own uninstaller will open.", app.name)) {
+                    let (exe, args) = space::command(&app.remove);
+                    shell::open(&exe, &args);
+                }
+            }
+        }
     }
 
     /// Los botones de Optimizar.
@@ -660,6 +920,7 @@ mod tests {
         }
         assert!(matches!(results("sonido")[0].4, Do::Tab(SOUND)));
         assert!(matches!(results("temporales")[0].4, Do::Tab(TUNE)));
+        assert!(matches!(results("duplicados")[0].4, Do::Tab(SPACE)));
         assert!(results("zzzz").is_empty());
     }
 }

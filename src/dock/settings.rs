@@ -52,6 +52,8 @@ pub enum Do {
     /// Botones de la barra superior (ver `top`).
     Media(crate::media::Cmd),
     Seek,
+    /// Editar el video (ver `cinema`).
+    Cut(super::cinema::Cut),
     /// Menú Inicio.
     Start,
     Notices,
@@ -140,6 +142,10 @@ pub enum Do {
     /// Botones de la ventana de archivos.
     Finder(super::finder::Cmd),
     Tab(usize),
+    /// Los ajustes de Dockito, donde se dejaron.
+    Settings,
+    /// Del escáner de espacio (ver `control`).
+    Space(super::control::Clean),
     Flip(&'static str),
     Pick(&'static str, String),
     Slide(&'static str, f32, f32, f32), // clave, mínimo, máximo, paso
@@ -188,7 +194,7 @@ pub struct Settings {
     px: *mut u32,
     size: (i32, i32),
     pub tab: usize,
-    scroll: usize,
+    pub scroll: usize,
     /// Lo escrito en la búsqueda de "Mi PC".
     text: String,
     /// El cursor está en el campo de la ciudad.
@@ -439,7 +445,7 @@ impl Ui<'_> {
             let n = t.chars().count();
             self.text(&t.chars().skip(n.saturating_sub(20)).collect::<String>(), 40.0, 92.0, 0.0, 12.5, 400, rgb);
         }
-        let (list, first, top, step) = if mine { (&SECTIONS[..], PC, 109.0, 31.4f32) } else { (&TABS[..], 0, 80.0, 34.5) };
+        let (list, first, top, step) = if mine { (&SECTIONS[..], PC, 109.0, 29.9f32) } else { (&TABS[..], 0, 80.0, 34.5) };
         let tab = if mine && !text.trim().is_empty() { usize::MAX } else { tab };
         let h = step.min(34.0);
         for (i, &(name, glyph, rgb)) in list.iter().enumerate() {
@@ -908,11 +914,11 @@ impl App {
         }
         let total = match (&s.pc, s.tab) {
             (_, WALL) => wall::rows(&s, &self.cfg) + 4,
-            (Some(p), _) => p.list().0,
+            (Some(p), _) => p.list(s.tab).0,
             (_, BACK) => s.back.len(),
             _ => self.cfg.pins.len(),
         };
-        s.scroll = s.scroll.min(total.saturating_sub(s.pc.as_ref().map_or(VISIBLE, |p| p.list().1)));
+        s.scroll = s.scroll.min(total.saturating_sub(s.pc.as_ref().map_or(VISIBLE, |p| p.list(s.tab).1)));
         let mut rows = vec![];
         if s.tab == APPS {
             // Los fijados están en `items` en el mismo orden que en la configuración.
@@ -1153,6 +1159,7 @@ impl App {
         match act {
             Do::Start => self.toggle_start(false),
             Do::Sweep(_) | Do::Bin | Do::Boot(_) => self.run_tune(act),
+            Do::Space(act) => self.run_space(act, owner),
             Do::Bulletin => self.open_bulletin(),
             Do::Notices => self.act(Act::Notices),
             Do::Close => self.settings_event(WM_CLOSE, WPARAM(0), LPARAM(0)),
