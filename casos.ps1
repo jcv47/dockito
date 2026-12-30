@@ -117,20 +117,36 @@ param([string]`$f)
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe').Show([Windows.UI.Notifications.ToastNotification]::new(`$x))
 "@
 $xml = { param($t) Set-Content "$env:TEMP\t.xml" $t -Encoding utf8; powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\avisox.ps1" "$env:TEMP\t.xml" 2>&1 | % { & $log "  xml: $_" } }
-& $log 'antes:'; [X.N]::Core() | % { & $log "  $([X.N]::One($_))" }
-[X.N]::Hear()
-& $xml '<toast launch="hola" activationType="protocol"><visual><binding template="ToastGeneric"><text>Ana</text><text>Hola, nos vemos a las cinco en la entrada del parque?</text><text>via Prueba</text></binding></visual></toast>'
-& $oye 1500; & $log 'simple:'; [X.N]::Core() | % { & $log "  $([X.N]::One($_))"; if ([X.N]::One($_) -match 'cloak 0' ) { & $arbol $_ } }
-[T]::Save('n-simple')
-$n = [X.N]::Core() | ? { [X.N]::One($_) -match 'ShellExperience.*cloak 0' } | select -First 1
-if ($n) { & $log "mover $([X.N]::SetWindowPos($n,$z,-3000,100,0,0,0x15)) err $([Runtime.InteropServices.Marshal]::GetLastWin32Error()) $([X.N]::One($n))"; & $oye 700; & $log "  luego $([X.N]::One($n))"; & $arbol $n; [T]::Save('n-movido')
-  & $xml '<toast><visual><binding template="ToastGeneric"><text>Segundo</text><text>Llega estando movida</text></binding></visual></toast>'; & $oye 1500; & $log "  segundo $([X.N]::One($n))"; [T]::Save('n-segundo') }
-& $oye 9000; & $log 'despues:'; [X.N]::Core() | % { & $log "  $([X.N]::One($_))" }
-& $xml '<toast><visual><binding template="ToastGeneric"><text>Luis</text><text>Escribe</text></binding></visual><actions><input id="r" type="text" placeHolderContent="Responder"/><action content="Enviar" arguments="a"/><action content="Luego" arguments="b"/></actions></toast>'
-& $oye 1500; & $log 'botones:'; [X.N]::Core() | % { & $log "  $([X.N]::One($_))"; if ([X.N]::One($_) -match 'ShellExperience.*cloak 0' ) { & $arbol $_ } }
-[T]::Save('n-botones')
-$n = [X.N]::Core() | ? { [X.N]::One($_) -match 'ShellExperience.*cloak 0' } | select -First 1
-if ($n) { $v = [X.N]::GetWindowLong($n,-20); & $log "capas $([X.N]::SetWindowLong($n,-20,$v -bor 0x80000)) $([X.N]::SetLayeredWindowAttributes($n,0,0,2)) $([X.N]::One($n))"; & $oye 400; [T]::Save('n-capa') }
-[X.N]::Log.ToString() -split "`n" | % { & $log "  $_" }
-$i = 0; foreach ($e in 'lleno','plantilla','rieles','alto') { & $conf "escritorio_widgets = profundidad 420 60, reloj 40 420`nreloj_estilo = $e`nnovedades = 0.22.0"; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2; [T]::Save("r-$e") }
+
+$np = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications'; New-Item $np -Force -ea 0 | Out-Null; Set-ItemProperty $np ToastEnabled 1 -Type DWord
+$ns = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings'
+& $log "avisos antes: $((Get-ItemProperty $ns -ea 0 | select NOC* | Out-String).Trim() -replace '\s+',' ') | pol $((Get-ItemProperty 'HKLM:\Software\Policies\Microsoft\Windows\Explorer','HKCU:\Software\Policies\Microsoft\Windows\Explorer','HKCU:\Software\Policies\Microsoft\Windows\CurrentVersion\PushNotifications' -ea 0 | Out-String).Trim() -replace '\s+',' ')"
+Get-Service Wpn*,cbdhsvc* | % { & $log "  $($_.Name) $($_.Status)" }
+New-Item "$ns\{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe" -Force -ea 0 | Out-Null
+Set-ItemProperty $ns NOC_GLOBAL_SETTING_TOASTS_ENABLED 1 -Type DWord
+$nt = { [X.N]::Core() | ? { [X.N]::One($_) -match 'ShellExperience.*cloak 0' } | % { [X.N]::One($_) } }
+$card = { if (& $hay 'DockitoAviso') { $r = & $rect 'DockitoAviso'; "tarjeta $($r.L),$($r.T) $($r.Rr-$r.L)x$($r.B-$r.T)" } else { 'sin tarjeta' } }
+$dice = { param($a,$b,$extra='') & $xml "<toast launch=`"hola`"><visual><binding template=`"ToastGeneric`"><text>$a</text><text>$b</text></binding></visual>$extra</toast>" }
+& $conf "novedades = 0.22.0"
+& $dice 'Primero' 'Para despertar al que muestra avisos'; Start-Sleep 8
+& $dice 'Ana Torres' 'Hola, nos vemos a las cinco en la entrada del parque? Lleva la chaqueta porque dicen que va a llover toda la tarde y despues hace frio'
+foreach ($t in 1..14) { Start-Sleep -m 100; & $log "  $($t*100) | $(& $card) | $(& $nt)" }
+[T]::Save('a-arriba'); & $mem 'con aviso'
+Start-Sleep 7; & $log "se fue | $(& $card) | $(& $nt)"
+Get-Process | ? { $_.ProcessName -match 'ShellExp|ShellHost' } | % { & $log "  proceso $($_.ProcessName)" }
+& $conf "novedades = 0.22.0`navisos = abajo"
+& $dice 'Corto' 'Una linea'; Start-Sleep -m 1800; & $log "abajo | $(& $card) | $(& $nt)"; [T]::Save('a-abajo')
+if (& $hay 'DockitoAviso') { $r = & $rect 'DockitoAviso'; & $clic ($r.Rr - 36) ($r.T + 36) 900; & $log "cerrado | $(& $card) | $(& $nt)" }
+Start-Sleep 6
+& $dice 'Luis' 'Escribe' '<actions><input id="r" type="text" placeHolderContent="Responder"/><action content="Enviar" arguments="a"/></actions>'; Start-Sleep -m 1800; & $log "con botones | $(& $card) | $(& $nt)"; [T]::Save('a-botones'); Start-Sleep 7
+& $dice 'Uno' 'primero'; & $dice 'Dos' 'segundo'; foreach ($t in 1..12) { Start-Sleep -m 1000; & $log "  seguidos $t | $(& $card) | $(& $nt)" }
+& $conf "novedades = 0.22.0`navisos = windows"; & $dice 'Normal' 'de Windows'; Start-Sleep -m 1800; & $log "windows | $(& $card) | $(& $nt)"; Start-Sleep 6
+$i = 0; foreach ($e in 'lleno','plantilla','rieles','alto') { & $conf "escritorio_widgets = profundidad 420 60`nreloj_estilo = $e`nnovedades = 0.22.0`ninicio_dibujo = windows`ninicio_color = $(@('#e81a1a','#f0d010','acento','#f0209a')[$i])`ninicio_opacidad = $(@(1,1,1,0.5)[$i])`ninicio_tamano = $(@(1,0.7,1.1,1)[$i])"; $i++; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1; [T]::Save("r-$e") }
 & $mem 'relojes'
+& $conf "novedades = 0.22.0`nconfiguracion = si"; & $sim 2; & $wini; & $at 100 219; & $shot 's-sonido'
+& $at 640 283; & $shot 's-graves'; Set-Content "$cfg\sin-mejoras.txt" x; Start-Sleep 2; & $shot 's-sin'
+& $at 100 564; & $shot 's-estilo'; & $at 144 56; & $tab 6; & $shot 's-menu'; & $at 681 38; & $shot 's-boton'
+& $at 676 210; & $at 590 306; & $shot 's-boton2'
+& $tab 4; & $at 681 38; & $shot 's-widgets'; foreach ($j in 0..9) { & $log "tab $j"; } 
+& $log "depura: $((Get-Content "$cfg\depura.txt" -ea 0 | select -Last 4) -join ' / ')"; & $log ((Get-Content "$cfg\config.ini" | sls '^inicio|^avisos|^reloj_') -join ' ; ')
+& $conf "novedades = 0.21.0`nidioma = en"; & $cierra; Start-Sleep 5; & $shot 'boletin'; & $mem 'fin'
