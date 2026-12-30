@@ -230,7 +230,21 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-$solo = @('9.3'); Clip '9.3' { Mira; MiPC; Sec 3; En 674 38 1000; En 640 86 1500; En 587 134 1000; En 499 134 800; Tira 520 600 182; W8 700; Mini pot } '' { PonAj }
+$solo = @('nada')
+
+if ([int]$env:PARTE -eq 2) {
+$dvv = { $r = & $rect 'DockitoVideo'; "video $([bool](& $hay 'DockitoVideo')) $($r.L),$($r.T) $($r.Rr-$r.L)x$($r.B-$r.T)" }
+Get-Process dockito -ea 0 | ? { $_.MainWindowTitle -match 'Ajustes|Settings' } | Out-Null
+PonAj 13; & $at 300 200 900; [T]::Save('m-1'); & $log "manual abierto"
+$r = & $rect 'DockitoAjustes'
+[T]::Move($r.Rr - 72, $r.T + 200); W8 400; [T]::Save('m-2'); [T]::Click(); $t0 = Get-Date
+foreach ($i in 1..60) { W8 250; if (& $hay 'DockitoVideo') { break } }; & $log "tocar play: $([int]((Get-Date) - $t0).TotalMilliseconds) ms $(& $dvv)"; W8 2500; [T]::Save('m-3')
+Get-ChildItem "$cfg\manual-1" -Recurse -File -ea 0 | % { & $log "  bajado $($_.FullName.Substring($cfg.Length)) $($_.Length)" }
+[void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); W8 800
+[T]::Move($r.Rr - 72, $r.T + 200); W8 300; [T]::Click(); $t0 = Get-Date; foreach ($i in 1..60) { W8 50; if (& $hay 'DockitoVideo') { break } }; & $log "segunda vez: $([int]((Get-Date) - $t0).TotalMilliseconds) ms"
+[void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); W8 800
+$p = Start-Process ./target/release/dockito.exe '--manual no-existe Nada' -PassThru; W8 4000; [T]::Save('m-4'); & $log "sin video: $([X.K]::Fg()) salio $($p.HasExited)"; [X.K]::Tap(13); W8 800; & $log "tras aceptar salio $($p.HasExited); restos $((Get-ChildItem "$cfg\manual-1\no-existe" -ea 0).Count)"
+}
 
 if ([int]$env:PARTE -eq 0) {
 $mot = { Get-CimInstance Win32_Process -Filter "name='dockito.exe'" | ? CommandLine -match '--sonido' }
