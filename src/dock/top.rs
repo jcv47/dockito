@@ -514,6 +514,11 @@ impl Ui<'_> {
         x -= 40.0;
         hover(self, x, 36.0, Do::Settings);
         self.text("\u{e713}", x + 18.0, cy, 0.5, 14.0, 400, self.fg);
+        x -= 40.0;
+        hover(self, x, 36.0, Do::Modes);
+        // En Normal, la luna; en los demás, el suyo y de su color.
+        let (glyph, rgb) = super::modes::look(self.cfg);
+        self.text(if rgb.is_some() { glyph } else { "\u{e708}" }, x + 18.0, cy, 0.5, 14.0, 400, rgb.unwrap_or(self.fg));
     }
 }
 
@@ -774,6 +779,7 @@ impl App {
                     self.open_settings(Some(tab));
                 }
                 Some((_, Do::Settings)) => self.open_settings(None),
+                Some((_, Do::Modes)) => self.modes_menu(),
                 Some((_, Do::Sound)) => self.open_panel(Some(Part::Sound)),
                 Some((_, Do::Search)) => self.toggle_search(),
                 Some((_, Do::Network)) => self.open_panel(Some(Part::Wifi)),

@@ -1,0 +1,160 @@
+//! Modos: con un clic cambian el dock, el fondo, los avisos y lo que corre detrás. Lo que recuerda
+//! cada uno lo lleva `Config::enter`.
+
+use super::{settings::*, *};
+use crate::config::MODES;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+/// Cuántas apps por cerrar caben a la vez.
+pub const SEEN: usize = 4;
+
+/// Dibujo, color, nombre y para qué viene listo.
+const LOOKS: [(&str, u32, [&str; 2], [&str; 2]); 5] = [
+    ("\u{e77b}", 0x8e8e93, ["Normal", "Normal"], ["Tu escritorio de siempre.", "Your everyday desktop."]),
+    ("\u{e7be}", 0xff9f0a, ["Estudio", "Study"], ["Sin avisos que distraigan.", "No distracting notifications."]),
+    ("\u{e821}", 0x0a84ff, ["Trabajo", "Work"], ["Con sus propias apps y fondo.", "With its own apps and wallpaper."]),
+    ("\u{e7fc}", 0x30b158, ["Juego", "Gaming"], ["Sin avisos y con el fondo quieto, para dejarle el PC al juego.", "No notifications and a still wallpaper, to leave the PC to the game."]),
+    ("\u{e93e}", 0xbf5af2, ["Stream", "Stream"], ["Sin avisos que se cuelen en la transmisión.", "No notifications slipping into the broadcast."]),
+];
+
+fn index(mode: &str) -> usize {
+    MODES.iter().position(|m| *m == mode).unwrap_or(0)
+}
+
+/// El dibujo y el color del modo de ahora.
+pub fn look(c: &Config) -> (&'static str, Option<u32>) {
+    let l = LOOKS[index(&c.mode)];
+    (l.0, (c.mode != MODES[0]).then_some(l.1))
+}
+
+pub fn name(i: usize) -> &'static str {
+    LOOKS[i].2[crate::lang::en() as usize]
+}
+
+impl App {
+    /// En este modo no salen avisos; quedan en el panel.
+    pub fn calm(&self) -> bool {
+        self.cfg.calm.contains(&self.cfg.mode)
+    }
+
+    /// Cambia de modo. Lo que vaya a cerrar se muestra antes; con Cancelar no cambia nada.
+    pub fn enter_mode(&mut self, i: usize, owner: Option<HWND>) {
+        let mode = MODES[i];
+        if self.cfg.mode == mode {
+            return;
+        }
+        let shut: Vec<_> = self.cfg.shut.iter().filter(|s| s.0 == mode).map(|s| s.1.clone()).collect();
+        // Solo las que siguen sin ventana: una abierta puede tener algo sin guardar.
+        let mut close: Vec<String> = if shut.is_empty() { vec![] } else { shell::background().into_iter().map(|g| g.path).filter(|p| shut.contains(p)).collect() };
+        if !close.is_empty() {
+            let list = close.iter().map(|p| format!("•  {}", shell::name(p))).collect::<Vec<_>>().join("\n");
+            let me = name(i);
+            let text = say!("El modo {me} va a cerrar:\n\n{list}\n\nLo que no hayas guardado en ellas se pierde. ¿Cerrarlas?\nCon No, cambias de modo sin cerrar nada.", "{me} mode is about to close:\n\n{list}\n\nAnything you have not saved in them is lost. Close them?\nChoose No to change modes without closing anything.");
+            match unsafe { MessageBoxW(owner, &HSTRING::from(text), w!("Dockito"), MB_YESNOCANCEL | MB_ICONQUESTION | MB_TOPMOST | MB_SETFOREGROUND) } {
+                IDYES => {}
+                IDNO => close.clear(),
+                _ => return,
+            }
+        }
+        self.own_wall();
+        let wall = self.cfg.enter(mode);
+        self.save_config();
+        self.apply();
+        self.refresh();
+        if wall {
+            self.put_wall();
+        }
+        self.keep_live();
+        if !close.is_empty() {
+            std::thread::spawn(move || {
+                let left: Vec<_> = close.iter().filter(|p| !shell::quit(p)).map(|p| shell::name(p)).collect();
+                if !left.is_empty() {
+                    let left = left.join(", ");
+                    install::ask(&say!("Windows no dejó cerrar {left}.", "Windows did not let {left} be closed."), MB_ICONWARNING);
+                }
+            });
+        }
+    }
+
+    /// El menú de modos de la barra superior.
+    pub fn modes_menu(&mut self) {
+        let mut m = Menu { acts: vec![] };
+        let root = m.new();
+        self.list_modes(&mut m, root);
+        m.sep(root);
+        m.add(root, tr("Ajustar modos…", "Customize Modes…"), false, Act::Modes);
+        self.choose(m, root, self.hwnd, None);
+    }
+
+    pub(super) fn list_modes(&self, m: &mut Menu, root: HMENU) {
+        for (i, mode) in MODES.iter().enumerate() {
+            m.add(root, name(i), self.cfg.mode == *mode, Act::Mode(i));
+        }
+    }
+
+    /// Botones de la página de modos.
+    pub fn run_modes(&mut self, act: Do, owner: Option<HWND>) {
+        let mode = self.cfg.mode.clone();
+        match act {
+            Do::Mode(i) => return self.enter_mode(i, owner),
+            Do::Calm => match self.calm() {
+                true => self.cfg.calm.retain(|m| *m != mode),
+                false => self.cfg.calm.push(mode),
+            },
+            Do::Shut(path) => {
+                let it = (mode, path);
+                match self.cfg.shut.iter().position(|s| *s == it) {
+                    Some(at) => _ = self.cfg.shut.remove(at),
+                    None => self.cfg.shut.push(it),
+                }
+            }
+            _ => {}
+        }
+        self.save_config();
+        self.apply();
+    }
+}
+
+impl Ui<'_> {
+    pub fn modes(&mut self, first: usize, all: &[Back]) {
+        self.title(tr("Modos", "Modes"));
+        let (now, en) = (index(&self.cfg.mode), crate::lang::en() as usize);
+        let (gap, h) = (10.0, 92.0);
+        let w = (W - SIDE - 48.0 - 4.0 * gap) / 5.0;
+        for (i, l) in LOOKS.iter().enumerate() {
+            let (x, y, on) = (SIDE + 24.0 + i as f32 * (w + gap), self.y, i == now);
+            let hot = self.zone(x, y, w, h, Do::Mode(i));
+            self.fill(x, y, w, h, 16.0, if on { accent() } else { self.fg }, if on { 1.0 } else if hot { 0.16 } else { 0.08 });
+            self.fill(x + w / 2.0 - 19.0, y + 14.0, 38.0, 38.0, 19.0, if on { 0xffffff } else { l.1 }, if on { 0.25 } else { 1.0 });
+            self.text(l.0, x + w / 2.0, y + 33.0, 0.5, 17.0, 400, 0xffffff);
+            self.text(l.2[en], x + w / 2.0, y + 72.0, 0.5, 13.5, 600, if on { 0xffffff } else { self.fg });
+        }
+        self.y += h + 16.0;
+        self.card(1);
+        let calm = self.cfg.calm.contains(&self.cfg.mode);
+        self.switch(tr("Sin avisos", "No notifications"), tr("No salen ni suenan; quedan en el panel. Los recordatorios de Dockito sí salen.", "They don't pop up or make sounds; they wait in the panel. Dockito reminders still show."), calm, Do::Calm);
+        self.y += 14.0;
+        self.text(&say!("{}  Este modo recuerda su dock y su fondo: cámbialos ahora y quedan guardados en él.", "{}  This mode remembers its dock and wallpaper: change them now and they stay with it.", LOOKS[now].3[en]), SIDE + 24.0, self.y, 0.0, 11.5, 400, self.dim());
+        self.y += 26.0;
+        self.text(tr("Cerrar al entrar", "Close when it starts"), SIDE + 24.0, self.y, 0.0, 13.0, 600, self.fg);
+        self.y += 18.0;
+        if all.is_empty() {
+            self.card(1);
+            self.row(tr("No hay apps en segundo plano para elegir.", "There are no background apps to choose from."));
+        } else {
+            self.card(all.len().min(SEEN));
+        }
+        let top = self.y;
+        for b in all.iter().skip(first).take(SEEN) {
+            let cy = self.y + ROW / 2.0;
+            let on = self.cfg.shut.iter().any(|s| s.0 == self.cfg.mode && s.1 == b.path);
+            self.zone(SIDE + 24.0, self.y, W - SIDE - 48.0, ROW, Do::Shut(b.path.clone()));
+            self.icon(b.icon.as_deref(), cy);
+            self.fit(&b.name, SIDE + 80.0, cy, 0.0, 14.0, 400, self.fg, 300.0);
+            self.toggle(W - 40.0 - 42.0, cy, on);
+            self.y += ROW;
+        }
+        self.scrollbar(top, first, all.len(), SEEN);
+        self.text(tr("Solo apps sin ventana, y siempre te las muestra antes de cerrarlas.", "Only apps without a window, and it always shows them to you before closing."), SIDE + 24.0, H - 40.0, 0.0, 11.5, 400, self.dim());
+    }
+}
