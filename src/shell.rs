@@ -290,18 +290,24 @@ thread_local!(static MENU: RefCell<Option<IContextMenu2>> = const { RefCell::new
 /// eliminar, propiedades… Devuelve si se eligió algo.
 pub fn file_menu(owner: HWND, after: HWND, path: &str) -> bool {
     let menu = item(path).and_then(|i| unsafe { i.BindToHandler::<_, IContextMenu>(None, &BHID_SFUIObject) }.ok());
-    menu.is_some_and(|m| context_menu(&m, owner, after, CMF_NORMAL, None, |_| false))
+    menu.is_some_and(|m| context_menu(&m, owner, after, CMF_NORMAL, None, None, |_| false))
 }
 
 /// Muestra un menú del Explorador. `own` recibe el nombre de lo elegido y dice
 /// si ya lo hizo.
-pub fn context_menu(menu: &IContextMenu, owner: HWND, after: HWND, flags: u32, spot: Option<crate::dock::pop::Spot>, own: impl FnOnce(&str) -> bool) -> bool {
+/// `extra`: una entrada nuestra, la segunda del menú; se elige con el nombre "extra".
+pub fn context_menu(menu: &IContextMenu, owner: HWND, after: HWND, flags: u32, spot: Option<crate::dock::pop::Spot>, extra: Option<&str>, own: impl FnOnce(&str) -> bool) -> bool {
     unsafe {
         let Ok(m) = CreatePopupMenu() else { return false };
         let _ = menu.QueryContextMenu(m, 0, 1, 0x7fff, flags);
+        if let Some(e) = extra {
+            let _ = InsertMenuW(m, 1, MF_BYPOSITION | MF_STRING, 0x8000, PCWSTR(wide(e).as_ptr()));
+        }
         MENU.set(menu.cast().ok());
         let id = crate::dock::pop::track(m, owner, spot);
-        if id > 0 {
+        if id == 0x8000 {
+            own("extra");
+        } else if id > 0 {
             let mut verb = [0u16; 64];
             // Lo que ponen otros programas puede no tener nombre.
             let _ = menu.GetCommandString((id - 1) as usize, GCS_VERBW, None, PSTR(verb.as_mut_ptr().cast()), verb.len() as u32 - 1);
