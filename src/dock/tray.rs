@@ -156,7 +156,12 @@ fn history(hwnd: HWND, ask: Ask) {
             }
             Ok((true, out))
         };
-        if let Ok((on, all)) = read() {
+        let said = read();
+        if matches!((&ask, &said), (Ask::Join, Ok((false, _)))) {
+            // Aquí Windows no se dio por enterado: que lo encienda el usuario.
+            shell::open("ms-settings:clipboard", "");
+        }
+        if let Ok((on, all)) = said {
             *HISTORY.lock().unwrap() = Some((on, all, matches!(ask, Ask::Read(true))));
             let _ = unsafe { PostMessageW(Some(HWND(hwnd as *mut _)), WM_CLIPS, WPARAM(0), LPARAM(0)) };
         }

@@ -22,6 +22,23 @@ const SHOWN: usize = 6;
 
 type Thumbs = Arc<Mutex<Vec<(String, Option<Photo>)>>>;
 
+type Scenes = Arc<Mutex<Vec<(Photo, Photo)>>>;
+
+/// Pide cuadros de las escenas a otro proceso. ponytail: si la tarjeta no contesta en 20 s, se queda sin ellos.
+fn shots(dir: &Path, (w, h): (i32, i32), which: Option<&str>) -> bool {
+    let _ = fs::create_dir_all(dir);
+    let Ok(exe) = std::env::current_exe() else { return false };
+    let Ok(mut c) = std::process::Command::new(exe).arg("--escenas").arg(dir).args([w.to_string(), h.to_string()]).args(which).spawn() else { return false };
+    for _ in 0..200 {
+        if let Ok(Some(_)) = c.try_wait() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let _ = c.kill().and_then(|_| c.wait());
+    false
+}
+
 /// Lo que hace falta mientras la pestaña está abierta.
 pub struct Wall {
     /// La imagen sin retoques, en pequeño: cuál es y su tamaño real.
@@ -33,6 +50,8 @@ pub struct Wall {
     /// Con qué se llenó la galería.
     listed: (usize, String),
     thumbs: Thumbs,
+    /// Un cuadro de cada escena, grande y a la medida de la galería.
+    scenes: Scenes,
     stop: Arc<AtomicBool>,
 }
 
@@ -198,7 +217,12 @@ fn put(c: &Config, (w, h): (i32, i32)) {
         file()
     } else {
         let photo = match mesh {
-            Some(m) => Some(Photo::mesh(&m, w, h)),
+            // La quieta de una escena es un cuadro suyo.
+            Some(m) => {
+                let dir = shell::dir().join("escena");
+                let i = config::LIVE.iter().position(|l| l.2 == c.live);
+                i.filter(|_| shots(&dir, (w, h), Some(&c.live))).and_then(|i| read(&dir.join(format!("{i}.bmp")).to_string_lossy(), (w as u32, h as u32), true)).or_else(|| Some(Photo::mesh(&m, w, h)))
+            }
             None => match &*c.wall_fit {
                 "rellenar" => read(&c.wall, (w as u32, h as u32), true),
                 "ajustar" => read(&c.wall, (w as u32, h as u32), false),
@@ -350,7 +374,7 @@ impl App {
                 (self.cfg.wall_blur, self.cfg.wall_light, self.cfg.wall_color, self.cfg.wall_tint) = (d.wall_blur, d.wall_light, d.wall_color, d.wall_tint);
                 self.save_config();
             }
-            s.wall = Some(Wall { of: "?".into(), small: Photo::plain(self.background()), size: (1, 1), fresh: Default::default(), listed: (0, String::new()), thumbs: Default::default(), stop: Default::default() });
+            s.wall = Some(Wall { of: "?".into(), small: Photo::plain(self.background()), size: (1, 1), fresh: Default::default(), listed: (0, String::new()), thumbs: Default::default(), scenes: Default::default(), stop: Default::default() });
         }
         let Some(w) = &mut s.wall else { return };
         let of = if self.cfg.wall.is_empty() { current_wallpaper() } else { self.cfg.wall.clone() };
@@ -386,6 +410,7 @@ impl App {
             w.stop.store(true, Relaxed);
             (w.listed, w.thumbs, w.stop) = ((page, dir.clone()), Default::default(), Default::default());
             let (out, stop, to, k) = (w.thumbs.clone(), w.stop.clone(), s.hwnd.0 as isize, s.s);
+            let scenes = w.scenes.clone();
             std::thread::spawn(move || {
                 let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
                 let tell = || _ = unsafe { PostMessageW(Some(HWND(to as *mut _)), WM_QUICK, WPARAM(0), LPARAM(0)) };
@@ -395,6 +420,19 @@ impl App {
                 }
                 tell();
                 let size = ((CELL.0 * k) as u32, (CELL.1 * k) as u32);
+                if page == LIVE && scenes.lock().is_ok_and(|s| s.is_empty()) {
+                    let (w, h) = (size.0 as i32 * 2, size.1 as i32 * 2);
+                    // El número cambia si cambian los dibujos.
+                    let dir = shell::dir().join(format!("escenas-1-{w}"));
+                    let last = dir.join(format!("{}.bmp", config::LIVE.len() - 1));
+                    if last.exists() || shots(&dir, (w, h), None) {
+                        let all: Vec<_> = (0..config::LIVE.len()).map_while(|i| read(&dir.join(format!("{i}.bmp")).to_string_lossy(), (w as u32, h as u32), true)).map(|p| { let small = Photo::new(p.pixels(), p.wide() as i32, p.tall() as i32, (0.0, 0.0), 2); (p, small) }).collect();
+                        if let (Ok(mut s), true) = (scenes.lock(), all.len() == config::LIVE.len()) {
+                            *s = all;
+                        }
+                        tell();
+                    }
+                }
                 let mut bad = vec![];
                 for (i, p) in list.iter().enumerate() {
                     if stop.load(Relaxed) {
@@ -501,6 +539,7 @@ impl Ui<'_> {
             _ if bad && motion.is_some() => (tr("No se puede leer esa foto", "That photo cannot be read"), self.fg),
             _ if bad => (tr("Windows no puede leer ese video", "Windows cannot play that video"), self.fg),
             _ if let Some(m) = motion => (&*format!("{}: {}", tr("Animada", "Animated"), tr(m.0, m.1)), self.dim()),
+            _ if !live.is_empty() && self.cfg.live_battery && crate::live::unplugged() => (tr("Quieto: sin cargador", "Still: not plugged in"), self.dim()),
             _ if !live.is_empty() => (tr("En movimiento", "Live"), self.dim()),
             _ => (hint, self.dim()),
         };
@@ -576,8 +615,9 @@ impl Ui<'_> {
                     }
                     match config::LIVE.get(i - mine) {
                         Some((es, en, spec)) => {
-                            let p = config::live(spec).map(|l| Photo::mesh(&l.1, tw / 3, th / 3));
-                            self.square(at, Do::Live((*spec).into()), p.as_ref(), live == *spec, tr(es, en));
+                            let real = w.scenes.lock().unwrap();
+                            let p = if real.is_empty() { config::live(spec).map(|l| Photo::mesh(&l.1, tw / 3, th / 3)) } else { None };
+                            self.square(at, Do::Live((*spec).into()), real.get(i - mine).map(|r| &r.1).or(p.as_ref()), live == *spec, tr(es, en));
                         }
                         None => {
                             let (p, img) = &list[i - n];
@@ -662,7 +702,9 @@ impl Ui<'_> {
 
     /// Cómo va a quedar, con la barra y el dock en pequeño.
     fn mockup(&mut self, w: &Wall, r: Rect, wide: f32) {
-        let p = retouch(w.small.fit(rect_of(&w.small)), self.cfg, w.small.wide());
+        let scenes = w.scenes.lock().unwrap();
+        let small = config::LIVE.iter().position(|l| l.2 == self.cfg.live).and_then(|i| scenes.get(i)).map_or(&w.small, |s| &s.0);
+        let p = retouch(small.fit(rect_of(small)), self.cfg, small.wide());
         let k = r.w / wide;
         let (iw, ih) = (w.size.0 as f32 * k, w.size.1 as f32 * k);
         let round = 10.0 * self.s;
