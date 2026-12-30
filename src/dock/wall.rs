@@ -16,6 +16,9 @@ const LIVE: usize = 1;
 const WINDOWS: usize = 2;
 const MINE: usize = 3;
 const EDIT: usize = 4;
+/// Retoques de una foto animada, y cuántos caben a la vez.
+const EDITS: usize = 10;
+const SHOWN: usize = 6;
 
 type Thumbs = Arc<Mutex<Vec<(String, Option<Photo>)>>>;
 
@@ -154,6 +157,24 @@ fn plain(c: &Config) -> bool {
     c.wall_blur < 1.0 && c.wall_light == 1.0 && c.wall_color == 1.0 && c.wall_tint < 0.01
 }
 
+/// La foto que se anima, ya con sus retoques. Con "ajustar" se ve entera, y lo que
+/// sobra se llena con ella misma desenfocada: una vertical no queda recortada.
+pub fn photo(c: &Config, w: i32, h: i32) -> Option<Photo> {
+    let size = (w as u32, h as u32);
+    let p = if c.wall_fit == "ajustar" {
+        let back = read(&c.wall, (size.0 / 2, size.1 / 2), true)?.blurred(w as f32 / 40.0).graded(0.7, 1.0, 0.0, 0);
+        read(&c.wall, size, false)?.framed(&back, w, h)
+    } else {
+        read(&c.wall, size, true)?
+    };
+    Some(retouch(p, c, w as f32))
+}
+
+/// Si el fondo es una foto que se puede animar.
+fn still_photo(c: &Config) -> bool {
+    (c.live.is_empty() || config::motion(&c.live).is_some()) && config::mesh(&c.wall).is_none()
+}
+
 fn retouch(p: Photo, c: &Config, wide: f32) -> Photo {
     // El desenfoque se elige para una pantalla de 1920 de ancho.
     let p = if c.wall_blur < 1.0 { p } else { p.blurred(c.wall_blur * wide / 1920.0) };
@@ -164,8 +185,17 @@ fn retouch(p: Photo, c: &Config, wide: f32) -> Photo {
 /// principal; en otro más grande Windows la estira.
 fn put(c: &Config, (w, h): (i32, i32)) {
     let mesh = config::mesh(&c.wall);
-    let path = if mesh.is_none() && plain(c) {
+    // La quieta debe ser igual a la animada: es la que se ve en un juego y al arrancar.
+    let moving = mesh.is_none() && config::motion(&c.live).is_some();
+    let path = if mesh.is_none() && plain(c) && !(moving && c.wall_fit == "ajustar") {
         c.wall.clone()
+    } else if moving {
+        let Some(photo) = photo(c, w, h) else { return };
+        let _ = fs::create_dir_all(shell::dir());
+        if fs::write(file(), photo.bmp()).is_err() {
+            return;
+        }
+        file()
     } else {
         let photo = match mesh {
             Some(m) => Some(Photo::mesh(&m, w, h)),
@@ -184,6 +214,7 @@ fn put(c: &Config, (w, h): (i32, i32)) {
         file()
     };
     let (style, tile) = match &*c.wall_fit {
+        _ if moving => ("10", "0"),
         "ajustar" => ("6", "0"),
         "centrar" => ("0", "0"),
         "mosaico" => ("0", "1"),
@@ -221,7 +252,10 @@ impl App {
     /// y la tarjeta gráfica son para él.
     pub fn keep_live(&mut self) {
         let c = &self.cfg;
-        let want = if c.live.is_empty() || self.game.is_some() { String::new() } else { format!("{}|{}|{}|{}", c.live, c.live_speed, c.live_fps, c.live_battery) };
+        let mut want = if c.live.is_empty() || self.game.is_some() { String::new() } else { format!("{}|{}|{}|{}", c.live, c.live_speed, c.live_fps, c.live_battery) };
+        if !want.is_empty() && config::motion(&c.live).is_some() {
+            want += &format!("|{}|{}|{}|{}|{}|{}|{}|{}", c.live_force, c.wall, c.wall_fit, c.wall_blur, c.wall_light, c.wall_color, c.wall_tint, c.accent);
+        }
         let l = &mut self.live;
         if l.of != want {
             l.stop();
@@ -269,10 +303,29 @@ impl App {
         self.put_wall();
     }
 
+    /// Anima la foto del fondo. Si no hay una, la pide.
+    fn animate(&mut self, v: String, owner: Option<HWND>) {
+        if self.cfg.wall.is_empty() {
+            self.cfg.wall = present();
+        }
+        let ready = still_photo(&self.cfg) && !self.cfg.wall.is_empty();
+        if !ready {
+            let Some(p) = shell::pick_file(owner, shell::Pick::Photo) else { return };
+            self.cfg.wall = p;
+        }
+        self.live.bad.clear();
+        self.live.falls = 0;
+        self.act(Act::Set("vivo", v));
+        if !ready || self.cfg.wall_fit != "rellenar" {
+            self.put_wall();
+        }
+        self.settings.iter_mut().for_each(|s| s.page = Some(LIVE));
+    }
+
     /// Cambia solo cuando pasó el tiempo elegido. En un juego, espera.
     pub fn turn_wall(&mut self) {
         let every = self.cfg.wall_every as u64 * 60;
-        if every == 0 || !self.cfg.live.is_empty() || self.game.is_some() || fs::metadata(mark()).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().map_or(0, |e| e.as_secs()) < every) {
+        if every == 0 || !still_photo(&self.cfg) && !self.cfg.live.is_empty() || self.game.is_some() || fs::metadata(mark()).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().map_or(0, |e| e.as_secs()) < every) {
             return;
         }
         let _ = fs::write(mark(), "");
@@ -370,6 +423,14 @@ impl App {
     pub fn run_wall(&mut self, act: Do, owner: Option<HWND>) {
         let pick = match act {
             Do::Wallpaper => shell::pick_file(owner, shell::Pick::Photo),
+            Do::Live(v) if config::motion(&v).is_some() => return self.animate(v, owner),
+            Do::Live(v) if v.is_empty() => {
+                self.act(Act::Set("vivo", v));
+                if self.cfg.wall_fit != "rellenar" {
+                    self.put_wall();
+                }
+                return;
+            }
             Do::Live(v) => return self.put_live(v),
             Do::LiveVideo => {
                 if let Some(v) = shell::pick_file(owner, shell::Pick::Video) {
@@ -393,17 +454,23 @@ impl App {
             }
         };
         if let Some(v) = pick {
-            self.cfg.live.clear();
+            // Quien animó su foto quiere que la siguiente también se mueva.
+            if config::motion(&self.cfg.live).is_none() || config::mesh(&v).is_some() {
+                self.cfg.live.clear();
+            }
+            self.live.bad.clear();
+            self.live.falls = 0;
             self.act(Act::Set("fondo", v));
         }
     }
 }
 
 /// Filas que hay para desplazarse.
-pub fn rows(s: &Settings) -> usize {
+pub fn rows(s: &Settings, c: &Config) -> usize {
     let n = match (s.page.unwrap_or(0), &s.wall) {
         (WINDOWS | MINE, Some(w)) => w.thumbs.lock().map_or(0, |t| t.len()),
-        (LIVE, Some(w)) => config::LIVE.len() + w.thumbs.lock().map_or(0, |t| t.len()),
+        (LIVE, Some(w)) => (if still_photo(c) { config::MOTIONS.len() } else { 0 }) + config::LIVE.len() + w.thumbs.lock().map_or(0, |t| t.len()),
+        (EDIT, _) if config::motion(&c.live).is_some() => return EDITS - SHOWN + ROWS,
         (EDIT, _) => 0,
         _ => config::MESHES.len(),
     };
@@ -421,7 +488,9 @@ impl Ui<'_> {
         let name = if config::mesh(&w.of).is_some() { tr("Colores de Dockito", "Dockito colors").into() } else { Path::new(&w.of).file_stem().map_or(String::new(), |n| n.to_string_lossy().into_owned()) };
         let name = if name.contains("fondo-original") { tr("Imagen actual", "Current picture").into() } else { name };
         let live = self.cfg.live.clone();
+        let motion = config::MOTIONS.iter().find(|m| m.2 == live);
         let name = match config::LIVE.iter().find(|l| l.2 == live) {
+            _ if motion.is_some() => name,
             Some(l) => tr(l.0, l.1).into(),
             None if !live.is_empty() => Path::new(&live).file_stem().map_or(String::new(), |n| n.to_string_lossy().into_owned()),
             None => name,
@@ -429,14 +498,22 @@ impl Ui<'_> {
         self.fit(&name, x, y + 22.0, 0.0, 15.0, 600, self.fg, 180.0);
         let hint = if edited { tr("Con retoques", "Edited") } else { tr("Sin retoques", "Not edited") };
         let (hint, color) = match () {
+            _ if bad && motion.is_some() => (tr("No se puede leer esa foto", "That photo cannot be read"), self.fg),
             _ if bad => (tr("Windows no puede leer ese video", "Windows cannot play that video"), self.fg),
+            _ if let Some(m) = motion => (&*format!("{}: {}", tr("Animada", "Animated"), tr(m.0, m.1)), self.dim()),
             _ if !live.is_empty() => (tr("En movimiento", "Live"), self.dim()),
             _ => (hint, self.dim()),
         };
         self.fit(hint, x, y + 42.0, 0.0, 12.0, 400, color, 180.0);
-        self.button(tr("Elegir foto…", "Choose Photo…"), x, y + 84.0, 180.0, self.fg, Do::Wallpaper);
+        self.button(tr("Elegir foto…", "Choose Photo…"), x, y + 74.0, 180.0, self.fg, Do::Wallpaper);
+        let (t, to) = match () {
+            _ if motion.is_some() => (tr("Dejarla quieta", "Stop Animating"), ""),
+            _ if still_photo(self.cfg) => (tr("Animar esta foto", "Animate This Photo"), config::MOTIONS[0].2),
+            _ => (tr("Animar una foto…", "Animate a Photo…"), config::MOTIONS[0].2),
+        };
+        self.button(t, x, y + 109.0, 180.0, self.fg, Do::Live(to.into()));
         if edited {
-            self.button(tr("Quitar retoques", "Remove Edits"), x, y + 120.0, 180.0, self.fg, Do::WallPlain);
+            self.button(tr("Quitar retoques", "Remove Edits"), x, y + 144.0, 180.0, self.fg, Do::WallPlain);
         }
         self.y += PREVIEW.1 + 16.0 + 26.0;
 
@@ -461,6 +538,21 @@ impl Ui<'_> {
         }
         self.y += 26.0;
         match page {
+            EDIT if motion.is_some() => {
+                let top = self.y;
+                self.card(SHOWN);
+                for i in (first..EDITS).take(SHOWN) {
+                    match i {
+                        0 => self.slider(tr("Cuánto se mueve", "Amount of motion"), "vivo_fuerza", (0.25, 2.0, 0.05), percent),
+                        1 => self.slider(tr("Velocidad", "Speed"), "vivo_velocidad", (0.25, 2.0, 0.05), percent),
+                        2 => self.segments(tr("La foto", "The photo"), "fondo_ajuste", &[(tr("Llena", "Fills"), "rellenar"), (tr("Entera", "Whole"), "ajustar")]),
+                        3 => self.segments(tr("Fluidez", "Smoothness"), "vivo_cuadros", &[(tr("Ahorra", "Saver"), "15"), ("30 fps", "30"), ("60 fps", "60")]),
+                        4 => self.flag(tr("Quieta con batería", "Still on battery"), tr("Vuelve a moverse al conectar el cargador.", "It moves again when you plug in the charger."), "vivo_bateria"),
+                        _ => self.touch(i - 5),
+                    }
+                }
+                self.fill(W - 16.0, top + SHOWN as f32 * ROW * first as f32 / EDITS as f32, 4.0, SHOWN as f32 * ROW * SHOWN as f32 / EDITS as f32, 2.0, self.fg, 0.35);
+            }
             EDIT if !live.is_empty() => {
                 self.card(3);
                 self.slider(tr("Velocidad", "Speed"), "vivo_velocidad", (0.25, 2.0, 0.05), percent);
@@ -472,10 +564,17 @@ impl Ui<'_> {
             LIVE => {
                 let (tw, th) = ((CELL.0 * self.s) as i32, (CELL.1 * self.s) as i32);
                 let Ok(list) = w.thumbs.lock() else { return };
-                let n = config::LIVE.len();
+                // Primero lo que se le puede hacer a la foto que está puesta.
+                let mine = if still_photo(self.cfg) { config::MOTIONS.len() } else { 0 };
+                let n = mine + config::LIVE.len();
                 for i in (0..n + list.len()).skip(first * COLS).take(ROWS * COLS) {
                     let at = i - first * COLS;
-                    match config::LIVE.get(i) {
+                    if i < mine {
+                        let (es, en, spec) = config::MOTIONS[i];
+                        self.square(at, Do::Live(spec.into()), Some(&w.small), live == spec, tr(es, en));
+                        continue;
+                    }
+                    match config::LIVE.get(i - mine) {
                         Some((es, en, spec)) => {
                             let p = config::live(spec).map(|l| Photo::mesh(&l.1, tw / 3, th / 3));
                             self.square(at, Do::Live((*spec).into()), p.as_ref(), live == *spec, tr(es, en));
@@ -520,7 +619,7 @@ impl Ui<'_> {
     }
 
     fn thumb(&mut self, i: usize, value: &str, img: Option<&Photo>) {
-        let on = self.cfg.live.is_empty() && self.cfg.wall.eq_ignore_ascii_case(value);
+        let on = (self.cfg.live.is_empty() || config::motion(&self.cfg.live).is_some()) && self.cfg.wall.eq_ignore_ascii_case(value);
         self.square(i, Do::Wall(value.into()), img, on, "");
     }
 
@@ -547,11 +646,18 @@ impl Ui<'_> {
     fn edits(&mut self) {
         self.card(6);
         self.segments(tr("Ajuste", "Fit"), "fondo_ajuste", &[(tr("Rellenar", "Fill"), "rellenar"), (tr("Ajustar", "Fit"), "ajustar"), (tr("Centrar", "Center"), "centrar"), (tr("Mosaico", "Tile"), "mosaico")]);
-        self.slider(tr("Desenfoque", "Blur"), "fondo_desenfoque", (0.0, 60.0, 1.0), |v| if v < 1.0 { tr("No", "Off").into() } else { format!("{v:.0} px") });
-        self.slider(tr("Brillo", "Brightness"), "fondo_luz", (0.2, 1.4, 0.05), percent);
-        self.slider("Color", "fondo_color", (0.0, 2.0, 0.05), percent);
-        self.slider(tr("Teñir con el acento", "Tint with accent"), "fondo_tinte", (0.0, 1.0, 0.05), percent);
-        self.segments(tr("Cambiar solo cada", "Change every"), "fondo_cada", &[(tr("Nunca", "Never"), "0"), ("30 min", "30"), (tr("1 hora", "1 hour"), "60"), (tr("1 día", "1 day"), "1440")]);
+        (0..5).for_each(|i| self.touch(i));
+    }
+
+    /// Los retoques que sirven igual para una foto quieta o animada.
+    fn touch(&mut self, i: usize) {
+        match i {
+            0 => self.slider(tr("Desenfoque", "Blur"), "fondo_desenfoque", (0.0, 60.0, 1.0), |v| if v < 1.0 { tr("No", "Off").into() } else { format!("{v:.0} px") }),
+            1 => self.slider(tr("Brillo", "Brightness"), "fondo_luz", (0.2, 1.4, 0.05), percent),
+            2 => self.slider("Color", "fondo_color", (0.0, 2.0, 0.05), percent),
+            3 => self.slider(tr("Teñir con el acento", "Tint with accent"), "fondo_tinte", (0.0, 1.0, 0.05), percent),
+            _ => self.segments(tr("Cambiar sola cada", "Change every"), "fondo_cada", &[(tr("Nunca", "Never"), "0"), ("30 min", "30"), (tr("1 hora", "1 hour"), "60"), (tr("1 día", "1 day"), "1440")]),
+        }
     }
 
     /// Cómo va a quedar, con la barra y el dock en pequeño.

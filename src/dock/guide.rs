@@ -124,6 +124,7 @@ const TOPICS: [Topic; 10] = [
             (["Cambiar el fondo", "Change the wallpaper"], ["Colores de Dockito, los de Windows o tus fotos.", "Dockito colors, the Windows ones or your photos."], Do::Tab(WALL)),
             (["Retocarlo", "Edit it"], ["Desenfoque, brillo, color y tinte. Tu foto original no se toca.", "Blur, brightness, color and tint. Your original photo is not touched."], Do::Tab(WALL)),
             (["Fondos en movimiento", "Live wallpapers"], ["En Animados: doce escenas, o un video tuyo con “Video…”.", "In Live: twelve scenes, or your own video with “Video…”."], Do::Tab(WALL)),
+            (["Animar una foto tuya", "Animate your own photo"], ["“Animar esta foto”, y elige el efecto: 3D, agua, lluvia…", "“Animate This Photo”, then pick an effect: 3D, water, rain…"], Do::Tab(WALL)),
             (["Que gaste menos", "Make it use less"], ["En Retoques: velocidad, fluidez y batería. En los juegos se cierra.", "In Edit: speed, smoothness and battery. It closes during games."], Do::Tab(WALL)),
             (["Que cambie solo", "Change it automatically"], ["En Retoques: cada 30 minutos, cada hora o cada día.", "In Edit: every 30 minutes, every hour or every day."], Do::Tab(WALL)),
         ],

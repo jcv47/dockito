@@ -32,6 +32,9 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Fondos en movimiento**: doce escenas que dibuja la tarjeta gráfica, o un video propio
   (MP4 y los que Windows sepa leer). Corren en su propio proceso: se detienen detrás de una
   ventana maximizada o con batería, y en los juegos se cierran del todo.
+- **Fotos animadas**: le da vida a una foto quieta, en el propio PC y sin internet: 3D, cámara,
+  brisa (corren el cielo y el agua, se mecen las plantas), agua, lluvia, nieve, luces y niebla.
+- **Novedades**: después de cada actualización, una tarjeta pequeña cuenta lo nuevo.
 - **Orden del escritorio**: cada icono vuelve a su lugar después de un juego, un cambio de
   resolución o una actualización. También se puede guardar y restaurar a mano.
 - **Wi-Fi**: las redes, la contraseña y la conexión, en una tarjeta de cristal.

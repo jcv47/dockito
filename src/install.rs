@@ -64,7 +64,7 @@ pub fn offer() -> bool {
     }
 }
 
-fn installed_version() -> String {
+pub fn installed_version() -> String {
     let mut b = [0u16; 32];
     let mut n = size_of_val(&b) as u32;
     let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, UNINSTALL, w!("DisplayVersion"), RRF_RT_REG_SZ, None, Some(b.as_mut_ptr().cast()), Some(&mut n)) };
