@@ -301,6 +301,10 @@ impl Ui<'_> {
         self.flag(tr("Oscuro de noche", "Dark at night"), tr("De 7 p. m. a 7 a. m., en Windows y en tus apps.", "From 7 pm to 7 am, in Windows and your apps."), "noche");
         self.flag(tr("Volumen de cristal", "Glass volume"), tr("Con las teclas de volumen, en vez del cuadro de Windows.", "With the volume keys, instead of the Windows box."), "volumen");
         self.text(tr("Al apagar algo, Windows vuelve a como estaba.", "Turn something off and Windows goes back to how it was."), SIDE + 24.0, H - 18.0, 0.0, 11.5, 400, self.dim());
+        let (all, on) = (crate::theme::everywhere(), c.win_icons != "windows");
+        if all != on {
+            self.button(if on { tr("Todas las carpetas…", "All folders…") } else { tr("Quitar de las carpetas", "Remove from folders") }, W - 24.0 - 160.0, H - 18.0, 160.0, self.fg, Do::Folders(on));
+        }
     }
 
     /// Las páginas de Windows de esa sección, en dos columnas.
@@ -564,6 +568,15 @@ impl App {
             t.look(s.hwnd, WM_QUICK, false);
             p.tune = Some(t);
         }
+    }
+
+    /// Las carpetas normales, con permiso de administrador.
+    pub fn run_folders(&mut self, on: bool, owner: Option<HWND>) {
+        let text = tr("Las carpetas especiales ya cambiaron. Las normales son de todo el PC, y Windows pide permiso para cambiarlas.\n\nSolo lo pide esta vez y al quitarlas; cambiar de color no lo vuelve a pedir.", "Special folders have already changed. Regular ones belong to the whole PC, and Windows asks for permission to change them.\n\nIt only asks now and when you remove them; changing color does not ask again.");
+        if on && unsafe { MessageBoxW(owner, PCWSTR(wide(text).as_ptr()), w!("Dockito"), MB_OKCANCEL | MB_ICONINFORMATION) } != IDOK {
+            return;
+        }
+        std::thread::spawn(move || crate::theme::all_folders(on, &shell::dir()));
     }
 
     /// Los botones de Optimizar.

@@ -4,7 +4,7 @@
 
 use crate::{config::Config, cursor, find, icons, draw::ink, pc, shell::{self, wide}};
 use std::{fs, path::{Path, PathBuf}, sync::{Mutex, atomic::{AtomicBool, AtomicU32, Ordering::Relaxed}}};
-use windows::{Foundation::Uri, Storage::StorageFile, System::UserProfile::LockScreen, Win32::{Foundation::*, Graphics::Gdi::{COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_HOTLIGHT, GetSysColor, SetSysColors, SYS_COLOR_INDEX}, Storage::FileSystem::GetLogicalDrives, System::{Com::{COINIT_MULTITHREADED, CoInitializeEx}, Registry::*, WindowsProgramming::{GetPrivateProfileStringW, WritePrivateProfileStringW}}, UI::{HiDpi::GetDpiForSystem, Shell::*, WindowsAndMessaging::*}}, core::*};
+use windows::{Foundation::Uri, Storage::StorageFile, System::UserProfile::LockScreen, Win32::{Foundation::*, Graphics::Gdi::{COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_HOTLIGHT, GetSysColor, SetSysColors, SYS_COLOR_INDEX}, Storage::FileSystem::GetLogicalDrives, System::{Com::{COINIT_MULTITHREADED, CoInitializeEx}, Registry::*, Threading::WaitForSingleObject, WindowsProgramming::{GetPrivateProfileStringW, WritePrivateProfileStringW}}, UI::{HiDpi::GetDpiForSystem, Shell::*, WindowsAndMessaging::*}}, core::*};
 
 const CURSORS: &str = r"Control Panel\Cursors";
 const EVENTS: &str = r"AppEvents\Schemes\Apps\.Default";
@@ -195,6 +195,9 @@ pub fn undress(dir: &Path) {
     let _ = std::thread::spawn(move || {
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         wear(&Config::default(), &dir);
+        if everywhere() {
+            all_folders(false, &dir);
+        }
     }).join();
 }
 
@@ -338,6 +341,63 @@ pub fn folder_color(c: &Config) -> u32 {
     match &*c.win_icons { "acento" => c.accent, "oscuro" => 0x4a4d55, _ => 0x4aa8f8 }
 }
 
+/// El icono de las carpetas normales es de todo el PC: ponerlo o quitarlo pide permiso de administrador.
+const ALL: &str = "carpeta.ico";
+const SHELL_ICONS: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons";
+
+/// El que hay puesto para las carpetas cerradas (3) o abiertas (4).
+fn shell_icon(id: u32) -> Option<String> {
+    let (name, mut b) = (wide(&id.to_string()), [0u16; 1024]);
+    let mut n = size_of_val(&b) as u32;
+    let r = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, PCWSTR(wide(SHELL_ICONS).as_ptr()), PCWSTR(name.as_ptr()), RRF_RT_REG_SZ, None, Some(b.as_mut_ptr().cast()), Some(&mut n)) };
+    (r == ERROR_SUCCESS).then(|| shell::text_of(&b))
+}
+
+fn ours(icon: &str) -> bool {
+    icon.to_lowercase().contains(r"\dockito\carpeta.ico")
+}
+
+/// Si las carpetas normales ya llevan el de Dockito.
+pub fn everywhere() -> bool {
+    shell_icon(3).is_some_and(|i| ours(&i))
+}
+
+/// Pide permiso y lo cambia. Lo hace `reg.exe`, para que nada de Dockito corra como administrador.
+pub fn all_folders(on: bool, dir: &Path) {
+    let before = dir.join("carpetas-antes.txt");
+    if on && !everywhere() {
+        // Las que hubiera puesto otro programa, para devolverlas.
+        let _ = fs::write(&before, [3, 4].map(|i| shell_icon(i).unwrap_or_default()).join("\n"));
+    }
+    let old = fs::read_to_string(&before).unwrap_or_default();
+    let mut old = old.lines();
+    let steps = [3, 4].map(|id| {
+        let icon = if on { format!("{},0", dir.join(ALL).display()) } else { old.next().unwrap_or_default().to_string() };
+        let what = if icon.is_empty() { format!("delete \"HKLM\\{SHELL_ICONS}\" /v {id}") } else { format!("add \"HKLM\\{SHELL_ICONS}\" /v {id} /d \"{icon}\"") };
+        format!("%SystemRoot%\\System32\\reg.exe {what} /f")
+    });
+    let system = std::env::var("SystemRoot").unwrap_or(r"C:\Windows".into()) + r"\System32";
+    let (exe, args, home) = (wide(&format!(r"{system}\cmd.exe")), wide(&format!("/d /s /c \"{}\"", steps.join(" & "))), wide(&system));
+    let mut e = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32, fMask: SEE_MASK_NOCLOSEPROCESS, lpVerb: w!("runas"),
+        lpFile: PCWSTR(exe.as_ptr()), lpParameters: PCWSTR(args.as_ptr()), lpDirectory: PCWSTR(home.as_ptr()), nShow: SW_HIDE.0, ..Default::default()
+    };
+    unsafe {
+        // Falla si se dice que no.
+        if ShellExecuteExW(&mut e).is_ok() {
+            WaitForSingleObject(e.hProcess, 15000);
+            let _ = CloseHandle(e.hProcess);
+        }
+    }
+    if !everywhere() {
+        let _ = fs::remove_file(&before);
+        if !on {
+            let _ = fs::remove_file(dir.join(ALL));
+        }
+    }
+    refresh();
+}
+
 /// Carpetas, Este equipo, papelera, red y discos.
 fn dress_icons(o: &mut Old, c: &Config, dir: &Path) {
     let rgb = folder_color(c);
@@ -379,12 +439,33 @@ fn dress_icons(o: &mut Old, c: &Config, dir: &Path) {
     }) {
         return;
     }
+    // El de todas las carpetas siempre está en el mismo sitio: cambiarlo de color no pide permiso otra vez.
+    let all = dir.join(ALL);
+    if on {
+        let _ = fs::write(&all, icons::file("carpeta", rgb));
+    } else if !everywhere() {
+        let _ = fs::remove_file(&all);
+    }
     // Los de otros colores ya no hacen falta.
     for old in fs::read_dir(&own).into_iter().flatten().flatten().filter(|f| !on || f.file_name().to_string_lossy() != format!("{rgb:06x}")) {
         let _ = fs::remove_dir_all(old.path());
     }
+    refresh();
+}
+
+/// Avisa a Windows de que los iconos cambiaron.
+fn refresh() {
+    // Las del escritorio guardan el suyo hasta que se les avisa una por una.
+    let desk = find::folder(0).and_then(|d| fs::read_dir(d).ok()).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir());
     unsafe {
-        for f in (0..6).filter_map(find::folder).chain(PLAIN.iter().filter_map(find::known_folder)) {
+        for id in [SIID_FOLDER, SIID_FOLDEROPEN] {
+            let mut i = SHSTOCKICONINFO { cbSize: size_of::<SHSTOCKICONINFO>() as u32, ..Default::default() };
+            if SHGetStockIconInfo(id, SHGSI_SYSICONINDEX, &mut i).is_ok() {
+                SHUpdateImageW(w!("imageres.dll"), id.0, 0, i.iSysImageIndex);
+                SHUpdateImageW(PCWSTR(i.szPath.as_ptr()), i.iIcon, 0, i.iSysImageIndex);
+            }
+        }
+        for f in (0..6).filter_map(find::folder).chain(PLAIN.iter().filter_map(find::known_folder)).chain(desk) {
             let f = wide(&f.to_string_lossy());
             SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, Some(f.as_ptr().cast()), None);
         }

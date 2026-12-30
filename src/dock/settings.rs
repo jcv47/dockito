@@ -125,6 +125,8 @@ pub enum Do {
     /// De Optimizar: borra los temporales (y con `true` pone lo recomendado), vacía la papelera
     /// y decide si una app abre con Windows.
     Sweep(bool),
+    /// Pone o quita el icono de Dockito en las carpetas normales.
+    Folders(bool),
     Bin,
     Boot(usize),
     /// Vuelve a mostrar las novedades.
@@ -1164,7 +1166,14 @@ impl App {
                 let v = if self.cfg.get(key) == "si" { "no" } else { "si" };
                 self.act(Act::Set(key, v.into()));
             }
-            Do::Pick(key, v) => self.act(Act::Set(key, v)),
+            Do::Pick(key, v) => {
+                let back = key == "iconos_windows" && v == "windows" && crate::theme::everywhere();
+                self.act(Act::Set(key, v));
+                if back {
+                    self.run_folders(false, owner);
+                }
+            }
+            Do::Folders(on) => self.run_folders(on, owner),
             Do::Keep => crate::desk::keep(),
             Do::PutBack => crate::desk::put_back(),
             Do::Day(_) => self.toggle_calendar(None),

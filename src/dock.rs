@@ -904,6 +904,7 @@ impl App {
             Ev::Icons => {
                 self.icons.clear();
                 self.dirty = true;
+                self.settings.iter_mut().for_each(|s| s.dirty = true);
             }
             Ev::OpenSettings(false) => self.open_settings(None),
             Ev::OpenSettings(true) => self.open_control(),
