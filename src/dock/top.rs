@@ -498,7 +498,7 @@ impl App {
             None => 150.0,
         };
         // Sin música, lo primero que se ve al abrirlo es lo que está en curso.
-        if t.hover && t.quick.is_none() && song.is_none() && !self.tray.jobs.is_empty() && self.tray.page == tray::MUSIC {
+        if t.hover && t.quick.is_none() && song.is_none() && !self.tray.jobs.is_empty() && t.open == 0.0 && !self.tray.pinned() {
             self.tray.page = tray::LIVE;
         } else if !t.hover && t.open == 0.0 && self.tray.page == tray::LIVE {
             self.tray.page = tray::MUSIC;
