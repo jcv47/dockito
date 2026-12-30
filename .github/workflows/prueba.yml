@@ -21,9 +21,8 @@ jobs:
             target
           key: v1-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}
       - run: cargo build --release --bins --examples
-      - run: cargo test --locked 2>&1 | Select-String 'test result|FAILED|panicked|error' | Tee-Object pruebas.txt
-        shell: powershell
-        continue-on-error: true
+      - shell: bash
+        run: cargo test --locked > todo.txt 2>&1 || true; grep -aE 'test result|FAILED|panicked|^error' -A3 todo.txt > pruebas.txt || true
       - shell: powershell
         run: ./prueba.ps1
       - if: always()

@@ -107,7 +107,7 @@ $i = 0; foreach ($x in $xs) { & $clic $x 864 900; if (& $hay 'DockitoPanel') { $
 & $conf "widgets = calendario,clima,sistema,tiempo,musica,bateria`ntema = claro`nclima_unidad = f`nclima_lugar = 4.610,-74.082 Bogotá"; Start-Sleep 4; & $shot 'w-claro'
 # --- ajustes: widgets
 & $conf ''; Remove-Item "$cfg\cancion.txt"
-Start-Process ./target/release/dockito.exe ajustes; Start-Sleep 3; & $tab 3; & $shot 'a-widgets'
+& $der 5 5 100; & $k '{ESC}'; & $der 715 864; & $k '{UP}{UP}{UP}{ENTER}' 2500; & $log "ajustes $(& $hay 'DockitoAjustes')"; & $tab 3; & $shot 'a-widgets'
 $r = & $rect 'DockitoAjustes'; & $k 'bogota' 300; [T]::Save('a-ciudad'); & $k '{ENTER}' 4000; [T]::Save('a-ciudad2')
 & $at 700 (68 + 48 * 3 + 24) 900; [T]::Save('a-tiempo')
 Get-Content "$cfg\config.ini" -Encoding utf8 | Select-String '^(widgets|clima)' | % { & $log "  $_" }
