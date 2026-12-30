@@ -52,6 +52,8 @@ pub enum Do {
     /// Botones de la barra superior (ver `top`).
     Media(crate::media::Cmd),
     Seek,
+    /// Editar el video (ver `cinema`).
+    Cut(super::cinema::Cut),
     /// Menú Inicio.
     Start,
     Notices,
