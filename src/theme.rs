@@ -487,8 +487,11 @@ fn dress_details(o: &mut Old, c: &Config) {
             shell::text_of(&t).parse::<u32>().ok()
         });
         let (active, wait) = (number("ScreenSaveActive"), number("ScreenSaveTimeOut"));
-        wait.into_iter().for_each(|n| put(SPI_SETSCREENSAVETIMEOUT, n, 0));
-        put(SPI_SETSCREENSAVEACTIVE, active.unwrap_or(1), 0);
+        // Sin ninguno puesto, Windows no debe seguir contando los minutos. El registro ya quedó como iba.
+        let some = value(DESKTOP, "SCRNSAVE.EXE").is_some_and(|b| b.len() > 2);
+        let now = |what, n: u32| _ = unsafe { SystemParametersInfoW(what, n, None, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) };
+        now(SPI_SETSCREENSAVETIMEOUT, wait.filter(|_| some).unwrap_or(0));
+        now(SPI_SETSCREENSAVEACTIVE, active.filter(|_| some).unwrap_or(0));
     }
 }
 

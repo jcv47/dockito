@@ -655,7 +655,7 @@ impl Ui<'_> {
             self.fill(x, 144.0, w, 5.0, 2.5, 0xffffff, 0.22);
             self.fill(x, 144.0, (w * m.done as f32 / m.total.max(1) as f32).max(5.0), 5.0, 2.5, 0x30d158, 1.0);
         } else if met {
-            self.fit(&say!("{} enviados, {} recibidos", "{} sent, {} received", sent, d.got), x, 138.0, 0.0, 12.0, 400, GRAY, w);
+            self.fit(&say!("Enviados: {}   Recibidos: {}", "Sent: {}   Received: {}", sent, d.got), x, 138.0, 0.0, 12.0, 400, GRAY, w);
         } else if let Some(s) = said {
             self.fit(s, x, 138.0, 0.0, 12.0, 400, 0xff9f0a, w);
         } else if d.born.elapsed() > Duration::from_secs(20) {
