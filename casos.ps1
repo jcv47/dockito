@@ -87,57 +87,62 @@ $rep = { ./target/release/examples/iconos.exe poner $env:TEMP\ref.txt; Start-Sle
 $sale = { param($x = 640) [T]::Move($x, 1040); Start-Sleep -m 300; [X.M]::Right(); Start-Sleep -m 900; & $k '{UP}{ENTER}' 300 }
 $area = { $s = [System.Windows.Forms.Screen]::PrimaryScreen; "pantalla $($s.Bounds.Width)x$($s.Bounds.Height) area $($s.WorkingArea.Y)..$($s.WorkingArea.Bottom)" }
 
-Set-Content "$env:TEMP\srv.py" @'
-import http.server,urllib.parse as u,json,hashlib,base64,datetime,sys
-log=open(sys.argv[1],'a',buffering=1,encoding='utf-8'); ch={}; mode={'bad':False}
-d=datetime.date.today(); D=lambda n:(d+datetime.timedelta(n)).isoformat()
-class H(http.server.BaseHTTPRequestHandler):
-    def log_message(s,*a): pass
-    def out(s,o,c=200):
-        b=json.dumps(o).encode(); s.send_response(c); s.send_header('Content-Length',str(len(b))); s.end_headers(); s.wfile.write(b)
-    def do_GET(s):
-        p=u.urlparse(s.path); q=dict(u.parse_qsl(p.query)); a=s.headers.get('Authorization')
-        if p.path=='/auth':
-            ch['c']=q['code_challenge']; log.write('auth %s %s %s %s\n'%(q['client_id'],q['scope'],q['access_type'],q['redirect_uri'][:17]))
-            s.send_response(302); s.send_header('Location',q['redirect_uri']+'/?'+u.urlencode({'state':q['state'],'code':'4/0A-b c'})); s.send_header('Content-Length','0'); s.end_headers(); return
-        if p.path=='/caido': mode['bad']=not mode['bad']; return s.out(mode)
-        log.write('GET %s bearer %s page %s\n'%(u.unquote(p.path),a,q.get('pageToken')))
-        if a!='Bearer ya29.x-y_z' or mode['bad']: return s.out({'error':'no'},401)
-        if p.path.endswith('calendarList'): return s.out({'items':[{'id':'ana@ejemplo.com','summary':'ana@ejemplo.com','primary':True,'backgroundColor':'#9fe1e7','selected':True},{'id':'es#festivos@group.v.calendar.google.com','summary':'Festivos | país','backgroundColor':'#16a765','selected':True},{'id':'oculto','summary':'Oculto','backgroundColor':'#ff0000'}]})
-        if 'festivos' in p.path: return s.out({'items':[{'status':'confirmed','summary':'Festivo','start':{'date':D(0)},'end':{'date':D(1)}}]})
-        if not q.get('pageToken'): return s.out({'nextPageToken':'p/2=','items':[{'status':'confirmed','summary':'Reunión de equipo; "importante"','location':'Sala 1','hangoutLink':'https://meet.google.com/abc-defg-hij','start':{'dateTime':D(0)+'T23:30:00-05:00'},'end':{'dateTime':D(1)+'T00:15:00-05:00'}},{'status':'cancelled','summary':'NO cancelada','start':{'date':D(0)},'end':{'date':D(1)}},{'summary':'NO rechazada','start':{'date':D(0)},'end':{'date':D(1)},'attendees':[{'self':True,'responseStatus':'declined'}]}]})
-        s.out({'items':[{'start':{'dateTime':D(0)+'T15:00:00Z'},'end':{'dateTime':D(0)+'T16:00:00Z'}}]})
-    def do_POST(s):
-        q=dict(u.parse_qsl(s.rfile.read(int(s.headers['Content-Length'])).decode())); p=s.path
-        if p=='/revoke': log.write('revoke %s\n'%q.get('token')); return s.out({})
-        ok='refresh'
-        if q['grant_type']=='authorization_code': ok=base64.urlsafe_b64encode(hashlib.sha256(q['code_verifier'].encode()).digest()).decode().rstrip('=')==ch.get('c') and q['code']=='4/0A-b c'
-        log.write('token %s pkce %s id %s sec %s\n'%(q['grant_type'],ok,q['client_id'],q['client_secret']))
-        s.out({'access_token':'ya29.x-y_z','refresh_token':'1//0R-t','expires_in':3599}) if ok else s.out({'error':'invalid_grant'},400)
-http.server.ThreadingHTTPServer(('127.0.0.1',8931),H).serve_forever()
-'@ -Encoding utf8
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+Add-Type -MemberDefinition @"
+[DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h,System.Text.StringBuilder s,int n);
+[DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,System.Text.StringBuilder s,int n);
+[DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+[DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);
+[DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h,int i);
+[DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h,int i,int v);
+[DllImport("user32.dll")] public static extern bool SetLayeredWindowAttributes(IntPtr h,int c,byte a,int f);
+[DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h,int a,out int v,int n);
+[DllImport("user32.dll",SetLastError=true)] public static extern bool SetWindowPos(IntPtr h,IntPtr a,int x,int y,int w,int t,uint f);
+[StructLayout(LayoutKind.Sequential)] public struct R { public int L,T,Ri,B; }
+[DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out R r);
+[DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p,IntPtr a,string c,string t);
+public static string One(IntPtr h){ var a=new System.Text.StringBuilder(200); var b=new System.Text.StringBuilder(200); GetClassName(h,a,200); GetWindowText(h,b,200); uint p; GetWindowThreadProcessId(h,out p); int c; DwmGetWindowAttribute(h,14,out c,4); R r; GetWindowRect(h,out r); string n="?"; try{ n=System.Diagnostics.Process.GetProcessById((int)p).ProcessName; }catch{}; return h+" "+a+"|"+b+"|"+n+"|vis "+IsWindowVisible(h)+" cloak "+c+" ex "+GetWindowLong(h,-20).ToString("x")+" "+r.L+","+r.T+","+r.Ri+","+r.B; }
+public static IntPtr[] Core(){ var o=new System.Collections.Generic.List<IntPtr>(); IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"Windows.UI.Core.CoreWindow",null))!=IntPtr.Zero) o.Add(h); return o.ToArray(); }
+delegate void P(IntPtr k,uint e,IntPtr h,int o,int c,uint t,uint m);
+[DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint a,uint b,IntPtr m,P p,uint x,uint y,uint f);
+static P keep; static System.Diagnostics.Stopwatch w; public static System.Text.StringBuilder Log=new System.Text.StringBuilder();
+public static void Hear(){ w=System.Diagnostics.Stopwatch.StartNew(); keep=(k,e,h,o,c,t,m)=>{ if(o!=0) return; var a=new System.Text.StringBuilder(200); GetClassName(h,a,200); if(a.ToString()!="Windows.UI.Core.CoreWindow") return; if(Log.Length<9000) Log.Append(w.ElapsedMilliseconds+" ev "+e.ToString("x")+" "+One(h)+"\n"); }; SetWinEventHook(0x8000,0x800B,IntPtr.Zero,keep,0,0,0); SetWinEventHook(0x8017,0x8018,IntPtr.Zero,keep,0,0,0); }
+"@ -Name N -Namespace X
+$oye = { param($ms) $fin = (Get-Date).AddMilliseconds($ms); while ((Get-Date) -lt $fin) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -m 10 } }
+$arbol = { param($h) try { $e = [System.Windows.Automation.AutomationElement]::FromHandle($h); $q = $e.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition); foreach ($i in $q) { $c = $i.Current; $pt = ($i.GetSupportedPatterns() | % { $_.ProgrammaticName -replace 'PatternIdentifiers.Pattern','' }) -join ','; & $log "    $($c.ControlType.ProgrammaticName -replace 'ControlType.','') id='$($c.AutomationId)' cl='$($c.ClassName)' n='$($c.Name)' $pt $([int]$c.BoundingRectangle.X),$([int]$c.BoundingRectangle.Y) $([int]$c.BoundingRectangle.Width)x$([int]$c.BoundingRectangle.Height)" } } catch { & $log "    arbol: $_" } }
+Set-Content "$env:TEMP\avisox.ps1" @"
+param([string]`$f)
+[void][Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]
+[void][Windows.Data.Xml.Dom.XmlDocument,Windows.Data.Xml.Dom.XmlDocument,ContentType=WindowsRuntime]
+`$x=New-Object Windows.Data.Xml.Dom.XmlDocument; `$x.LoadXml([IO.File]::ReadAllText(`$f))
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe').Show([Windows.UI.Notifications.ToastNotification]::new(`$x))
+"@
+$xml = { param($t) Set-Content "$env:TEMP\t.xml" $t -Encoding utf8; powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\avisox.ps1" "$env:TEMP\t.xml" 2>&1 | % { & $log "  xml: $_" } }
 
-$srv = Start-Process python "`"$env:TEMP\srv.py`" `"$cfg\srv.txt`"" -PassThru -WindowStyle Hidden; Start-Sleep 2
-& $log "servidor vivo $(-not $srv.HasExited)"
-$cl = { param($n) & $log "$n | $((Get-Content "$cfg\config.ini" -Encoding utf8 | sls '^calendario') -join ' ; ') | dat $(@(Get-ChildItem "$cfg\google-*.dat" -ea 0).Count) ics $(@(Get-ChildItem "$cfg\calendario-*.ics" -ea 0).Count)" }
-$abreCal = { if (-not (& $hay 'DockitoCalendario')) { [X.K]::Down(0); [T]::Move(1, 1); $r = & $rect 'Dockito'; & $clic $script:cx 1035 1200 }; & $log "calendario abierto $(& $hay 'DockitoCalendario')" }
-& $conf "novedades = 0.23.0"; [T]::Save('w-dock')
-$script:cx = 960; foreach ($x in 940,980,1020,900,860,1060,1100,820,780) { if (& $hay 'DockitoCalendario') { break }; & $clic $x 1035 900; $script:cx = $x }
-& $log "x $cx | $(& $hay 'DockitoCalendario')"; [T]::Save('w-0')
-$r = & $rect 'DockitoCalendario'; & $log "cal $($r.L),$($r.T) $($r.Rr-$r.L)x$($r.B-$r.T)"
-& $cal (30 + 880 - 16 - 30 - 8 - 30 - 8 - 30 - 8 - 60 - 8 - 50) 62; [T]::Save('w-1')
-& $cal (30 + 16 + 848 - 86) 102 600; [T]::Save('w-2'); 
-foreach ($t in 1..15) { Start-Sleep 1; if (Test-Path "$cfg\google-*.dat") { break } }
-& $cl "tras el navegador ($t s)"; Start-Sleep 2; [T]::Save('w-navegador')
-if (-not (Test-Path "$cfg\google-*.dat")) { curl.exe -sL (Get-Content "$cfg\url.txt" -Raw).Trim() | % { & $log "pagina: $_" }; Start-Sleep 3; & $cl 'con curl' }
-Get-Process msedge,chrome,firefox -ea 0 | Stop-Process -Force -ea 0; Start-Sleep 3
-Get-ChildItem "$cfg\calendario-*.ics" | % { & $log "--- $($_.Name)"; Get-Content $_ -Encoding utf8 | % { & $log "    $_" } }
-& $log "el .dat en claro: $([IO.File]::ReadAllText((Get-ChildItem "$cfg\google-*.dat")[0].FullName) -match '0R-t')"
-& $abreCal; [T]::Save('w-3'); & $cal (30 + 880 - 16 - 30 - 8 - 30 - 8 - 30 - 8 - 60 - 8 - 50) 62; [T]::Save('w-4'); & $mem 'conectado'
-# otra vez conectar: no duplica
-& $cal (30 + 16 + 848 - 86) 102 600; Start-Sleep 7; Get-Process msedge,chrome,firefox -ea 0 | Stop-Process -Force -ea 0; & $cl 'segunda vez'
-# sin conexion: conserva lo leido
-curl.exe -s http://127.0.0.1:8931/caido | Out-Null; & $abreCal; & $cal (30 + 880 - 16 - 30 - 8 - 30 - 8 - 30 - 8 - 60 - 8 - 50) 62; [T]::Save('w-5')
-$r = & $rect 'DockitoCalendario'; & $cl 'antes de quitar'
-& $cal (30 + 16 + 848 - 51) (30 + 62 + 4 + 100 + 24) 900; & $cl 'quito uno'; & $cal (30 + 16 + 848 - 51) (30 + 62 + 4 + 100 + 24) 2500; & $cl 'quito el otro'; [T]::Save('w-6')
-Get-Content "$cfg\srv.txt" | % { & $log "  srv $_" }; & $mem 'fin'; Stop-Process -Id $srv.Id -Force
+$np = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications'; New-Item $np -Force -ea 0 | Out-Null; Set-ItemProperty $np ToastEnabled 1 -Type DWord
+$ns = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings'
+& $log "avisos antes: $((Get-ItemProperty $ns -ea 0 | select NOC* | Out-String).Trim() -replace '\s+',' ') | pol $((Get-ItemProperty 'HKLM:\Software\Policies\Microsoft\Windows\Explorer','HKCU:\Software\Policies\Microsoft\Windows\Explorer','HKCU:\Software\Policies\Microsoft\Windows\CurrentVersion\PushNotifications' -ea 0 | Out-String).Trim() -replace '\s+',' ')"
+Get-Service Wpn*,cbdhsvc* | % { & $log "  $($_.Name) $($_.Status)" }
+New-Item "$ns\{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe" -Force -ea 0 | Out-Null
+Set-ItemProperty $ns NOC_GLOBAL_SETTING_TOASTS_ENABLED 1 -Type DWord
+$nt = { [X.N]::Core() | ? { [X.N]::One($_) -match 'ShellExperience.*cloak 0' } | % { [X.N]::One($_) } }
+$card = { if (& $hay 'DockitoAviso') { $r = & $rect 'DockitoAviso'; "tarjeta $($r.L),$($r.T) $($r.Rr-$r.L)x$($r.B-$r.T)" } else { 'sin tarjeta' } }
+$dice = { param($a,$b,$extra='') & $xml "<toast launch=`"hola`"><visual><binding template=`"ToastGeneric`"><text>$a</text><text>$b</text></binding></visual>$extra</toast>" }
+
+$foco = { "frente $([X.N]::One([T]::GetForegroundWindow()))" }
+$en = { param($dx, $dy, $ms = 700) if (& $hay 'DockitoAviso') { $r = & $rect 'DockitoAviso'; & $clic ($r.Rr - $dx) ($r.B - $dy) $ms } else { & $log 'NO HAY TARJETA' } }
+$verb = '<actions><input id="r" type="text" placeHolderContent="Escribe tu respuesta"/><action content="Enviar" arguments="a" hint-inputId="r"/></actions>'
+& $conf "novedades = 0.23.0"
+& $dice 'Primero' 'Para despertar al que muestra avisos'; Start-Sleep 8
+& $dice 'Ana Torres' 'Y siii' $verb; Start-Sleep -m 1800; & $log "responder | $(& $card) | $(& $nt)"; [T]::Save('b-1')
+[X.N]::Core() | ? { [X.N]::One($_) -match 'ShellExperience.*cloak 0' } | % { & $arbol $_ }
+& $en 250 47 900; & $log "tras clic | $(& $card) | $(& $nt) | $(& $foco)"; [T]::Save('b-2')
+& $k 'hola, ya voy' 600; [T]::Save('b-3'); & $k ' para allá' 600; [T]::Save('b-4')
+foreach ($t in 1..5) { Start-Sleep 2; & $log "  escribiendo $($t*2) s | $(& $card) | $(& $nt)" }
+[X.N]::Core() | ? { [X.N]::One($_) -match 'ShellExperience.*cloak 0' } | % { & $arbol $_ }
+& $en 74 47 1500; & $log "enviado | $(& $card) | $(& $nt)"; [T]::Save('b-5'); Start-Sleep 4
+& $dice 'Reunion' 'Empieza en diez minutos' '<actions><action content="Unirse" arguments="a"/><action content="Aplazar" arguments="b"/><action content="Descartar" arguments="c"/></actions>'; Start-Sleep -m 1800; & $log "tres botones | $(& $card) | $(& $nt)"; [T]::Save('b-6')
+& $en 80 47 1500; & $log "descartado | $(& $card) | $(& $nt)"; Start-Sleep 4
+& $dice 'Luis' 'Responde o luego' '<actions><input id="r" type="text" placeHolderContent="Responder"/><action content="Enviar" arguments="a"/><action content="Luego" arguments="b"/></actions>'; Start-Sleep -m 1800; & $log "dos y campo | $(& $card) | $(& $nt)"; [T]::Save('b-7'); Start-Sleep 7; & $log "se fue | $(& $card) | $(& $nt)"
+& $dice 'Lista' 'con opciones' '<actions><input id="t" type="selection" defaultInput="1"><selection id="1" content="Uno"/><selection id="2" content="Dos"/></input><action content="Ok" arguments="a"/></actions>'; Start-Sleep -m 1800; & $log "lista, de Windows | $(& $card) | $(& $nt)"; [T]::Save('b-8'); Start-Sleep 7
+& $dice 'Corto' 'Una linea'; Start-Sleep -m 1800; & $log "simple | $(& $card) | $(& $nt)"; [T]::Save('b-9'); & $mem 'fin'
