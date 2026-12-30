@@ -91,6 +91,13 @@ pub struct Panel {
     focus: Option<usize>,
 }
 
+impl Panel {
+    /// Si es el que puede mostrar las notificaciones.
+    pub fn lists(&self) -> bool {
+        self.card.is_none() && self.quick.state().allowed != Some(false)
+    }
+}
+
 /// Ancho, alto y sitio de cada tarjeta. `song` y `lit`: si hay música y brillo que mostrar.
 /// `notes`: cuántos avisos hay; la tarjeta crece con ellos hasta donde quepa.
 fn layout(c: &Config, song: bool, lit: bool, notes: usize, room: f32) -> (f32, f32, Vec<(Part, Rect)>) {

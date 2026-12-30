@@ -378,7 +378,7 @@ impl App {
         let Some(mut t) = self.toast.take() else { return };
         let cards = t.cards.lock().unwrap_or_else(|e| e.into_inner()).clone();
         // Con el panel abierto ya sale en su lista, y taparía el botón de borrarlas.
-        let listed = self.cfg.panel_notes && self.panel.as_ref().is_some_and(|p| p.card.is_none() && p.quick.state().allowed != Some(false));
+        let listed = self.cfg.panel_notes && self.panel.as_ref().is_some_and(|p| p.lists());
         if cards.is_empty() || listed {
             // Se guarda: mientras su ventana siga a la vista pueden llegar más.
             t.face.iter_mut().for_each(|f| f.gone = true);
