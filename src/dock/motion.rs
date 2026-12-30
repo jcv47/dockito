@@ -197,7 +197,7 @@ impl App {
     }
 
     /// Dónde está en pantalla el icono de esa ventana; si no tiene, el centro del dock.
-    fn slot(&self, h: HWND) -> RECT {
+    pub fn slot(&self, h: HWND) -> RECT {
         let (start, len, spots) = self.place();
         let (p, l) = self.items.iter().position(|i| i.wins.contains(&h)).map_or((start + (len - self.icon) / 2.0, self.icon), |i| spots[i]);
         let r = self.map(p, l, self.margin() + self.pad, l);
