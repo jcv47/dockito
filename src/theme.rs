@@ -106,6 +106,17 @@ impl Old {
         }
     }
 
+    /// El icono de una carpeta de Windows. Solo cambia esa línea de su `desktop.ini`, y solo si ya la había.
+    fn ini(&mut self, folder: Option<PathBuf>, icon: &str) {
+        let Some(file) = folder.map(|f| f.join("desktop.ini").to_string_lossy().into_owned()) else { return };
+        let Some(old) = asked(&file) else { return };
+        if !self.lines.iter().any(|l| l[1] == file) {
+            self.lines.push(["iconos".into(), file.clone(), String::new(), "ini".into(), old]);
+            self.save();
+        }
+        ask(&file, icon);
+    }
+
     /// Guarda el valor de ahora y pone el nuevo.
     fn put(&mut self, part: &str, path: &str, name: &str, kind: REG_VALUE_TYPE, data: &[u8]) {
         self.keep(part, path, name);
@@ -321,6 +332,8 @@ fn wear(c: &Config, dir: &Path) {
     }
 }
 
+const PLAIN: [GUID; 6] = [FOLDERID_Contacts, FOLDERID_Links, FOLDERID_SavedGames, FOLDERID_SavedSearches, FOLDERID_Favorites, FOLDERID_Objects3D];
+
 pub fn folder_color(c: &Config) -> u32 {
     match &*c.win_icons { "acento" => c.accent, "oscuro" => 0x4a4d55, _ => 0x4aa8f8 }
 }
@@ -354,17 +367,11 @@ fn dress_icons(o: &mut Old, c: &Config, dir: &Path) {
         const HOMES: [(&str, &str); 6] = [("B4BFCC3A-DB2C-424C-B029-7FE99A87C641", "escritorio"), ("d3162b92-9365-467a-956b-92703aca08af", "documentos"), ("088e3905-0323-4b02-9826-5d99428e115f", "descargas"), ("24ad3ad4-a569-4530-98e1-ab02f9417aa8", "imagenes"), ("3dfdf296-dbec-4fb4-81d1-6a3438bcf4de", "musica"), ("f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a", "videos")];
         for (i, (id, name)) in HOMES.iter().enumerate() {
             o.text("iconos", &format!(r"{CLASSES}\CLSID\{{{id}}}\DefaultIcon"), "", &at(name));
-            // Solo cambia la línea del icono, y solo si ya la había.
-            if let Some(file) = find::folder(i).map(|f| f.join("desktop.ini").to_string_lossy().into_owned()) {
-                let kept = o.lines.iter().any(|l| l[1] == file);
-                if let Some(old) = asked(&file) {
-                    if !kept {
-                        o.lines.push(["iconos".into(), file.clone(), String::new(), "ini".into(), old]);
-                        o.save();
-                    }
-                    ask(&file, &at(name));
-                }
-            }
+            o.ini(find::folder(i), &at(name));
+        }
+        // Contactos, vínculos y las demás de la carpeta personal, sin dibujo.
+        for id in PLAIN {
+            o.ini(find::known_folder(&id), &at("carpeta"));
         }
         for i in (0..26).filter(|i| mask >> i & 1 == 1) {
             o.text("iconos", &format!(r"{CLASSES}\Applications\Explorer.exe\Drives\{}\DefaultIcon", (b'A' + i) as char), "", &at("disco"));
@@ -377,7 +384,7 @@ fn dress_icons(o: &mut Old, c: &Config, dir: &Path) {
         let _ = fs::remove_dir_all(old.path());
     }
     unsafe {
-        for f in (0..6).filter_map(find::folder) {
+        for f in (0..6).filter_map(find::folder).chain(PLAIN.iter().filter_map(find::known_folder)) {
             let f = wide(&f.to_string_lossy());
             SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, Some(f.as_ptr().cast()), None);
         }
