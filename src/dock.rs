@@ -1815,9 +1815,3 @@ fn depura(d: &[(&str, Instant)], all: Duration) {
     let inner = ms(d[d.len() - 1].1 - d[0].1);
     let _ = writeln!(f, "{:.1} ev={:.1} {}", ms(all), ms(all) - inner, parts.join(" "));
 }
-
-pub fn marca(what: &str, from: &mut Instant) { // depura
-    use std::io::Write;
-    if let Ok(mut f) = fs::OpenOptions::new().append(true).open(shell::dir().join("marcas.txt")) { let _ = writeln!(f, "{what} {:.1}", from.elapsed().as_secs_f32() * 1000.0); }
-    *from = Instant::now();
-}
