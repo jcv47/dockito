@@ -10,6 +10,7 @@ mod back;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod config;
 mod cut;
+mod cursor;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod desk;
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -34,6 +35,8 @@ mod pc;
 mod quick;
 #[cfg(windows)]
 mod shell;
+#[cfg(windows)]
+mod theme;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod tidy;
 #[cfg(windows)]

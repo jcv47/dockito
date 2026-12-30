@@ -2,6 +2,7 @@
 //! Sale una vez por versión, no quita el foco y nunca aparece sobre un juego.
 
 use super::{liquid::{AIR, Liquid}, settings::*, top::Pane, *};
+use super::control::STYLE;
 use crate::config::newer;
 
 const W: f32 = 384.0;
@@ -15,7 +16,13 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 4] = [
+const NEWS: [(&str, &[Item]); 5] = [
+    ("0.20.0", &[
+        ("\u{e8b0}", 0x5e5ce6, ["Punteros nuevos", "New pointers"], ["Estilo Mac: negro, blanco o de tu color, y más grandes.", "Mac style: black, white or your color, and larger."], STYLE),
+        ("\u{e790}", 0xff2d92, ["Windows a tu color", "Windows in your color"], ["Botones, menús y bordes con tu color de acento.", "Buttons, menus and borders in your accent color."], STYLE),
+        ("\u{e767}", 0xff375f, ["Volumen y sonidos", "Volume and sounds"], ["Una píldora de cristal, y sonidos suaves para Windows.", "A glass pill, and soft sounds for Windows."], STYLE),
+        ("\u{e72e}", 0x32ade6, ["Bloqueo y noche", "Lock screen and night"], ["Tu fondo al bloquear, y modo oscuro automático.", "Your wallpaper when locked, and automatic dark mode."], STYLE),
+    ]),
     ("0.19.0", &[
         ("\u{e7f4}", 0x5e5ce6, ["Widgets en el escritorio", "Desktop widgets"], ["Reloj, música, vinilo, clima y más. Arrástralos a donde quieras.", "Clock, music, record, weather and more. Drag them anywhere."], GADGETS),
         ("\u{e81e}", 0xff9f0a, ["Reloj con profundidad", "Depth clock"], ["Detrás de lo que hay en tu foto, como en el iPhone.", "Behind the subject of your photo, like on iPhone."], GADGETS),

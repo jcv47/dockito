@@ -123,6 +123,20 @@ pub struct Config {
     /// cristal, fondo o caratula.
     pub board_tint: String,
     pub board_size: f32,
+    /// Los punteros del mouse: windows, negro, blanco o acento.
+    pub cursors: String,
+    pub cursor_size: f32,
+    /// Windows usa el color de acento de Dockito; y también en los bordes.
+    pub win_accent: bool,
+    pub win_borders: bool,
+    /// windows, suave o nada.
+    pub sounds: String,
+    /// La pantalla de bloqueo lleva el fondo del escritorio.
+    pub lock_wall: bool,
+    /// Oscuro de noche y claro de día.
+    pub night: bool,
+    /// La píldora de volumen en vez del cuadro de Windows.
+    pub volume: bool,
     /// Los toques que corrigen el recorte de la foto, y de qué foto son.
     pub cut: (Vec<crate::cut::Touch>, String),
     /// Cuánto mide cada punto de su dibujo.
@@ -222,6 +236,14 @@ impl Default for Config {
             boards: vec![],
             board_tint: "cristal".into(),
             board_size: 1.0,
+            cursors: "windows".into(),
+            cursor_size: 32.0,
+            win_accent: false,
+            win_borders: false,
+            sounds: "windows".into(),
+            lock_wall: false,
+            night: false,
+            volume: true,
             cut: Default::default(),
             pet_size: 2.0,
             weather_place: String::new(),
@@ -368,6 +390,14 @@ impl Config {
             }
             "escritorio_color" if ["cristal", "fondo", "caratula"].contains(&v) => self.board_tint = v.into(),
             "escritorio_tamano" => num(&mut self.board_size, v, 0.6, 1.4),
+            "punteros" if ["windows", "negro", "blanco", "acento"].contains(&v) => self.cursors = v.into(),
+            "punteros_tamano" => num(&mut self.cursor_size, v, 32.0, 96.0),
+            "acento_windows" => flag(&mut self.win_accent, v),
+            "bordes_windows" => flag(&mut self.win_borders, v),
+            "sonidos" if ["windows", "suave", "nada"].contains(&v) => self.sounds = v.into(),
+            "bloqueo" => flag(&mut self.lock_wall, v),
+            "noche" => flag(&mut self.night, v),
+            "volumen" => flag(&mut self.volume, v),
             "mascotas_tamano" => num(&mut self.pet_size, v, 1.5, 3.0),
             "widgets_compactos" => flag(&mut self.widgets_small, v),
             "clima_lugar" if v.is_empty() || crate::widget::spot(v).is_some() => self.weather_place = v.into(),
@@ -481,7 +511,8 @@ impl Config {
              widgets = {}\nwidgets_compactos = {}\nclima_lugar = {}\nclima_unidad = {}\n\
              # gato, perro, conejo, pato, dino, fantasma\nmascotas = {}\nmascotas_tamano = {}\n\
              # Sueltos en el escritorio, con su lugar: reloj 40 60, musica 40 190. Color: cristal | fondo | caratula\n\
-             escritorio_widgets = {}\nescritorio_color = {}\nescritorio_tamano = {}\nrecorte = {} | {}\n\
+             escritorio_widgets = {}\nescritorio_color = {}\nescritorio_tamano = {}\n\
+             punteros = {}\npunteros_tamano = {}\nacento_windows = {}\nbordes_windows = {}\nsonidos = {}\nbloqueo = {}\nnoche = {}\nvolumen = {}\nrecorte = {} | {}\n\
              # Minutos antes de cada evento; 0 = sin aviso\naviso_eventos = {}\n\n\
              # Fondo de pantalla: la imagen original y sus efectos\n\
              fondo = {}\nfondo_desenfoque = {}\nfondo_luz = {}\nfondo_color = {}\nfondo_tinte = {}\n\
@@ -510,6 +541,7 @@ impl Config {
             self.accent, self.skin, self.skin_tint, b(self.plate),
             self.widgets.join(","), b(self.widgets_small), self.weather_place, self.weather_unit, self.pets.join(","), self.pet_size,
             self.boards.iter().map(|b| format!("{} {} {}", b.0, b.1, b.2)).collect::<Vec<_>>().join(", "), self.board_tint, self.board_size,
+            self.cursors, self.cursor_size, b(self.win_accent), b(self.win_borders), self.sounds, b(self.lock_wall), b(self.night), b(self.volume),
             self.cut.0.iter().map(|t| format!("{:.3} {:.3} {}", t.0, t.1, t.2 as u8)).collect::<Vec<_>>().join(", "), self.cut.1, self.remind,
             self.wall, self.wall_blur, self.wall_light, self.wall_color, self.wall_tint, self.wall_fit, self.wall_dir, self.wall_every,
             self.live, self.live_speed, self.live_force, self.live_fps, b(self.live_battery),

@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 
 pub const NAMES: [([&str; 2], &str, [&str; 2]); BOARDS.len()] = [
     (["Reloj", "Clock"], "\u{e823}", ["La hora en grande y la fecha.", "The time, large, and the date."]),
-    (["Reloj con profundidad", "Depth clock"], "\u{e81e}", ["Grande, y detrás de lo que hay en tu foto, como en el iPhone.", "Large, and behind the subject of your photo, like on iPhone."]),
+    (["Reloj con profundidad", "Depth clock"], "\u{e81e}", ["Detrás de lo que hay en tu foto.", "Behind the subject of your photo."]),
     (["Música", "Music"], "\u{e8d6}", ["Lo que suena, con sus controles.", "What is playing, with its controls."]),
     (["Disco", "Record"], "\u{e958}", ["Un vinilo con la carátula, que gira.", "A spinning record with the cover."]),
     (["Clima", "Weather"], "\u{e706}", ["Hoy y los próximos días.", "Today and the next days."]),

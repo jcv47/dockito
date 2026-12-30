@@ -147,6 +147,7 @@ pub fn uninstall() {
     }
     close_running();
     close_finders();
+    crate::theme::undress(&shell::dir());
     shell::restore_taskbar();
     shell::set_autostart(None);
     let _ = fs::remove_file(shortcut());
