@@ -61,7 +61,7 @@ fn grid(n: usize, (wide, high): (f32, f32), column: bool) -> (usize, usize, f32)
 impl App {
     /// La app bajo el mouse, si tiene varias ventanas que mostrar.
     fn glanced(&self) -> Option<usize> {
-        let still = self.cfg.glance && self.hover && !self.dragging && self.press.is_none() && self.hide == 0.0 && !self.fullscreen;
+        let still = self.cfg.glance && self.hover && !self.dragging && self.hide == 0.0 && !self.fullscreen;
         self.hit().filter(|&i| still && self.items[i].kind == Kind::App && self.items[i].wins.len() > 1)
     }
 
