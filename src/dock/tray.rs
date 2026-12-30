@@ -5,7 +5,8 @@
 
 use super::{settings::*, spot::{ends, field, read, Typed}, *};
 use crate::agenda;
-use std::path::Path;
+use std::{path::Path, sync::Mutex};
+use windows::ApplicationModel::DataTransfer::{Clipboard, ClipboardHistoryItemsResultStatus};
 use windows::Win32::{
     Foundation::{GlobalFree, HANDLE},
     System::{DataExchange::*, Memory::*, Ole::{OleInitialize, DROPEFFECT_COPY, DROPEFFECT_LINK}},
@@ -51,6 +52,8 @@ impl Clock {
 pub struct Tray {
     pub page: usize,
     clips: Vec<String>,
+    /// Si Windows guarda su historial (Windows + V); entonces la lista es la suya.
+    windows: Option<bool>,
     files: Vec<(String, Option<Rc<Img>>)>,
     notes: Vec<String>,
     /// Minuto en que toca, y qué.
@@ -103,6 +106,60 @@ fn copied(owner: HWND) -> Option<String> {
         let text: Vec<u16> = text?.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).take_while(|c| *c != 0).collect();
         Some(String::from_utf16_lossy(&text)).filter(|t| !t.trim().is_empty())
     }
+}
+
+enum Ask {
+    /// Con `true`, justo después de copiar.
+    Read(bool),
+    Drop(String),
+    Clear,
+    /// Encenderlo, si el usuario lo pide.
+    Join,
+}
+
+/// Lo último que dijo Windows: si guarda historial, sus textos, y si se preguntó tras copiar.
+static HISTORY: Mutex<Option<(bool, Vec<String>, bool)>> = Mutex::new(None);
+
+/// El historial de Windows + V. Responde con `WM_CLIPS`; si Windows no lo deja leer, no responde.
+fn history(hwnd: HWND, ask: Ask) {
+    let hwnd = hwnd.0 as isize;
+    std::thread::spawn(move || {
+        if let Ask::Join = ask {
+            shell::set_dword(w!(r"Software\Microsoft\Clipboard"), w!("EnableClipboardHistory"), 1);
+        }
+        if !matches!(ask, Ask::Read(false)) {
+            // Windows lo anota un momento después.
+            std::thread::sleep(Duration::from_millis(300));
+        }
+        let read = || -> Result<(bool, Vec<String>)> {
+            if !Clipboard::IsHistoryEnabled()? {
+                return Ok((false, vec![]));
+            }
+            if let Ask::Clear = ask {
+                Clipboard::ClearHistory()?;
+            }
+            let all = Clipboard::GetHistoryItemsAsync()?.join()?;
+            if all.Status()? != ClipboardHistoryItemsResultStatus::Success {
+                return Err(E_ACCESSDENIED.into());
+            }
+            let mut out = vec![];
+            for i in all.Items()? {
+                // Las imágenes siguen en Windows + V: aquí solo caben textos.
+                let Ok(t) = i.Content().and_then(|c| c.GetTextAsync()).and_then(|t| t.join()) else { continue };
+                let t = t.to_string();
+                if matches!(&ask, Ask::Drop(d) if *d == t) {
+                    Clipboard::DeleteItemFromHistory(&i)?;
+                } else if !t.trim().is_empty() && t.len() <= LONGEST {
+                    out.push(t);
+                }
+            }
+            Ok((true, out))
+        };
+        if let Ok((on, all)) = read() {
+            *HISTORY.lock().unwrap() = Some((on, all, matches!(ask, Ask::Read(true))));
+            let _ = unsafe { PostMessageW(Some(HWND(hwnd as *mut _)), WM_CLIPS, WPARAM(0), LPARAM(0)) };
+        }
+    });
 }
 
 fn copy(owner: HWND, text: &str) -> bool {
@@ -208,6 +265,23 @@ impl App {
         list.retain(|c| *c != t);
         list.insert(0, t);
         list.truncate(MOST);
+        history(self.hwnd, Ask::Read(true));
+        self.touch_top();
+    }
+
+    /// Contestó Windows: su historial manda, también en lo que se borró allá.
+    pub fn tray_history(&mut self) {
+        let Some((on, mut all, fresh)) = HISTORY.lock().unwrap().take() else { return };
+        let t = &mut self.tray;
+        t.windows = Some(on);
+        if on && self.cfg.clips {
+            // Lo recién copiado puede no haber llegado todavía a su lista.
+            if let Some(new) = t.clips.first().filter(|c| fresh && !all.contains(c)) {
+                all.insert(0, new.clone());
+            }
+            t.clips = all;
+            t.first = t.first.min(t.clips.len().saturating_sub(1));
+        }
         self.touch_top();
     }
 
@@ -255,6 +329,9 @@ impl App {
             Do::Page(p) => {
                 (t.page, t.first, t.said) = (p, 0, None);
                 self.tray_quiet();
+                if p == CLIPS && self.cfg.clips {
+                    history(self.hwnd, Ask::Read(false));
+                }
                 if p == SHELF {
                     // Los que ya no existen se van solos.
                     let n = (48.0 * self.dpi) as i32;
@@ -263,6 +340,7 @@ impl App {
                 }
             }
             Do::Write => self.tray_write(h),
+            Do::Sync => history(self.hwnd, Ask::Join),
             Do::Hit(i) => match t.page {
                 SHELF => t.files.get(i).into_iter().for_each(|f| shell::open(&f.0, "")),
                 NOTES | CLIPS => {
@@ -275,13 +353,13 @@ impl App {
             },
             Do::Erase(i) => {
                 if i < t.len() {
-                    match t.page { CLIPS => _ = t.clips.remove(i), SHELF => _ = t.files.remove(i), NOTES => _ = t.notes.remove(i), _ => _ = t.todo.remove(i) }
+                    match t.page { CLIPS => history(self.hwnd, Ask::Drop(t.clips.remove(i))), SHELF => _ = t.files.remove(i), NOTES => _ = t.notes.remove(i), _ => _ = t.todo.remove(i) }
                 }
                 t.first = t.first.min(t.len().saturating_sub(1));
                 t.save();
             }
             Do::Clear => {
-                match t.page { CLIPS => t.clips.clear(), SHELF => t.files.clear(), _ => {} }
+                match t.page { CLIPS => { t.clips.clear(); history(self.hwnd, Ask::Clear) } SHELF => t.files.clear(), _ => {} }
                 t.first = 0;
                 t.save();
             }
@@ -392,6 +470,10 @@ impl Ui<'_> {
             if t.page == CLIPS && (t.len() == 0 || !self.cfg.clips) {
                 let hot = ready && self.zone(right - 100.0, 18.0, 104.0, 26.0, Do::Flip("portapapeles"));
                 self.text(if self.cfg.clips { tr("Apagar", "Turn off") } else { tr("Encender", "Turn on") }, right, 31.0, 1.0, 12.5, 400, if hot { WHITE } else { GRAY });
+            }
+            if t.page == CLIPS && self.cfg.clips && t.windows == Some(false) {
+                let hot = ready && self.zone(right - 214.0, 18.0, 146.0, 26.0, Do::Sync);
+                self.text(tr("Unir con Windows + V", "Join Windows + V"), right - 64.0, 31.0, 1.0, 12.5, 400, if hot { WHITE } else { GRAY });
             }
             if t.len() > 0 {
                 let hot = ready && self.zone(right - 60.0, 18.0, 64.0, 26.0, Do::Clear);

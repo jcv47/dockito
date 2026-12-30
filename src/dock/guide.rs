@@ -140,13 +140,14 @@ const TOPICS: [Topic; 11] = [
     Topic {
         name: ["Ajustes y dudas", "Settings and help"], hint: ["Personalizar, actualizar, salir o desinstalar.", "Customize, update, quit or uninstall."], glyph: "\u{e713}", rgb: 0x30b158, try_it: None,
         rows: &[
+            (["Abrir los ajustes", "Open settings"], ["Con el engranaje de la barra de arriba, o clic derecho en el dock.", "With the gear in the top bar, or right-click the dock."], Do::Nothing),
             (["Configurar Windows", "Set up Windows"], ["En Mi PC: Wi-Fi, sonido, fondo, mouse… También con Win + I.", "In My PC: Wi-Fi, sound, background, mouse… Also with Win + I."], Do::Tab(super::control::PC)),
             (["Mejorar el sonido", "Improve the sound"], ["Más graves y volumen parejo, si tu salida usa las mejoras de Windows.", "Bass boost and even volume, if your output uses the Windows enhancements."], Do::Tab(super::control::SOUND)),
             (["Cambiar colores, tamaño y zoom", "Change colors, size and zoom"], ["En Apariencia.", "In Appearance."], Do::Tab(0)),
             (["Mover u ocultar el dock", "Move or hide the dock"], ["En Comportamiento.", "In Behavior."], Do::Tab(BEHAVIOR)),
             (["Quitar lo que no uses", "Turn off what you don't use"], ["En Elementos.", "In Items."], Do::Tab(ITEMS)),
             (["Cambiar el icono de una app", "Change an app's icon"], ["En Apps fijadas.", "In Pinned Apps."], Do::Tab(APPS)),
-            (["Liberar espacio y aligerar Windows", "Free up space and speed up Windows"], ["En Mi PC > Optimizar. Borra los temporales de un clic.", "In My PC > Optimize. Deletes temporary files in one click."], Do::Tab(super::control::TUNE)),
+            (["Liberar espacio", "Free up space"], ["En Mi PC > Espacio: duplicados, pesados y apps. Los temporales, en Optimizar.", "In My PC > Storage: duplicates, large files, apps. Temporary files, in Optimize."], Do::Tab(super::control::SPACE)),
             (["Cerrar lo que quedó abierto de fondo", "Close what is still running"], ["En Segundo plano.", "In Background."], Do::Tab(BACK)),
             (["Tener la última versión", "Get the latest version"], ["Se actualiza solo. En Actualizaciones puedes buscar ya.", "It updates itself. In Updates you can check now."], Do::Tab(UPDATES)),
             (["Se movieron los iconos del escritorio", "Desktop icons moved"], ["Vuelven solos. Guarda tu orden y restáuralo en Comportamiento.", "They go back alone. Save and restore your layout in Behavior."], Do::Tab(BEHAVIOR)),
@@ -158,7 +159,7 @@ const TOPICS: [Topic; 11] = [
     Topic {
         name: ["Las pestañas del notch", "The notch tabs"], hint: ["Portapapeles, archivos, notas, temporizador y recordatorios.", "Clipboard, files, notes, timer and reminders."], glyph: "\u{e77f}", rgb: 0xffd60a, try_it: None,
         rows: &[
-            (["Portapapeles", "Clipboard"], ["Los últimos textos que copiaste. Toca uno y pégalo con Ctrl + V.", "The last texts you copied. Click one and paste it with Ctrl + V."], Do::Nothing),
+            (["Portapapeles", "Clipboard"], ["Los textos que copiaste, los mismos de Windows + V. Toca uno y pégalo.", "The texts you copied, same as Windows + V. Click one and paste it."], Do::Nothing),
             (["Tu privacidad", "Your privacy"], ["No se guarda en disco ni entra lo que tu gestor marca como contraseña. Se puede apagar.", "Never saved to disk, and what your manager marks as a password stays out. You can turn it off."], Do::Nothing),
             (["Bandeja", "Shelf"], ["Suelta archivos sobre el notch y luego arrástralos a otra app. Se copian; el original no se mueve.", "Drop files on the notch, then drag them into another app. They are copied; the original stays."], Do::Nothing),
             (["Notas", "Notes"], ["Escribe y pulsa Enter. Un toque copia la nota; la X la borra.", "Type and press Enter. Click a note to copy it; the X deletes it."], Do::Nothing),

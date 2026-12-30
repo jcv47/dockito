@@ -2,7 +2,7 @@
 //! Sale una vez por versión, no quita el foco y nunca aparece sobre un juego.
 
 use super::{liquid::{AIR, Liquid}, settings::*, top::Pane, *};
-use super::control::{PROGRAMS, SOUND, STYLE, TUNE};
+use super::control::{PROGRAMS, SOUND, SPACE, STYLE, TUNE};
 use crate::config::newer;
 
 const W: f32 = 384.0;
@@ -16,7 +16,12 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 11] = [
+const NEWS: [(&str, &[Item]); 12] = [
+    ("0.27.0", &[
+        ("\u{eda2}", 0xff9f0a, ["Libera espacio", "Free up space"], ["Duplicados, lo más pesado y tus apps, en un solo lugar.", "Duplicates, the largest files and your apps, in one place."], SPACE),
+        ("\u{e713}", 0x8e8e93, ["Ajustes a un clic", "Settings one click away"], ["Con el engranaje de la barra de arriba.", "With the gear in the top bar."], ITEMS),
+        ("\u{e77f}", 0xffd60a, ["Portapapeles con Windows + V", "Clipboard with Windows + V"], ["El notch y Windows muestran el mismo historial.", "The notch and Windows show the same history."], ITEMS),
+    ]),
     ("0.26.0", &[
         ("\u{e714}", 0xbf5af2, ["Reproductor de video", "Video player"], ["Con controles de cristal. Clic derecho en un video, Abrir con, Dockito.", "With glass controls. Right-click a video, Open with, Dockito."], PROGRAMS),
     ]),
