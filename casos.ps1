@@ -138,8 +138,8 @@ $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
 $foto = { param($n) $v = @(Get-Process | ? { $_.MainWindowHandle -ne 0 -and $_.ProcessName -notmatch 'dockito|explorer' }); [T]::Save($n) }
 Set-Content "$cfg\bateria.txt" 'si'
 $casos = @(@('neon','fondo = #08060f-#160a2a-#ff2d92-#2de2ff','vivo = neon #08060f-#160a2a-#ff2d92-#2de2ff'), @('estrellas','fondo = #050814-#141a3c-#5a4bd0-#ffffff','vivo = estrellas #050814-#141a3c-#5a4bd0-#ffffff'))
-foreach ($c in $casos) { Stop-Process -Name dockito -Force -ea 0; Start-Sleep 1; Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`ntema = oscuro`nnovedades = 0.27.0`n$($c[1])`n$($c[2])" -Encoding utf8; Start-Process $nuevo '--inicio'; Start-Sleep 7; & $foto "w-$($c[0])" }
-$p = Get-Process dockito | sort StartTime | select -First 1
+foreach ($c in $casos) { Stop-Process -Name dockito -Force -ea 0; Start-Sleep 1; Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`ntema = oscuro`nnovedades = 0.27.0`n$($c[1])`n$($c[2])" -Encoding utf8; $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 7; & $foto "w-$($c[0])" }
+
 & $clic 1539 13 1500; & $at 100 (80+34.5*2+17); & $at 372 283 6000; [T]::Save('w-galeria')
 & $log "escenas: $((Get-ChildItem "$cfg\escenas-1-*" -Recurse -File -ea 0 | % { "$($_.Name)=$([int]($_.Length/1KB))" }) -join ' ')"
 & $at 300 520 5000; [T]::Save('w-elegido'); & $log "quieta: $((Get-ChildItem "$cfg\escena" -ea 0 | % { "$($_.Name)=$([int]($_.Length/1KB))" }) -join ' ') | $((Get-ItemProperty 'HKCU:\Control Panel\Desktop').WallPaper)"
