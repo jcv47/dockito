@@ -209,7 +209,7 @@ pub fn background() -> Vec<Group> {
 }
 
 /// Le pide a la app que se cierre y, si solo se esconde, la termina. Espera
-/// hasta dos segundos: va en su propio hilo. Devuelve si ya no queda nada.
+/// unos segundos: va en su propio hilo. Devuelve si ya no queda nada.
 pub fn quit(path: &str) -> bool {
     unsafe extern "system" fn each(h: HWND, pids: LPARAM) -> BOOL {
         unsafe {
@@ -221,23 +221,31 @@ pub fn quit(path: &str) -> bool {
         }
         true.into()
     }
-    // Se vuelve a mirar: desde que se dibujó la lista pudo abrir una ventana.
-    let Some(g) = background().into_iter().find(|g| g.path == path) else { return true };
-    unsafe {
-        // Con el proceso abierto, su número no se le puede dar a otro.
-        let open: Vec<_> = g.pids.iter().map(|&p| OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, p)).collect();
-        let _ = EnumWindows(Some(each), LPARAM(&raw const g.pids as isize));
-        let until = std::time::Instant::now() + std::time::Duration::from_millis(1500);
-        for p in open.iter().flatten() {
-            WaitForSingleObject(*p, until.saturating_duration_since(std::time::Instant::now()).as_millis() as u32);
+    // Muchas apps son varios procesos que se cuidan entre sí, y el que queda vuelve a
+    // abrir a los demás: se termina con todos de una vez, y se vuelve a mirar.
+    let left = || background().into_iter().find(|g| g.path == path);
+    for turn in 0..4 {
+        let Some(g) = left() else { return true };
+        unsafe {
+            // Con el proceso abierto, su número no se le puede dar a otro.
+            let open: Vec<_> = g.pids.iter().filter_map(|&p| OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, p).ok()).collect();
+            if turn == 0 {
+                let _ = EnumWindows(Some(each), LPARAM(&raw const g.pids as isize));
+                let until = std::time::Instant::now() + std::time::Duration::from_millis(1500);
+                for p in &open {
+                    WaitForSingleObject(*p, until.saturating_duration_since(std::time::Instant::now()).as_millis() as u32);
+                }
+            }
+            open.iter().for_each(|p| _ = TerminateProcess(*p, 0));
+            for p in open {
+                WaitForSingleObject(p, 500);
+                let _ = CloseHandle(p);
+            }
         }
-        for p in open.into_iter().flatten() {
-            let _ = TerminateProcess(p, 0);
-            WaitForSingleObject(p, 500);
-            let _ = CloseHandle(p);
-        }
+        // Lo que tarda en aparecer una que se abre sola.
+        std::thread::sleep(std::time::Duration::from_millis(250));
     }
-    !background().iter().any(|n| n.path == path && n.pids.iter().any(|p| g.pids.contains(p)))
+    left().is_none()
 }
 
 pub fn class_is(h: HWND, name: PCWSTR) -> bool {

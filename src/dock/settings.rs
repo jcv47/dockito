@@ -149,6 +149,8 @@ struct Back {
 }
 
 pub struct Settings {
+    /// Las que se están cerrando, y desde cuándo.
+    closing: Vec<(String, Instant)>,
     pub hwnd: HWND,
     pub dirty: bool,
     pub s: f32,
@@ -697,7 +699,7 @@ impl Ui<'_> {
         }
     }
 
-    fn background(&mut self, first: usize, all: &[Back]) {
+    fn background(&mut self, first: usize, all: &[Back], closing: &[(String, Instant)]) {
         self.title(tr("En segundo plano", "Running in the Background"));
         if all.is_empty() {
             self.card(1);
@@ -711,7 +713,11 @@ impl Ui<'_> {
             self.icon(b.icon.as_deref(), cy);
             self.fit(&b.name, SIDE + 80.0, cy - 8.0, 0.0, 14.0, 400, self.fg, 300.0);
             self.text(&megas(b.mem), SIDE + 80.0, cy + 10.0, 0.0, 11.5, 400, self.dim());
-            self.button(tr("Cerrar", "Close"), W - 40.0 - 80.0, cy, 80.0, 0xff453a, Do::Quit(b.path.clone(), b.name.clone()));
+            if closing.iter().any(|c| c.0 == b.path) {
+                self.text(tr("Cerrando…", "Closing…"), W - 80.0, cy, 0.5, 12.5, 400, self.dim());
+            } else {
+                self.button(tr("Cerrar", "Close"), W - 40.0 - 80.0, cy, 80.0, 0xff453a, Do::Quit(b.path.clone(), b.name.clone()));
+            }
             self.y += ROW;
         }
         self.scrollbar(top, first, all.len());
@@ -797,7 +803,7 @@ impl App {
             // Que Windows vuelva a medir el marco, ahora sin título.
             SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)?;
             let mut s = Settings {
-                hwnd, dirty: true, s, dc, bmp, px, size: (w, h), tab, scroll: 0, text: String::new(), caret: false, pc: None, page: None, back: vec![], samples: vec![], wall: None, looked: None, zones: vec![], mouse: (-1.0, -1.0),
+                hwnd, dirty: true, s, dc, bmp, px, size: (w, h), tab, scroll: 0, text: String::new(), caret: false, closing: vec![], pc: None, page: None, back: vec![], samples: vec![], wall: None, looked: None, zones: vec![], mouse: (-1.0, -1.0),
                 press: None, focus: None, texts: HashMap::new(), liquid: self.wallpaper(), grab: None,
             };
             // Pintada antes de mostrarse: nunca aparece vacía.
@@ -869,6 +875,8 @@ impl App {
         }).collect();
         // Por nombre y no por memoria: así la fila no se mueve al ir a hacer clic.
         s.back.sort_by_cached_key(|b| (b.name.to_lowercase(), b.path.clone()));
+        // Si a los seis segundos sigue ahí, se puede volver a intentar.
+        s.closing.retain(|c| c.1.elapsed().as_secs() < 6 && s.back.iter().any(|b| b.path == c.0));
         s.looked = Some(Instant::now());
     }
 
@@ -906,7 +914,7 @@ impl App {
             BEHAVIOR => ui.behavior(),
             ITEMS => ui.elements(),
             APPS => ui.apps(s.scroll, &rows),
-            BACK => ui.background(s.scroll, &s.back),
+            BACK => ui.background(s.scroll, &s.back, &s.closing),
             UPDATES => ui.updates(),
             _ => ui.guide(s.page),
         }
@@ -949,6 +957,8 @@ impl App {
             }
             WM_MOUSELEAVE => s.mouse = (-1.0, -1.0),
             WM_LBUTTONDOWN => {
+                // Tras un aviso encima, el primer clic puede llegar sin que el mouse se mueva.
+                s.mouse = ((lp.0 as i16) as f32, ((lp.0 >> 16) as i16) as f32);
                 (s.focus, s.caret) = (None, false);
                 s.press = at(s);
                 // Donde no hay nada que pulsar, se agarra la ventana.
@@ -1087,9 +1097,10 @@ impl App {
                 let text = say!("¿Cerrar {name}?\n\nDejará de avisarte, sincronizar o sonar hasta que la vuelvas a abrir. Lo que no hayas guardado en ella se pierde.", "Close {name}?\n\nIt will stop notifying you, syncing or playing until you open it again. Anything you have not saved in it is lost.");
                 let ok = unsafe { MessageBoxW(owner, PCWSTR(wide(&text).as_ptr()), w!("Dockito"), MB_OKCANCEL | MB_ICONQUESTION) };
                 if ok == IDOK {
+                    self.settings.iter_mut().for_each(|s| s.closing.push((path.clone(), Instant::now())));
                     std::thread::spawn(move || {
                         if !shell::quit(&path) {
-                            install::ask(&say!("Windows no dejó cerrar {name}. Suele pasar si se abrió como administrador.", "Windows did not let {name} be closed. This usually happens if it was opened as administrator."), MB_ICONWARNING);
+                            install::ask(&say!("Windows no dejó cerrar {name}. Suele pasar si se abrió como administrador o si otro programa la vuelve a abrir.", "Windows did not let {name} be closed. This usually happens if it was opened as administrator or if another program opens it again."), MB_ICONWARNING);
                         }
                     });
                 }
