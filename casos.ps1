@@ -230,7 +230,8 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-$solo = @('8.9','8.10','8.11','10.6'); $script:turno = 0
+$musica = { [T]::Move(960, 12); W8 900; [T]::Move(845, 258); W8 200; [T]::Click(); W8 600; [T]::Move(900, 640); W8 900 }
+$solo = @('8.9','10.6'); $script:turno = 0
 python -m pip install -q opencv-python-headless 2>&1 | Out-Null
 Set-Content $env:TEMP\qr.py "import cv2,sys`nprint(cv2.QRCodeDetector().detectAndDecode(cv2.resize(cv2.imread(sys.argv[1]),None,fx=2,fy=2,interpolation=0))[0])"
 if ([int]$env:PARTE -eq 1) {
@@ -239,9 +240,7 @@ $fl = { (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explo
 & $log "flecha antes: [$(& $fl)]"; PonAj 0; & $at 55 42 900; & $at 100 543 1200; & $at 680 38 1000; & $at 698 188 900; [X.K]::Tap(13); W8 4000; [T]::Save('f-1'); & $log "sin flecha: [$(& $fl)] ico $((Get-Item "$cfg\vacio.ico" -ea 0).Length)"
 & $at 698 188 900; [X.K]::Tap(13); W8 4000; & $log "con flecha: [$(& $fl)] ico $(Test-Path "$cfg\vacio.ico")"; [T]::Save('f-2'); & $cierraV 'DockitoAjustes'
 Add-Type -Namespace X -Name Sp -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a,uint b,ref int c,uint d);'
-$spi = { param($n) $v = 0; [void][X.Sp]::SystemParametersInfo($n, 0, [ref]$v, 0); $v }
-$reg = { (Get-ItemProperty 'HKCU:\Control Panel\Desktop' | select ScreenSaveActive, ScreenSaveTimeOut, 'SCRNSAVE.EXE' | ConvertTo-Json -Compress) }
-& $log "salva antes: $(& $spi 0x0E) $(& $spi 0x10) $(& $reg)"; & $conf 'salvapantallas = 5'; W8 1500; & $log "salva puesto: $(& $spi 0x0E) $(& $spi 0x10) $(& $reg)"
+$spi = { param($n) & $conf 'salvapantallas = 5'; W8 1500; & $log "salva puesto: $(& $spi 0x0E) $(& $spi 0x10) $(& $reg)"
 $v = 0; [void][X.Sp]::SystemParametersInfo(0x0F, 3, [ref]$v, 0); W8 15000; & $log "lo abre Windows solo: $(& $hay 'DockitoSalvapantallas')"; [X.K]::Tap(0x20); W8 900; & $log "tras tecla: $(& $hay 'DockitoSalvapantallas')"
 & $conf ''; W8 1500; & $log "salva quitado: $(& $spi 0x0E) $(& $spi 0x10) $(& $reg)"
 }
@@ -251,6 +250,13 @@ Clip '8.10' { Mira; Tira 440 505 352; Go 1275 602; W8 400; Cam 960 540 1920; W8 
 Clip '8.11' { Mira; En 698 92 1000; En 698 140 1200; W8 400; & $cierraV 'DockitoAjustes'; Fin; Mira; W8 1800; Mini nombres } '' $det
 Clip '10.6' { Ar 5; Drag 960 10 1500; W8 700; Cam 960 0 1000; Go 960 12; W8 800; Go 937 212; Cl 800; Go 1045 31; W8 500; Cl 1800; Mini qr
   $png = (Get-ChildItem -Recurse -Filter '*s-qr*.png' | select -First 1).FullName; $u = python $env:TEMP\qr.py $png; & $log "qr $([bool]$u)"; curl.exe -s $u -o NUL; W8 1600; Start-Process curl.exe "-s --limit-rate 300k `"${u}0`" -o NUL" -WindowStyle Hidden; W8 1200; Mini pasa; W8 1500; Go 1060 188; Cl 1500 } '' { & $musica; Fin; [void][T]::MoveWindow((& $win 'DockitoFinder'), 440, 330, 1040, 600, $true) }
+
+if ([int]$env:PARTE -eq 0) {
+Add-Type -Namespace X -Name Sq -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a,uint b,ref int c,uint d);'
+New-Item 'HKCU:\Software\Policies\Microsoft\Windows\Control Panel\Desktop' -Force | Out-Null; Set-ItemProperty 'HKCU:\Control Panel\Desktop' ScreenSaverIsSecure '0'
+& $conf 'salvapantallas = 5'; W8 1500; $v = 0; [void][X.Sq]::SystemParametersInfo(0x77, 0, [ref]$v, 0); & $log "seguro $v"; [void][X.Sq]::SystemParametersInfo(0x0F, 3, [ref]$v, 0)
+foreach ($n in 1..8) { W8 2000; & $log "solo a los $(2*$n) s: $((Get-CimInstance Win32_Process -Filter "name='dockito.exe'" | % CommandLine) -join ' | ') ventana $(& $hay 'DockitoSalvapantallas')" }
+}
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
 [IO.File]::WriteAllText("$pwd\out\pasos.txt", [G]::L.ToString()); & $log "clips $($script:hechos)"
