@@ -256,6 +256,21 @@ $dx = -58; $dy = 57; $px = $r.Rr; & $log "clic en $($px + $dx) $($r.T + $dy)"; [
 }
 }
 
+if ([int]$env:PARTE -eq 0) {
+$mot = { Get-CimInstance Win32_Process -Filter "name='dockito.exe'" | ? CommandLine -match '--sonido' }
+$dm = { $m = @(& $mot); "motores $($m.Count) $(($m | % { "$([math]::Round($_.PrivatePageCount/1MB,1)) MB" }) -join ' ')" }
+$salidas = (Get-CimInstance Win32_SoundDevice -ea 0 | % Name) -join ', '; & $log "tarjetas de sonido: [$salidas] servicio $((Get-Service Audiosrv).Status)"
+& $conf ''; W8 1500; & $log "apagado: $(& $dm)"
+PonAj 13; & $at 55 57 900; & $at 100 213 1200; [T]::Save('p-1'); & $at 674 38 1000; [T]::Save('p-2')
+& $at 640 86 2500; [T]::Save('p-3'); & $log "encendido: $(& $dm)"; $m0 = (& $mot).ProcessId
+W8 6000; $c1 = (Get-Process -Id $m0 -ea 0).TotalProcessorTime.TotalMilliseconds; W8 10000; $c2 = (Get-Process -Id $m0 -ea 0).TotalProcessorTime.TotalMilliseconds; & $log "tras 16 s: $(& $dm) mismo $((& $mot).ProcessId -eq $m0) cpu en 10 s: $($c2-$c1) ms"
+& $at 587 134 900; [T]::Save('p-4'); & $log "gusto: $((Select-String -Path "$cfg\config.ini" -Pattern '^potenciador' | % Line) -join ' | ')"
+& $at 640 86 2500; & $log "apagado otra vez: $(& $dm)"
+& $at 640 86 2500; & $log "encendido: $(& $dm)"; Stop-Process -Id (& $mot).ProcessId -Force; W8 3500; & $log "tras matarlo: $(& $dm)"
+Set-Content "$cfg\volumenes.txt" "0.8 {no}|existe%b" ; & $cierraV 'DockitoAjustes'; Get-Process dockito | ? { $_.Id -ne (& $mot).ProcessId } | Stop-Process -Force; W8 2500; & $log "tras matar el dock: $(& $dm)"
+& $log "libreta: $(Get-Content "$cfg\volumenes.txt" -ea 0)"
+}
+
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
 [IO.File]::WriteAllText("$pwd\out\pasos.txt", [G]::L.ToString()); & $log "clips $($script:hechos)"
 Get-ChildItem out\g*.mkv | % { & $log "$($_.Name) $([int]($_.Length/1MB)) MB" }
