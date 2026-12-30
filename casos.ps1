@@ -54,7 +54,7 @@ $hd = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons
 foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c5-5595fe6b30ee}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}') { Set-ItemProperty $hd $g 0 -Type DWord }
 mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
 Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.29.0'
+Add-Content "$cfg\config.ini" 'novedades = 0.29.1'
 $in = 'HKCU:\Control Panel\International'; Set-ItemProperty $in sShortTime 'hh:mm tt'; Set-ItemProperty $in s1159 'a. m.'; Set-ItemProperty $in s2359 'p. m.'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
@@ -130,7 +130,7 @@ Add-Type -Namespace X -Name Sh -MemberDefinition '[DllImport("shell32.dll")] pub
 public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"DockitoBarra",null))!=IntPtr.Zero){ R r; GetWindowRect(h,out r); if(r.Ri-r.L<900) return h; } return h; }
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
-& $conf "novedades = 0.29.0"
+& $conf "novedades = 0.29.1"
 
 
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
@@ -156,7 +156,7 @@ $calc = "$env:WINDIR\System32\win32calc.exe"; $paint = "$env:WINDIR\System32\msp
 $apps = @("$env:WINDIR\explorer.exe","$env:WINDIR\System32\notepad.exe",$calc,$paint,$wp,"$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:ProgramFiles\Mozilla Firefox\firefox.exe") | ? { Test-Path $_ }
 & $log "apps $($apps -join ' | ')"
 $base = ($apps | % { "app = $_" }) -join "`n"
-$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.29.0`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.29.1`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
 & $sim 3; & $conf
 
 # ---------- grabar ----------
@@ -232,33 +232,23 @@ $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPositio
 
 $solo = @('nada')
 
-if ([int]$env:PARTE -eq 2) {
-$dvv = { $r = & $rect 'DockitoVideo'; "video $([bool](& $hay 'DockitoVideo')) $($r.L),$($r.T) $($r.Rr-$r.L)x$($r.B-$r.T)" }
-Get-Process dockito -ea 0 | ? { $_.MainWindowTitle -match 'Ajustes|Settings' } | Out-Null
-PonAj 13; & $at 300 200 900; [T]::Save('m-1'); & $log "manual abierto"
-$r = & $rect 'DockitoAjustes'
-[T]::Move($r.Rr - 72, $r.T + 200); W8 400; [T]::Save('m-2'); [T]::Click(); $t0 = Get-Date
-foreach ($i in 1..60) { W8 250; if (& $hay 'DockitoVideo') { break } }; & $log "tocar play: $([int]((Get-Date) - $t0).TotalMilliseconds) ms $(& $dvv)"; W8 2500; [T]::Save('m-3')
-Get-ChildItem "$cfg\manual-1" -Recurse -File -ea 0 | % { & $log "  bajado $($_.FullName.Substring($cfg.Length)) $($_.Length)" }
-[void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); W8 800
-[T]::Move($r.Rr - 72, $r.T + 200); W8 300; [T]::Click(); $t0 = Get-Date; foreach ($i in 1..60) { W8 50; if (& $hay 'DockitoVideo') { break } }; & $log "segunda vez: $([int]((Get-Date) - $t0).TotalMilliseconds) ms"
-[void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); W8 800
-$p = Start-Process ./target/release/dockito.exe '--manual no-existe Nada' -PassThru; W8 4000; [T]::Save('m-4'); & $log "sin video: $([X.K]::Fg()) salio $($p.HasExited)"; [X.K]::Tap(13); W8 800; & $log "tras aceptar salio $($p.HasExited); restos $((Get-ChildItem "$cfg\manual-1\no-existe" -ea 0).Count)"
+if ([int]$env:PARTE -eq 1) {
+Add-Type -Namespace X -Name Su -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr h); [DllImport("ntdll.dll")] public static extern int NtResumeProcess(IntPtr h);'
+Start-Process notepad; W8 1500; Start-Process mspaint; W8 3000
+$prueba = { param($n)
+  & $log "$n sano: dockito $(& $mira)"
+  $h = (Get-Process -Id $script:pr.Id).Handle
+  [void][X.Su]::NtSuspendProcess($h); foreach ($i in 1..25) { [X.K]::Tap(0x87); W8 120 }; W8 1500; [void][X.Su]::NtResumeProcess($h); W8 600
+  & $log "$n recien atascado: dockito $(& $mira)"; [T]::Save("t-$n"); W8 4500
+  & $log "$n 5 s despues: dockito $(& $mira)"
+  & $log "$n otra vez: dockito $(& $mira)"
 }
-
-if ([int]$env:PARTE -eq 0) {
-$mot = { Get-CimInstance Win32_Process -Filter "name='dockito.exe'" | ? CommandLine -match '--sonido' }
-$dm = { $m = @(& $mot); "motores $($m.Count) $(($m | % { "$([math]::Round($_.PrivatePageCount/1MB,1)) MB" }) -join ' ')" }
-$salidas = (Get-CimInstance Win32_SoundDevice -ea 0 | % Name) -join ', '; & $log "tarjetas de sonido: [$salidas] servicio $((Get-Service Audiosrv).Status)"
-& $conf ''; W8 1500; & $log "apagado: $(& $dm)"
-PonAj 13; & $at 55 57 900; & $at 100 213 1200; [T]::Save('p-1'); & $at 674 38 1000; [T]::Save('p-2')
-& $at 640 86 2500; [T]::Save('p-3'); & $log "encendido: $(& $dm)"; $m0 = (& $mot).ProcessId
-W8 6000; $c1 = (Get-Process -Id $m0 -ea 0).TotalProcessorTime.TotalMilliseconds; W8 10000; $c2 = (Get-Process -Id $m0 -ea 0).TotalProcessorTime.TotalMilliseconds; & $log "tras 16 s: $(& $dm) mismo $((& $mot).ProcessId -eq $m0) cpu en 10 s: $($c2-$c1) ms"
-& $at 587 134 900; [T]::Save('p-4'); & $log "gusto: $((Select-String -Path "$cfg\config.ini" -Pattern '^potenciador' | % Line) -join ' | ')"
-& $at 640 86 2500; & $log "apagado otra vez: $(& $dm)"
-& $at 640 86 2500; & $log "encendido: $(& $dm)"; Stop-Process -Id (& $mot).ProcessId -Force; W8 3500; & $log "tras matarlo: $(& $dm)"
-Set-Content "$cfg\volumenes.txt" "0.8 {no}|existe%b" ; & $cierraV 'DockitoAjustes'; Get-Process dockito | ? { $_.Id -ne (& $mot).ProcessId } | Stop-Process -Force; W8 2500; & $log "tras matar el dock: $(& $dm)"
-& $log "libreta: $(Get-Content "$cfg\volumenes.txt" -ea 0)"
+$mira = { [X.K]::Down(0x12); W8 80; [X.K]::Tap(9); W8 500; $v = & $hay 'DockitoCambiar'; $w = [X.K]::Fg(); [X.K]::Tap(0x1B); [X.K]::Up(0x12); W8 700; "$v ($w)" }
+$script:pr = Get-Process dockito | sort StartTime | select -First 1; & $prueba 'nuevo'
+Get-Process dockito | Stop-Process -Force; W8 1500
+Invoke-WebRequest https://github.com/jcv47/dockito/releases/download/v0.29.0/dockito.exe -OutFile ./target/release/viejo.exe
+$script:pr = Start-Process ./target/release/viejo.exe '--inicio' -PassThru; W8 5000; & $prueba 'viejo'
+Stop-Process -Id $script:pr.Id -Force
 }
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
