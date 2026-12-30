@@ -649,6 +649,15 @@ impl Look {
                 WM_PAINT => self.paint(),
                 WM_ERASEBKGND => return Some(LRESULT(1)),
                 WM_NCCALCSIZE if wp.0 != 0 => return Some(finder::frame(self.hwnd, wp, lp)),
+                // Una ventana sin botón en la barra se maximiza tapándolo todo.
+                WM_GETMINMAXINFO => {
+                    let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+                    let _ = GetMonitorInfoW(MonitorFromWindow(self.hwnd, MONITOR_DEFAULTTOPRIMARY), &mut mi);
+                    let (w, all, edge) = (mi.rcWork, mi.rcMonitor, GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER));
+                    let i = &mut *(lp.0 as *mut MINMAXINFO);
+                    i.ptMaxPosition = POINT { x: w.left - all.left - edge, y: w.top - all.top - edge };
+                    i.ptMaxSize = POINT { x: w.right - w.left + 2 * edge, y: w.bottom - w.top + 2 * edge };
+                }
                 WM_NCHITTEST => return Some(finder::grip(self.hwnd, wp, lp, self.px(TOP), |p| self.hit(p).is_some())),
                 WM_SIZE => {
                     self.arrange();
