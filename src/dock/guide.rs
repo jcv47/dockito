@@ -84,6 +84,9 @@ const TOPICS: [Topic; 12] = [
             (["Tu computador", "Your computer"], ["“cuántas fotos tengo” o “cuánto espacio me queda”.", "“how many photos do I have” or “how much space is left”."], Do::Nothing),
             (["Ordenar", "Tidy up"], ["“ordenar descargas” separa los archivos por tipo; “deshacer” los devuelve.", "“sort downloads” puts the files in folders by type; “undo” brings them back."], Do::Nothing),
             (["Teclas", "Keys"], ["Flechas para elegir, Ctrl + Enter abre su carpeta, Esc cierra.", "Arrows to choose, Ctrl + Enter opens its folder, Esc closes."], Do::Nothing),
+            (["Medidas y monedas", "Units and currencies"], ["“5 km a millas”, “72 f a c”, “100 usd a cop”. Las monedas necesitan internet.", "“5 km to miles”, “72 f to c”, “100 usd to eur”. Currencies need internet."], Do::Nothing),
+            (["Hacer cosas", "Do things"], ["“apagar”, “captura”, “volumen 40”, “temporizador 10”, “nota…”, “modo juego”.", "“shut down”, “screenshot”, “volume 40”, “timer 10”, “note…”, “gaming mode”."], Do::Nothing),
+            (["Ajustes de Windows", "Windows settings"], ["Escribe “bluetooth”, “impresoras” o “duplicados” y Enter te lleva.", "Type “bluetooth”, “printers” or “duplicate” and Enter takes you there."], Do::Nothing),
         ],
     },
     Topic {

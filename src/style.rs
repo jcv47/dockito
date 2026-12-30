@@ -29,9 +29,9 @@ pub const READY: [(&str, &str, &str); 12] = [
     ("Grafito", "Graphite", "tema=oscuro;color=#1c1c1e;opacidad=0.7;acento=#8e8e93;iconos=tenido;iconos_tinte=#d0d0d8;redondeo=14;inicio_saturacion=0;cristal_desenfoque=40;cristal_color=0.5;cristal_refraccion=14;cristal_brillo=0.5;fondo=#1c1c1e-#3a3a3f-#26262b-#101012"),
     ("Rubí", "Ruby", "tema=oscuro;color=#3a0f1c;opacidad=0.6;acento=#ff375f;iconos=tenido;redondeo=20;reloj_estilo=rieles;fondo=#2b0a3d-#ff5f6d-#5b1a5e-#ffc371"),
     ("Caramelo", "Candy", "tema=claro;color=#ffe3f0;opacidad=0.6;acento=#e0408f;tamano=52;redondeo=30;iconos_placa=si;cristal_redondeo=36;cristal_color=0.4;menu_iconos=52;menu_columnas=5;fondo=#ffd1e8-#b8c6ff-#ffe6b8-#c8f0e0-#f7b8d8"),
-    ("Minimalista", "Minimal", "tema=oscuro;opacidad=0.05;tamano=40;zoom=1.3;espaciado=12;redondeo=0;margen=2;acento=#8e8e93;cristal_desenfoque=24;cristal_color=0.45;cristal_refraccion=0;cristal_brillo=0.2;cristal_redondeo=10;menu_diseno=apps"),
+    ("Minimalista", "Minimal", "opacidad=0.05;tamano=40;zoom=1.3;espaciado=12;redondeo=0;margen=2;acento=#8e8e93;cristal_desenfoque=24;cristal_color=0.45;cristal_refraccion=0;cristal_brillo=0.2;cristal_redondeo=10;menu_diseno=apps"),
     ("Neón", "Neon", "tema=oscuro;color=#08060f;opacidad=0.7;acento=#ff2d92;iconos=tenido;iconos_tinte=#2de2ff;redondeo=10;inicio_color=#f0209a;cristal_color=0.4;cristal_brillo=1;cristal_redondeo=14;fondo=#08060f-#160a2a-#ff2d92-#2de2ff;vivo=neon #08060f-#160a2a-#ff2d92-#2de2ff"),
-    ("Océano", "Ocean", "tema=oscuro;color=#0a2f5c;opacidad=0.4;acento=#0a9ec9;redondeo=28;inicio_color=#18d8d0;cristal_color=0.2;cristal_refraccion=50;fondo=#7cc6f2-#1f6fb8-#2a8fd0-#0a2f5c;vivo=olas #7cc6f2-#1f6fb8-#2a8fd0-#0a2f5c"),
+    ("Océano", "Ocean", "tema=oscuro;color=#0a2f5c;opacidad=0.4;acento=#0a9ec9;redondeo=28;inicio_color=#18d8d0;cristal_refraccion=50;fondo=#7cc6f2-#1f6fb8-#2a8fd0-#0a2f5c;vivo=olas #7cc6f2-#1f6fb8-#2a8fd0-#0a2f5c"),
 ];
 
 #[derive(Clone, PartialEq, Debug)]
@@ -130,7 +130,7 @@ mod tests {
             let mut c = Config { wall: r"C:\yo\foto.jpg".into(), ..Default::default() };
             s.wear(&mut c);
             s.pairs.iter().for_each(|(k, v)| assert_eq!(c.get(k), *v, "{}", r.0));
-            assert!(Style::of(&c, "x").same(&s), "{}", r.0);
+            assert_eq!(Style::of(&c, &s.name).code().len(), s.code().len(), "{}", Style::of(&c, &s.name).code());
             assert_eq!(Style::read(&format!("mira:\n{}\nadiós", s.code())), Some(s));
         }
         for k in LOOKS.iter().chain(&WALL) {

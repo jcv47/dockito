@@ -83,6 +83,9 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   cuadro como foto.
 - **Lupa** de la barra superior o **Alt + Espacio**: busca apps y archivos, hace cuentas
   y, si no hay nada, busca en la web. Flechas y Enter para abrir, Esc para cerrar.
+  También convierte (`5 km a millas`, `72 f a c`, `100 usd a cop`), abre los ajustes de Windows (`bluetooth`,
+  `impresoras`) y hace cosas: `apagar` (pregunta antes), `captura`, `volumen 40`, `temporizador 10`,
+  `nota comprar pan`, `recuérdame llamar mañana a las 9`, `modo juego`.
 - **Archivos**: en la misma búsqueda, `pdf de ayer`, `videos más grandes en descargas`,
   `fotos de marzo`, `word de más de 5 mb`, `documentos que digan factura`,
   `cuántas fotos tengo` o `cuánto espacio me queda`. Ctrl + Enter lo muestra en su

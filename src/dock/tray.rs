@@ -431,6 +431,19 @@ impl App {
         }
     }
 
+    /// Anota algo desde la búsqueda.
+    pub fn tray_jot(&mut self, text: &str, remind: bool) {
+        let (t, text) = (&mut self.tray, flat(text, 250));
+        if !remind {
+            t.notes.insert(0, text);
+        } else if let Some(new) = agenda::when(&text, shell::minute()) {
+            t.todo.push(new);
+            t.todo.sort();
+        }
+        t.save();
+        self.touch_top();
+    }
+
     /// Un clic en estas pestañas.
     pub fn tray_click(&mut self, h: HWND, act: Do) {
         let t = &mut self.tray;

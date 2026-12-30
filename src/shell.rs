@@ -868,6 +868,13 @@ pub fn week_start() -> i64 {
     if n > 0 { (b[0] as i64 - 48).clamp(0, 6) } else { 0 }
 }
 
+/// La moneda de este país: "cop".
+pub fn money() -> String {
+    let mut b = [0u16; 8];
+    let n = unsafe { GetLocaleInfoEx(PCWSTR::null(), LOCALE_SINTLSYMBOL, Some(&mut b)) };
+    String::from_utf16_lossy(&b[..(n - 1).clamp(0, 3) as usize]).to_lowercase()
+}
+
 /// Hora y fecha en el formato regional del usuario; el día y el mes, en el idioma de la app.
 pub fn clock() -> (String, String) {
     unsafe {
