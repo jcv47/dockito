@@ -300,10 +300,11 @@ impl Ui<'_> {
         self.flag(tr("Tu fondo en la pantalla de bloqueo", "Your wallpaper on the lock screen"), tr("Cambia cuando cambies el fondo.", "Changes when you change the wallpaper."), "bloqueo");
         self.flag(tr("Oscuro de noche", "Dark at night"), tr("De 7 p. m. a 7 a. m., en Windows y en tus apps.", "From 7 pm to 7 am, in Windows and your apps."), "noche");
         self.flag(tr("Volumen de cristal", "Glass volume"), tr("Con las teclas de volumen, en vez del cuadro de Windows.", "With the volume keys, instead of the Windows box."), "volumen");
-        self.text(tr("Al apagar algo, Windows vuelve a como estaba.", "Turn something off and Windows goes back to how it was."), SIDE + 24.0, H - 18.0, 0.0, 11.5, 400, self.dim());
         let (all, on) = (crate::theme::everywhere(), c.win_icons != "windows");
+        let note = if on && !all { tr("Tus carpetas normales siguen como estaban: falta tu permiso.", "Your regular folders have not changed: they need your permission.") } else { tr("Al apagar algo, Windows vuelve a como estaba.", "Turn something off and Windows goes back to how it was.") };
+        self.text(note, SIDE + 24.0, H - 18.0, 0.0, 11.5, 400, self.dim());
         if all != on {
-            self.button(if on { tr("Todas las carpetas…", "All folders…") } else { tr("Quitar de las carpetas", "Remove from folders") }, W - 24.0 - 160.0, H - 18.0, 160.0, self.fg, Do::Folders(on));
+            self.button(if on { tr("Cambiarlas…", "Change them…") } else { tr("Quitar de las carpetas", "Remove from folders") }, W - 24.0 - 160.0, H - 18.0, 160.0, self.fg, Do::Folders(on));
         }
     }
 

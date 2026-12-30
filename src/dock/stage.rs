@@ -6,7 +6,7 @@
 //! estaba.
 
 use super::{settings::*, top::Pane, *};
-use windows::Win32::{Foundation::COLORREF, Graphics::Dwm::*, UI::Controls::MARGINS};
+use windows::Win32::{Foundation::{COLORREF, HANDLE}, Graphics::Dwm::*, UI::Controls::MARGINS};
 
 /// Lo que ocupa la columna, y lo que cabe en ella cada app.
 const STRIP: f32 = 190.0;
@@ -105,6 +105,8 @@ impl App {
                 // Toda de vidrio: lo que no tiene miniatura no se ve.
                 let _ = DwmExtendFrameIntoClientArea(stand, &MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 });
                 let _ = SetLayeredWindowAttributes(stand, COLORREF(0), 255, LWA_ALPHA);
+                // Sin esto, Windows la toma por un juego a pantalla completa.
+                let _ = SetPropW(stand, w!("NonRudeHWND"), Some(HANDLE(std::ptr::without_provenance_mut(1))));
                 let _ = SetWindowPos(stand, None, scr.left, scr.top, scr.right - scr.left, scr.bottom - scr.top, SWP_NOACTIVATE | SWP_NOZORDER);
             }
             let panes = (Pane::new(w!("DockitoEscena"), s.w, s.h), Pane::new(w!("DockitoEscena"), d.max(1.0), s.h));
