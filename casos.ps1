@@ -144,8 +144,8 @@ Start-Process "$jd\juego.exe" '1280 960 9'; Start-Sleep 7; & $cpu 'en un juego';
 [void](& $res 1280 1024); Start-Sleep 5; & $shot 'v-res'; [void](& $res 1920 1080); Start-Sleep 6; & $cpu 'otra resolucion'
 Stop-Process -Name explorer -Force; Start-Sleep 11; & $cpu 'explorer nuevo'; & $shot 'v-exp'; & $ico 'explorer nuevo'
 # desde los ajustes
-Start-Process $nuevo '--inicio'; Start-Sleep 3; & $tab 2; & $at 341 288 1500; [T]::Save('v-aj'); & $at 280 345 3500; [T]::Save('v-aj-seda'); & $at 575 288 1500; [T]::Save('v-aj-edit'); & $log "   $((Get-Content "$cfg\config.ini" | Select-String '^vivo|^fondo =') -join ' | ')"
-& $at 263 288 1200; & $at 280 345 3000; [T]::Save('v-aj-quieto'); & $cpu 'uno quieto'; & $cierra; & $shot 'v-quieto'
+Start-Process $nuevo '--inicio'; Start-Sleep 3; & $tab 2; & $at 341 270 1500; [T]::Save('v-aj'); & $at 280 345 3500; [T]::Save('v-aj-seda'); & $at 575 270 1500; [T]::Save('v-aj-edit'); & $log "   $((Get-Content "$cfg\config.ini" | Select-String '^vivo|^fondo =') -join ' | ')"
+& $at 263 270 1200; & $at 280 345 3000; [T]::Save('v-aj-quieto'); & $cpu 'uno quieto'; & $cierra; & $shot 'v-quieto'
 # videos
 foreach ($v in 'fractal','vertical') { & $cf "vivo = $((Resolve-Path muestras/$v.mp4).Path)"; Start-Sleep 5; & $shot "v-$v"; Start-Sleep 1; & $shot "v-$v-b"; & $cpu $v }
 $np = Start-Process notepad -WindowStyle Maximized -PassThru; Start-Sleep 3; & $cpu 'video tapado'; Get-Process notepad -ea 0 | Stop-Process
