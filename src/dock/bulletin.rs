@@ -16,7 +16,12 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 9] = [
+const NEWS: [(&str, &[Item]); 10] = [
+    ("0.25.0", &[
+        ("\u{e77f}", 0xffd60a, ["Un notch para todo", "A notch for everything"], ["Portapapeles, archivos, notas, temporizador y recordatorios. Pasa el mouse.", "Clipboard, files, notes, timer and reminders. Hover over it."], ITEMS),
+        ("\u{ea8f}", 0xff375f, ["Avisos de cristal en Windows 11", "Glass notifications on Windows 11"], ["Ahora sí: también con foto o para responder.", "Now they do show up: with photos or replies too."], PANEL),
+        ("\u{e7e7}", 0x64d2ff, ["Todas tus notificaciones", "All your notifications"], ["Más a la vez en el panel de cristal, también con Windows + N.", "See more at once on the glass panel, also with Windows + N."], PANEL),
+    ]),
     ("0.24.0", &[
         ("\u{e7c4}", 0xff9f0a, ["Organizador de apps", "Stage Manager"], ["La que usas al centro y las demás en pequeño a un lado. En Comportamiento.", "The one you use in the center, the rest small at the side. In Behavior."], BEHAVIOR),
         ("\u{e8b7}", 0x0a84ff, ["Todas tus carpetas", "All your folders"], ["Al elegir su color cambian también las normales, con tu permiso.", "Picking their color now changes regular ones too, with your permission."], STYLE),

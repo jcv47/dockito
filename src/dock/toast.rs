@@ -4,7 +4,7 @@
 //! siguiente sale donde siempre.
 
 use super::{liquid::{AIR, Liquid}, settings::*, top::{BAR, Pane}, *};
-use std::sync::{Arc, Mutex, mpsc::{Receiver, RecvTimeoutError, Sender, channel}};
+use std::sync::{Arc, Mutex, atomic::{AtomicU8, Ordering::Relaxed}, mpsc::{Receiver, RecvTimeoutError, Sender, channel}};
 use windows::Win32::{Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute}, System::Com::*, UI::Accessibility::*};
 
 const W: f32 = 360.0;
@@ -13,6 +13,20 @@ const GAP: f32 = 10.0;
 const LINES: usize = 3;
 /// Donde se responde, y los botones.
 const ROW: f32 = 38.0;
+
+/// Cómo salió el último aviso, para poder decirlo en Ajustes.
+static LAST: AtomicU8 = AtomicU8::new(0);
+
+pub fn last() -> &'static str {
+    match LAST.load(Relaxed) {
+        0 => "",
+        1 => tr("El último salió en cristal.", "The last one came out on glass."),
+        2 => tr("El último salió con el de Windows: había algo a pantalla completa.", "The last one used the Windows style: something was in full screen."),
+        3 => tr("El último salió con el de Windows: trae una lista para elegir.", "The last one used the Windows style: it has a list to choose from."),
+        4 => tr("El último salió con el de Windows: no dejó escribir desde aquí.", "The last one used the Windows style: it did not allow typing from here."),
+        _ => tr("El último salió con el de Windows: no se pudo leer. Código en avisos.txt.", "The last one used the Windows style: it could not be read. Details in avisos.txt."),
+    }
+}
 
 #[derive(Clone)]
 struct Card {
@@ -162,10 +176,17 @@ impl Eyes {
         }
     }
 
-    /// Lo que dice; nada si trae algo que la tarjeta no sabe mostrar: una foto grande, una lista o
-    /// un avance.
-    fn read(&self, toast: &IUIAutomationElement, dpi: f32) -> Result<Option<Card>> {
+    /// De qué está hecho lo que no se pudo leer: tipos y nombres internos, nunca lo que dice.
+    fn note(&self, h: HWND) {
+        let all = unsafe { self.auto.ElementFromHandle(h) }.and_then(|e| self.list(&e)).unwrap_or_default();
+        let lines: Vec<_> = all.iter().map(|e| unsafe { format!("{} {} {}", e.CurrentControlType().map_or(0, |k| k.0), e.CurrentAutomationId().unwrap_or_default(), e.CurrentClassName().unwrap_or_default().to_string().split_whitespace().next().unwrap_or_default()) }).collect();
+        let _ = fs::write(shell::dir().join("avisos.txt"), lines.join("\r\n"));
+    }
+
+    /// Lo que dice; nada si trae algo que la tarjeta no sabe mostrar: una lista o dos respuestas.
+    fn read(&self, toast: &IUIAutomationElement) -> Result<Option<Card>> {
         let mut card = Card { from: String::new(), title: String::new(), text: String::new(), icon: None, field: None, verbs: vec![] };
+        let mut texts = vec![];
         let all = self.list(toast)?;
         // Lo que hay dentro de un botón o de donde se escribe ya se cuenta con ellos.
         let own: Vec<RECT> = all.iter().filter(|e| Self::verb(e) || unsafe { e.CurrentControlType() }.is_ok_and(|k| k == UIA_EditControlTypeId)).filter_map(|e| unsafe { e.CurrentBoundingRectangle() }.ok()).collect();
@@ -176,7 +197,8 @@ impl Eyes {
             match &*id {
                 "SettingsButton" | "DismissButton" => {}
                 "SenderName" => card.from = name(),
-                "TitleText" => card.title = name(),
+                // Windows 10 lo llama TitleText; Windows 11, Title2.
+                _ if id.starts_with("Title") && card.title.is_empty() => card.title = name(),
                 _ if Self::verb(e) => card.verbs.push((name(), unsafe { e.CurrentIsEnabled() }?.as_bool())),
                 _ if kind == UIA_EditControlTypeId => {
                     // Con dos respuestas, mejor la de Windows.
@@ -185,19 +207,24 @@ impl Eyes {
                     card.field = Some(Field { hint: name(), text, focus: unsafe { e.CurrentHasKeyboardFocus() }?.as_bool() });
                 }
                 _ if inside(e) => {}
-                _ if kind == UIA_TextControlTypeId => {
-                    if !card.text.is_empty() { card.text.push(' '); }
-                    card.text += &name();
+                _ if kind == UIA_TextControlTypeId || kind == UIA_HyperlinkControlTypeId => {
+                    texts.push(name());
                 }
-                _ if kind == UIA_ImageControlTypeId => {
-                    let r = unsafe { e.CurrentBoundingRectangle() }?;
-                    if (r.bottom - r.top) as f32 > 72.0 * dpi { return Ok(None); }
-                }
-                _ if [UIA_ComboBoxControlTypeId, UIA_ProgressBarControlTypeId, UIA_HyperlinkControlTypeId].contains(&kind) => return Ok(None),
+                // ponytail: una foto o un avance no se ven en la tarjeta; están al abrir el aviso.
+                _ if kind == UIA_ComboBoxControlTypeId => return Ok(None),
                 _ => {}
             }
         }
-        Ok((!card.title.is_empty() && card.verbs.len() <= 5).then_some(card))
+        // Algunas apps arman el aviso a su manera, sin marcar cuál es el título.
+        if card.title.is_empty() && !texts.is_empty() {
+            card.title = texts.remove(0);
+        }
+        card.text = texts.join(" ");
+        if card.title.is_empty() {
+            card.title = std::mem::take(&mut card.from);
+        }
+        card.verbs.truncate(5);
+        Ok((!card.title.is_empty()).then_some(card))
     }
 
     fn act(&self, h: HWND, i: usize, act: &Act) -> Result<()> {
@@ -228,16 +255,18 @@ fn watch(h: HWND, home: RECT, known: bool, dpi: f32, rx: &Receiver<(usize, Act)>
     let mut asked = None::<Instant>;
     while !cloaked(h) {
         if next <= Instant::now() {
-            let all = eyes.toasts(h).ok().and_then(|t| t.iter().map(|t| eyes.read(t, dpi).ok()).collect::<Option<Vec<_>>>()).unwrap_or_default();
+            let all = eyes.toasts(h).ok().and_then(|t| t.iter().map(|t| eyes.read(t).ok()).collect::<Option<Vec<_>>>()).unwrap_or_default();
             let mut all = all.into_iter().collect::<Option<Vec<Card>>>();
+            let mut why = 3;
             let writing = all.iter().flatten().any(|c| c.field.as_ref().is_some_and(|f| f.focus));
             if writing { asked = None; }
             // No lo recibió: que se responda en el de Windows, a la vista, hasta que se vaya.
-            if asked.is_some_and(|t| t < Instant::now()) { all = None; }
+            if asked.is_some_and(|t| t < Instant::now()) { (all, why) = (None, 4); }
             match all {
                 Some(mut cards) if !cards.is_empty() => {
                     away(h);
                     (seen, theirs) = (Instant::now(), false);
+                    LAST.store(1, Relaxed);
                     if cards != now {
                         let old = |c: &Card| now.iter().find(|o| (&o.from, &o.title) == (&c.from, &c.title));
                         let new: Vec<bool> = cards.iter().map(|c| old(c).is_none()).collect();
@@ -250,11 +279,21 @@ fn watch(h: HWND, home: RECT, known: bool, dpi: f32, rx: &Receiver<(usize, Act)>
                     }
                 }
                 // Entre un aviso y el siguiente pasa un momento sin ninguno.
-                Some(_) if theirs || seen.elapsed() < Duration::from_millis(if known || !now.is_empty() { 2500 } else { 700 }) => {}
+                Some(_) if theirs || seen.elapsed() < Duration::from_millis(2500) => {}
                 // Otra cosa de Windows, no un aviso.
-                Some(_) if !known && now.is_empty() => break,
-                _ => {
+                Some(_) if !known && now.is_empty() => {
+                    if LAST.load(Relaxed) == 0 {
+                        eyes.note(h);
+                    }
+                    break;
+                }
+                gone => {
                     if !theirs {
+                        // Ninguno, después de haberlos mostrado: solo se fueron.
+                        if gone.is_none() || now.is_empty() {
+                            LAST.store(if gone.is_none() { why } else { 5 }, Relaxed);
+                            eyes.note(h);
+                        }
                         back(h, home);
                         show(vec![]);
                     }
@@ -280,10 +319,17 @@ fn watch(h: HWND, home: RECT, known: bool, dpi: f32, rx: &Receiver<(usize, Act)>
 impl App {
     /// Salió a la vista una ventana de otra app: puede ser un aviso.
     pub fn toast_seen(&mut self, h: HWND) {
-        if self.cfg.toasts == "windows" || self.fullscreen || self.game.is_some() || !shell::class_is(h, w!("Windows.UI.Core.CoreWindow")) {
+        if self.cfg.toasts == "windows" || !shell::class_is(h, w!("Windows.UI.Core.CoreWindow")) {
             return;
         }
         if !shell::exe_of(h).is_some_and(|e| e.to_lowercase().ends_with(r"\shellexperiencehost.exe")) {
+            return;
+        }
+        // Un juego abierto detrás de otra cosa no estorba.
+        if self.fullscreen || self.game.is_some_and(|g| g == unsafe { GetForegroundWindow() }) {
+            if self.toast_window == Some(h) {
+                LAST.store(2, Relaxed);
+            }
             return;
         }
         let mut r = RECT::default();
@@ -303,6 +349,24 @@ impl App {
             CoUninitialize();
         });
         self.toast = Some(Toast { window: h, cards, tx, face: None });
+    }
+
+    /// Una vez por segundo, por si Windows no avisó que salió.
+    pub fn toast_tick(&mut self) {
+        // Si alguien lo acompaña, ya decidió qué hacer con él.
+        if self.cfg.toasts == "windows" || self.toast.as_ref().is_some_and(|t| Arc::strong_count(&t.cards) > 1) {
+            return;
+        }
+        let mut h = HWND::default();
+        while let Ok(next) = unsafe { FindWindowExW(None, Some(h), w!("Windows.UI.Core.CoreWindow"), None) } {
+            h = next;
+            let mut r = RECT::default();
+            let seen = unsafe { IsWindowVisible(h).as_bool() && GetWindowRect(h, &mut r).is_ok() } && !cloaked(h) && !unsafe { MonitorFromRect(&r, MONITOR_DEFAULTTONULL) }.is_invalid();
+            // El centro de notificaciones y los demás paneles son más anchos o más altos.
+            if seen && ((r.right - r.left) as f32) < 420.0 * self.dpi && ((r.bottom - r.top) as f32) < 640.0 * self.dpi {
+                self.toast_seen(h);
+            }
+        }
     }
 
     pub fn toast_news(&mut self) {

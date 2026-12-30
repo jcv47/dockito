@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 pub const BAR: f32 = 28.0;
 /// Lienzo del notch: lo transparente deja pasar los clics.
-const AREA: (f32, f32) = (460.0, 222.0);
+const AREA: (f32, f32) = (460.0, tray::TALL + 18.0);
 const OPEN: (f32, f32) = (400.0, 204.0);
 /// Alto del lienzo mientras está recogido: animar algo tan pequeño no cuesta nada.
 const REST: f32 = BAR + 1.0;
@@ -48,6 +48,8 @@ pub struct Top {
     level: f32,
     /// Ancho recogido, que depende del título.
     width: f32,
+    /// Alto abierto, que depende de la pestaña.
+    tall: f32,
     /// La canción a la vista y, mientras se funden, la anterior.
     shown: Option<Arc<Song>>,
     old: Option<Arc<Song>>,
@@ -69,6 +71,7 @@ struct Look {
     fresh: f32,
     secs: f64,
     volume: Option<(f32, bool)>,
+    tall: f32,
 }
 
 /// El dibujo del altavoz para ese volumen.
@@ -149,10 +152,10 @@ impl Ui<'_> {
         Rect { x: x * self.s, y: y * self.s, w: w * self.s, h: h * self.s }
     }
 
-    fn notch(&mut self, song: Option<&Song>, old: Option<&Song>, t: &Look) {
+    fn notch(&mut self, song: Option<&Song>, old: Option<&Song>, t: &Look, tray: &tray::Tray) {
         let e = t.open;
         let mix = |a: f32, b: f32| a + (b - a) * e;
-        let (w, h) = (mix(t.width, OPEN.0), mix(BAR, if song.is_some() { OPEN.1 } else { 96.0 }));
+        let (w, h) = (mix(t.width, OPEN.0), mix(BAR, t.tall));
         let mid = AREA.0 / 2.0;
         let x = mid - w / 2.0;
         let shape = self.exact(x, 0.0, w, h);
@@ -161,7 +164,38 @@ impl Ui<'_> {
         self.zone(x, 0.0, w, h, Do::Nothing);
         // Lo recogido se va al principio del movimiento y lo abierto llega al final.
         let (small, large) = ((1.0 - e * 3.0).clamp(0.0, 1.0), ((e - 0.45) / 0.55).clamp(0.0, 1.0));
+        let ready = e > 0.8;
+        // Lo que aún no cabe, que no asome por fuera mientras se abre.
+        let crop = |ui: &mut Self| {
+            let r = ui.exact(x - 12.0, 0.0, w + 24.0, h);
+            ui.c.crop(r);
+        };
+        if large > 0.0 {
+            self.a = large;
+            self.tray_tabs(mid, h - tray::TABS / 2.0 - 4.0, tray.page, ready);
+        }
+        let clock = tray::running(tray);
+        if tray.page != tray::MUSIC {
+            if large > 0.0 {
+                self.a = large;
+                self.tray_page(x + 24.0, x + w - 24.0, tray, ready);
+                crop(self);
+            }
+            // Recogido se ve lo de siempre; abierto, la pestaña.
+            if small == 0.0 {
+                return;
+            }
+        }
+        if let (Some(c), true) = (&clock, song.is_none() && small > 0.0) {
+            self.a = small;
+            self.text("\u{e916}", mid - 26.0, BAR / 2.0, 0.5, 12.0, 400, 0xff9f0a);
+            self.text(c, mid + 8.0, BAR / 2.0, 0.5, 12.5, 600, WHITE);
+        }
+        let large = if tray.page == tray::MUSIC { large } else { 0.0 };
         let Some(song) = song else {
+            if large == 0.0 {
+                return;
+            }
             self.a = large;
             self.text(tr("No hay nada reproduciéndose", "Nothing is playing"), mid, 42.0, 0.5, 13.0, 400, GRAY);
             return self.loudness(x + 24.0, x + w - 24.0, 72.0, t.volume, e > 0.8);
@@ -203,7 +237,7 @@ impl Ui<'_> {
         if small > 0.0 {
             for (s, k) in both() {
                 self.a = small * k;
-                self.fit(&s.title, mid + 1.0, BAR / 2.0, 0.5, 12.0, 600, WHITE, t.width - 78.0);
+                self.fit(clock.as_deref().unwrap_or(&s.title), mid + 1.0, BAR / 2.0, 0.5, 12.0, 600, WHITE, t.width - 78.0);
             }
         }
         if large == 0.0 {
@@ -220,7 +254,6 @@ impl Ui<'_> {
         }
 
         self.a = large;
-        let ready = e > 0.8;
         let mut cy = 134.0;
         if song.length > 0.0 {
             let now = song.position();
@@ -238,11 +271,7 @@ impl Ui<'_> {
         cy += dy;
         self.controls(mid, cy, song.playing, ready);
         self.loudness(left, right, 180.0 + dy, t.volume, ready);
-        if e < 0.999 {
-            // Aún no caben: que no asomen por fuera mientras se abre.
-            let r = self.exact(x - 12.0, 0.0, w + 24.0, h);
-            self.c.crop(r);
-        }
+        crop(self);
     }
 
     /// La barrita del volumen del notch; el altavoz silencia.
@@ -355,6 +384,7 @@ impl App {
             return self.top.iter_mut().filter_map(|t| t.bar.as_mut()).for_each(|b| b.dirty = true);
         }
         self.top_made = made;
+        self.tray.edit = None;
         desk::hold();
         self.top = None;
         if mode == "no" {
@@ -374,7 +404,10 @@ impl App {
         let glass = if bar.is_some() && self.cfg.blur { Glass::new().ok() } else { None };
         // Múltiplo de 4: la versión pequeña es un cuarto.
         let media = Media::new(island.hwnd, WM_MEDIA, (24.0 * s).ceil() as u32 * 4);
-        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), quick: None, drag: None, hover: false, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, shown: None, old: None, fresh: 1.0, born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
+        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), quick: None, drag: None, hover: false, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, tall: 0.0, shown: None, old: None, fresh: 1.0, born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
+        if let Some(t) = &self.top {
+            unsafe { DragAcceptFiles(t.island.hwnd, true) };
+        }
         self.draw_top();
     }
 
@@ -411,7 +444,7 @@ impl App {
             b.dirty = true;
         }
         t.said = said;
-        if t.hover && t.drag.is_none() && !shell::under_mouse(t.island.hwnd) {
+        if t.hover && t.drag.is_none() && self.tray.edit.is_none() && !shell::under_mouse(t.island.hwnd) {
             t.hover = false;
         }
     }
@@ -447,14 +480,18 @@ impl App {
             Some(s) => (shell_width(&mut t.texts, &s.title, dpi) + 82.0).clamp(150.0, 300.0),
             None => 150.0,
         };
-        let goal = if t.hover { 1.0 } else { 0.0 };
+        let goal = if t.hover || self.tray.edit.is_some() { 1.0 } else { 0.0 };
+        let tall = match self.tray.page { tray::MUSIC => tray::TABS + if song.is_some() { OPEN.1 } else { 96.0 }, _ => tray::TALL };
+        if t.open == 0.0 {
+            t.tall = tall;
+        }
         if t.hover && t.quick.is_none() {
             t.quick = Some(Quick::new(t.island.hwnd, WM_QUICK, None, false));
         } else if !t.hover && t.open == 0.0 {
             t.quick = None;
         }
         let moving = |v: f32, goal: f32| (v - goal).abs() > 0.001;
-        let busy = moving(t.open, goal) || t.speed.abs() > 0.01 || moving(t.width / 300.0, wide / 300.0) || t.fresh < 1.0 || (!playing && t.level > 0.0);
+        let busy = moving(t.open, goal) || t.speed.abs() > 0.01 || moving(t.width / 300.0, wide / 300.0) || moving(t.tall / 300.0, tall / 300.0) || t.fresh < 1.0 || (!playing && t.level > 0.0);
         if busy {
             // Resorte: si el mouse entra y sale a mitad de camino, no hay tirones.
             for _ in 0..4 {
@@ -463,9 +500,10 @@ impl App {
                 t.open += t.speed * dt;
             }
             t.width += (wide - t.width) * (1.0 - (-dt * 14.0).exp());
+            t.tall += (tall - t.tall) * (1.0 - (-dt * 18.0).exp());
             t.fresh = (t.fresh + dt / 0.35).min(1.0);
         } else {
-            (t.open, t.speed, t.width) = (goal, 0.0, wide);
+            (t.open, t.speed, t.width, t.tall) = (goal, 0.0, wide, tall);
         }
         t.level = if playing { (t.level + dt / 0.5).min(1.0) } else { (t.level - dt / 0.35).max(0.0) };
         // En un monitor de 144 Hz o más basta con uno de cada dos cuadros.
@@ -496,9 +534,9 @@ impl App {
             if t.island.dirty {
                 t.drawn = Instant::now();
                 let at = POINT { x: (scr.left + scr.right - t.island.size.cx) / 2, y: scr.top };
-                let look = Look { open: t.open, width: t.width, level: t.level, fresh: t.fresh, secs: t.born.elapsed().as_secs_f64(), volume: t.quick.as_ref().and_then(|q| q.state().volume) };
+                let look = Look { open: t.open, width: t.width, level: t.level, fresh: t.fresh, secs: t.born.elapsed().as_secs_f64(), volume: t.quick.as_ref().and_then(|q| q.state().volume), tall: t.tall };
                 let rows = if t.open == 0.0 { REST } else { AREA.1 };
-                t.island.paint(&self.cfg, self.dpi, &mut t.texts, WHITE, at, (rows * self.dpi) as i32, |ui| ui.notch(t.shown.as_deref(), t.old.as_deref(), &look));
+                t.island.paint(&self.cfg, self.dpi, &mut t.texts, WHITE, at, (rows * self.dpi) as i32, |ui| ui.notch(t.shown.as_deref(), t.old.as_deref(), &look, &self.tray));
             }
         }
         self.top = Some(t);
@@ -509,7 +547,25 @@ impl App {
         let island = h == t.island.hwnd;
         let Some(p) = (if island { Some(&mut t.island) } else { t.bar.as_mut().filter(|b| b.hwnd == h) }) else { return };
         p.dirty = true;
+        if msg == WM_LBUTTONUP {
+            self.tray.press = None;
+        }
         match msg {
+            WM_ACTIVATE if wp.0 as u32 & 0xffff == WA_INACTIVE => return self.tray_quiet(),
+            WM_TIMER if self.tray.edit.is_some() => self.tray.caret = !self.tray.caret,
+            WM_TIMER => _ = unsafe { KillTimer(Some(h), 1) },
+            WM_KEYDOWN => return self.tray_key(h, VIRTUAL_KEY(wp.0 as u16)),
+            WM_MOUSEWHEEL if island && t.open > 0.5 && self.tray.page != tray::MUSIC => self.tray.scroll((wp.0 >> 16) as i16 > 0),
+            // En la bandeja, apretar y mover es arrastrar.
+            WM_LBUTTONDOWN if island && self.tray.page == tray::SHELF => self.tray.press = Some(p.mouse),
+            WM_MOUSEMOVE if island && self.tray.press.is_some_and(|a| (a.0 - ((lp.0 as i16) as f32)).abs() + (a.1 - ((lp.0 >> 16) as i16) as f32).abs() > 8.0) => {
+                let from = match p.hit() { Some((_, Do::Hit(i))) => Some(Some(i)), Some((_, Do::All(_))) => Some(None), _ => None };
+                p.mouse = ((lp.0 as i16) as f32, ((lp.0 >> 16) as i16) as f32);
+                self.tray.press = None;
+                if let Some(i) = from {
+                    self.tray_drag(h, i);
+                }
+            }
             WM_MOUSEMOVE => {
                 p.mouse = ((lp.0 as i16) as f32, ((lp.0 >> 16) as i16) as f32);
                 t.hover |= island;
@@ -538,6 +594,7 @@ impl App {
             }
             WM_MOUSEWHEEL if island || matches!(p.hit(), Some((_, Do::Sound))) => shell::keys(&[if (wp.0 >> 16) as i16 > 0 { VK_VOLUME_UP } else { VK_VOLUME_DOWN }]),
             WM_LBUTTONUP => match p.hit() {
+                Some((_, act @ (Do::Page(_) | Do::Write | Do::Hit(_) | Do::Erase(_) | Do::Clear | Do::Minutes(_) | Do::Go | Do::Quiet | Do::Flip("portapapeles")))) => return self.tray_click(h, act),
                 Some((_, Do::Flip(_))) if island => {
                     if let Some(q) = &t.quick {
                         let quiet = q.state().volume.is_some_and(|v| v.1);
