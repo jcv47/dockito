@@ -6,7 +6,7 @@
 //! estaba.
 
 use super::{settings::*, top::Pane, *};
-use windows::Win32::{Foundation::COLORREF, Graphics::Dwm::*};
+use windows::Win32::{Foundation::COLORREF, Graphics::Dwm::*, UI::Controls::MARGINS};
 
 /// Lo que ocupa la columna, y lo que cabe en ella cada app.
 const STRIP: f32 = 190.0;
@@ -100,8 +100,10 @@ impl App {
     fn stage_open(&mut self) -> Option<()> {
         if self.stage.is_none() {
             let (scr, s, d) = (Self::screen(), self.strip(), self.dpi);
-            let stand = create_window(w!("DockitoGlass"), WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOREDIRECTIONBITMAP).ok()?;
+            let stand = create_window(w!("DockitoGlass"), WS_EX_LAYERED | WS_EX_TRANSPARENT).ok()?;
             unsafe {
+                // Toda de vidrio: lo que no tiene miniatura no se ve.
+                let _ = DwmExtendFrameIntoClientArea(stand, &MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 });
                 let _ = SetLayeredWindowAttributes(stand, COLORREF(0), 255, LWA_ALPHA);
                 let _ = SetWindowPos(stand, None, scr.left, scr.top, scr.right - scr.left, scr.bottom - scr.top, SWP_NOACTIVATE | SWP_NOZORDER);
             }
