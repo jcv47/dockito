@@ -3,8 +3,8 @@
 //! algo se guarda cómo estaba, y al apagarlo o desinstalar vuelve tal cual.
 
 use crate::{config::Config, cursor, draw::ink, pc, shell::{self, wide}};
-use std::{fs, path::{Path, PathBuf}, sync::{Mutex, atomic::{AtomicU32, Ordering::Relaxed}}};
-use windows::{Foundation::Uri, Storage::StorageFile, System::UserProfile::LockScreen, Win32::{Foundation::*, Graphics::Gdi::{COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_HOTLIGHT, GetSysColor, SetSysColors, SYS_COLOR_INDEX}, System::{Com::{COINIT_MULTITHREADED, CoInitializeEx}, Registry::*}, UI::WindowsAndMessaging::*}, core::*};
+use std::{fs, path::{Path, PathBuf}, sync::{Mutex, atomic::{AtomicBool, AtomicU32, Ordering::Relaxed}}};
+use windows::{Foundation::Uri, Storage::StorageFile, System::UserProfile::LockScreen, Win32::{Foundation::*, Graphics::Gdi::{COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_HOTLIGHT, GetSysColor, SetSysColors, SYS_COLOR_INDEX}, System::{Com::{COINIT_MULTITHREADED, CoInitializeEx}, Registry::*}, UI::{HiDpi::GetDpiForSystem, WindowsAndMessaging::*}}, core::*};
 
 const CURSORS: &str = r"Control Panel\Cursors";
 const EVENTS: &str = r"AppEvents\Schemes\Apps\.Default";
@@ -81,6 +81,11 @@ impl Old {
 
     /// Deja esa parte como estaba.
     fn back(&mut self, part: &str) {
+        self.restore(part);
+        self.lines.retain(|l| l[0] != part);
+    }
+
+    fn restore(&self, part: &str) {
         for [_, path, name, kind, data] in self.lines.iter().filter(|l| l[0] == part && !l[1].is_empty()) {
             match kind.parse() {
                 Ok(kind) => write(path, name, kind, &unhex(data)),
@@ -90,7 +95,6 @@ impl Old {
                 }
             }
         }
-        self.lines.retain(|l| l[0] != part);
     }
 
     /// Cambia una parte solo si se pidió otra cosa; `want` vacío = la de Windows. Se parte siempre del original.
@@ -137,12 +141,32 @@ pub fn undress(dir: &Path) {
     }).join();
 }
 
+/// Los punteros del registro, a otro tamaño. Pedírselo a Windows no basta en todos los PC, y esto
+/// dura hasta cerrar sesión: se repite en cada arranque.
+fn enlarge(size: f32) {
+    // En el orden de `cursor::pointers`.
+    const IDS: [u32; 14] = [32512, 32649, 32513, 32514, 32650, 32515, 32648, 32651, 32516, 32644, 32645, 32642, 32643, 32646];
+    let n = (size * unsafe { GetDpiForSystem() } as f32 / 96.0) as i32;
+    for (p, id) in cursor::pointers().iter().zip(IDS) {
+        let (name, mut path) = (wide(p.name), [0u16; 520]);
+        let mut long = size_of_val(&path) as u32;
+        unsafe {
+            let found = RegGetValueW(HKEY_CURRENT_USER, w!(r"Control Panel\Cursors"), PCWSTR(name.as_ptr()), RRF_RT_REG_SZ, None, Some(path.as_mut_ptr().cast()), Some(&mut long));
+            // Vacío es el que Windows trae por dentro: ese se queda como está.
+            if found.is_ok() && path[0] != 0 && let Ok(h) = LoadImageW(None, PCWSTR(path.as_ptr()), IMAGE_CURSOR, n, n, LR_LOADFROMFILE) {
+                let _ = SetSystemCursor(HCURSOR(h.0), SYSTEM_CURSOR_ID(id));
+            }
+        }
+    }
+}
+
 fn wear(c: &Config, dir: &Path) {
+    static FIRST: AtomicBool = AtomicBool::new(true);
     let mut o = Old::open(dir);
     // Los dos juntos: el tamaño y los dibujos se leen a la vez.
     let own = c.cursors != "windows";
     let look = if own || c.cursor_size != 32.0 { format!("{} {} {:06x}", c.cursors, c.cursor_size, if c.cursors == "acento" { c.accent } else { 0 }) } else { String::new() };
-    if o.wear("punteros", &look, |o| {
+    let changed = o.wear("punteros", &look, |o| {
         if own {
             let (fill, edge) = match &*c.cursors { "negro" => (0x101012, 0xffffff), "blanco" => (0xffffff, 0x202024), _ => (c.accent, 0xffffff) };
             let to = dir.join("punteros").join(format!("{fill:06x}"));
@@ -156,21 +180,26 @@ fn wear(c: &Config, dir: &Path) {
             o.text("punteros", CURSORS, "", "Dockito");
         }
         o.number("punteros", CURSORS, "CursorBaseSize", c.cursor_size as u32);
-    }) {
+    });
+    if changed {
         // El que usa la Configuración de Windows para el tamaño; no tiene nombre público.
         const SIZE: SYSTEM_PARAMETERS_INFO_ACTION = SYSTEM_PARAMETERS_INFO_ACTION(0x2029);
         let size = read(CURSORS, "CursorBaseSize").and_then(|(_, b)| Some(u32::from_le_bytes(b.try_into().ok()?))).unwrap_or(32);
         unsafe {
             let _ = SystemParametersInfoW(SPI_SETCURSORS, 0, None, SPIF_SENDCHANGE);
-            // Sin guardarlo, Windows no lo aplica.
             let _ = SystemParametersInfoW(SIZE, 0, Some(size as usize as *mut _), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
         }
+    }
+
+    if (FIRST.swap(false, Relaxed) || changed) && c.cursor_size != 32.0 {
+        enlarge(c.cursor_size);
     }
 
     let want = if c.win_accent { format!("{:06x} {}", c.accent, c.win_borders) } else { String::new() };
     // Selección, su texto y los enlaces, con su nombre en el registro.
     const PARTS: [(SYS_COLOR_INDEX, &str); 3] = [(COLOR_HIGHLIGHT, "Hilight"), (COLOR_HIGHLIGHTTEXT, "HilightText"), (COLOR_HOTLIGHT, "HotTrackingColor")];
     let before = PARTS.map(|p| unsafe { GetSysColor(p.0) });
+    let was = Old { file: PathBuf::new(), lines: o.lines.clone() };
     if o.wear("color", &want, |o| {
         let shade = |k: f32| {
             let to = if k > 0.0 { 255.0 } else { 0.0 };
@@ -200,6 +229,11 @@ fn wear(c: &Config, dir: &Path) {
         let new: [COLORREF; 3] = std::array::from_fn(|i| color(PARTS[i].1, before[i]));
         let _ = unsafe { SetSysColors(3, PARTS.map(|p| p.0.0).as_ptr(), new.as_ptr()) };
         shell::recolor();
+        if want.is_empty() {
+            // Windows 11 a veces reescribe su color con el de antes al enterarse del cambio.
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            was.restore("color");
+        }
     }
 
     o.wear("sonidos", if c.sounds == "windows" { "" } else { &c.sounds }, |o| {
