@@ -10,6 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, windows-2022]
+        parte: [0, 1, 2]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -21,13 +22,17 @@ jobs:
             target
           key: v1-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}
       - run: cargo build --release --bins --examples
-      - shell: bash
+      - if: matrix.parte == 0
+        shell: bash
         run: cargo test --locked > todo.txt 2>&1 || true; grep -aE 'test result|FAILED|panicked|^error' -A3 todo.txt > pruebas.txt || true
       - shell: powershell
+        timeout-minutes: 12
+        env:
+          PARTE: ${{ matrix.parte }}
         run: ./prueba.ps1
       - if: always()
         shell: bash
         run: |
-          cat pruebas.txt >> out/log.txt; cd out && git init -q -b resultados-${{ matrix.os }} && git add -A
+          touch pruebas.txt; cat pruebas.txt >> out/log.txt; cd out && git init -q -b resultados-${{ matrix.os }}-${{ matrix.parte }} && git add -A
           git -c user.name=prueba -c user.email=prueba@localhost commit -qm resultados
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" resultados-${{ matrix.os }}
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" resultados-${{ matrix.os }}-${{ matrix.parte }}
