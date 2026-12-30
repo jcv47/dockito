@@ -49,6 +49,8 @@ thread_local! {
 
 struct Cinema {
     hwnd: HWND,
+    /// Donde se ve el video. Aparte y a su medida: Windows siempre llena la ventana entera, y lo estiraría.
+    screen: HWND,
     film: Option<IMFMediaEngineEx>,
     path: String,
     cfg: Config,
@@ -117,8 +119,10 @@ fn open(path: String) -> Option<()> {
         RegisterClassW(&WNDCLASSW { style: CS_DBLCLKS, lpfnWndProc: Some(proc), hInstance: inst, lpszClassName: class, hIcon: icon, hbrBackground: HBRUSH(GetStockObject(BLACK_BRUSH).0), hCursor: LoadCursorW(None, IDC_ARROW).ok()?, ..Default::default() });
         // Registrada aquí primero: sus mensajes llegan a esta ventana y no a los del dock.
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst, lpszClassName: w!("DockitoMando"), hCursor: LoadCursorW(None, IDC_ARROW).ok()?, ..Default::default() });
+        RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(screen), hInstance: inst, lpszClassName: w!("DockitoPantalla"), ..Default::default() });
         let hwnd = CreateWindowExW(WS_EX_ACCEPTFILES, class, w!("Dockito"), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 960, 560, None, None, Some(inst), None).ok()?;
         let _ = DwmExtendFrameIntoClientArea(hwnd, &MARGINS { cyTopHeight: 1, ..Default::default() });
+        let screen = CreateWindowExW(WINDOW_EX_STYLE(0), w!("DockitoPantalla"), None, WS_CHILD | WS_VISIBLE, 0, 0, 1, 1, Some(hwnd), None, Some(inst), None).ok()?;
         let s = GetDpiForWindow(hwnd).max(96) as f32 / 96.0;
         let bar = Pane::new(w!("DockitoMando"), BAR.0 * s, BAR.1 * s)?;
         let head = Pane::new(w!("DockitoMando"), HEAD.0 * s, HEAD.1 * s)?;
@@ -131,7 +135,7 @@ fn open(path: String) -> Option<()> {
             let _ = SetWindowPos(h, Some(HWND_NOTOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
         let mut c = Cinema {
-            hwnd, film: None, path: String::new(), cfg, s, texts: Texts::new(), bar, head, glass, alpha: 0.0, moved: Instant::now(), mouse: POINT::default(), press: None, slide: None, edit: None, job: None, said: None, speed: 0,
+            hwnd, screen, film: None, path: String::new(), cfg, s, texts: Texts::new(), bar, head, glass, alpha: 0.0, moved: Instant::now(), mouse: POINT::default(), press: None, slide: None, edit: None, job: None, said: None, speed: 0,
             pinned: false, full: None, bad: false, shown: false, awake: false,
         };
         c.play(path);
@@ -210,6 +214,20 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
     }
 }
 
+unsafe extern "system" fn screen(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    unsafe {
+        match msg {
+            // El mouse es asunto de la ventana.
+            WM_NCHITTEST => LRESULT(HTTRANSPARENT as isize),
+            WM_READY | WM_BAD => {
+                let _ = GetParent(h).and_then(|p| PostMessageW(Some(p), msg, wp, lp));
+                LRESULT(0)
+            }
+            _ => DefWindowProcW(h, msg, wp, lp),
+        }
+    }
+}
+
 fn hidden() -> bool {
     CINEMA.with(|c| c.try_borrow().is_ok_and(|c| c.as_ref().is_some_and(|c| c.alpha == 0.0)))
 }
@@ -223,7 +241,7 @@ impl Cinema {
         let name = PathBuf::from(&path).file_stem().map_or(path.clone(), |n| n.to_string_lossy().into_owned());
         unsafe {
             let _ = SetWindowTextW(self.hwnd, PCWSTR(wide(&name).as_ptr()));
-            self.film = engine(self.hwnd, false).and_then(|e| {
+            self.film = engine(self.screen, false).and_then(|e| {
                 e.SetSource(&BSTR::from(&*path))?;
                 e.Play()?;
                 Ok(e)
@@ -288,8 +306,11 @@ impl Cinema {
         let size = self.client();
         if let Some(e) = &self.film {
             let r = fit(self.native(), size);
-            let to = RECT { left: r.x as i32, top: r.y as i32, right: (r.x + r.w).round() as i32, bottom: (r.y + r.h).round() as i32 };
-            let _ = unsafe { e.UpdateVideoStream(None, Some(&to), Some(&MFARGB { rgbAlpha: 255, ..Default::default() })) };
+            let (w, h) = (r.w.round() as i32, r.h.round() as i32);
+            unsafe {
+                let _ = SetWindowPos(self.screen, None, r.x as i32, r.y as i32, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+                let _ = e.UpdateVideoStream(None, Some(&RECT { left: 0, top: 0, right: w, bottom: h }), Some(&MFARGB { rgbAlpha: 255, ..Default::default() }));
+            }
         }
         (self.bar.dirty, self.head.dirty) = (true, true);
     }
