@@ -134,7 +134,8 @@ impl App {
         let quiet = self.fullscreen || self.game.is_some() || shell::covers(front, scr);
         if let Some(s) = &mut self.stage {
             let hidden = quiet || s.cards.is_empty();
-            if hidden != std::mem::replace(&mut s.away, hidden) && hidden {
+            // Volver a mostrarla le toca a `stage_place`.
+            if hidden && !std::mem::replace(&mut s.away, true) {
                 for h in [s.stand, s.pane.hwnd, s.edge.hwnd] {
                     let _ = unsafe { ShowWindow(h, SW_HIDE) };
                 }
@@ -143,6 +144,9 @@ impl App {
         }
         if quiet || self.stage_open().is_none() {
             return;
+        }
+        if self.stage.as_ref().is_some_and(|s| s.away) {
+            self.stage_place();
         }
         let strip = self.strip();
         let Some(s) = &mut self.stage else { return };
