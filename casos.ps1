@@ -131,12 +131,9 @@ public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
 & $conf "novedades = 0.25.0"
-$script:ty = 112; [T]::Move(960, 10); Start-Sleep 1; [T]::Save('n-0')
-Set-Clipboard 'primera cosa copiada'; Start-Sleep -m 400; Set-Clipboard "https://github.com/jcv47/dockito"; Start-Sleep -m 400; Set-Clipboard "tres`r`nlineas   de texto"; Start-Sleep -m 400
-# Privado: como lo marca un gestor de contrasenas.
-$d = New-Object Windows.Forms.DataObject; $d.SetText('SECRETO123'); $d.SetData('ExcludeClipboardContentFromMonitorProcessing', (New-Object IO.MemoryStream(,[byte[]](1,0,0,0)))); [Windows.Forms.Clipboard]::SetDataObject($d, $true); Start-Sleep -m 500
-& $tab2 1; $script:ty = 258; [T]::Move(960, 120); Start-Sleep -m 500; [T]::Save('n-1')
-& $clic 900 143 500; & $log "tras tocar la tercera: $(Get-Clipboard -Raw)"; [T]::Save('n-1b')
+
+$script:ty = 258
+Add-Type -Namespace X -Name Bt -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void Boton(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); }'
 # Bandeja
 'hola' | Set-Content "$env:TEMP\carta.txt"; Copy-Item "$env:WINDIR\Web\Wallpaper\Windows\img0.jpg" "$env:TEMP\foto.jpg" -ea 0
 [X.Sh]::Suelta([X.Sh]::Isla(), @("$env:TEMP\carta.txt","$env:TEMP\foto.jpg","C:\Windows")); Start-Sleep 1; [T]::Move(960, 150); Start-Sleep 1; & $tab2 2; [T]::Move(815, 90); Start-Sleep -m 600; [T]::Save('n-2')
@@ -144,20 +141,8 @@ $d = New-Object Windows.Forms.DataObject; $d.SetText('SECRETO123'); $d.SetData('
 # Arrastrar a una ventana que recibe archivos
 Set-Content "$env:TEMP\recibe.ps1" "Add-Type -AssemblyName System.Windows.Forms; `$f=New-Object Windows.Forms.Form; `$f.Text='Recibe'; `$f.StartPosition='Manual'; `$f.Left=600; `$f.Top=500; `$f.Width=500; `$f.Height=300; `$f.AllowDrop=`$true; `$f.Add_DragEnter({ `$_.Effect='Copy' }); `$f.Add_DragDrop({ (`$_.Data.GetData('FileDrop')) -join ' ; ' | Set-Content '$env:TEMP\recibido.txt' }); [Windows.Forms.Application]::Run(`$f)"
 Start-Process powershell "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$env:TEMP\recibe.ps1`""; Start-Sleep 4
-$lleva = { param($x, $y) [T]::Move(960, 10); Start-Sleep 1; [T]::Move($x, $y); Start-Sleep -m 400; [X.M]::Boton(2); Start-Sleep -m 200; foreach ($s in 1..20) { [T]::Move([int]($x + (850 - $x) * $s / 20), [int]($y + (650 - $y) * $s / 20)); Start-Sleep -m 40 }; Start-Sleep -m 300; [X.M]::Boton(4); Start-Sleep 1; & $log "recibio: $(Get-Content "$env:TEMP\recibido.txt" -ea 0)"; Remove-Item "$env:TEMP\recibido.txt" -ea 0 }
-Add-Type -Namespace X -Name M -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void Boton(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); }'
+$lleva = { param($x, $y) [T]::Move(960, 10); Start-Sleep 1; [T]::Move($x, $y); Start-Sleep -m 400; [X.Bt]::Boton(2); Start-Sleep -m 200; foreach ($s in 1..20) { [T]::Move([int]($x + (850 - $x) * $s / 20), [int]($y + (650 - $y) * $s / 20)); Start-Sleep -m 40 }; Start-Sleep -m 300; [X.Bt]::Boton(4); Start-Sleep 1; & $log "recibio: $(Get-Content "$env:TEMP\recibido.txt" -ea 0)"; Remove-Item "$env:TEMP\recibido.txt" -ea 0 }
 & $lleva 815 90; & $lleva 1040 31; & $log "siguen: $(Test-Path "$env:TEMP\carta.txt")"; & $mem 'bandeja'
-# Notas
-[T]::Move(960, 10); Start-Sleep 1; & $tab2 3; & $clic 960 31 600; & $k 'comprar pan y leche{ENTER}' 400; & $k 'idea para el video{ENTER}' 400; & $k 'a medio escri' 400; [T]::Save('n-3'); [T]::Move(400, 700); Start-Sleep 1; [T]::Save('n-3b')
-& $clic 850 650 800; [T]::Save('n-3c'); & $log "notas: $((Get-Content "$cfg\notas.txt" -Encoding utf8 -ea 0) -join ' ; ')"
-# Recordatorios
-[T]::Move(960, 10); Start-Sleep 1; & $tab2 5; & $clic 960 31 600; & $k 'sin fecha{ENTER}' 500; [T]::Save('n-4'); & $k '^a' 200; & $k 'llamar a casa ma{~}ana a las 9{ENTER}' 100; & $k '^a{DEL}' 200; & $k 'call home tomorrow at 9{ENTER}' 400; & $k 'en 1 minuto probar{ENTER}' 500; [T]::Save('n-5'); & $k '{ESC}' 500
-& $log "recordatorios: $((Get-Content "$cfg\recordatorios.txt" -Encoding utf8 -ea 0) -join ' ; ')"
-# Temporizador
-[T]::Move(960, 10); Start-Sleep 1; & $tab2 4; & $clic 990 84 1200; [T]::Save('n-6'); [T]::Move(400, 700); Start-Sleep 1; [T]::Save('n-7')
-[T]::Move(960, 10); Start-Sleep 1; & $clic 1000 176 1500; [T]::Save('n-8'); & $clic 1000 176 500; [T]::Move(400, 700)
-[T]::Rec('n-abre', 900, 5, 0.3, [Action]{ [T]::Move(960, 10) })
-[T]::Move(400, 700); foreach ($i in 1..70) { if (-not (Select-String 'probar' "$cfg\recordatorios.txt" -Quiet)) { break }; Start-Sleep 1 }; Start-Sleep 2; & $log "recordatorio a los $i s"; [T]::Save('n-9'); & $log "quedan: $((Get-Content "$cfg\recordatorios.txt" -Encoding utf8 -ea 0) -join ' ; ')"; & $mem 'fin'; $p.Refresh(); & $log "salio $($p.HasExited) $(Get-Content "$cfg\error.txt" -ea 0)"
 
 # Panel: Windows + N y avisos difíciles
 Add-Type -AssemblyName System.Drawing
@@ -165,6 +150,21 @@ $im = New-Object Drawing.Bitmap 600,300; $g = [Drawing.Graphics]::FromImage($im)
 $nt = { [X.N]::Core() | ? { [X.N]::One($_) -match 'ShellExperience.*cloak 0' } | % { [X.N]::One($_) } }
 $card = { if ((& $win 'DockitoAviso') -ne $z) { $r = & $rect 'DockitoAviso'; "tarjeta $($r.L),$($r.T) $($r.B-$r.T) alto" } else { 'SIN TARJETA' } }
 $crudo = { param($n, $x) & $xml "<toast launch=`"hola`"><visual><binding template=`"ToastGeneric`">$($x[0])</binding></visual>$($x[1])</toast>"; Start-Sleep -m 1800; & $log "aviso $n | $(& $card) | $(& $nt)"; [T]::Save("t-$n"); Start-Sleep 6 }
+& $conf "novedades = 0.25.0"
+
+Add-Type -Namespace X -Name Wnf -MemberDefinition '[DllImport("ntdll.dll")] static extern int NtQueryWnfStateData(ref ulong n,IntPtr t,IntPtr s,out int c,out int v,ref int z); public static string Q(){ ulong n=0xD83063EA3BF1C75UL; int c,v,z=4; int r=NtQueryWnfStateData(ref n,IntPtr.Zero,IntPtr.Zero,out c,out v,ref z); return r.ToString("x")+" valor "+v; }'
+& $log "no molestar: $([X.Wnf]::Q()) | build $((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').CurrentBuild).$((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').UBR)"
+& $log "ajustes: $(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings' -ea 0 | Out-String)"
+& $log "push: $(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications' -ea 0 | Out-String)"
+& $conf "novedades = 0.25.0`npanel = no"; [X.K]::Down(0x5B); [X.K]::Tap(0x4E); [X.K]::Up(0x5B); Start-Sleep 3; [T]::Save('d-1')
+foreach ($h in [X.N]::Core()) { $u = [X.N]::One($h); if ($u -match 'ShellExperience.*cloak 0') { & $log "centro $u"; & $arbol $h
+  $e = [System.Windows.Automation.AutomationElement]::FromHandle($h)
+  foreach ($i in $e.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)) { if ("$($i.Current.AutomationId) $($i.Current.Name)" -match 'disturb|molest|Quiet|Focus ?Assist') { & $log "boton: $($i.Current.AutomationId) $($i.Current.Name)"; $pt = $null; if ($i.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$pt)) { & $log "  estaba $($pt.Current.ToggleState)"; $pt.Toggle(); Start-Sleep 1; & $log "  queda $($pt.Current.ToggleState) $([X.Wnf]::Q())"; if ($pt.Current.ToggleState -eq 'On') { $pt.Toggle(); Start-Sleep 1; & $log "  otra vez $($pt.Current.ToggleState) $([X.Wnf]::Q())" }; break } elseif ($i.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pt)) { $pt.Invoke(); Start-Sleep 1; & $log "  invocado $([X.Wnf]::Q())" } } } } }
+[T]::Save('d-2'); [X.K]::Tap(27); Start-Sleep 1
+# Uno de Windows, a cara descubierta, para ver de que esta hecho.
+& $conf "novedades = 0.25.0`navisos = windows"; & $xml '<toast launch="hola"><visual><binding template="ToastGeneric"><text>De Windows</text><text>sin tocar</text></binding></visual><actions><input id="r" type="text" placeHolderContent="Responder"/><action content="Enviar" arguments="a"/></actions></toast>'; Start-Sleep 2; [T]::Save('d-3'); & $log "core: $([X.N]::Core() | % { "`n   " + [X.N]::One($_) })"
+foreach ($h in [X.N]::Core()) { $u = [X.N]::One($h); if ($u -match 'ShellExperience.*cloak 0') { & $log "aviso $u"; & $arbol $h } }
+Start-Sleep 6
 & $conf "novedades = 0.25.0"
 & $crudo 'normal' @('<text>Primero</text><text>uno</text>', '')
 & $crudo 'normal2' @('<text>Segundo</text><text>dos</text>', '')
