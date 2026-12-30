@@ -230,65 +230,33 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-Add-Type -Name Q -Namespace X -MemberDefinition '[DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder b, int n); public static string T(IntPtr h) { var b = new System.Text.StringBuilder(200); GetWindowText(h, b, 200); return b.ToString(); } [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern IntPtr OpenMutex(uint a, bool i, string n); [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h); public static bool M() { var h = OpenMutex(0x100000, false, "Global\\_MSIExecute"); int e = System.Runtime.InteropServices.Marshal.GetLastWin32Error(); if (h != IntPtr.Zero) CloseHandle(h); return h != IntPtr.Zero; }'
-Remove-Item "$cfg\cancion.txt" -ea 0; W8 2500
-$bajas = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path
-Set-Content "$env:TEMP\lento.py" @'
-import http.server, time
-N = 60 << 20
-class H(http.server.BaseHTTPRequestHandler):
-    def do_GET(s):
-        s.send_response(200); s.send_header('Content-Type','application/octet-stream'); s.send_header('Content-Length', str(N))
-        s.send_header('Content-Disposition','attachment; filename="Vacaciones.mp4"'); s.end_headers()
-        b = b'\7' * (N // 100)
-        for _ in range(100): s.wfile.write(b); time.sleep(0.16)
-        s.wfile.write(b'\7' * (N - len(b) * 100))
-http.server.ThreadingHTTPServer(('127.0.0.1', 8123), H).serve_forever()
-'@
-$srv = Start-Process python "$env:TEMP\lento.py" -PassThru -WindowStyle Hidden
-if ([int]$env:PARTE -eq 1) {
-& $log "descargas en $bajas"; W8 1500
-$abre = { [T]::Move(960, 10); W8 1600 }
-$chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
-Start-Process $chrome "--no-first-run --no-default-browser-check --window-position=100,700 --window-size=700,260 http://127.0.0.1:8123/x"
-1..20 | % { if (Get-ChildItem $bajas -Filter *.crdownload) { return }; W8 500 }; W8 3500; Get-ChildItem $bajas | % { & $log "  $($_.Name) $($_.Length)" }
-& $shot 'a-baja'; & $abre; [T]::Save('a-baja-abierto'); [T]::Move(5, 500)
-1..50 | % { if (-not (Test-Path "$bajas\Vacaciones.mp4")) { W8 500 } }; W8 2500; Get-ChildItem $bajas | % { & $log "  fin $($_.Name) $($_.Length)" }; & $shot 'a-bajo'
-Get-Process chrome -ea 0 | Stop-Process -Force; W8 9000; & $shot 'a-nada'
-$f = [IO.File]::Create('C:\grande.bin'); $f.SetLength(12GB); $f.Close(); New-Item D:\destino -ItemType Directory -Force | Out-Null
-Start-Process powershell '-NoProfile -Command "(New-Object -ComObject Shell.Application).NameSpace(\"D:\destino\").CopyHere(\"C:\grande.bin\"); Start-Sleep 60"' -WindowStyle Hidden
-1..12 | % { W8 700; $o = [T]::FindWindow('OperationStatusWindow', $null_); if ($o -ne $z) { $t = New-Object Text.StringBuilder 200; & $log "copia: $([X.Q]::T($o))"; if ($_ -eq 6 -or $_ -eq 4) { [T]::Save("a-copia$_") } } }
-& $abre; [T]::Save('a-copia-abierto'); [T]::Move(5, 500); W8 2000; & $mem 'copiando'
-}
-if ([int]$env:PARTE -eq 2) {
-curl.exe -sSL -o "$env:TEMP\g.msi" "https://github.com/jgm/pandoc/releases/download/3.5/pandoc-3.5-windows-x86_64.msi"; & $log "msi $((Get-Item $env:TEMP\g.msi).Length)"
-$pan = { ('HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall','HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' | % { $r = $_; Get-ChildItem $r -ea 0 | % { $v = Get-ItemProperty $_.PSPath; if ($v.DisplayName -match 'pandoc') { "$($r.Substring(0,18)) [$($v.DisplayName)] $($v.UninstallString) sys=$($v.SystemComponent)" } } }) -join ' ; ' }; & $log "antes: $(& $pan)"
-& $log "mutex antes $([X.Q]::M())"
-$i = Start-Process msiexec "/i $env:TEMP\g.msi /qn ALLUSERS=1" -PassThru
-W8 2500; & $shot 'a-instala'; $sw = [Diagnostics.Stopwatch]::StartNew(); $n = 0; while (-not $i.HasExited -and $n -lt 25) { $n++; [T]::Save("a-m$n"); & $log "m$n $($sw.ElapsedMilliseconds) mutex $([X.Q]::M()) $(& $pan)"; W8 900 }; $i.WaitForExit(); & $log "salio $($i.ExitCode) $(& $pan)"; W8 500; & $shot 'a-i0'; W8 3500; & $shot 'a-instalo'; [T]::Move(960, 10); W8 1600; [T]::Save('a-instalo-abierto'); [T]::Move(5,500)
-W8 12000; & $log "mutex despues $([X.Q]::M())"; & $shot 'a-despues'
-& $conf 'actividades = no'; W8 2500; $p.Refresh(); $c = $p.TotalProcessorTime; W8 10000; $p.Refresh(); & $log "cpu sin, en 10 s: $([int]($p.TotalProcessorTime - $c).TotalMilliseconds) ms"; & $mem 'apagado'
-& $conf 'actividades = si'; W8 2500; $p.Refresh(); $c = $p.TotalProcessorTime; W8 10000; $p.Refresh(); & $log "cpu en 10 s: $([int]($p.TotalProcessorTime - $c).TotalMilliseconds) ms"; & $mem 'encendido'
-New-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Prueba' -Force | Out-Null; W8 700; Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Prueba' DisplayName 'Spotify de prueba'; Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Prueba' UninstallString 'x'; W8 3500; & $shot 'a-nueva'
-Set-Content "$cfg\cancion.txt" x; W8 2500; PonAj 9; & $shot 'a-ajustes' 
-}
-
-if ([int]$env:PARTE -eq 0) {
-python -m pip install -q opencv-python-headless 2>&1 | Out-Null
-Set-Content $env:TEMP\qr.py "import cv2,sys`nprint(cv2.QRCodeDetector().detectAndDecode(cv2.resize(cv2.imread(sys.argv[1]),None,fx=2,fy=2,interpolation=0))[0])"
-$orig = "$docs\$(L 'Portada' 'Cover').jpg"; $isla = [X.Sh]::Isla()
-& $log "existe: $(Test-Path $orig) $orig"; [X.Sh]::Suelta($isla, @($orig)); W8 900; & $log "bandeja: $(Get-Content "$cfg\bandeja.txt" -ea 0)"; [T]::Move(960, 12); W8 1200; [T]::Move(960, 100); W8 700; [T]::Move(1045, 31); W8 300; [T]::Click(); W8 1200; [T]::Move(900, 700); W8 1500; [T]::Save('q-1')
-$u = python $env:TEMP\qr.py (Get-ChildItem -Recurse -Filter '*q-1*.png' | select -First 1).FullName; & $log "qr: $([bool]($u -match '^http://[\d.]+:\d+/[\w-]{10}/#[\w-]{43}$'))"
-$cl = $u; $dom = & "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" --headless=new --disable-gpu --user-data-dir="$env:TEMP\ch" --virtual-time-budget=4000 --dump-dom $u 2>$null | Out-String
-& $log "pagina descifra el nombre: $($dom.Contains((Split-Path $orig -Leaf))) ; en claro: $((curl.exe -s ($u -replace '#.*') | Out-String).Contains((Split-Path $orig -Leaf)))"
-if (-not $dom.Contains((Split-Path $orig -Leaf))) { & $log "dom: $(($dom -replace '(?s)<script.*?</script>|<style.*?</style>').Length) $(($dom -replace '(?s)<script.*?</script>|<style.*?</style>'))" }
-Start-Process "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" "--user-data-dir=$env:TEMP\ch2 --no-first-run --no-default-browser-check --window-position=100,420 --window-size=560,560 $u"; W8 7000; [T]::Save('q-web'); [T]::Move(300, 640); W8 300; [T]::Click(); W8 4000; [T]::Save('q-web2'); $bj = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path; & $log "bajado: $((Get-ChildItem $bj | % { "$($_.Name) $((Get-FileHash $_.FullName).Hash -eq (Get-FileHash $orig).Hash)" }) -join ' | ')"; Get-Process chrome -ea 0 | Stop-Process -Force
-W8 1000; [T]::Save('q-2'); [T]::Move(960, 100); W8 600; [T]::Move(1060, 188); W8 300; [T]::Click(); W8 800; [T]::Move(5, 500); W8 800
-$bajas = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path; $n = L 'Vacaciones' 'Holidays'
-$f = [IO.File]::Create('C:\grande.bin'); $f.SetLength(12GB); $f.Close(); New-Item D:\destino -ItemType Directory -Force | Out-Null
-$solo = @('10.7'); $script:turno = -1
-Clip '10.7' { Cam 960 0 1100; $j = Start-Process powershell "-NoProfile -Command `"`$f=[IO.File]::Open('$bajas\$n.mp4.crdownload','Create','Write','ReadWrite,Delete'); `$b=New-Object byte[] 1300000; 1..50 | %{`$f.Write(`$b,0,`$b.Length);`$f.Flush();Start-Sleep -m 100}; `$f.Close(); Rename-Item '$bajas\$n.mp4.crdownload' '$n.mp4'`"" -PassThru -WindowStyle Hidden; W8 4500; Mini baja; $j.WaitForExit(15000) | Out-Null; W8 2500; Mini listo; W8 2500; Start-Process powershell '-NoProfile -Command "(New-Object -ComObject Shell.Application).NameSpace(\"D:\destino\").CopyHere(\"C:\grande.bin\"); Start-Sleep 60"' -WindowStyle Hidden; W8 4500; Mini dos; Go 960 12; W8 3500; Mini fin }
-}
+# ---------- fluidez y memoria ----------
+$rit = "$env:LOCALAPPDATA\Dockito\ritmo.txt"; Set-Content $rit ''
+function Rit($n) { $l = @(Get-Content $rit | ? { $_ }); Set-Content $rit ''; if (!$l.Count) { & $log "ritmo $n : sin cuadros"; return }
+  $v = $l | % { [double]($_.Split(' ')[0]) } | sort; & $log ("ritmo {0}: {1} cuadros, medio {2:n1}, p95 {3:n1}, peor {4:n1} ms, mas de 16 ms: {5}" -f $n, $v.Count, $v[[int]($v.Count/2)], $v[[int][math]::Floor(($v.Count-1)*0.95)], $v[-1], @($v | ? { $_ -gt 16 }).Count)
+  $l | sort { -[double]($_.Split(' ')[0]) } | select -First 4 | % { & $log "    $_" } }
+function Ram($n) { Get-Process dockito -ErrorAction SilentlyContinue | % { & $log ("ram {0}: privada {1:n1} MB, en uso {2:n1} MB, gdi/handles {3}, hilos {4}" -f $n, ($_.PrivateMemorySize64/1MB), ($_.WorkingSet64/1MB), $_.HandleCount, $_.Threads.Count) } }
+Remove-Item $cfg\cancion.txt -ErrorAction SilentlyContinue
+[T]::SetCursorPos(900, 500) | Out-Null; W8 3000; Rit 'inicio'; W8 4000; Rit 'quieto 4 s'; Ram 'quieto'
+if ($env:PARTE -eq '0') {
+  $r = & $rect 'Dockito'; & $log "dock $($r.L) $($r.T) $($r.Rr) $($r.B)"
+  Go 700 740; Go 1220 740 900; Go 700 740 900; Rit 'dock lupa'; W8 500; $x=(D 1); Go $x 740; W8 400; [T]::Save('f-1'); [G]::Down(); W8 160; [T]::Save('f-2'); [T]::SetCursorPos(900, 400) | Out-Null; W8 100; [G]::Up(); W8 400; Rit 'dock pulsar'
+  $q = Start-Process write -PassThru -ErrorAction SilentlyContinue; Start-Process charmap; foreach ($i in 1..14) { W8 60; [T]::Save("g-$i") }; W8 1500; Rit 'dock app nueva'
+  Get-Process charmap | Stop-Process; foreach ($i in 1..10) { W8 60; [T]::Save("h-$i") }; W8 1200; Rit 'dock app cerrada'
+  Go 960 12; W8 1200; Rit 'notch abre'; foreach ($i in 1..5) { Go (845 + 46 * $i) 212; Cl 400 }; [T]::SetCursorPos(900, 600) | Out-Null; W8 1200; Rit 'notch pestanas'; Ram 'tras notch' }
+if ($env:PARTE -eq '1') {
+  foreach ($n in 1..3) { Go (Bar 5) 13; [G]::Bt(2,4,'c'); W8 900; if ($n -eq 1) { Rit 'panel abre'; Ram 'panel'; $r = & $rect 'DockitoPanel'; Go ($r.L + 100) ($r.T + 80); Go ($r.L + 100) ($r.T + 500) 600; [T]::Save('p-1'); Rit 'panel mouse' }; [X.K]::Tap(0x1B); W8 45; [T]::Save("p-c$n"); W8 700 }
+  Rit 'panel cierra'; & $log "fantasmas: $(& $hay 'DockitoFantasma')"; Ram 'tras panel'
+  Go (Bar 2) 13; Cl 900; Typ 'cal' 900; Rit 'buscar'; [T]::Save('b-1'); [X.K]::Tap(0x1B); W8 600; Ram 'tras buscar'
+  $r = & $rect 'Dockito'; Go 650 760; [G]::Bt(8,16,'r'); W8 700; [T]::Save('m-1'); Rit 'menu'; [X.K]::Tap(0x1B); W8 50; [T]::Save('m-2'); W8 500; & $log "fantasmas: $(& $hay 'DockitoFantasma')"
+  [X.K]::Tap(0x5B); W8 1200; Rit 'inicio abre'; [T]::Save('i-1'); $r = & $rect 'DockitoBuscar'; foreach ($k in 1..4) { Go ($r.L + 100 + 90 * $k) ($r.T + 200) }; Rit 'inicio mouse'; [X.K]::Tap(0x5B); W8 900; Ram 'tras inicio' }
+if ($env:PARTE -eq '2') {
+  Go (Bar 0) 13; Cl 1500; Rit 'ajustes abre'; Ram 'ajustes'; foreach ($i in 0..10) { Sec $i }; Rit 'ajustes pestanas'
+  $r = & $rect 'DockitoAjustes'; Go ($r.L + 400) ($r.T + 120); Go ($r.L + 400) ($r.T + 420) 900; Rit 'ajustes mouse'; Go ($r.L + 100) ($r.T + 153); [G]::Down(); W8 250; [T]::Save('a-1'); [G]::Up(); W8 40; [T]::Save('a-2'); W8 300; [T]::Save('a-3'); Rit 'ajustes clic'
+  & $cierra; W8 1500; Ram 'tras ajustes'; W8 6000; Ram 'tras ajustes, 6 s'
+  $p = (Get-ChildItem 'C:\Program Files*\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe' -ErrorAction SilentlyContinue | select -First 1).FullName
+  if ($p) { & $p /loadconfig ./target/release/dockito.exe | Select-String 'Dependent|CF Instr|FID table' | % { & $log "$_" }; & $p /headers ./target/release/dockito.exe | Select-String 'Dynamic base|NX|Control Flow|High Ent' | % { & $log "$_" }; & $p /imports ./target/release/dockito.exe | Select-String '\.dll' | % { & $log "imp $($_.Line.Trim())" } }
+  $v = (Get-Item ./target/release/dockito.exe).VersionInfo; & $log "version: $($v.CompanyName) / $($v.FileDescription) / $($v.ProductVersion)" }
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
 [IO.File]::WriteAllText("$pwd\out\pasos.txt", [G]::L.ToString()); & $log "clips $($script:hechos)"
