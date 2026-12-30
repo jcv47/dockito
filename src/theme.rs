@@ -85,6 +85,13 @@ impl Old {
         self.lines.retain(|l| l[0] != part);
     }
 
+    /// Si esa parte está hoy como antes de Dockito.
+    fn same(&self, part: &str) -> bool {
+        self.lines.iter().filter(|l| l[0] == part && !l[1].is_empty()).all(|[_, path, name, kind, data]| {
+            read(path, name).map_or(kind.is_empty(), |(k, d)| *kind == k.to_string() && *data == hex(&d))
+        })
+    }
+
     fn restore(&self, part: &str) {
         for [_, path, name, kind, data] in self.lines.iter().filter(|l| l[0] == part && !l[1].is_empty()) {
             match kind.parse() {
@@ -127,7 +134,7 @@ pub fn dress(c: &Config, dir: PathBuf) {
             return;
         }
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-        wear(&c, &dir);
+        wear(&c, &dir, turn);
     });
 }
 
@@ -135,9 +142,10 @@ pub fn dress(c: &Config, dir: PathBuf) {
 pub fn undress(dir: &Path) {
     // En otro hilo: el de la bienvenida no puede esperar por WinRT.
     let dir = dir.to_path_buf();
+    let turn = TURN.fetch_add(1, Relaxed) + 1;
     let _ = std::thread::spawn(move || {
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-        wear(&Config::default(), &dir);
+        wear(&Config::default(), &dir, turn);
     }).join();
 }
 
@@ -160,7 +168,7 @@ fn enlarge(size: f32) {
     }
 }
 
-fn wear(c: &Config, dir: &Path) {
+fn wear(c: &Config, dir: &Path, turn: u32) {
     static FIRST: AtomicBool = AtomicBool::new(true);
     let mut o = Old::open(dir);
     // Los dos juntos: el tamaño y los dibujos se leen a la vez.
@@ -199,7 +207,8 @@ fn wear(c: &Config, dir: &Path) {
     // Selección, su texto y los enlaces, con su nombre en el registro.
     const PARTS: [(SYS_COLOR_INDEX, &str); 3] = [(COLOR_HIGHLIGHT, "Hilight"), (COLOR_HIGHLIGHTTEXT, "HilightText"), (COLOR_HOTLIGHT, "HotTrackingColor")];
     let before = PARTS.map(|p| unsafe { GetSysColor(p.0) });
-    let was = Old { file: PathBuf::new(), lines: o.lines.clone() };
+    let plain = want.is_empty();
+    let was: Vec<_> = o.lines.iter().filter(|l| l[0] == "color" && !l[1].is_empty()).cloned().collect();
     if o.wear("color", &want, |o| {
         let shade = |k: f32| {
             let to = if k > 0.0 { 255.0 } else { 0.0 };
@@ -229,10 +238,10 @@ fn wear(c: &Config, dir: &Path) {
         let new: [COLORREF; 3] = std::array::from_fn(|i| color(PARTS[i].1, before[i]));
         let _ = unsafe { SetSysColors(3, PARTS.map(|p| p.0.0).as_ptr(), new.as_ptr()) };
         shell::recolor();
-        if want.is_empty() {
-            // Windows 11 a veces reescribe su color con el de antes al enterarse del cambio.
-            std::thread::sleep(std::time::Duration::from_millis(1500));
-            was.restore("color");
+        if plain {
+            // No se olvida todavía: ver el final.
+            o.lines.extend(was);
+            o.save();
         }
     }
 
@@ -269,6 +278,25 @@ fn wear(c: &Config, dir: &Path) {
             let _ = lock(&wall);
         }
         o.save();
+    }
+
+    // Al enterarse de que se quitó el color, Windows puede volver a escribir el nuestro: el original
+    // se guarda hasta ver que se quedó, y si no, se sigue en el próximo arranque.
+    let mut calm = 0;
+    for _ in 0..15 {
+        if !plain || TURN.load(Relaxed) != turn || !o.lines.iter().any(|l| l[0] == "color") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        calm = if o.same("color") { calm + 1 } else { 0 };
+        match calm {
+            0 => o.restore("color"),
+            4 => {
+                o.lines.retain(|l| l[0] != "color");
+                o.save();
+            }
+            _ => {}
+        }
     }
 }
 
@@ -358,6 +386,7 @@ mod tests {
         let put = |o: &mut Old| { o.number("a", KEY, "numero", 9); o.text("a", KEY, "nuevo", r"C:\ñ"); };
         assert!(Old::open(&dir).wear("a", "x", put));
         assert!(!Old::open(&dir).wear("a", "x", put));
+        assert!(!Old::open(&dir).same("a"));
         assert!(read(KEY, "numero") != before && read(KEY, "nuevo").is_some());
         // Cambiar dos veces no olvida el original.
         assert!(Old::open(&dir).wear("a", "y", put));
