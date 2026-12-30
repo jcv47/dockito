@@ -109,13 +109,13 @@ const TOPICS: [Topic; 10] = [
         rows: &[
             (["Elegir los widgets", "Choose your widgets"], ["Calendario, clima, sistema, tiempo en pantalla, música y más.", "Calendar, weather, system, screen time, music and more."], Do::Tab(GADGETS)),
             (["Límites de IA", "AI limits"], ["Tu uso de ChatGPT, Claude y Gemini, en su página oficial.", "Your ChatGPT, Claude and Gemini usage, on their official page."], Do::Tab(GADGETS)),
+            (["En el escritorio", "On the desktop"], ["Reloj, música, vinilo y más, sueltos. Arrástralos a donde quieras.", "Clock, music, record and more. Drag them anywhere."], Do::Tab(GADGETS)),
+            (["Reloj con profundidad", "Depth clock"], ["Queda detrás de lo que hay en tu foto. En “Recorte…” lo corriges.", "Sits behind the subject of your photo. Fix it in “Cutout…”."], Do::Tab(GADGETS)),
             (["Clic en un widget", "Click a widget"], ["Abre su tarjeta. Clic derecho para quitarlo.", "Opens its card. Right-click to remove it."], Do::Nothing),
-            (["Añadir un evento", "Add an event"], ["Abre el calendario, elige el día y escribe “10:30 Dentista”.", "Open the calendar, choose the day and type “10:30 Dentist”."], Do::Nothing),
-            (["Que se repita", "Make it repeat"], ["Termina con “cada día”, “cada semana”, “cada mes” o “cada año”.", "End it with “every day”, “every week”, “every month” or “every year”."], Do::Nothing),
+            (["Añadir un evento", "Add an event"], ["En el calendario, escribe “10:30 Dentista” o “Gym 7 pm cada semana”.", "In the calendar, type “10:30 Dentist” or “Gym 7 pm every week”."], Do::Nothing),
             (["Cambiar o borrar uno tuyo", "Change or delete yours"], ["Clic en él para cambiarlo. Pasa el mouse para ver la papelera.", "Click it to change it. Hover over it to see the bin."], Do::Nothing),
             (["Ver Google, Outlook o iCloud", "See Google, Outlook or iCloud"], ["Pega su enlace iCal en Calendarios. Aquí solo se leen.", "Paste its iCal link in Calendars. They are read-only here."], Do::Nothing),
-            (["Videollamadas", "Video calls"], ["Si el evento trae el enlace, aparece el botón Unirse.", "If the event has the link, a Join button shows up."], Do::Nothing),
-            (["Avisos", "Reminders"], ["Dockito avisa minutos antes. Elige cuántos.", "Dockito reminds you minutes before. Choose how many."], Do::Tab(GADGETS)),
+            (["Avisos", "Reminders"], ["Minutos antes, y con el botón Unirse si es una videollamada.", "Minutes before, with a Join button if it is a video call."], Do::Tab(GADGETS)),
         ],
     },
     Topic {

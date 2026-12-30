@@ -238,6 +238,11 @@ impl Photo {
     }
 
     /// Sin foto: todo del mismo color.
+    /// Los puntos, y cuántos hay de ancho y de alto.
+    pub fn grid(&self) -> (&[u32], usize, usize) {
+        (&self.px, self.w as usize, self.h as usize)
+    }
+
     pub fn plain(rgb: u32) -> Self {
         Self::new(&[rgb], 1, 1, (0.0, 0.0), 1)
     }
@@ -562,6 +567,48 @@ impl Canvas<'_> {
                 let top = scale(p(sx, sy), 256 - fx) + scale(p(sx1, sy), fx);
                 let bot = scale(p(sx, sy1), 256 - fx) + scale(p(sx1, sy1), fx);
                 over(&mut self.px[(y * self.w + x) as usize], scale(scale(top, 256 - fy) + scale(bot, fy), alpha));
+            }
+        }
+    }
+
+    /// Deja ver de cada punto solo lo que diga `keep`, de 0 a 256.
+    pub fn fade(&mut self, keep: &[u32]) {
+        self.px.iter_mut().zip(keep).for_each(|(p, k)| *p = scale(*p, *k));
+    }
+
+    /// Un vinilo que llena `r`, girado `turn` radianes, con la carátula en el centro.
+    pub fn record(&mut self, r: Rect, art: Option<&Img>, rgb: u32, turn: f32) {
+        let (cx, cy, big) = (r.x + r.w / 2.0, r.y + r.h / 2.0, r.w / 2.0);
+        let label = big * 0.62;
+        let (sin, cos) = turn.sin_cos();
+        let (x0, y0, x1, y1) = self.clip(r);
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+                let far = dx.hypot(dy);
+                let cover = (big - far + 0.5).clamp(0.0, 1.0);
+                if cover <= 0.0 {
+                    continue;
+                }
+                let dot = &mut self.px[(y * self.w + x) as usize];
+                // Los surcos, y dos brillos que no giran.
+                let shine = ((dy.atan2(dx) * 2.0 - 1.2).cos().max(0.0)).powi(6);
+                let groove = 0.5 + 0.5 * (far * 2.1).sin();
+                let v = (16.0 + groove * 8.0 + shine * 58.0) as u32;
+                over(dot, premul(v << 16 | v << 8 | v, cover));
+                let inner = (label - far + 0.5).clamp(0.0, 1.0);
+                if inner > 0.0 {
+                    let (u, v) = ((dx * cos + dy * sin) / label, (dy * cos - dx * sin) / label);
+                    let c = art.map_or(rgb, |a| {
+                        let at = |t: f32| (((t + 1.0) / 2.0 * a.n as f32) as i32).clamp(0, a.n - 1);
+                        a.px[(at(v) * a.n + at(u)) as usize]
+                    });
+                    over(dot, premul(c & 0xffffff, inner));
+                }
+                let hole = (big * 0.07 - far + 0.5).clamp(0.0, 1.0);
+                if hole > 0.0 {
+                    over(dot, premul(0x101012, hole));
+                }
             }
         }
     }

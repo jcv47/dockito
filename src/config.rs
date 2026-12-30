@@ -18,6 +18,8 @@ pub const TILES: [&str; 13] = ["wifi", "bluetooth", "oscuro", "nocturna", "avion
 
 /// Widgets que puede llevar el dock.
 /// Las mascotas del dock.
+/// Los que van sueltos en el escritorio.
+pub const BOARDS: [&str; 8] = ["reloj", "profundidad", "musica", "disco", "clima", "sistema", "calendario", "tus_apps"];
 pub const PETS: [&str; 6] = ["gato", "perro", "conejo", "pato", "dino", "fantasma"];
 pub const WIDGETS: [&str; 7] = ["calendario", "clima", "sistema", "tiempo", "musica", "bateria", "ia"];
 
@@ -116,6 +118,13 @@ pub struct Config {
     pub widgets: Vec<String>,
     pub widgets_small: bool,
     pub pets: Vec<String>,
+    /// Los del escritorio, y dónde está la esquina de cada uno.
+    pub boards: Vec<(String, f32, f32)>,
+    /// cristal, fondo o caratula.
+    pub board_tint: String,
+    pub board_size: f32,
+    /// Los toques que corrigen el recorte de la foto, y de qué foto son.
+    pub cut: (Vec<crate::cut::Touch>, String),
     /// Cuánto mide cada punto de su dibujo.
     pub pet_size: f32,
     /// `latitud,longitud nombre`.
@@ -210,6 +219,10 @@ impl Default for Config {
             widgets: ["calendario", "sistema"].iter().map(|t| t.to_string()).collect(),
             widgets_small: false,
             pets: vec![],
+            boards: vec![],
+            board_tint: "cristal".into(),
+            board_size: 1.0,
+            cut: Default::default(),
             pet_size: 2.0,
             weather_place: String::new(),
             weather_unit: "c".into(),
@@ -333,6 +346,28 @@ impl Config {
             "mascotas" => {
                 self.pets = PETS.iter().filter(|p| v.split(',').any(|w| w.trim() == **p)).map(|p| p.to_string()).collect();
             }
+            "escritorio_widgets" => {
+                self.boards.clear();
+                for w in v.split(',') {
+                    let mut p = w.split_whitespace();
+                    let at = |p: &mut std::str::SplitWhitespace| p.next()?.parse::<f32>().ok().filter(|n| n.is_finite());
+                    if let (Some(id), Some(x), Some(y)) = (p.next().filter(|w| BOARDS.contains(w)), at(&mut p), at(&mut p)) {
+                        if !self.boards.iter().any(|b| b.0 == id) {
+                            self.boards.push((id.into(), x, y));
+                        }
+                    }
+                }
+            }
+            "recorte" => {
+                let (list, of) = v.split_once('|').unwrap_or(("", ""));
+                let one = |t: &str| {
+                    let mut p = t.split_whitespace().map(|n| n.parse::<f32>().ok().filter(|n| (0.0..=1.0).contains(n)));
+                    Some((p.next()??, p.next()??, p.next()?? > 0.5))
+                };
+                self.cut = (list.split(',').filter_map(one).collect(), of.trim().into());
+            }
+            "escritorio_color" if ["cristal", "fondo", "caratula"].contains(&v) => self.board_tint = v.into(),
+            "escritorio_tamano" => num(&mut self.board_size, v, 0.6, 1.4),
             "mascotas_tamano" => num(&mut self.pet_size, v, 1.5, 3.0),
             "widgets_compactos" => flag(&mut self.widgets_small, v),
             "clima_lugar" if v.is_empty() || crate::widget::spot(v).is_some() => self.weather_place = v.into(),
@@ -445,6 +480,8 @@ impl Config {
              # Widgets del dock, en orden: calendario, clima, sistema, tiempo, musica, bateria\n\
              widgets = {}\nwidgets_compactos = {}\nclima_lugar = {}\nclima_unidad = {}\n\
              # gato, perro, conejo, pato, dino, fantasma\nmascotas = {}\nmascotas_tamano = {}\n\
+             # Sueltos en el escritorio, con su lugar: reloj 40 60, musica 40 190. Color: cristal | fondo | caratula\n\
+             escritorio_widgets = {}\nescritorio_color = {}\nescritorio_tamano = {}\nrecorte = {} | {}\n\
              # Minutos antes de cada evento; 0 = sin aviso\naviso_eventos = {}\n\n\
              # Fondo de pantalla: la imagen original y sus efectos\n\
              fondo = {}\nfondo_desenfoque = {}\nfondo_luz = {}\nfondo_color = {}\nfondo_tinte = {}\n\
@@ -471,7 +508,9 @@ impl Config {
             b(self.labels), b(self.start), b(self.trash), b(self.clock), b(self.desktop),
             self.effect, self.top, b(self.search_key), b(self.look), b(self.switch), b(self.finder), b(self.control),
             self.accent, self.skin, self.skin_tint, b(self.plate),
-            self.widgets.join(","), b(self.widgets_small), self.weather_place, self.weather_unit, self.pets.join(","), self.pet_size, self.remind,
+            self.widgets.join(","), b(self.widgets_small), self.weather_place, self.weather_unit, self.pets.join(","), self.pet_size,
+            self.boards.iter().map(|b| format!("{} {} {}", b.0, b.1, b.2)).collect::<Vec<_>>().join(", "), self.board_tint, self.board_size,
+            self.cut.0.iter().map(|t| format!("{:.3} {:.3} {}", t.0, t.1, t.2 as u8)).collect::<Vec<_>>().join(", "), self.cut.1, self.remind,
             self.wall, self.wall_blur, self.wall_light, self.wall_color, self.wall_tint, self.wall_fit, self.wall_dir, self.wall_every,
             self.live, self.live_speed, self.live_force, self.live_fps, b(self.live_battery),
             self.glass[0], self.glass[1], self.glass[2], self.glass[3], self.glass_radius, b(self.glass_settings),
@@ -518,11 +557,13 @@ mod tests {
         for (k, v) in [("posicion", "izquierda"), ("color", "#00ff10"), ("desenfoque", "si"), ("tamano", "48"), ("nada", "")] {
             assert_eq!(c.get(k), v);
         }
-        for (k, v) in [("cristal", "esmerilado"), ("panel_botones", "zona,wifi,nada"), ("menu_app", r"C:\x.lnk"), ("acento", "#ff0000"), ("acento", "rojo"), ("iconos", "tenido"), ("iconos_tinte", "#00ff00"), ("iconos_tinte", "azul"), ("widgets", "clima, nada,calendario,clima"), ("clima_lugar", "4.61,-74.08 Bogotá D.C."), ("clima_lugar", "x"), ("calendario", "#ff0000 | Trabajo | https://x.com/a|b.ics"), ("calendario", "#ff0000 | Malo | file:///c:/x")] {
+        for (k, v) in [("cristal", "esmerilado"), ("panel_botones", "zona,wifi,nada"), ("menu_app", r"C:\x.lnk"), ("acento", "#ff0000"), ("acento", "rojo"), ("iconos", "tenido"), ("iconos_tinte", "#00ff00"), ("iconos_tinte", "azul"), ("widgets", "clima, nada,calendario,clima"), ("clima_lugar", "4.61,-74.08 Bogotá D.C."), ("clima_lugar", "x"), ("recorte", r"0.5 0.25 1, 2 1 1, 0.1 0.2 0 | C:\a.jpg"), ("escritorio_widgets", "reloj 40 60.5, nada 1 2, musica 3, reloj 1 1, disco 8 9"), ("calendario", "#ff0000 | Trabajo | https://x.com/a|b.ics"), ("calendario", "#ff0000 | Malo | file:///c:/x")] {
             c.set(k, v);
         }
         assert_eq!((c.get("cristal").as_str(), c.get("cristal_desenfoque").as_str(), c.get("panel_botones").as_str(), c.accent), ("esmerilado", "40", "wifi,zona", 0xff0000));
         assert_eq!(Config::parse(&c.dump()), c);
+        assert_eq!(c.cut, (vec![(0.5, 0.25, true), (0.1, 0.2, false)], r"C:\a.jpg".to_string()));
+        assert_eq!(c.boards, [("reloj".to_string(), 40.0, 60.5), ("disco".into(), 8.0, 9.0)]);
         assert_eq!((c.skin.as_str(), c.skin_tint.as_str(), c.widgets.join(","), c.weather_place.as_str()), ("tenido", "#00ff00", "clima,calendario".into(), "4.61,-74.08 Bogotá D.C."));
         assert_eq!(c.feeds, [Feed { rgb: 0xff0000, name: "Trabajo".into(), url: "https://x.com/a|b.ics".into() }]);
         c.set("cristal_color", "0.3");
