@@ -121,12 +121,26 @@ $xml = { param($t) Set-Content "$env:TEMP\t.xml" $t -Encoding utf8; powershell -
 
 
 Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);' -Name Z -Namespace X
+
+Add-Type -Name G -Namespace X -MemberDefinition '
+[StructLayout(LayoutKind.Sequential)] public struct RC { public int l,t,r,b; }
+[StructLayout(LayoutKind.Sequential,Pack=4)] public struct TP { public uint f; public RC d; public RC s; public byte o; public int v; public int c; }
+[StructLayout(LayoutKind.Sequential)] public struct MG { public int a,b,c,d; }
+[DllImport("dwmapi.dll")] static extern int DwmRegisterThumbnail(IntPtr d,IntPtr s,out IntPtr t);
+[DllImport("dwmapi.dll")] static extern int DwmUpdateThumbnailProperties(IntPtr t,ref TP p);
+[DllImport("dwmapi.dll")] static extern int DwmExtendFrameIntoClientArea(IntPtr h,ref MG m);
+[DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr CreateWindowEx(uint x,string c,string t,uint s,int X,int Y,int W,int H,IntPtr p,IntPtr m,IntPtr i,IntPtr l);
+[DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h,uint k,byte a,uint f);
+public static string Go(int x,uint ex,bool glass,IntPtr src){ var h=CreateWindowEx(ex|0x08000088,"Static","p",0x90000000,x,650,220,200,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero);
+ if(h==IntPtr.Zero) return "sin ventana "+Marshal.GetLastWin32Error(); if(glass){ var m=new MG{a=-1,b=-1,c=-1,d=-1}; DwmExtendFrameIntoClientArea(h,ref m);} if((ex&0x80000)!=0) SetLayeredWindowAttributes(h,0,255,2);
+ IntPtr t; int a=DwmRegisterThumbnail(h,src,out t); var p=new TP{f=0x1d,d=new RC{l=20,t=20,r=170,b=120},o=255,v=1,c=0}; int b=DwmUpdateThumbnailProperties(t,ref p); return h+" "+a.ToString("x")+" "+b.ToString("x"); }'
 foreach ($a in 'Rojo','Verde','Azul') { Set-Content "$env:TEMP\$a.ps1" "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; [Windows.Forms.Application]::EnableVisualStyles(); `$f = New-Object Windows.Forms.Form; `$f.Text='$a'; `$f.StartPosition='Manual'; `$f.BackColor='$(@{Rojo='IndianRed';Verde='SeaGreen';Azul='RoyalBlue'}[$a])'; `$f.Left=$(@{Rojo=500;Verde=700;Azul=560}[$a]); `$f.Top=$(@{Rojo=160;Verde=260;Azul=200}[$a]); `$f.Width=$(@{Rojo=900;Verde=600;Azul=800}[$a]); `$f.Height=560; `$l=New-Object Windows.Forms.Label; `$l.Text='$a'; `$l.Font=New-Object Drawing.Font('Arial',60); `$l.AutoSize=`$true; `$f.Controls.Add(`$l); [Windows.Forms.Application]::Run(`$f)" }
 $exe = @{}; foreach ($a in 'Rojo','Verde','Azul') { $d = "$env:TEMP\w$a"; mkdir $d -Force | Out-Null; Copy-Item "$PSHOME\powershell.exe" "$d\$a.exe" -Force; $exe[$a] = "$d\$a.exe" }
 $abre = { param($a) Start-Process "$($exe[$a])" "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$env:TEMP\$a.ps1`"" }
 $est = { param($t) $o = foreach ($a in 'Rojo','Verde','Azul') { $h = [T]::FindWindow([NullString]::Value, $a); if ($h -eq [IntPtr]::Zero) { "${a}: no"; continue }; $r = New-Object T+R; [T]::GetWindowRect($h, [ref]$r) | Out-Null; "${a}: $(if ([X.Z]::IsIconic($h)) {'aparte'} else {'a la vista'})$(if ([X.Z]::IsZoomed($h)) {' max'}) $($r.L),$($r.T) $($r.Rr-$r.L)x$($r.B-$r.T)$(if ([T]::GetForegroundWindow() -eq $h) {' DELANTE'})" }; & $log "$t | $($o -join ' | ')" }
 & $conf "novedades = 0.24.0`norganizador = no"
 foreach ($a in 'Rojo','Verde','Azul') { & $abre $a; Start-Sleep 5 }; & $est 'sin organizador'; [T]::Save('e-0'); & $mem 'antes'
+$v = [T]::FindWindow([NullString]::Value, 'Verde'); $x = 30; foreach ($q in @(0x20,$false),@(0x20,$true),@(0x80020,$false),@(0x80020,$true),@(0x200020,$true),@(0x280020,$true),@(0x80000,$true)) { & $log "sonda $x ex $('{0:x}' -f $q[0]) vidrio $($q[1]): $([X.G]::Go($x,$q[0],$q[1],$v))"; $x += 240 }; Start-Sleep 1; [T]::Save('p-sonda'); Get-Process -Id $PID | Out-Null
 $orig = foreach ($a in 'Rojo','Verde','Azul') { $h = [T]::FindWindow([NullString]::Value, $a); $r = New-Object T+R; [T]::GetWindowRect($h, [ref]$r) | Out-Null; "$($r.L),$($r.T)" }
 (Get-Content "$cfg\config.ini") -replace '^organizador = .*','organizador = si' | Set-Content "$cfg\config.ini"
 [T]::Rec('e-entra', 1600, 5, 0.3, [Action]{ }); & $est 'encendido'; [T]::Save('e-1'); & $mem 'encendido'
@@ -139,4 +153,4 @@ $h = [T]::GetForegroundWindow(); [T]::ShowWindow($h, 3) | Out-Null; Start-Sleep 
 Stop-Process -Name Rojo; Start-Sleep 2; & $est 'se cerro Rojo'; [T]::Save('e-9')
 (Get-Content "$cfg\config.ini") -replace '^organizador = .*','organizador = no' | Set-Content "$cfg\config.ini"; Start-Sleep 3; & $est 'apagado'; [T]::Save('e-10'); & $log "al principio $($orig -join ' / ')"
 (Get-Content "$cfg\config.ini") -replace '^organizador = .*','organizador = si' | Set-Content "$cfg\config.ini"; Start-Sleep 3; & $est 'encendido otra vez'; & $mem 'fin'
-& $cierra; & $est 'sin Dockito'
+& $cierra; & $est 'sin Dockito'; Start-Sleep 3; & $est 'sin Dockito, 3 s'; $p.Refresh(); & $log "salio $($p.HasExited)"
