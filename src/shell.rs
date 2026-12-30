@@ -1040,13 +1040,18 @@ pub fn allow_backdrop(h: HWND) -> Result<()> {
 }
 
 pub fn windows_11() -> bool {
-    static YES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *YES.get_or_init(|| {
+    build() >= 22000
+}
+
+/// El número de compilación de Windows; 0 si no se sabe.
+pub fn build() -> u32 {
+    static NUMBER: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *NUMBER.get_or_init(|| {
         let (mut b, mut n) = ([0u16; 16], 32u32);
         let key = w!(r"Software\Microsoft\Windows NT\CurrentVersion");
         let r = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, key, w!("CurrentBuildNumber"), RRF_RT_REG_SZ, None, Some(b.as_mut_ptr().cast()), Some(&mut n)) };
         let build = String::from_utf16_lossy(b.split(|&c| c == 0).next().unwrap_or_default());
-        r == ERROR_SUCCESS && build.parse::<u32>().is_ok_and(|v| v >= 22000)
+        if r == ERROR_SUCCESS { build.parse().unwrap_or(0) } else { 0 }
     })
 }
 

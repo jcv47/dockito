@@ -55,6 +55,7 @@ pub fn offer() -> bool {
     }
     close_running();
     close_finders();
+    crate::boost::settle();
     match install(&me, &exe, update) {
         Ok(()) => {
             shell::open(&exe.to_string_lossy(), "");
@@ -181,6 +182,7 @@ pub fn uninstall() {
     }
     close_running();
     close_finders();
+    crate::boost::settle();
     crate::theme::undress(&shell::dir());
     shell::restore_taskbar();
     shell::set_autostart(None);

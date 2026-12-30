@@ -275,6 +275,7 @@ impl App {
     /// Abre, cambia o cierra el fondo en movimiento. En un juego no hay: su memoria
     /// y la tarjeta gráfica son para él.
     pub fn keep_live(&mut self) {
+        self.booster.keep(self.cfg.boost && self.game.is_none());
         let c = &self.cfg;
         let mut want = if c.live.is_empty() || self.game.is_some() { String::new() } else { format!("{}|{}|{}|{}", c.live, c.live_speed, c.live_fps, c.live_battery) };
         if !want.is_empty() && config::motion(&c.live).is_some() {
