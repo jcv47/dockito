@@ -1733,7 +1733,6 @@ pub fn run() {
                 app.dispatch(&msg);
                 last = Instant::now();
             }
-            let ev0 = Instant::now(); // depura
             while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
                 if msg.message == WM_QUIT {
                     break 'main;
@@ -1743,42 +1742,26 @@ pub fn run() {
             for ev in QUEUE.take() {
                 app.handle(ev);
             }
-            let mut dep = vec![("ini", Instant::now())]; // depura
             let dt = last.elapsed().as_secs_f32().min(0.05);
             last = Instant::now();
             busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_toast(dt) | app.step_volume(dt) | app.step_switch(dt) | app.step_slide() | app.step_stage(dt);
-            dep.push(("step", Instant::now())); // depura
             app.draw_top();
-            dep.push(("draw_top", Instant::now())); // depura
             app.draw_spot();
-            dep.push(("draw_spot", Instant::now())); // depura
             app.draw_panel();
-            dep.push(("draw_panel", Instant::now())); // depura
             app.draw_calendar();
-            dep.push(("draw_calendar", Instant::now())); // depura
             app.draw_bulletin();
-            dep.push(("draw_bulletin", Instant::now())); // depura
             app.draw_toast();
-            dep.push(("draw_toast", Instant::now())); // depura
             app.draw_volume();
-            dep.push(("draw_volume", Instant::now())); // depura
             app.draw_boards();
-            dep.push(("draw_boards", Instant::now())); // depura
             app.draw_switch();
-            dep.push(("draw_switch", Instant::now())); // depura
             app.draw_stage();
-            dep.push(("draw_stage", Instant::now())); // depura
             if app.dirty {
                 app.render();
             }
-            dep.push(("dock", Instant::now())); // depura
             if app.settings.as_ref().is_some_and(|s| s.dirty) {
                 app.draw_settings();
             }
-            dep.push(("ajustes", Instant::now())); // depura
             busy |= app.step_fades();
-            dep.push(("fades", Instant::now())); // depura
-            depura(&dep, ev0.elapsed()); // depura
             if busy {
                 let t = Instant::now();
                 let _ = DwmFlush(); // Espera al refresco del monitor.
@@ -1805,13 +1788,4 @@ pub fn run() {
             desk::leave();
         }
     }
-}
-
-fn depura(d: &[(&str, Instant)], all: Duration) {
-    use std::io::Write;
-    let Ok(mut f) = fs::OpenOptions::new().append(true).open(shell::dir().join("ritmo.txt")) else { return };
-    let ms = |d: Duration| d.as_secs_f32() * 1000.0;
-    let parts: Vec<String> = d.windows(2).map(|w| (w[1].0, ms(w[1].1 - w[0].1))).filter(|p| p.1 > 0.5).map(|p| format!("{}={:.1}", p.0, p.1)).collect();
-    let inner = ms(d[d.len() - 1].1 - d[0].1);
-    let _ = writeln!(f, "{:.1} ev={:.1} {}", ms(all), ms(all) - inner, parts.join(" "));
 }
