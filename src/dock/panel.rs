@@ -4,7 +4,7 @@
 use super::{liquid::{AIR, Liquid}, settings::*, spot::{Typed, ends, field, read}, top::{BAR, Pane}, *};
 use crate::{config::TILES, media::{Cmd as Play, Media, Song}, query::{ago, date, days, sheet}, quick::{Cmd, Quick, State}, wifi::{Fail, Lock, Wifi, valid}};
 
-const COL: f32 = 336.0;
+pub const COL: f32 = 336.0;
 const GAP: f32 = 12.0;
 const TILE: f32 = 78.0;
 const NOTE: f32 = 70.0;
@@ -579,7 +579,7 @@ impl Ui<'_> {
         }
     }
 
-    fn music(&mut self, r: Rect, song: Option<&Song>) {
+    pub fn music(&mut self, r: Rect, song: Option<&Song>) {
         let Some(song) = song else { return };
         let (x, y) = (r.x + 18.0, r.y + 18.0);
         let place = self.px(x, y, 60.0, 60.0);
@@ -859,7 +859,7 @@ impl Ui<'_> {
         self.bar(Rect { x: r.x, y: r.y + 48.0, w: r.w, h: seen as f32 * NOTE }, first as f32, seen as f32, s.notes.len() as f32);
     }
 
-    fn calendar(&mut self, r: Rect, month: i64, busy: &[i64]) {
+    pub fn calendar(&mut self, r: Rect, month: i64, busy: &[i64]) {
         let today = shell::today();
         let (y, m, _) = date(days(today.0, today.1 + month, 1));
         self.zone(r.x, r.y, r.w, r.h, Do::Month(0));

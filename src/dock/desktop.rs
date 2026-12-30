@@ -1,0 +1,474 @@
+//! Widgets sueltos en el escritorio: encima del fondo y de los iconos, debajo de todas las
+//! ventanas. Se arrastran a cualquier parte. Los datos son los mismos de los widgets del dock.
+
+use super::{liquid::{AIR, Liquid}, panel::COL, settings::*, top::Pane, *};
+use crate::{config::BOARDS, media::Song, query::days, widget::{self, Weather}};
+use std::collections::VecDeque;
+
+pub const NAMES: [([&str; 2], &str, [&str; 2]); BOARDS.len()] = [
+    (["Reloj", "Clock"], "\u{e823}", ["La hora en grande y la fecha.", "The time, large, and the date."]),
+    (["Música", "Music"], "\u{e8d6}", ["Lo que suena, con sus controles.", "What is playing, with its controls."]),
+    (["Disco", "Record"], "\u{e958}", ["Un vinilo con la carátula, que gira.", "A spinning record with the cover."]),
+    (["Clima", "Weather"], "\u{e706}", ["Hoy y los próximos días.", "Today and the next days."]),
+    (["Sistema", "System"], "\u{e9d9}", ["Gráfica del procesador y la memoria.", "Processor and memory graph."]),
+    (["Calendario", "Calendar"], "\u{e787}", ["El mes y los días con eventos.", "The month and the days with events."]),
+    (["Tus apps", "Your apps"], "\u{e71d}", ["Las fijadas en el dock, a un clic.", "The ones pinned to the dock, one click away."]),
+];
+
+/// Medidas de cada uno, en el orden de `BOARDS`.
+const SIZES: [(f32, f32); BOARDS.len()] = [(230.0, 112.0), (COL, 152.0), (208.0, 208.0), (COL, 250.0), (COL, 132.0), (COL, 318.0), (232.0, 128.0)];
+/// Al soltarlos quedan alineados a esta cuadrícula.
+const GRID: f32 = 8.0;
+const PAST: usize = 60;
+const PULSE: usize = 3;
+
+struct Board {
+    /// Cuál es, en el orden de `BOARDS`.
+    kind: usize,
+    pane: Pane,
+    at: POINT,
+    /// El cristal ya dibujado; vacío si hay que hacerlo otra vez.
+    base: Vec<u32>,
+    /// Lo que muestra: si no cambia, no se dibuja.
+    said: String,
+    /// Dónde se agarró, y si ya se movió.
+    grab: Option<(POINT, POINT, bool)>,
+}
+
+#[derive(Default)]
+pub struct Desktop {
+    list: Vec<Board>,
+    texts: Texts,
+    /// Con qué se hicieron los cristales.
+    look: String,
+    /// Procesador y memoria de los últimos minutos.
+    past: VecDeque<(f32, f32)>,
+    /// Con su lugar entre los fijados.
+    icons: Vec<(usize, Rc<Img>)>,
+    angle: f32,
+    turned: Option<Instant>,
+    month: i64,
+}
+
+/// La ventana que tiene los iconos del escritorio.
+fn host() -> Option<HWND> {
+    unsafe extern "system" fn look(h: HWND, out: LPARAM) -> BOOL {
+        unsafe {
+            if FindWindowExW(Some(h), None, w!("SHELLDLL_DefView"), None).is_ok() {
+                *(out.0 as *mut HWND) = h;
+                return false.into();
+            }
+        }
+        true.into()
+    }
+    let mut h = HWND::default();
+    let _ = unsafe { EnumWindows(Some(look), LPARAM(&raw mut h as isize)) };
+    (!h.is_invalid()).then_some(h)
+}
+
+/// Lo más cerca posible, pero siempre dentro de la pantalla.
+fn fit((x, y): (f32, f32), (w, h): (f32, f32), room: (f32, f32)) -> (f32, f32) {
+    let snap = |v: f32, most: f32| ((v / GRID).round() * GRID).clamp(0.0, most.max(0.0));
+    (snap(x, room.0 - w), snap(y, room.1 - h))
+}
+
+/// El primer hueco, desde arriba a la derecha: a la izquierda están los iconos.
+fn spot((w, h): (f32, f32), room: (f32, f32), taken: &[Rect]) -> (f32, f32) {
+    const AWAY: f32 = 16.0;
+    let mut x = ((room.0 - w - AWAY) / GRID).floor() * GRID;
+    while x >= 0.0 {
+        let mut y = 48.0;
+        // Abajo queda el dock.
+        while y + h <= room.1 - 88.0 {
+            if !taken.iter().any(|r| x < r.x + r.w + AWAY && r.x < x + w + AWAY && y < r.y + r.h + AWAY && r.y < y + h + AWAY) {
+                return (x, y);
+            }
+            y += GRID;
+        }
+        x -= GRID;
+    }
+    (GRID, 48.0)
+}
+
+impl App {
+    pub fn toggle_board(&mut self, kind: usize) {
+        let id = BOARDS[kind];
+        if self.on_desktop(id) {
+            self.cfg.boards.retain(|b| b.0 != id);
+        } else {
+            let (d, scr) = (self.board_scale(), Self::screen());
+            let room = ((scr.right - scr.left) as f32 / d, (scr.bottom - scr.top) as f32 / d);
+            let taken: Vec<Rect> = self.cfg.boards.iter().filter_map(|b| {
+                let (w, h) = SIZES[BOARDS.iter().position(|k| *k == b.0)?];
+                let (x, y) = fit((b.1, b.2), (w, h), room);
+                Some(Rect { x, y, w, h })
+            }).collect();
+            let (x, y) = spot(SIZES[kind], room, &taken);
+            self.cfg.boards.push((id.into(), x, y));
+        }
+        self.save_config();
+        self.tick_desktop();
+    }
+
+    pub fn on_desktop(&self, id: &str) -> bool {
+        self.cfg.boards.iter().any(|b| b.0 == id)
+    }
+
+    /// Cuántos píxeles mide cada punto de un widget.
+    fn board_scale(&self) -> f32 {
+        self.dpi * self.cfg.board_size
+    }
+
+    /// Cada segundo, y al cambiar de ventana.
+    pub fn tick_desktop(&mut self) {
+        if self.cfg.boards.is_empty() || self.game.is_some() {
+            if !self.desktop.list.is_empty() {
+                self.desktop = Desktop::default();
+                let _ = unsafe { KillTimer(Some(self.hwnd), PULSE) };
+            }
+            return;
+        }
+        let song = self.song_now();
+        let tint = match &*self.cfg.board_tint {
+            "fondo" => Some(self.wall_color()),
+            "caratula" => song.as_ref().and_then(|s| Some(s.art.as_ref()?.tint)),
+            _ => None,
+        };
+        let (d, scr) = (self.board_scale(), Self::screen());
+        let pins: String = self.cfg.pins.iter().map(|p| &*p.path).collect();
+        let look = format!("{d} {tint:?} {:?} {} {} {scr:?} {:?} {pins}", self.cfg.glass, self.cfg.glass_radius, self.background(), fs::metadata(crate::pc::current_wallpaper()).and_then(|m| m.modified()).ok());
+        if self.desktop.look != look {
+            self.desktop.list.iter_mut().for_each(|b| b.base.clear());
+            self.desktop.icons.clear();
+            self.desktop.look = look;
+        }
+        // Los que faltan, y los que sobran.
+        let want: Vec<(usize, (f32, f32))> = self.cfg.boards.iter().filter_map(|(id, x, y)| Some((BOARDS.iter().position(|b| b == id)?, (*x, *y)))).collect();
+        self.desktop.list.retain(|b| want.iter().any(|w| w.0 == b.kind) && b.pane.size.cx == ((SIZES[b.kind].0 + 2.0 * AIR) * d) as i32);
+        for &(kind, at) in &want {
+            let (w, h) = SIZES[kind];
+            let room = ((scr.right - scr.left) as f32 / d, (scr.bottom - scr.top) as f32 / d);
+            let (x, y) = fit(at, (w, h), room);
+            let at = POINT { x: scr.left + ((x - AIR) * d) as i32, y: scr.top + ((y - AIR) * d) as i32 };
+            match self.desktop.list.iter_mut().find(|b| b.kind == kind) {
+                Some(b) if b.grab.is_some() || b.at == at => {}
+                Some(b) => {
+                    b.at = at;
+                    b.base.clear();
+                }
+                None => {
+                    let Some(pane) = Pane::new(w!("DockitoEscritorio"), (w + 2.0 * AIR) * d, (h + 2.0 * AIR) * d) else { continue };
+                    let _ = unsafe { SetWindowPos(pane.hwnd, Some(HWND_NOTOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
+                    self.desktop.list.push(Board { kind, pane, at, base: vec![], said: String::new(), grab: None });
+                }
+            }
+        }
+        if self.on_desktop("sistema") && self.gadgets.ticks % 2 == 0 {
+            let now = (self.gadgets.cpu, self.gadgets.ram);
+            let p = &mut self.desktop.past;
+            p.push_back(now);
+            if p.len() > PAST {
+                p.pop_front();
+            }
+        }
+        // Tapados del todo no hace falta mantenerlos al día.
+        let covered = self.fullscreen || unsafe { IsZoomed(GetForegroundWindow()) }.as_bool();
+        if !covered {
+            self.renew_boards(song.as_deref(), tint);
+        }
+        self.sink_boards();
+        let spin = !covered && self.on_desktop("disco") && song.is_some_and(|s| s.playing);
+        if spin != self.desktop.turned.is_some() {
+            self.desktop.turned = spin.then(Instant::now);
+            unsafe { if spin { SetTimer(Some(self.hwnd), PULSE, 50, None); } else { _ = KillTimer(Some(self.hwnd), PULSE) } }
+        }
+    }
+
+    /// Justo encima de los iconos: así también se ven con Win + D, y nunca tapan una ventana.
+    fn sink_boards(&self) {
+        let Some(host) = host() else { return };
+        unsafe {
+            let mut above = GetWindow(host, GW_HWNDPREV).ok();
+            let mut there = 0;
+            while let Some(h) = above.filter(|h| self.desktop.list.iter().any(|b| b.pane.hwnd == *h)) {
+                there += 1;
+                above = GetWindow(h, GW_HWNDPREV).ok();
+            }
+            if there == self.desktop.list.len() {
+                return;
+            }
+            for b in &self.desktop.list {
+                let up = GetWindow(host, GW_HWNDPREV).ok().filter(|h| GetWindowLongPtrW(*h, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0);
+                if up != Some(b.pane.hwnd) {
+                    let _ = SetWindowPos(b.pane.hwnd, Some(up.unwrap_or(HWND_TOP)), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                }
+            }
+        }
+    }
+
+    /// Hace los cristales que falten y marca los que cambiaron.
+    fn renew_boards(&mut self, song: Option<&Song>, tint: Option<u32>) {
+        let d = self.board_scale();
+        if self.desktop.list.iter().any(|b| b.base.is_empty()) {
+            // El fondo se lee una vez para todos y se suelta: solo queda cada cristal.
+            let photo = shell::wallpaper(Self::screen(), 4).unwrap_or_else(|| Photo::plain(self.background()));
+            let mut liquid = Liquid::new(photo);
+            let l = liquid::crystal(&self.cfg, tint.unwrap_or(self.background()), d);
+            let l = if tint.is_some() { Lens { opacity: l.opacity.max(0.6), ..l } } else { l };
+            for b in self.desktop.list.iter_mut().filter(|b| b.base.is_empty()) {
+                let (w, h) = SIZES[b.kind];
+                let size = b.pane.size;
+                b.base = vec![0; (size.cx * size.cy) as usize];
+                let mut c = Canvas { w: size.cx, h: size.cy, px: &mut b.base };
+                let card = Rect { x: (AIR * d).round(), y: (AIR * d).round(), w: (w * d).round(), h: (h * d).round() };
+                // El disco va sin tarjeta: solo su sombra.
+                let l = if BOARDS[b.kind] == "disco" { Lens { radius: card.w / 2.0, ..l } } else { l };
+                liquid.draw(&mut c, b.at, vec![card], self.cfg.glass[0] * d, l);
+                b.pane.dirty = true;
+            }
+        }
+        if self.on_desktop("tus_apps") && self.desktop.icons.is_empty() {
+            self.desktop.icons = self.cfg.pins.iter().enumerate().filter_map(|(i, p)| Some((i, Rc::new(shell::icon(&p.path, (44.0 * d) as i32, false)?)))).take(8).collect();
+        }
+        let today = shell::today();
+        for b in &mut self.desktop.list {
+            let said = match BOARDS[b.kind] {
+                "reloj" => format!("{}", shell::minute()),
+                "musica" => song.map_or(String::new(), |s| format!("{}{}{}{}", s.title, s.artist, s.playing, s.position() as i32)),
+                "disco" => song.map_or(String::new(), |s| format!("{}{}", s.title, s.art.is_some())),
+                "clima" => format!("{:?}{}", self.gadgets.weather().map(|w| (w.now, w.code, w.day)), self.cfg.weather_unit),
+                "calendario" => format!("{today:?}{}", self.desktop.month),
+                "sistema" => format!("{}", self.gadgets.ticks / 2),
+                _ => String::new(),
+            } + if lang::en() { "en" } else { "" };
+            b.pane.dirty |= b.said != said;
+            b.said = said;
+        }
+    }
+
+    pub fn draw_boards(&mut self) {
+        if !self.desktop.list.iter().any(|b| b.pane.dirty && !b.base.is_empty()) {
+            return;
+        }
+        let song = self.song_now();
+        let today = shell::today();
+        let from = days(today.0, today.1 + self.desktop.month, 1) - 7;
+        let events = self.book.between(from, from + 49);
+        let busy: Vec<i64> = (from..from + 50).filter(|d| events.iter().any(|e| e.at.on(*d))).collect();
+        let (d, weather) = (self.board_scale(), self.gadgets.weather());
+        let mut desk = std::mem::take(&mut self.desktop);
+        if desk.texts.len() > 300 {
+            desk.texts.clear();
+        }
+        // Con un color propio, la letra se lee sobre él.
+        let tint = match &*self.cfg.board_tint { "fondo" => self.wall_color(), "caratula" => song.as_ref().and_then(|s| Some(s.art.as_ref()?.tint)).unwrap_or(self.background()), _ => self.background() };
+        let show = Show { song: song.as_deref(), weather: weather.as_ref(), past: &desk.past, icons: &desk.icons, angle: desk.angle, month: desk.month, busy: &busy };
+        for b in desk.list.iter_mut().filter(|b| b.pane.dirty && !b.base.is_empty()) {
+            let (base, kind) = (&b.base, b.kind);
+            b.pane.paint(&self.cfg, d, &mut desk.texts, ink(tint), b.at, i32::MAX, |ui| {
+                ui.c.px.copy_from_slice(base);
+                ui.board(kind, &show);
+            });
+        }
+        self.desktop = desk;
+    }
+
+    /// El disco da un paso: una vuelta cada seis segundos.
+    pub fn spin_board(&mut self) {
+        let k = &mut self.desktop;
+        let Some(t) = k.turned.replace(Instant::now()) else { return };
+        k.angle = (k.angle + t.elapsed().as_secs_f32().min(0.2) * std::f32::consts::TAU / 6.0) % std::f32::consts::TAU;
+        k.list.iter_mut().filter(|b| BOARDS[b.kind] == "disco").for_each(|b| b.pane.dirty = true);
+    }
+
+    pub fn board_event(&mut self, h: HWND, msg: u32, lp: LPARAM) {
+        let (d, scr) = (self.board_scale(), Self::screen());
+        let Some(b) = self.desktop.list.iter_mut().find(|b| b.pane.hwnd == h) else { return };
+        b.pane.dirty = true;
+        let mut m = POINT::default();
+        let _ = unsafe { GetCursorPos(&mut m) };
+        b.pane.mouse = if msg == WM_MOUSELEAVE { (-1.0, -1.0) } else { (lp.0 as i16 as f32, (lp.0 >> 16) as i16 as f32) };
+        match msg {
+            WM_LBUTTONDOWN => {
+                b.grab = Some((m, b.at, false));
+                unsafe { SetCapture(h) };
+            }
+            WM_MOUSEMOVE => {
+                if let Some((from, was, moved)) = &mut b.grab {
+                    *moved |= (m.x - from.x).abs() + (m.y - from.y).abs() > 5;
+                    if *moved {
+                        b.at = POINT { x: was.x + m.x - from.x, y: was.y + m.y - from.y };
+                    }
+                }
+            }
+            WM_CAPTURECHANGED => b.grab = None,
+            WM_LBUTTONUP => {
+                let Some((_, _, moved)) = b.grab.take() else { return };
+                let (kind, at, act) = (b.kind, b.at, b.pane.hit().map(|z| z.1));
+                let _ = unsafe { ReleaseCapture() };
+                if moved {
+                    let (x, y) = ((at.x - scr.left) as f32 / d + AIR, (at.y - scr.top) as f32 / d + AIR);
+                    let (x, y) = fit((x, y), SIZES[kind], ((scr.right - scr.left) as f32 / d, (scr.bottom - scr.top) as f32 / d));
+                    self.cfg.boards.iter_mut().filter(|c| c.0 == BOARDS[kind]).for_each(|c| (c.1, c.2) = (x, y));
+                    // En su sitio nuevo el cristal deja ver otra parte del fondo.
+                    self.desktop.list.iter_mut().filter(|b| b.kind == kind).for_each(|b| b.at = POINT { x: scr.left + ((x - AIR) * d) as i32, y: scr.top + ((y - AIR) * d) as i32 });
+                    self.desktop.list.iter_mut().filter(|b| b.kind == kind).for_each(|b| b.base.clear());
+                    self.save_config();
+                    self.tick_desktop();
+                } else if let Some(act) = act {
+                    self.board_click(act);
+                }
+            }
+            WM_RBUTTONUP => {
+                self.open_settings(Some(GADGETS));
+                self.settings.iter_mut().for_each(|s| s.page = Some(1));
+            }
+            _ => {}
+        }
+    }
+
+    fn board_click(&mut self, act: Do) {
+        match act {
+            Do::Seek => {
+                let b = self.desktop.list.iter().find_map(|b| Some((b.pane.hit().filter(|z| matches!(z.1, Do::Seek))?.0, b.pane.mouse.0)));
+                if let (Some((r, x)), Some(m)) = (b, self.media()) {
+                    m.send(crate::media::Cmd::Seek((x - r.x) / r.w));
+                }
+            }
+            Do::Media(cmd) => self.media().iter().for_each(|m| m.send(cmd.clone())),
+            Do::Month(0) => self.desktop.month = 0,
+            Do::Month(n) => self.desktop.month += n,
+            Do::Day(d) => self.toggle_calendar(Some(d)),
+            Do::Tab(t) => self.open_settings(Some(t)),
+            Do::Tasks => shell::open("taskmgr.exe", ""),
+            Do::Home(i) => {
+                if let Some(p) = self.cfg.pins.get(i).map(|p| p.path.clone()) {
+                    self.act(Act::Launch(p));
+                }
+            }
+            _ => {}
+        }
+        self.tick_desktop();
+    }
+}
+
+struct Show<'a> {
+    song: Option<&'a Song>,
+    weather: Option<&'a Weather>,
+    past: &'a VecDeque<(f32, f32)>,
+    icons: &'a [(usize, Rc<Img>)],
+    angle: f32,
+    month: i64,
+    busy: &'a [i64],
+}
+
+impl Ui<'_> {
+    fn board(&mut self, kind: usize, s: &Show) {
+        let (w, h) = SIZES[kind];
+        let r = Rect { x: AIR, y: AIR, w, h };
+        let mid = r.x + w / 2.0;
+        match BOARDS[kind] {
+            "reloj" => {
+                self.text(&shell::clock().0, mid, r.y + 46.0, 0.5, 48.0, 300, self.fg);
+                self.text(&shell::day(shell::today(), w!("dddd, d MMMM")), mid, r.y + 88.0, 0.5, 13.0, 400, self.fg);
+            }
+            "musica" if s.song.is_some() => self.music(r, s.song),
+            "musica" => {
+                self.text("\u{e8d6}", mid, r.y + 58.0, 0.5, 30.0, 400, self.dim());
+                self.text(tr("No suena nada", "Nothing playing"), mid, r.y + 100.0, 0.5, 13.0, 400, self.dim());
+            }
+            "disco" => self.record(r, s.song, s.angle),
+            "clima" if self.cfg.weather_place.is_empty() => {
+                self.sky(widget::sky(0).0, true, mid, r.y + 90.0, 72.0);
+                self.text(tr("Elige tu ciudad", "Choose your city"), mid, r.y + 160.0, 0.5, 14.0, 600, self.fg);
+                self.zone(r.x, r.y, r.w, r.h, Do::Tab(GADGETS));
+            }
+            "clima" => self.weather_card(r, s.weather),
+            "calendario" => self.calendar(r, s.month, s.busy),
+            "sistema" => self.graph(r, s.past),
+            _ => {
+                for (i, (pin, img)) in s.icons.iter().enumerate() {
+                    let (x, y) = (r.x + 14.0 + (i % 4) as f32 * 52.0, r.y + 14.0 + (i / 4) as f32 * 54.0);
+                    if self.zone(x, y, 48.0, 48.0, Do::Home(*pin)) {
+                        self.fill(x, y, 48.0, 48.0, 12.0, self.fg, 0.15);
+                    }
+                    let q = self.px(x + 2.0, y + 2.0, 44.0, 44.0);
+                    self.c.image(img, q, 1.0);
+                }
+            }
+        }
+    }
+
+    /// Un vinilo con la carátula en el centro.
+    fn record(&mut self, r: Rect, song: Option<&Song>, angle: f32) {
+        let q = self.px(r.x, r.y, r.w, r.h);
+        let art = song.and_then(|s| s.art.as_ref()).map(|a| &a.big);
+        let tint = song.and_then(|s| s.art.as_ref()).map_or(0x3a3a40, |a| a.tint);
+        self.c.record(q, art, tint, angle);
+        self.zone(r.x, r.y, r.w, r.h, Do::Media(crate::media::Cmd::Toggle));
+    }
+
+    fn graph(&mut self, r: Rect, past: &VecDeque<(f32, f32)>) {
+        let (cpu, ram) = past.back().copied().unwrap_or_default();
+        self.zone(r.x, r.y, r.w, r.h, Do::Tasks);
+        for (i, (name, v, rgb)) in [("CPU", cpu, 0x32ade6), ("RAM", ram, 0x30b158)].into_iter().enumerate() {
+            let x = r.x + 20.0 + i as f32 * 104.0;
+            self.fill(x, r.y + 20.0, 8.0, 8.0, 4.0, rgb, 1.0);
+            self.text(name, x + 14.0, r.y + 24.0, 0.0, 12.0, 400, self.dim());
+            self.text(&format!("{:.0} %", v * 100.0), x + 44.0, r.y + 24.0, 0.0, 14.0, 600, self.fg);
+        }
+        let (bottom, tall, step) = (r.y + r.h - 16.0, 74.0, (r.w - 40.0) / PAST as f32);
+        let first = PAST - past.len();
+        for (i, (cpu, ram)) in past.iter().enumerate() {
+            let x = r.x + 20.0 + (first + i) as f32 * step;
+            let (c, m) = ((cpu * tall).max(2.0), (ram * tall).max(2.0));
+            self.fill(x, bottom - c, step - 1.0, c, 1.5, 0x32ade6, 0.85);
+            self.fill(x, bottom - m, step, 2.0, 1.0, 0x30b158, 1.0);
+        }
+    }
+
+    /// La página de ajustes.
+    pub fn boards(&mut self) {
+        const ROW: f32 = 44.0;
+        self.title("Widgets");
+        self.places(true);
+        self.sheet(BOARDS.len() as f32 * ROW);
+        for (i, id) in BOARDS.iter().enumerate() {
+            let (name, glyph, hint) = NAMES[i];
+            let (cy, en) = (self.y + ROW / 2.0, lang::en() as usize);
+            let lit = self.cfg.boards.iter().any(|b| b.0 == *id);
+            self.fill(SIDE + 38.0, cy - 14.0, 28.0, 28.0, 8.0, if lit { accent() } else { self.fg }, if lit { 1.0 } else { 0.12 });
+            self.text(glyph, SIDE + 52.0, cy, 0.5, 14.0, 400, if lit { 0xffffff } else { self.fg });
+            self.text(name[en], SIDE + 78.0, cy - 8.0, 0.0, 14.0, 400, self.fg);
+            self.text(hint[en], SIDE + 78.0, cy + 10.0, 0.0, 11.5, 400, self.dim());
+            self.zone(W - 86.0, self.y, 50.0, ROW, Do::Board(i));
+            self.toggle(W - 82.0, cy, lit);
+            self.y += ROW;
+        }
+        self.y += 14.0;
+        self.card(2);
+        self.segments(tr("Color", "Color"), "escritorio_color", &[(tr("Cristal", "Glass"), "cristal"), (tr("Del fondo", "Wallpaper"), "fondo"), (tr("Carátula", "Cover"), "caratula")]);
+        self.slider(tr("Tamaño", "Size"), "escritorio_tamano", (0.6, 1.4, 0.05), |v| format!("{:.0} %", v * 100.0));
+        self.text(tr("Arrástralos a donde quieras. Quedan debajo de tus ventanas y se van en los juegos.", "Drag them anywhere. They stay below your windows and leave during games."), SIDE + 24.0, H - 24.0, 0.0, 11.5, 400, self.dim());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn they_stay_on_screen() {
+        assert_eq!(fit((13.0, 1.0), (200.0, 100.0), (1920.0, 1080.0)), (16.0, 0.0));
+        assert_eq!(fit((5000.0, -40.0), (200.0, 100.0), (1920.0, 1080.0)), (1720.0, 0.0));
+        let mut taken = vec![];
+        for (w, h) in SIZES {
+            let (x, y) = spot((w, h), (1920.0, 1080.0), &taken);
+            let r = Rect { x, y, w, h };
+            assert!(!taken.iter().any(|t: &Rect| x < t.x + t.w && t.x < x + w && y < t.y + t.h && t.y < y + h), "{x} {y}");
+            taken.push(r);
+        }
+        // Una pantalla más pequeña que el widget.
+        assert_eq!(fit((50.0, 50.0), (900.0, 700.0), (800.0, 600.0)), (0.0, 0.0));
+    }
+}

@@ -106,6 +106,8 @@ pub enum Do {
     Tasks,
     /// La página de uso de una IA (ver `gadget::AIS`).
     Ai(usize),
+    /// Pone o quita un widget del escritorio.
+    Board(usize),
     /// Guarda el orden de los iconos del escritorio, o vuelve al guardado.
     Keep,
     PutBack,
@@ -408,7 +410,7 @@ impl Ui<'_> {
             let n = t.chars().count();
             self.text(&t.chars().skip(n.saturating_sub(20)).collect::<String>(), 40.0, 92.0, 0.0, 12.5, 400, rgb);
         }
-        let (list, first, top, step) = if mine { (&SECTIONS[..], PC, 114.0, 35.5) } else { (&TABS[..], 0, 80.0, 35.5) };
+        let (list, first, top, step) = if mine { (&SECTIONS[..], PC, 114.0, 35.5) } else { (&TABS[..], 0, 80.0, 34.5) };
         let tab = if mine && !text.trim().is_empty() { usize::MAX } else { tab };
         for (i, &(name, glyph, rgb)) in list.iter().enumerate() {
             let (i, y) = (i + first, top + i as f32 * step);
@@ -915,6 +917,7 @@ impl App {
             0 => ui.appearance(),
             ICONS => ui.icons(&s.samples, ["normal", "oscuro", "transparente", "tenido"].map(|k| self.skin_like(k))),
             WALL => s.wall.iter().for_each(|w| ui.wallpapers(s.page.unwrap_or(0), s.scroll, w, { let r = Self::screen(); (r.right - r.left, r.bottom - r.top) }, !self.live.bad.is_empty())),
+            GADGETS if s.page == Some(1) => ui.boards(),
             GADGETS => ui.gadgets(&s.text, s.caret, self.gadgets.city, self.gadgets.offline),
             GLASS => ui.glass(&s.liquid.raw, lens),
             START => ui.start(),
@@ -1107,6 +1110,7 @@ impl App {
             Do::Tab(i) => {
                 self.settings.iter_mut().for_each(|s| s.show(i));
             }
+            Do::Board(i) => self.toggle_board(i),
             Do::Guide(page) => self.settings.iter_mut().for_each(|s| (s.page, s.scroll) = (page, 0)),
             Do::Quit(path, name) => {
                 let text = say!("¿Cerrar {name}?\n\nDejará de avisarte, sincronizar o sonar hasta que la vuelvas a abrir. Lo que no hayas guardado en ella se pierde.", "Close {name}?\n\nIt will stop notifying you, syncing or playing until you open it again. Anything you have not saved in it is lost.");

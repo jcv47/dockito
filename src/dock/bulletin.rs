@@ -15,7 +15,10 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 3] = [
+const NEWS: [(&str, &[Item]); 4] = [
+    ("0.19.0", &[
+        ("\u{e7f4}", 0x5e5ce6, ["Widgets en el escritorio", "Desktop widgets"], ["Reloj, música, vinilo, clima y más. Arrástralos a donde quieras.", "Clock, music, record, weather and more. Drag them anywhere."], GADGETS),
+    ]),
     ("0.18.0", &[
         ("\u{e76e}", 0xffa94d, ["Mascotas en el dock", "Pets on the dock"], ["Seis para elegir. Pasa el mouse para acariciarlas.", "Six to choose from. Hover to pet them."], PETS),
         ("\u{ec4a}", 0x10a37f, ["Límites de IA", "AI limits"], ["Tu uso de ChatGPT, Claude y Gemini, a un clic.", "Your ChatGPT, Claude and Gemini usage, one click away."], GADGETS),
