@@ -132,24 +132,18 @@ $menuSale = { [T]::Move(960, 1079); Start-Sleep -m 500; $r = & $rect 'Dockito'; 
 $nuevo = (Resolve-Path ./target/release/dockito.exe).Path; Copy-Item "$env:TEMP\ref.txt" "$env:TEMP\ref0.txt"
 $fv = { Get-CimInstance Win32_Process -Filter "name='dockito.exe'" | ? { $_.CommandLine -match '--fondo' } | % { Get-Process -Id $_.ProcessId -ea 0 } }
 $cpu = { param($n) $a = & $fv; if (-not $a) { & $log "$n : sin proceso"; return }; $t = $a.TotalProcessorTime.TotalMilliseconds; Start-Sleep 2; $a.Refresh(); & $log "$n : cpu $([int](($a.TotalProcessorTime.TotalMilliseconds - $t) / 20)) %, privada $([int]($a.PrivateMemorySize64/1MB)) MB, pid $($a.Id)" }
-
-Add-Type @'
-using System; using System.Text; using System.Runtime.InteropServices;
-public class Capas { delegate bool E(IntPtr h, IntPtr l); [DllImport("user32.dll")] static extern bool EnumWindows(E e, IntPtr l); [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
- [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n); [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t);
- [StructLayout(LayoutKind.Sequential)] public struct R { public int l,t,r,b; } [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
- public static string Ver() { string o=""; EnumWindows((h,l)=>{ var s=new StringBuilder(99); GetClassName(h,s,99); var n=s.ToString(); if(n=="Progman"||n=="WorkerW"){ R r; GetWindowRect(h,out r); o+=n+(IsWindowVisible(h)?"+":"-")+(r.r-r.l)+"x"+(r.b-r.t)+(FindWindowEx(h,IntPtr.Zero,"SHELLDLL_DefView",null)!=IntPtr.Zero?" iconos":"")+(FindWindowEx(h,IntPtr.Zero,"WorkerW",null)!=IntPtr.Zero?" capa":"")+(FindWindowEx(h,IntPtr.Zero,"DockitoFondo",null)!=IntPtr.Zero?" FONDO":"")+" | "; } return true; },IntPtr.Zero); return o; } }
-'@
-$foto = @(Get-ChildItem C:\Windows\Web\Wallpaper -Recurse -Include *.jpg | sort Length -Descending)[0].FullName
-$vert = (Resolve-Path muestras/vertical.jpg).Path; $sh = New-Object -ComObject Shell.Application
-$prueba = { param($n, $q, $e) & $cf "fondo = $q`nvivo = foto $e"; Start-Sleep 6; & $log "$n : $([Capas]::Ver())"; & $shot "w-$n"; Start-Sleep 1; & $shot "w-$n-b"; & $cpu $n }
-& $fuera; & $cf "fondo = $foto"; & $abre $nuevo; & $log "antes : $([Capas]::Ver())"
-& $prueba 'mostrado' $foto 'nieve'
-$sh.UndoMinimizeAll(); Start-Sleep 2; $np = Start-Process notepad -PassThru; Start-Sleep 2; [T]::Save('w-nota'); & $prueba 'conventana' $foto 'brisa'
-$sh.ToggleDesktop(); Start-Sleep 2; & $log "alternado : $([Capas]::Ver())"; [T]::Save('w-alt'); & $cpu 'alternado'; & $prueba 'alternado2' $vert 'goteo'
-$sh.ToggleDesktop(); Start-Sleep 2; & $log "vuelta : $([Capas]::Ver())"; [T]::Save('w-vuelta'); & $cpu 'vuelta'; Get-Process notepad -ea 0 | Stop-Process; Start-Sleep 1
-& $prueba 'escena' $foto 'agua'; & $cf 'vivo = seda #1b2a6b-#6a3de8-#12a6c9-#f03e8a'; Start-Sleep 5; & $shot 'w-seda'; & $cpu 'seda'
-Stop-Process -Name explorer -Force; Start-Sleep 11; & $cpu 'explorer nuevo'; & $log "explorer : $([Capas]::Ver())"; & $shot 'w-exp'; & $ico 'despues'
-& $prueba 'luego' $vert 'relieve'
-& $cf "fondo = $foto"; Start-Sleep 4; & $shot 'w-quieto'
+$foto = @(Get-ChildItem C:\Windows\Web\Wallpaper -Recurse -Include *.jpg | sort Length -Descending)[0].FullName; $vert = (Resolve-Path muestras/vertical.jpg).Path; & $log "foto $foto"
+& $fuera; & $cf "fondo = $foto"; & $abre $nuevo; & $ico 'antes'
+# los ocho efectos
+foreach ($e in 'relieve','camara','brisa','agua','goteo','nieve','luces','niebla') { $q = if ($e -in 'relieve','goteo','luces') { $vert } else { $foto }; & $cf "fondo = $q`nvivo = foto $e"; Start-Sleep 6; & $shot "p-$e"; if ($e -in 'relieve','brisa','agua') { Start-Sleep 3; & $shot "p-$e-b"; & $cpu $e } }
+& $ico 'con fotos'
+# desde los ajustes: poner la foto vertical, animarla, verla entera, dejarla quieta
+& $fuera; & $cf "fondo = $vert"; [void][X.W]::SystemParametersInfo(20,0,$vert,3); & $abre $nuevo
+Start-Process $nuevo '--inicio'; Start-Sleep 3; & $tab 2; Start-Sleep 1; [T]::Save('u-0'); & $at 614 185 5000; [T]::Save('u-1'); $dice = { & $log "$($args[0]) : $((Get-Content "$cfg\config.ini" -Encoding utf8 | Select-String '^vivo|^fondo =|^fondo_ajuste') -join ' | ')" }; & $dice 'animada'
+& $at 280 404 4000; [T]::Save('u-2'); & $dice 'otro efecto'; & $at 575 270 1200; [T]::Save('u-3'); & $at 676 416 6000; [T]::Save('u-4'); & $dice 'entera'
+[T]::Move((& $rect 'DockitoAjustes').L + 400, (& $rect 'DockitoAjustes').T + 450); 1..4 | % { [Arr]::Gira(-120); Start-Sleep -m 200 }; Start-Sleep 1; [T]::Save('u-5'); & $cpu 'entera'
+& $at 614 185 3000; [T]::Save('u-6'); & $dice 'quieta'; & $cpu 'quieta'; & $at 614 185 5000; & $cpu 'animada otra vez'
+Start-Process "$jd\juego.exe" '0 0 8'; Start-Sleep 6; & $cpu 'en un juego'; Start-Sleep 8; & $cpu 'despues del juego'; & $cierra; & $shot 'u-7'
+& $cf "fondo = C:\no\existe.jpg`nvivo = foto nieve"; Start-Sleep 6; & $cpu 'foto borrada'; & $ico 'despues'
+$sh = New-Object -ComObject Shell.Application; & $fuera; & $cf "fondo = $foto`nvivo = foto agua"; & $abre $nuevo; Start-Process notepad; Start-Sleep 2; $sh.ToggleDesktop(); Start-Sleep 2; & $cpu 'escritorio mostrado'; & $shot 'x-1'; $sh.ToggleDesktop(); Start-Sleep 2; [T]::Save('x-2'); Get-Process notepad -ea 0 | Stop-Process; Stop-Process -Name explorer -Force; Start-Sleep 11; & $cpu 'explorer nuevo'; & $shot 'x-3'; & $ico 'explorer nuevo'
 Get-Content "$cfg\error-fondo.txt" -ea 0 | % { & $log "FONDO $_" }; Get-Content "$cfg\error.txt" -ea 0 | % { & $log "ERROR $_" }
