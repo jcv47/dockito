@@ -47,8 +47,9 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   elegir, Esc para cancelar. Alt + la tecla encima de Tab rota entre las ventanas de la
   misma app. En juegos y a pantalla completa queda el de Windows.
 - **Finder**: las carpetas se abren en una ventana estilo macOS, con barra lateral,
-  iconos, lista o galería (Ctrl + 1, 2, 3), búsqueda (Ctrl + F) y carpeta nueva
-  (Ctrl + Shift + N). La lista de archivos es la de Windows. Corre en su propio proceso,
+  iconos, lista o galería (Ctrl + 1, 2, 3), búsqueda (Ctrl + F), carpeta nueva
+  (Ctrl + Shift + N) y pestañas (Ctrl + T, Ctrl + W, Ctrl + Tab, o la rueda del mouse
+  sobre una carpeta). La lista de archivos es la de Windows. Corre en su propio proceso,
   que se va al cerrarla, y no cambia nada del sistema: sin Dockito, vuelve el Explorador.
 - **Segundo plano**: el pulso de la barra superior muestra las apps que siguen abiertas
   sin ventana, cuánta memoria usan, y permite cerrarlas. Lo que es de Windows no sale.

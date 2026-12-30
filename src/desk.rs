@@ -18,41 +18,41 @@ use Spot::*;
 
 type Spots = HashMap<String, Spot>;
 
-/// Lugar para cada icono: el suyo si cabe, si no el de ahora, y los que no caben
-/// van a los primeros huecos. `free`: sin cuadrícula, cada píxel es una celda.
-/// `on` dice si un punto cae en alguna pantalla.
-fn arrange(icons: &[(String, Spot)], home: &Spots, (cols, rows): (i32, i32), free: bool, on: impl Fn(i32, i32) -> bool) -> Spots {
-    let mut icons: Vec<_> = icons.iter().collect();
-    icons.sort_by_key(|i| i.1);
+/// Lugar para cada icono: el suyo si cabe; si no, el prestado de la última vez (`seats`)
+/// o el hueco más cercano. Los nuevos se quedan donde están. `free`: sin cuadrícula,
+/// cada píxel es una celda. `on` dice si un punto cae en alguna pantalla.
+fn arrange(icons: &[(String, Spot)], home: &Spots, seats: &Spots, (cols, rows): (i32, i32), free: bool, on: impl Fn(i32, i32) -> bool) -> Spots {
+    let mut icons: Vec<_> = icons.iter().map(|(n, now)| (n, home.get(n).copied(), *now)).collect();
+    icons.sort_by_key(|i| (i.1.unwrap_or(i.2), i.0));
     let (mut taken, mut out) = (HashSet::new(), Spots::new());
-    let mut put = |name: &String, s: Spot| {
+    let mut put = |name: &String, s: Option<Spot>| {
         let fits = match s {
-            Cell(c, r) => (0..cols).contains(&c) && (0..rows).contains(&r),
-            Px(x, y) => on(x, y),
+            Some(Cell(c, r)) => (0..cols).contains(&c) && (0..rows).contains(&r),
+            Some(Px(x, y)) => on(x, y),
+            None => false,
         };
-        if fits && !out.contains_key(name) && taken.insert(s) {
+        if let Some(s) = s.filter(|_| fits)
+            && !out.contains_key(name)
+            && taken.insert(s)
+        {
             out.insert(name.clone(), s);
         }
     };
-    for (name, _) in &icons {
-        if let Some(s) = home.get(name) {
-            put(name, *s);
-        }
-    }
-    icons.iter().for_each(|(name, s)| put(name, *s));
-    let left: Vec<_> = icons.iter().filter(|i| !out.contains_key(&i.0)).collect();
-    if free {
-        for (name, now) in left {
-            if let Cell(c, r) = *home.get(name).unwrap_or(now) {
-                out.insert(name.clone(), Cell(c.clamp(0, (cols - 1).max(0)), r.clamp(0, (rows - 1).max(0))));
-            }
-        }
-    } else {
-        let mut holes = (0..cols).flat_map(|c| (0..rows).map(move |r| Cell(c, r))).filter(|c| !taken.contains(c));
-        for (name, _) in left {
-            let Some(c) = holes.next() else { break };
-            out.insert(name.clone(), c);
-        }
+    icons.iter().for_each(|i| put(i.0, i.1));
+    icons.iter().for_each(|i| put(i.0, seats.get(i.0).copied()));
+    icons.iter().filter(|i| !matches!(i.1, Some(Cell(..)))).for_each(|i| put(i.0, Some(i.2)));
+    let left: Vec<_> = icons.iter().filter(|i| !out.contains_key(i.0)).collect();
+    for (name, home, now) in left {
+        let Cell(c, r) = home.filter(|h| matches!(h, Cell(..))).unwrap_or(*now) else { continue };
+        let near = if free {
+            Some(Cell(c.clamp(0, (cols - 1).max(0)), r.clamp(0, (rows - 1).max(0))))
+        } else {
+            let holes = (0..cols).flat_map(|c| (0..rows).map(move |r| (c, r))).filter(|h| !taken.contains(&Cell(h.0, h.1)));
+            holes.min_by_key(|h| ((h.0 - c).pow(2) + (h.1 - r).pow(2), h.0, h.1)).map(|h| Cell(h.0, h.1))
+        };
+        let Some(s) = near else { break };
+        taken.insert(s);
+        out.insert(name.to_string(), s);
     }
     out
 }
@@ -75,26 +75,55 @@ fn learn(home: &mut Spots, shown: &Spots, now: &Spots) -> bool {
 /// Cómo estaba todo al cerrarse, para saber si alguien movió algo mientras tanto.
 type Left = (u32, [i32; 9]);
 
-fn dump(home: &Spots, free: bool, left: Option<Left>) -> String {
-    let mut out = String::from(if free { "v2 libre\n" } else { "v2\n" });
-    if let Some((pid, geo)) = left {
-        out += &format!("cerrado {pid}{}\n", geo.iter().map(|n| format!(" {n}")).collect::<String>());
-    }
-    for (name, s) in home {
-        out += &match s {
-            Cell(c, r) => format!("c {c} {r} {name}\n"),
-            Px(x, y) => format!("p {x} {y} {name}\n"),
-        };
-    }
-    out
+/// Lo que se guarda en el disco.
+#[derive(Clone, Default, PartialEq, Debug)]
+struct Notes {
+    /// El lugar que el usuario le dio a cada icono.
+    home: Spots,
+    /// Dónde se sientan, en cada tamaño de cuadrícula, los que no caben en el suyo.
+    seats: HashMap<(i32, i32), Spots>,
+    /// Sin "Alinear a la cuadrícula", los lugares van en píxeles.
+    free: bool,
 }
 
-/// Los lugares, si son sin cuadrícula, y cómo quedó todo al cerrarse.
-fn parse(text: &str) -> (Spots, bool, Option<Left>) {
-    if !text.starts_with("v2") {
-        return (old(text), false, None);
+impl Notes {
+    /// Anota a los que están fuera de su lugar. Devuelve si cambió algo.
+    fn sit(&mut self, grid: (i32, i32), now: &Spots) -> bool {
+        let away: Spots = if self.free { Spots::new() } else { now.iter().filter(|(n, s)| self.home.get(*n) != Some(s)).map(|(n, s)| (n.clone(), *s)).collect() };
+        if self.seats.get(&grid).unwrap_or(&Spots::new()) == &away {
+            return false;
+        }
+        self.seats.insert(grid, away);
+        true
     }
-    let (mut home, mut left) = (Spots::new(), None);
+
+    fn dump(&self, left: Option<Left>) -> String {
+        let mut out = String::from(if self.free { "v2 libre\n" } else { "v2\n" });
+        if let Some((pid, geo)) = left {
+            out += &format!("cerrado {pid}{}\n", geo.iter().map(|n| format!(" {n}")).collect::<String>());
+        }
+        let mut put = |spots: &Spots| {
+            for (name, s) in spots {
+                out += &match s {
+                    Cell(c, r) => format!("c {c} {r} {name}\n"),
+                    Px(x, y) => format!("p {x} {y} {name}\n"),
+                };
+            }
+        };
+        put(&self.home);
+        for ((c, r), spots) in &self.seats {
+            put(&Spots::from([(String::new(), Cell(*c, *r))]));
+            put(spots);
+        }
+        out
+    }
+}
+
+fn parse(text: &str) -> (Notes, Option<Left>) {
+    if !text.starts_with("v2") {
+        return (Notes { home: old(text), ..Default::default() }, None);
+    }
+    let (mut notes, mut left, mut grid) = (Notes { free: text.starts_with("v2 libre"), ..Default::default() }, None, None);
     for line in text.lines().skip(1) {
         if let Some(l) = line.strip_prefix("cerrado ") {
             let n: Vec<i64> = l.split(' ').filter_map(|n| n.parse().ok()).collect();
@@ -105,9 +134,16 @@ fn parse(text: &str) -> (Spots, bool, Option<Left>) {
         let p: Vec<_> = line.splitn(4, ' ').collect();
         let [kind, a, b, name] = p[..] else { continue };
         let (Ok(a), Ok(b)) = (a.parse(), b.parse()) else { continue };
-        home.insert(name.into(), if kind == "p" { Px(a, b) } else { Cell(a, b) });
+        // Sin nombre: desde aquí van los prestados de esa cuadrícula.
+        if name.is_empty() {
+            grid = Some((a, b));
+        }
+        let to = grid.map_or(&mut notes.home, |g| notes.seats.entry(g).or_default());
+        if !name.is_empty() {
+            to.insert(name.into(), if kind == "p" { Px(a, b) } else { Cell(a, b) });
+        }
     }
-    (home, text.starts_with("v2 libre"), left)
+    (notes, left)
 }
 
 /// Las notas de antes de la 0.16: una lista por cada tamaño de cuadrícula. Vale la
@@ -143,7 +179,7 @@ pub use win::{hold, keep, leave, look, put_back, saved, shake};
 mod win {
     use super::*;
     use crate::shell;
-    use std::{fs, path::PathBuf, sync::{OnceLock, atomic::{AtomicU32, Ordering::SeqCst}, mpsc::{Receiver, RecvTimeoutError, Sender, channel}}, thread, time::{Duration, Instant}};
+    use std::{fs, path::PathBuf, sync::{OnceLock, atomic::{AtomicBool, AtomicU32, Ordering::SeqCst}, mpsc::{Receiver, RecvTimeoutError, Sender, channel}}, thread, time::{Duration, Instant}};
     use windows::{
         Win32::{
             Foundation::*,
@@ -172,6 +208,8 @@ mod win {
     /// Cuántas veces ha cambiado la pantalla. Se cuenta en cuanto Windows avisa,
     /// antes de que nadie pueda leer los iconos ya regados.
     static SHAKES: AtomicU32 = AtomicU32::new(0);
+    /// Ya hay una mirada pedida.
+    static LOOKING: AtomicBool = AtomicBool::new(false);
 
     fn say(s: Say) {
         let tx = TX.get_or_init(|| {
@@ -202,8 +240,11 @@ mod win {
         say(Say::Shake);
     }
 
+    /// El usuario soltó algo en el escritorio, o salió de él.
     pub fn look() {
-        say(Say::Look);
+        if !LOOKING.swap(true, SeqCst) {
+            say(Say::Look);
+        }
     }
 
     pub fn keep() {
@@ -242,10 +283,7 @@ mod win {
 
     struct Keeper {
         rx: Receiver<Say>,
-        /// El lugar que el usuario le dio a cada icono.
-        home: Spots,
-        /// Sin "Alinear a la cuadrícula", los lugares van en píxeles.
-        free: bool,
+        notes: Notes,
         /// Dónde quedaron la última vez, y con qué pantalla.
         shown: Spots,
         geo: Option<[i32; 9]>,
@@ -255,12 +293,12 @@ mod win {
 
     impl Keeper {
         fn new(rx: Receiver<Say>) -> Self {
-            let (home, free, left) = parse(&fs::read_to_string(notes()).unwrap_or_default());
-            Self { rx, home, free, shown: Spots::new(), geo: None, seen: SHAKES.load(SeqCst), left }
+            let (notes, left) = parse(&fs::read_to_string(notes()).unwrap_or_default());
+            Self { rx, notes, shown: Spots::new(), geo: None, seen: SHAKES.load(SeqCst), left }
         }
 
         fn save(&self, left: Option<Left>) {
-            let _ = fs::write(notes(), dump(&self.home, self.free, left));
+            let _ = fs::write(notes(), self.notes.dump(left));
         }
 
         fn calm(&self) -> bool {
@@ -272,12 +310,12 @@ mod win {
             let d = self.read()?;
             if self.geo.is_none() {
                 let same = self.left.take().is_some_and(|l| l == (explorer(), d.geo));
-                if self.home.is_empty() {
+                if self.notes.home.is_empty() {
                     self.geo = Some(d.geo);
                 } else if same {
                     // El dock los dejó en su sitio al cerrarse: lo que cambió desde
                     // entonces lo movió el usuario.
-                    (self.geo, self.shown) = (Some(d.geo), d.goal(&self.home, None));
+                    (self.geo, self.shown) = (Some(d.geo), d.goal(&self.notes));
                 }
             }
             (self.calm() && self.geo == Some(d.geo)).then_some(d)
@@ -287,8 +325,8 @@ mod win {
             match Desk::read() {
                 Ok(d) => {
                     // Con y sin cuadrícula se mide distinto.
-                    if std::mem::replace(&mut self.free, d.free) != d.free {
-                        self.home.clear();
+                    if self.notes.free != d.free {
+                        self.notes = Notes { free: d.free, ..Default::default() };
                         self.shown.clear();
                         self.geo = None;
                     }
@@ -297,7 +335,7 @@ mod win {
                 Err(e) => {
                     // "Organizar automáticamente": los ordena Windows, y lo hace bien.
                     if e.code() == E_ABORT {
-                        self.home.clear();
+                        self.notes = Notes::default();
                         self.geo = None;
                     }
                     None
@@ -307,12 +345,12 @@ mod win {
 
         /// Si apareció alguno que ya tenía su lugar y está en otro.
         fn astray(&self, d: &Desk) -> bool {
-            d.icons.iter().any(|i| !self.shown.contains_key(&i.name) && self.home.get(&i.name).is_some_and(|h| *h != i.spot))
+            d.icons.iter().any(|i| !self.shown.contains_key(&i.name) && self.notes.home.get(&i.name).is_some_and(|h| *h != i.spot))
         }
 
         fn learn(&mut self, d: &Desk) {
             let now = d.spots();
-            if learn(&mut self.home, &self.shown, &now) {
+            if learn(&mut self.notes.home, &self.shown, &now) | self.notes.sit(d.grid, &now) {
                 self.save(None);
             }
             self.shown = now;
@@ -338,18 +376,24 @@ mod win {
                     }
                     Ok(Say::Keep) => {
                         self.glance();
-                        let _ = fs::write(kept(), dump(&self.home, self.free, None));
+                        let _ = fs::write(kept(), self.notes.dump(None));
                     }
                     Ok(Say::Back) => {
-                        let (home, free, _) = parse(&fs::read_to_string(kept()).unwrap_or_default());
-                        if !home.is_empty() && free == self.free {
-                            self.home = home;
+                        let (kept, _) = parse(&fs::read_to_string(kept()).unwrap_or_default());
+                        if !kept.home.is_empty() && kept.free == self.notes.free {
+                            self.notes = kept;
                             self.save(None);
                             self.settle(1000);
                         }
                     }
                     Ok(Say::Shake) if self.calm() => {}
-                    Ok(Say::Shake | Say::Look) | Err(RecvTimeoutError::Timeout) => self.glance(),
+                    Ok(Say::Look) => {
+                        LOOKING.store(false, SeqCst);
+                        // Al soltar el mouse, el icono tarda un momento en llegar.
+                        thread::sleep(Duration::from_millis(250));
+                        self.glance();
+                    }
+                    Ok(Say::Shake) | Err(RecvTimeoutError::Timeout) => self.glance(),
                     Err(RecvTimeoutError::Disconnected) => return,
                 }
             }
@@ -362,7 +406,7 @@ mod win {
                     return;
                 }
                 // Un momento más, por si el aviso de un cambio de pantalla viene en camino.
-                thread::sleep(Duration::from_millis(250));
+                thread::sleep(Duration::from_millis(150));
                 if let Some(d) = self.still() {
                     let astray = self.astray(&d);
                     self.learn(&d);
@@ -400,13 +444,13 @@ mod win {
                     let now = d.spots();
                     tries = if last == now { tries + 1 } else { 0 };
                     last = now;
-                    if d.place(&d.goal(&self.home, self.geo.map(|_| &self.shown))) && tries < 8 {
+                    if d.place(&d.goal(&self.notes)) && tries < 8 {
                         // En un PC cargado Windows puede tardar en regarlos.
                         end = end.max(Instant::now() + quiet).min(limit);
                     } else if Instant::now() >= end && SHAKES.load(SeqCst) == self.seen {
                         (self.shown, self.geo) = (d.spots(), Some(d.geo));
                         let now = self.shown.clone();
-                        if learn(&mut self.home, &self.shown, &now) {
+                        if learn(&mut self.notes.home, &self.shown, &now) | self.notes.sit(d.grid, &now) {
                             self.save(None);
                         }
                         break;
@@ -428,6 +472,7 @@ mod win {
                         acks.push(ack);
                         end = end.min(Instant::now() + Duration::from_millis(900));
                     }
+                    Ok(Say::Look) => LOOKING.store(false, SeqCst),
                     Ok(_) | Err(RecvTimeoutError::Timeout) => {}
                     Err(RecvTimeoutError::Disconnected) => return,
                 }
@@ -523,11 +568,10 @@ mod win {
             self.icons.iter().map(|i| (i.name.clone(), i.spot)).collect()
         }
 
-        /// Dónde va cada uno. `shown`: dónde estaban antes de que Windows los regara.
-        fn goal(&self, home: &Spots, shown: Option<&Spots>) -> Spots {
-            let was = |i: &Icon| shown.and_then(|s| s.get(&i.name)).copied().unwrap_or(i.spot);
-            let icons: Vec<_> = self.icons.iter().map(|i| (i.name.clone(), was(i))).collect();
-            arrange(&icons, home, self.grid, self.free, |x, y| unsafe { !MonitorFromPoint(POINT { x: x + 8, y: y + 8 }, MONITOR_DEFAULTTONULL).is_invalid() })
+        /// Dónde va cada uno.
+        fn goal(&self, notes: &Notes) -> Spots {
+            let icons: Vec<_> = self.icons.iter().map(|i| (i.name.clone(), i.spot)).collect();
+            arrange(&icons, &notes.home, notes.seats.get(&self.grid).unwrap_or(&Spots::new()), self.grid, self.free, |x, y| unsafe { !MonitorFromPoint(POINT { x: x + 8, y: y + 8 }, MONITOR_DEFAULTTONULL).is_invalid() })
         }
 
         /// Devuelve si hubo que mover alguno.
@@ -569,7 +613,7 @@ mod tests {
     }
 
     fn put(now: &Spots, home: &Spots, grid: (i32, i32)) -> Spots {
-        arrange(&list(now), home, grid, false, |x, _| x < 0)
+        arrange(&list(now), home, &Spots::new(), grid, false, |x, _| x < 0)
     }
 
     #[test]
@@ -582,25 +626,28 @@ mod tests {
         let nine = put(&home, &home, (25, 9));
         assert_eq!(nine.len(), 32);
         assert!(home.iter().filter(|h| !matches!(h.1, Cell(_, 9))).all(|(n, s)| nine[n] == *s));
-        assert_eq!([nine["icono 9"], nine["icono 19"], nine["icono 29"]], [Cell(3, 0), Cell(3, 1), Cell(3, 2)]);
+        assert_eq!([nine["icono 9"], nine["icono 19"], nine["icono 29"]], [Cell(3, 8), Cell(3, 7), Cell(4, 8)]);
+        // Lo prestado se recuerda, aunque ahora haya un hueco más cerca.
+        let seat = spots(&[("icono 9", (7, 7))]);
+        assert_eq!(arrange(&list(&home), &home, &seat, (25, 9), false, |x, _| x < 0)["icono 9"], Cell(7, 7));
         // Un juego los riega en una pantalla pequeña; de vuelta, todos a su lugar, y uno nuevo no se lo quita a nadie.
         let mut now: Spots = nine.keys().enumerate().map(|(i, n)| (n.clone(), Cell(i as i32 % 13, i as i32 / 13))).collect();
         now.insert("nuevo".into(), Cell(0, 8));
         let back = put(&now, &home, (25, 10));
         assert!(home.iter().all(|(n, s)| back[n] == *s));
-        assert_eq!(back["nuevo"], Cell(3, 0));
+        assert_eq!(back["nuevo"], Cell(3, 8));
         // Más iconos que celdas: sobra alguno, pero no se cuelga.
         assert_eq!(put(&home, &Spots::new(), (2, 5)).len(), 11);
         // Sin la otra pantalla, ese icono se queda donde lo puso Windows.
         now.insert("otra".into(), Cell(9, 5));
-        assert_eq!(arrange(&list(&now), &home, (25, 10), false, |_, _| false)["otra"], Cell(9, 5));
+        assert_eq!(arrange(&list(&now), &home, &Spots::new(), (25, 10), false, |_, _| false)["otra"], Cell(9, 5));
         // Sin cuadrícula no hay huecos: se arriman al borde.
-        assert_eq!(arrange(&list(&spots(&[("a", (500, 990))])), &Spots::new(), (1000, 900), true, |_, _| true)["a"], Cell(500, 899));
+        assert_eq!(arrange(&list(&spots(&[("a", (500, 990))])), &Spots::new(), &Spots::new(), (1000, 900), true, |_, _| true)["a"], Cell(500, 899));
     }
 
     #[test]
     fn only_the_user_changes_a_place() {
-        // `c` no cabe en nueve filas y se ve en (3, 0).
+        // `c` no cabe en nueve filas y se ve en otra parte.
         let mut home = spots(&[("a", (0, 0)), ("b", (0, 1)), ("c", (0, 9))]);
         let shown = put(&home, &home, (25, 9));
         assert!(!learn(&mut home, &shown, &shown));
@@ -631,11 +678,15 @@ mod tests {
         let mut home = spots(&[(r"C:\Mis cosas\a b.txt", (3, 4))]);
         home.insert("otra".into(), Px(-300, 40));
         let left = Some((70000, [1920, 1080, 0, 28, 1920, 1007, 76, 98, 0]));
-        assert_eq!(parse(&dump(&home, false, left)), (home.clone(), false, left));
-        assert_eq!(parse(&dump(&home, true, None)), (home, true, None));
-        assert!(parse("basura\n1\n\n3 4 suelto").0.is_empty());
+        let mut notes = Notes { home, ..Default::default() };
+        assert!(notes.sit((25, 9), &spots(&[(r"C:\Mis cosas\a b.txt", (1, 1))])));
+        assert!(!notes.sit((25, 9), &notes.seats[&(25, 9)].clone()));
+        assert_eq!(parse(&notes.dump(left)), (notes.clone(), left));
+        notes.free = true;
+        assert_eq!(parse(&notes.dump(None)), (notes, None));
+        assert!(parse("basura\n1\n\n3 4 suelto").0.home.is_empty());
         // Las de versiones viejas: vale la última cuadrícula, y `c` tenía su lugar en la más alta.
         let was = "ultima 25 9\n25 10\n0 0 a\n0 9 c d\n25 9\n5 5 a\n3 0 c d\n17 9\n1 1 a\n";
-        assert_eq!(parse(was).0, spots(&[("a", (5, 5)), ("c d", (0, 9))]));
+        assert_eq!(parse(was).0.home, spots(&[("a", (5, 5)), ("c d", (0, 9))]));
     }
 }

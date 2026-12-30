@@ -1544,6 +1544,8 @@ pub fn run() {
         let mut d = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: hwnd, ..Default::default() };
         SHAppBarMessage(ABM_REMOVE, &mut d);
         shell::restore_taskbar();
+        // Que nadie le hable a una ventana que ya se va: así se sabe que hay que esperar.
+        let _ = DestroyWindow(hwnd);
         // Al actualizarse, los acomoda la versión que llega.
         if !update::leaving() {
             desk::leave();
