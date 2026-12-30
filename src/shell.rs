@@ -901,7 +901,6 @@ pub fn now() -> i64 {
 
 /// Carga de la batería y si está enchufada. Nada en un PC de escritorio.
 pub fn battery() -> Option<(u8, bool)> {
-    if dir().join("cancion.txt").exists() { return Some((84, true)); }
     let mut s = SYSTEM_POWER_STATUS::default();
     unsafe { GetSystemPowerStatus(&mut s) }.ok()?;
     (s.BatteryFlag & 128 == 0 && s.BatteryLifePercent <= 100).then_some((s.BatteryLifePercent, s.ACLineStatus == 1))

@@ -69,8 +69,6 @@ mod widget;
 mod wifi;
 #[cfg(windows)]
 mod wlan;
-#[cfg(windows)]
-mod wlan_real;
 
 fn main() {
     #[cfg(windows)]
