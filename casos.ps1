@@ -119,21 +119,24 @@ param([string]`$f)
 "@
 $xml = { param($t) Set-Content "$env:TEMP\t.xml" $t -Encoding utf8; powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\avisox.ps1" "$env:TEMP\t.xml" 2>&1 | % { & $log "  xml: $_" } }
 
-$np = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications'; New-Item $np -Force -ea 0 | Out-Null; Set-ItemProperty $np ToastEnabled 1 -Type DWord
-$ns = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings'
-& $log "avisos antes: $((Get-ItemProperty $ns -ea 0 | select NOC* | Out-String).Trim() -replace '\s+',' ') | pol $((Get-ItemProperty 'HKLM:\Software\Policies\Microsoft\Windows\Explorer','HKCU:\Software\Policies\Microsoft\Windows\Explorer','HKCU:\Software\Policies\Microsoft\Windows\CurrentVersion\PushNotifications' -ea 0 | Out-String).Trim() -replace '\s+',' ')"
-Get-Service Wpn*,cbdhsvc* | % { & $log "  $($_.Name) $($_.Status)" }
-New-Item "$ns\{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe" -Force -ea 0 | Out-Null
-Set-ItemProperty $ns NOC_GLOBAL_SETTING_TOASTS_ENABLED 1 -Type DWord
-$nt = { [X.N]::Core() | ? { [X.N]::One($_) -match 'ShellExperience.*cloak 0' } | % { [X.N]::One($_) } }
-$card = { if (& $hay 'DockitoAviso') { $r = & $rect 'DockitoAviso'; "tarjeta $($r.L),$($r.T) $($r.Rr-$r.L)x$($r.B-$r.T)" } else { 'sin tarjeta' } }
-$dice = { param($a,$b,$extra='') & $xml "<toast launch=`"hola`"><visual><binding template=`"ToastGeneric`"><text>$a</text><text>$b</text></binding></visual>$extra</toast>" }
 
-
-& $conf "novedades = 0.22.0"; Start-Sleep 2; [T]::Save('c-boletin'); & $conf "novedades = 0.23.0"
-& $dice 'Primero' 'Para despertar al que muestra avisos'; Start-Sleep 8
-& $dice 'Simple' 'y luego botones'; & $dice 'Botones' 'despues' '<actions><action content="Si" arguments="a"/></actions>'; foreach ($t in 1..12) { Start-Sleep -m 1000; & $log "  mezcla $t | $(& $card) | $(& $nt)" }
-& $dice 'Uno' 'primero'; & $dice 'Dos' 'segundo'; foreach ($t in 1..14) { Start-Sleep -m 1000; & $log "  seguidos $t | $(& $card) | $(& $nt)" }
-& $conf "novedades = 0.23.0`navisos = windows"; & $dice 'Normal' 'de Windows'; Start-Sleep -m 1800; & $log "windows | $(& $card) | $(& $nt)"; Start-Sleep 6
-& $conf "novedades = 0.23.0"; foreach ($x in 940,980,1020,900,860) { if (& $hay 'DockitoCalendario') { break }; & $clic $x 1035 900 }
-$cal2 = { param($x,$y) $r = & $rect 'DockitoCalendario'; & $clic ($r.L+$x) ($r.T+$y) 900 }; & $cal2 (30 + 880 - 16 - 30 - 8 - 30 - 8 - 30 - 8 - 60 - 8 - 50) 62; [T]::Save('c-cal'); & $mem 'fin'
+Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);' -Name Z -Namespace X
+foreach ($a in 'Rojo','Verde','Azul') { Set-Content "$env:TEMP\$a.ps1" "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; [Windows.Forms.Application]::EnableVisualStyles(); `$f = New-Object Windows.Forms.Form; `$f.Text='$a'; `$f.StartPosition='Manual'; `$f.BackColor='$(@{Rojo='IndianRed';Verde='SeaGreen';Azul='RoyalBlue'}[$a])'; `$f.Left=$(@{Rojo=500;Verde=700;Azul=560}[$a]); `$f.Top=$(@{Rojo=160;Verde=260;Azul=200}[$a]); `$f.Width=$(@{Rojo=900;Verde=600;Azul=800}[$a]); `$f.Height=560; `$l=New-Object Windows.Forms.Label; `$l.Text='$a'; `$l.Font=New-Object Drawing.Font('Arial',60); `$l.AutoSize=`$true; `$f.Controls.Add(`$l); [Windows.Forms.Application]::Run(`$f)" }
+$exe = @{}; foreach ($a in 'Rojo','Verde','Azul') { $d = "$env:TEMP\w$a"; mkdir $d -Force | Out-Null; Copy-Item "$PSHOME\powershell.exe" "$d\$a.exe" -Force; $exe[$a] = "$d\$a.exe" }
+$abre = { param($a) Start-Process "$($exe[$a])" "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$env:TEMP\$a.ps1`"" }
+$est = { param($t) $o = foreach ($a in 'Rojo','Verde','Azul') { $h = [T]::FindWindow([NullString]::Value, $a); if ($h -eq [IntPtr]::Zero) { "${a}: no"; continue }; $r = New-Object T+R; [T]::GetWindowRect($h, [ref]$r) | Out-Null; "${a}: $(if ([X.Z]::IsIconic($h)) {'aparte'} else {'a la vista'})$(if ([X.Z]::IsZoomed($h)) {' max'}) $($r.L),$($r.T) $($r.Rr-$r.L)x$($r.B-$r.T)$(if ([T]::GetForegroundWindow() -eq $h) {' DELANTE'})" }; & $log "$t | $($o -join ' | ')" }
+& $conf "novedades = 0.24.0`norganizador = no"
+foreach ($a in 'Rojo','Verde','Azul') { & $abre $a; Start-Sleep 5 }; & $est 'sin organizador'; [T]::Save('e-0'); & $mem 'antes'
+$orig = foreach ($a in 'Rojo','Verde','Azul') { $h = [T]::FindWindow([NullString]::Value, $a); $r = New-Object T+R; [T]::GetWindowRect($h, [ref]$r) | Out-Null; "$($r.L),$($r.T)" }
+(Get-Content "$cfg\config.ini") -replace '^organizador = .*','organizador = si' | Set-Content "$cfg\config.ini"
+[T]::Rec('e-entra', 1600, 5, 0.3, [Action]{ }); & $est 'encendido'; [T]::Save('e-1'); & $mem 'encendido'
+[T]::Move(95, 470); Start-Sleep -m 400; [T]::Save('e-hover')
+[T]::Rec('e-cambia', 900, 5, 0.3, [Action]{ [T]::Click() }); Start-Sleep 1; & $est 'clic en la primera'; [T]::Save('e-2')
+& $clic 95 600 1500; & $est 'clic en la segunda'; [T]::Save('e-3')
+$h = [T]::GetForegroundWindow(); [T]::ShowWindow($h, 3) | Out-Null; Start-Sleep 2; & $est 'maximizada'; [T]::Move(960, 500); Start-Sleep 1; [T]::Save('e-4'); [T]::Move(0, 500); Start-Sleep 1; [T]::Save('e-5'); [T]::Move(960, 500); Start-Sleep 1; [T]::Save('e-6')
+[T]::Move(0, 500); Start-Sleep 1; & $clic 95 470 1500; & $est 'otra, desde la raya'; [T]::Save('e-7')
+[System.Windows.Forms.SendKeys]::SendWait('%{TAB}'); Start-Sleep 2; & $est 'alt+tab'; [T]::Save('e-8')
+Stop-Process -Name Rojo; Start-Sleep 2; & $est 'se cerro Rojo'; [T]::Save('e-9')
+(Get-Content "$cfg\config.ini") -replace '^organizador = .*','organizador = no' | Set-Content "$cfg\config.ini"; Start-Sleep 3; & $est 'apagado'; [T]::Save('e-10'); & $log "al principio $($orig -join ' / ')"
+(Get-Content "$cfg\config.ini") -replace '^organizador = .*','organizador = si' | Set-Content "$cfg\config.ini"; Start-Sleep 3; & $est 'encendido otra vez'; & $mem 'fin'
+& $cierra; & $est 'sin Dockito'
