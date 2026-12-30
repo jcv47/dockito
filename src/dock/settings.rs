@@ -163,6 +163,8 @@ pub enum Do {
     Update,
     /// Tema del manual; `None` es la lista.
     Guide(Option<usize>),
+    /// El video de una función: cómo se llama y su título.
+    Watch(String, String),
     Files,
     /// Cierra una app de fondo: ruta y nombre.
     Quit(String, String),
@@ -1178,6 +1180,7 @@ impl App {
             Do::Board(i) => self.toggle_board(i),
             Do::Touch | Do::Side(_) | Do::Uncut => self.fix_cut(act),
             Do::Guide(page) => self.settings.iter_mut().for_each(|s| (s.page, s.scroll) = (page, 0)),
+            Do::Watch(name, title) => _ = std::env::current_exe().and_then(|me| std::process::Command::new(me).args(["--manual", &name, &title]).spawn()),
             Do::Quit(path, name) => {
                 let text = say!("¿Cerrar {name}?\n\nDejará de avisarte, sincronizar o sonar hasta que la vuelvas a abrir. Lo que no hayas guardado en ella se pierde.", "Close {name}?\n\nIt will stop notifying you, syncing or playing until you open it again. Anything you have not saved in it is lost.");
                 let ok = unsafe { MessageBoxW(owner, PCWSTR(wide(&text).as_ptr()), w!("Dockito"), MB_OKCANCEL | MB_ICONQUESTION) };

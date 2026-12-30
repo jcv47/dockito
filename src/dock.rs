@@ -1563,6 +1563,12 @@ pub fn run() {
         match std::env::args().nth(1).as_deref() {
             Some("--finder") => return finder::run(),
             Some("--video") => return cinema::run(std::env::args().nth(2)),
+            Some("--manual") => {
+                if let (Some(name), Some(title)) = (std::env::args().nth(2), std::env::args().nth(3)) {
+                    guide::watch(&name, &title);
+                }
+                return;
+            }
             Some("--escenas") => {
                 let _ = crate::live::shots(&std::env::args().skip(2).collect::<Vec<_>>());
                 return;

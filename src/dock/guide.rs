@@ -6,6 +6,9 @@ use super::{settings::*, *};
 /// En español y en inglés.
 type Both = [&'static str; 2];
 
+/// Dónde están los videos. Si cambian, otra etiqueta: los que ya se bajaron no se vuelven a pedir.
+const CLIPS: &str = "manual-1";
+
 /// Lo que se hace, para qué sirve y a dónde lleva el clic.
 type Row = (Both, Both, Do);
 
@@ -170,9 +173,37 @@ const TOPICS: [Topic; 11] = [
     },
 ];
 
+/// "The dock" y "Click an app": `the-dock-click-an-app`. Así se llama su video, sin importar el orden.
+fn slug(t: &Topic, row: &Row) -> String {
+    let words = format!("{} {}", t.name[1], row.0[1]).to_lowercase();
+    words.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join("-")
+}
+
+/// El video de una función (`--manual nombre título`): se baja la primera vez y se abre en el reproductor.
+pub fn watch(name: &str, title: &str) {
+    // También pone el idioma.
+    let _ = shell::config();
+    let lang = if lang::en() { "en" } else { "es" };
+    let dir = shell::dir().join(CLIPS).join(name);
+    let to = dir.join(format!("{title}.mp4"));
+    if !to.exists() {
+        let part = dir.join("bajando.tmp");
+        let _ = fs::create_dir_all(&dir);
+        let url = format!("https://github.com/{}/releases/download/{CLIPS}/{name}-{lang}.mp4", update::REPO.unwrap_or_default());
+        let got = update::download(&url, &part, 60).is_ok() && fs::read(&part).is_ok_and(|b| b.get(4..8) == Some(b"ftyp")) && fs::rename(&part, &to).is_ok();
+        if !got {
+            let _ = fs::remove_file(part);
+            let text = tr("No se pudo bajar el video. Revisa tu conexión a internet.", "The video could not be downloaded. Check your internet connection.");
+            unsafe { MessageBoxW(None, PCWSTR(wide(text).as_ptr()), w!("Dockito"), MB_ICONINFORMATION) };
+            return;
+        }
+    }
+    cinema::run(Some(to.to_string_lossy().into_owned()));
+}
+
 impl Ui<'_> {
     /// Fila con título y explicación. `left`: espacio para el dibujo de la izquierda.
-    fn tip(&mut self, (what, why, act): &Row, left: f32, tall: f32) {
+    fn tip(&mut self, (what, why, act): &Row, left: f32, tall: f32, clip: Option<String>) {
         let lang = lang::en() as usize;
         let (x, cy) = (SIDE + 40.0 + left, self.y + tall / 2.0);
         if !matches!(act, Do::Nothing) {
@@ -182,7 +213,19 @@ impl Ui<'_> {
             self.text("\u{e76c}", W - 40.0, cy, 1.0, 11.0, 400, self.dim());
         }
         self.text(what[lang], x, cy - tall / 6.0, 0.0, 14.0, 400, self.fg);
-        self.text(why[lang], x, cy + tall / 6.0 + 2.0, 0.0, 11.5, 400, self.dim());
+        let mut end = W - 56.0;
+        if let Some(name) = clip {
+            let hot = self.zone(W - 90.0, self.y, 36.0, tall, Do::Watch(name, what[lang].into()));
+            self.fill(W - 84.0, cy - 12.0, 24.0, 24.0, 12.0, accent(), if hot { 1.0 } else { 0.85 });
+            self.text("\u{e768}", W - 71.5, cy, 0.5, 10.5, 400, 0xffffff);
+            end = W - 94.0;
+        }
+        // Antes más pequeña que encima del botón.
+        let mut size = 11.5;
+        while size > 9.0 && self.mask(why[lang], size, 400).w as f32 > (end - x) * self.s {
+            size -= 0.5;
+        }
+        self.text(why[lang], x, cy + tall / 6.0 + 2.0, 0.0, size, 400, self.dim());
         self.y += tall;
     }
 
@@ -194,7 +237,7 @@ impl Ui<'_> {
             self.card(TOPICS.len());
             for (i, t) in TOPICS.iter().enumerate() {
                 let cy = self.y + ROW / 2.0;
-                self.tip(&(t.name, t.hint, Do::Guide(Some(i))), 40.0, ROW);
+                self.tip(&(t.name, t.hint, Do::Guide(Some(i))), 40.0, ROW, None);
                 self.fill(SIDE + 38.0, cy - 14.0, 28.0, 28.0, 7.0, t.rgb, 1.0);
                 self.text(t.glyph, SIDE + 52.0, cy, 0.5, 14.0, 400, 0xffffff);
             }
@@ -215,7 +258,7 @@ impl Ui<'_> {
         }
         for (i, row) in t.rows.iter().enumerate() {
             let cy = self.y + tall / 2.0;
-            self.tip(row, if n == 0 { 36.0 } else { 0.0 }, tall);
+            self.tip(row, if n == 0 { 36.0 } else { 0.0 }, tall, Some(slug(t, row)));
             if n == 0 {
                 self.badge(i, SIDE + 52.0, cy);
             }
@@ -302,5 +345,20 @@ impl App {
     pub fn open_guide(&mut self, page: Option<usize>) {
         self.open_settings(Some(GUIDE));
         self.settings.iter_mut().for_each(|s| s.page = page);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_clip_has_its_own_name() {
+        let all: Vec<_> = TOPICS.iter().flat_map(|t| t.rows.iter().map(move |r| (slug(t, r), r.0))).collect();
+        assert_eq!(all[4].0, "the-dock-click-an-app");
+        let names: std::collections::HashSet<_> = all.iter().map(|a| &a.0).collect();
+        assert_eq!(names.len(), all.len());
+        // El título es también el nombre del archivo.
+        assert!(all.iter().flat_map(|a| a.1).all(|t| !t.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|'])));
     }
 }
