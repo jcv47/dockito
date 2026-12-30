@@ -122,48 +122,42 @@ $xml = { param($t) Set-Content "$env:TEMP\t.xml" $t -Encoding utf8; powershell -
 
 Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);' -Name Z -Namespace X
 
-Add-Type -Name G -Namespace X -MemberDefinition '
-[StructLayout(LayoutKind.Sequential)] public struct RC { public int l,t,r,b; }
-[StructLayout(LayoutKind.Sequential,Pack=4)] public struct TP { public uint f; public RC d; public RC s; public byte o; public int v; public int c; }
-[StructLayout(LayoutKind.Sequential)] public struct MG { public int a,b,c,d; }
-[DllImport("dwmapi.dll")] static extern int DwmRegisterThumbnail(IntPtr d,IntPtr s,out IntPtr t);
-[DllImport("dwmapi.dll")] static extern int DwmUpdateThumbnailProperties(IntPtr t,ref TP p);
-[DllImport("dwmapi.dll")] static extern int DwmExtendFrameIntoClientArea(IntPtr h,ref MG m);
-[DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr CreateWindowEx(uint x,string c,string t,uint s,int X,int Y,int W,int H,IntPtr p,IntPtr m,IntPtr i,IntPtr l);
-[DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h,uint k,byte a,uint f);
-public static string Go(int x,uint ex,bool glass,IntPtr src){ var h=CreateWindowEx(ex|0x08000088,"Static","p",0x90000000,x,650,220,200,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero);
- if(h==IntPtr.Zero) return "sin ventana "+Marshal.GetLastWin32Error(); if(glass){ var m=new MG{a=-1,b=-1,c=-1,d=-1}; DwmExtendFrameIntoClientArea(h,ref m);} if((ex&0x80000)!=0) SetLayeredWindowAttributes(h,0,255,2);
- IntPtr t; int a=DwmRegisterThumbnail(h,src,out t); var p=new TP{f=0x1d,d=new RC{l=20,t=20,r=170,b=120},o=255,v=1,c=0}; int b=DwmUpdateThumbnailProperties(t,ref p); return h+" "+a.ToString("x")+" "+b.ToString("x"); }'
-foreach ($a in 'Rojo','Verde','Azul') { Set-Content "$env:TEMP\$a.ps1" "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; [Windows.Forms.Application]::EnableVisualStyles(); `$f = New-Object Windows.Forms.Form; `$f.Text='$a'; `$f.StartPosition='Manual'; `$f.BackColor='$(@{Rojo='IndianRed';Verde='SeaGreen';Azul='RoyalBlue'}[$a])'; `$f.Left=$(@{Rojo=500;Verde=700;Azul=560}[$a]); `$f.Top=$(@{Rojo=160;Verde=260;Azul=200}[$a]); `$f.Width=$(@{Rojo=900;Verde=600;Azul=800}[$a]); `$f.Height=560; `$l=New-Object Windows.Forms.Label; `$l.Text='$a'; `$l.Font=New-Object Drawing.Font('Arial',60); `$l.AutoSize=`$true; `$f.Controls.Add(`$l); [Windows.Forms.Application]::Run(`$f)" }
-$exe = @{}; foreach ($a in 'Rojo','Verde','Azul') { $d = "$env:TEMP\w$a"; mkdir $d -Force | Out-Null; Copy-Item "$PSHOME\powershell.exe" "$d\$a.exe" -Force; $exe[$a] = "$d\$a.exe" }
-$abre = { param($a) Start-Process "$($exe[$a])" "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$env:TEMP\$a.ps1`"" }
-$est = { param($t) $o = foreach ($a in 'Rojo','Verde','Azul') { $h = [T]::FindWindow([NullString]::Value, $a); if ($h -eq [IntPtr]::Zero) { "${a}: no"; continue }; $r = New-Object T+R; [T]::GetWindowRect($h, [ref]$r) | Out-Null; "${a}: $(if ([X.Z]::IsIconic($h)) {'aparte'} else {'a la vista'})$(if ([X.Z]::IsZoomed($h)) {' max'}) $($r.L),$($r.T) $($r.Rr-$r.L)x$($r.B-$r.T)$(if ([T]::GetForegroundWindow() -eq $h) {' DELANTE'})" }; & $log "$t | $($o -join ' | ')" }
-& $conf "novedades = 0.24.0`norganizador = no"
-foreach ($a in 'Rojo','Verde','Azul') { & $abre $a; Start-Sleep 3 }; & $est 'sin organizador'; [T]::Save('e-0'); & $mem 'antes'
-$orig = foreach ($a in 'Rojo','Verde','Azul') { $h = [T]::FindWindow([NullString]::Value, $a); $r = New-Object T+R; [T]::GetWindowRect($h, [ref]$r) | Out-Null; "$($r.L),$($r.T)" }
-(Get-Content "$cfg\config.ini") -replace '^organizador = .*','organizador = si' | Set-Content "$cfg\config.ini"
-[T]::Rec('e-entra', 1600, 5, 0.3, [Action]{ }); & $est 'encendido'; [T]::Save('e-1'); & $mem 'encendido'
-[T]::Move(95, 470); Start-Sleep -m 400; [T]::Save('e-hover')
-$reg = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons'
-[T]::Rec('e-cambia', 900, 5, 0.3, [Action]{ [T]::Click() }); Start-Sleep 1; & $est 'clic en la primera'; [T]::Save('e-2')
-& $clic 95 600 1500; & $est 'clic en la segunda'; [T]::Save('e-3')
-$h = [T]::GetForegroundWindow(); [T]::ShowWindow($h, 3) | Out-Null; Start-Sleep 2; & $est 'maximizada'; [T]::Move(960, 500); Start-Sleep 1; [T]::Save('e-4'); [T]::Move(0, 500); Start-Sleep 1; [T]::Save('e-5'); [T]::Move(960, 500); Start-Sleep 1; [T]::Save('e-6')
-[T]::Move(0, 500); Start-Sleep 1; & $clic 95 470 1500; & $est 'otra, desde la raya'; [T]::Save('e-7')
-[System.Windows.Forms.SendKeys]::SendWait('%{TAB}'); Start-Sleep 2; & $est 'alt+tab'; [T]::Save('e-8')
-Stop-Process -Name Rojo; Start-Sleep 2; & $est 'se cerro Rojo'; [T]::Save('e-9')
-(Get-Content "$cfg\config.ini") -replace '^organizador = .*','organizador = no' | Set-Content "$cfg\config.ini"; Start-Sleep 3; & $est 'apagado'; [T]::Save('e-10'); & $log "al principio $($orig -join ' / ')"
-(Get-Content "$cfg\config.ini") -replace '^organizador = .*','organizador = si' | Set-Content "$cfg\config.ini"; Start-Sleep 3; & $est 'encendido otra vez'; & $mem 'fin'
-[void][T]::PostMessage([T]::FindWindow('Dockito', [NullString]::Value), 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 3; & $est 'sin Dockito'; $p.Refresh(); & $log "salio $($p.HasExited)"
-# Carpetas: elegir el color pide el permiso ahi mismo.
-$vive = { param($t) $p.Refresh(); & $log "$t | salio $($p.HasExited) codigo $($p.ExitCode) ventana $([T]::FindWindow('Dockito',[NullString]::Value)) barra $([T]::FindWindow('DockitoBarra',[NullString]::Value)) procesos $((Get-CimInstance Win32_Process -Filter "Name='dockito.exe'" | % { "$($_.ProcessId) $($_.CommandLine)" }) -join ' ; ') error $(Get-Content "$cfg\error.txt" -ea 0)" }
-& $vive 'recien cerrado'
-foreach ($n in 1..3) { $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 3; & $vive "abierto $n"; if ($n -lt 3) { [void][T]::PostMessage([T]::FindWindow('Dockito', [NullString]::Value), 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 3; & $vive "cerrado $n" } }
-[T]::Save('c-0')
-& $clic 1570 13 1500; & $log "ajustes: $(& $win)"; & $at 55 57 800; & $at 100 565 1200; [T]::Save('c-1')
-$ic = { (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons' -ea 0).'3' }
-& $log "antes: $(& $ic)"
-& $at 500 265 1500; [T]::Save('c-2'); & $log "pregunta: $([T]::FindWindow('#32770','Dockito'))"
-& $k '{ESC}' 1200; & $log "dijo que no: $(& $ic)"; [T]::Save('c-3')
-& $at 590 265 1500; & $k '{ENTER}' 3500; & $log "dijo que si: $(& $ic)"; [T]::Save('c-4')
-& $at 675 265 1500; & $log "otro color, sin preguntar: $([T]::FindWindow('#32770','Dockito'))"
-& $at 412 265 3500; & $log "de vuelta a Windows: $(& $ic)"; [T]::Save('c-5')
+
+Add-Type -Namespace X -Name W -MemberDefinition '[DllImport("shell32.dll")] public static extern int DragQueryFile(IntPtr h,uint i,System.Text.StringBuilder b,int n);
+[DllImport("kernel32.dll")] static extern IntPtr GlobalAlloc(uint f,UIntPtr n); [DllImport("kernel32.dll")] static extern IntPtr GlobalLock(IntPtr h); [DllImport("kernel32.dll")] static extern bool GlobalUnlock(IntPtr h); [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
+[DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p,IntPtr a,string c,string t);
+[StructLayout(LayoutKind.Sequential)] public struct R { public int L,T,Ri,B; } [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out R r);
+public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"DockitoBarra",null))!=IntPtr.Zero){ R r; GetWindowRect(h,out r); if(r.Ri-r.L<900) return h; } return h; }
+public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
+$tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
+& $conf "novedades = 0.25.0"
+$script:ty = 112; [T]::Move(960, 10); Start-Sleep 1; [T]::Save('n-0')
+Set-Clipboard 'primera cosa copiada'; Start-Sleep -m 400; Set-Clipboard "https://github.com/jcv47/dockito"; Start-Sleep -m 400; Set-Clipboard "tres`r`nlineas   de texto"; Start-Sleep -m 400
+# Privado: como lo marca un gestor de contrasenas.
+$d = New-Object Windows.Forms.DataObject; $d.SetText('SECRETO123'); $d.SetData('ExcludeClipboardContentFromMonitorProcessing', (New-Object IO.MemoryStream(,[byte[]](1,0,0,0)))); [Windows.Forms.Clipboard]::SetDataObject($d, $true); Start-Sleep -m 500
+& $tab2 1; $script:ty = 258; [T]::Move(960, 120); Start-Sleep -m 500; [T]::Save('n-1')
+& $clic 900 143 500; & $log "tras tocar la tercera: $(Get-Clipboard -Raw)"; [T]::Save('n-1b')
+# Bandeja
+'hola' | Set-Content "$env:TEMP\carta.txt"; Copy-Item "$env:WINDIR\Web\Wallpaper\Windows\img0.jpg" "$env:TEMP\foto.jpg" -ea 0
+[X.W]::Suelta([X.W]::Isla(), @("$env:TEMP\carta.txt","$env:TEMP\foto.jpg","C:\Windows")); Start-Sleep 1; [T]::Move(960, 150); Start-Sleep 1; & $tab2 2; [T]::Move(815, 90); Start-Sleep -m 600; [T]::Save('n-2')
+& $log "bandeja: $((Get-Content "$cfg\bandeja.txt" -ea 0) -join ' ; ')"
+# Arrastrar a una ventana que recibe archivos
+Set-Content "$env:TEMP\recibe.ps1" "Add-Type -AssemblyName System.Windows.Forms; `$f=New-Object Windows.Forms.Form; `$f.Text='Recibe'; `$f.StartPosition='Manual'; `$f.Left=600; `$f.Top=500; `$f.Width=500; `$f.Height=300; `$f.AllowDrop=`$true; `$f.Add_DragEnter({ `$_.Effect='Copy' }); `$f.Add_DragDrop({ (`$_.Data.GetData('FileDrop')) -join ' ; ' | Set-Content '$env:TEMP\recibido.txt' }); [Windows.Forms.Application]::Run(`$f)"
+Start-Process powershell "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$env:TEMP\recibe.ps1`""; Start-Sleep 4
+$lleva = { param($x, $y) [T]::Move(960, 10); Start-Sleep 1; [T]::Move($x, $y); Start-Sleep -m 400; [X.M]::Boton(2); Start-Sleep -m 200; foreach ($s in 1..20) { [T]::Move([int]($x + (850 - $x) * $s / 20), [int]($y + (650 - $y) * $s / 20)); Start-Sleep -m 40 }; Start-Sleep -m 300; [X.M]::Boton(4); Start-Sleep 1; & $log "recibio: $(Get-Content "$env:TEMP\recibido.txt" -ea 0)"; Remove-Item "$env:TEMP\recibido.txt" -ea 0 }
+Add-Type -Namespace X -Name M -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void Boton(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); }'
+& $lleva 815 90; & $lleva 1040 31; & $log "siguen: $(Test-Path "$env:TEMP\carta.txt")"; & $mem 'bandeja'
+# Notas
+[T]::Move(960, 10); Start-Sleep 1; & $tab2 3; & $clic 960 31 600; & $k 'comprar pan y leche{ENTER}' 400; & $k 'idea para el video{ENTER}' 400; & $k 'a medio escri' 400; [T]::Save('n-3'); [T]::Move(400, 700); Start-Sleep 1; [T]::Save('n-3b')
+& $clic 850 650 800; [T]::Save('n-3c'); & $log "notas: $((Get-Content "$cfg\notas.txt" -Encoding utf8 -ea 0) -join ' ; ')"
+# Recordatorios
+[T]::Move(960, 10); Start-Sleep 1; & $tab2 5; & $clic 960 31 600; & $k 'sin fecha{ENTER}' 500; [T]::Save('n-4'); & $k '^a' 200; & $k 'llamar a casa ma{~}ana a las 9{ENTER}' 100; & $k '^a{DEL}' 200; & $k 'call home tomorrow at 9{ENTER}' 400; & $k 'en 1 minuto probar{ENTER}' 500; [T]::Save('n-5'); & $k '{ESC}' 500
+& $log "recordatorios: $((Get-Content "$cfg\recordatorios.txt" -Encoding utf8 -ea 0) -join ' ; ')"
+# Temporizador
+[T]::Move(960, 10); Start-Sleep 1; & $tab2 4; & $clic 990 84 1200; [T]::Save('n-6'); [T]::Move(400, 700); Start-Sleep 1; [T]::Save('n-7')
+[T]::Move(960, 10); Start-Sleep 1; & $clic 1000 176 1500; [T]::Save('n-8'); & $clic 1000 176 500; [T]::Move(400, 700)
+[T]::Rec('n-abre', 900, 5, 0.3, [Action]{ [T]::Move(960, 10) })
+[T]::Move(400, 700); Start-Sleep 62; [T]::Save('n-9'); & $log "quedan: $((Get-Content "$cfg\recordatorios.txt" -Encoding utf8 -ea 0) -join ' ; ')"; & $mem 'fin'; $p.Refresh(); & $log "salio $($p.HasExited) $(Get-Content "$cfg\error.txt" -ea 0)"
+# Cerrar y abrir enseguida, varias veces.
+foreach ($n in 1..4) { [void][T]::PostMessage([T]::FindWindow('Dockito', [NullString]::Value), 0x10, [IntPtr]::Zero, [IntPtr]::Zero); if ($n % 2) { $p.WaitForExit(9000) | Out-Null }; $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 4; $p.Refresh(); & $log "reabre $n | salio $($p.HasExited) ventana $([T]::FindWindow('Dockito',[NullString]::Value))" }
+& $clic 1570 13 1500; & $tab 10; [T]::Save('g-1')
