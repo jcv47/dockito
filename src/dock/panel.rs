@@ -287,8 +287,7 @@ impl App {
             }
             Do::Sound => self.open_panel(true),
             Do::Output(i) => {
-                let id = p.quick.state().outputs.as_ref().and_then(|o| Some(o.get(i)?.id.clone()));
-                id.into_iter().for_each(|id| p.quick.send(Cmd::Output(id)));
+                p.quick.pick(i);
             }
             Do::Dismiss(id) => p.quick.send(Cmd::Dismiss(id)),
             Do::Clear => p.quick.send(Cmd::Clear),
@@ -310,8 +309,7 @@ impl App {
             }
             Do::Tab(tab) => {
                 self.panel = None;
-                self.open_settings();
-                self.show_tab(tab);
+                self.open_settings(Some(tab));
             }
             Do::Tile(i) => self.tile(i),
             _ => {}

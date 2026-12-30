@@ -1,7 +1,7 @@
 //! Ventana de ajustes. Se dibuja entera en cada cambio: al dibujar un control
 //! se anota su zona, y el mouse y el teclado actúan sobre esas zonas.
 
-use super::{liquid::Liquid, *};
+use super::{control::{self, PC, Pc, SECTIONS}, liquid::Liquid, *};
 use crate::config::TILES;
 use windows::Win32::{Graphics::Dwm::DwmExtendFrameIntoClientArea, UI::Controls::MARGINS};
 
@@ -18,7 +18,7 @@ pub const APPS: usize = 6;
 pub const BACK: usize = 7;
 pub const UPDATES: usize = 8;
 pub const GUIDE: usize = 9;
-const TABS: [([&str; 2], &str, u32); 10] = [
+pub const TABS: [([&str; 2], &str, u32); 10] = [
     (["Apariencia", "Appearance"], "\u{e790}", 0x0a84ff),
     (["Liquid glass", "Liquid Glass"], "\u{eb42}", 0x64d2ff),
     (["Menú Inicio", "Start Menu"], "\u{e71d}", 0x5e5ce6),
@@ -70,6 +70,8 @@ pub enum Do {
     Note(usize),
     Dismiss(u32),
     Clear,
+    /// Elige una imagen para el fondo de escritorio.
+    Wallpaper,
     /// Botones de la ventana de archivos.
     Finder(super::finder::Cmd),
     Tab(usize),
@@ -112,8 +114,11 @@ pub struct Settings {
     bmp: HBITMAP,
     px: *mut u32,
     size: (i32, i32),
-    tab: usize,
+    pub tab: usize,
     scroll: usize,
+    /// Lo escrito en la búsqueda de "Mi PC".
+    text: String,
+    pub pc: Option<Pc>,
     pub page: Option<usize>,
     back: Vec<Back>,
     /// Cuándo se miraron por última vez las apps de fondo.
@@ -134,6 +139,11 @@ impl Settings {
     /// Si está a la vista la lista de apps de fondo, que cambia sola.
     pub fn watching(&self) -> bool {
         self.tab == BACK && !unsafe { IsIconic(self.hwnd) }.as_bool()
+    }
+
+    fn show(&mut self, tab: usize) {
+        (self.tab, self.scroll, self.page, self.dirty) = (tab, 0, None, true);
+        self.text.clear();
     }
 }
 
@@ -209,7 +219,7 @@ impl Ui<'_> {
     }
 
     /// Fondo de una tarjeta de ese alto.
-    fn sheet(&mut self, h: f32) {
+    pub fn sheet(&mut self, h: f32) {
         self.fill(SIDE + 24.0, self.y, W - SIDE - 48.0, h, 14.0, self.card, self.veil);
         if self.veil < 1.0 {
             self.ring(SIDE + 24.0, self.y, W - SIDE - 48.0, h, 14.0, 0xffffff, 0.16, 1.0);
@@ -224,14 +234,14 @@ impl Ui<'_> {
     }
 
     /// Nombre de la fila; devuelve su centro vertical y avanza.
-    fn row(&mut self, label: &str) -> f32 {
+    pub fn row(&mut self, label: &str) -> f32 {
         let cy = self.y + ROW / 2.0;
         self.text(label, SIDE + 40.0, cy, 0.0, 14.0, 400, self.fg);
         self.y += ROW;
         cy
     }
 
-    fn switch(&mut self, label: &str, hint: &str, on: bool, act: Do) {
+    pub fn switch(&mut self, label: &str, hint: &str, on: bool, act: Do) {
         let cy = self.y + ROW / 2.0;
         if hint.is_empty() {
             self.row(label);
@@ -252,9 +262,12 @@ impl Ui<'_> {
         self.switch(label, hint, on, Do::Flip(key));
     }
 
-    fn slider(&mut self, label: &str, key: &'static str, (min, max, step): (f32, f32, f32), show: fn(f32) -> String) {
+    fn slider(&mut self, label: &str, key: &'static str, range: (f32, f32, f32), show: fn(f32) -> String) {
+        self.track(label, self.cfg.get(key).parse().unwrap_or(range.0), key, range, show);
+    }
+
+    pub fn track(&mut self, label: &str, v: f32, key: &'static str, (min, max, step): (f32, f32, f32), show: fn(f32) -> String) {
         let cy = self.row(label);
-        let v: f32 = self.cfg.get(key).parse().unwrap_or(min);
         let (x, w) = (W - 330.0, 220.0);
         self.zone(x, cy - 14.0, w, 28.0, Do::Slide(key, min, max, step));
         let at = ((v - min) / (max - min)).clamp(0.0, 1.0) * (w - 18.0);
@@ -300,7 +313,7 @@ impl Ui<'_> {
         }
     }
 
-    fn sidebar(&mut self, tab: usize) {
+    fn sidebar(&mut self, tab: usize, text: &str) {
         self.fill(0.0, 0.0, SIDE, H, 0.0, self.fg, 0.05);
         for (i, (rgb, act)) in [(0xff5f57, Do::Close), (0xfebc2e, Do::Minimize)].into_iter().enumerate() {
             let x = 20.0 + i as f32 * 20.0;
@@ -310,17 +323,41 @@ impl Ui<'_> {
                 self.text(["\u{e8bb}", "\u{e921}"][i], x + 6.0, 24.0, 0.5, 7.0, 400, 0x3a2a10);
             }
         }
-        for (i, (name, glyph, rgb)) in TABS.into_iter().enumerate() {
-            let y = 46.0 + i as f32 * 40.0;
-            let hot = self.zone(12.0, y, SIDE - 24.0, 36.0, Do::Tab(i));
-            if i == tab || hot {
-                self.fill(12.0, y, SIDE - 24.0, 36.0, 11.0, if i == tab { accent() } else { self.fg }, if i == tab { 1.0 } else { 0.08 });
+        let mine = tab >= PC;
+        self.fill(12.0, 42.0, SIDE - 24.0, 28.0, 14.0, self.fg, 0.1);
+        for (i, (name, to)) in [(tr("Mi PC", "My PC"), PC), ("Dockito", 0)].into_iter().enumerate() {
+            let (x, w) = (12.0 + i as f32 * (SIDE - 24.0) / 2.0, (SIDE - 24.0) / 2.0);
+            self.zone(x, 42.0, w, 28.0, Do::Tab(to));
+            let on = mine == (to == PC);
+            if on {
+                self.fill(x + 2.0, 44.0, w - 4.0, 24.0, 12.0, accent(), 1.0);
             }
-            self.fill(22.0, y + 7.0, 22.0, 22.0, 6.5, if i == tab { 0xffffff } else { rgb }, if i == tab { 0.25 } else { 1.0 });
-            self.text(glyph, 33.0, y + 18.0, 0.5, 12.5, 400, 0xffffff);
-            self.text(name[lang::en() as usize], 54.0, y + 18.0, 0.0, 14.0, 400, if i == tab { 0xffffff } else { self.fg });
+            self.text(name, x + w / 2.0, 56.0, 0.5, 12.5, 400, if on { 0xffffff } else { self.fg });
         }
-        self.button(tr("Restablecer ajustes", "Reset Settings"), 20.0, H - 34.0, SIDE - 40.0, self.fg, Do::Reset);
+        if mine {
+            // Se escribe sin hacer clic en ninguna parte.
+            self.fill(12.0, 78.0, SIDE - 24.0, 28.0, 9.0, self.fg, 0.1);
+            self.text("\u{e721}", 27.0, 92.0, 0.5, 11.5, 400, self.dim());
+            let (t, rgb) = if text.is_empty() { (tr("Escribe para buscar", "Type to search").into(), self.dim()) } else { (format!("{text}|"), self.fg) };
+            // Si no cabe, se ve el final.
+            let n = t.chars().count();
+            self.text(&t.chars().skip(n.saturating_sub(20)).collect::<String>(), 40.0, 92.0, 0.0, 12.5, 400, rgb);
+        }
+        let (list, first, top, step) = if mine { (&SECTIONS[..], PC, 114.0, 35.5) } else { (&TABS[..], 0, 84.0, 40.0) };
+        let tab = if mine && !text.trim().is_empty() { usize::MAX } else { tab };
+        for (i, &(name, glyph, rgb)) in list.iter().enumerate() {
+            let (i, y) = (i + first, top + i as f32 * step);
+            let hot = self.zone(12.0, y, SIDE - 24.0, 34.0, Do::Tab(i));
+            if i == tab || hot {
+                self.fill(12.0, y, SIDE - 24.0, 34.0, 11.0, if i == tab { accent() } else { self.fg }, if i == tab { 1.0 } else { 0.08 });
+            }
+            self.fill(22.0, y + 6.0, 22.0, 22.0, 6.5, if i == tab { 0xffffff } else { rgb }, if i == tab { 0.25 } else { 1.0 });
+            self.text(glyph, 33.0, y + 17.0, 0.5, 12.5, 400, 0xffffff);
+            self.text(name[lang::en() as usize], 54.0, y + 17.0, 0.0, 14.0, 400, if i == tab { 0xffffff } else { self.fg });
+        }
+        if !mine {
+            self.button(tr("Restablecer ajustes", "Reset Settings"), 20.0, H - 34.0, SIDE - 40.0, self.fg, Do::Reset);
+        }
     }
 
     /// Fila de colores, el botón para elegir otro y, si `auto`, el automático.
@@ -368,13 +405,19 @@ impl Ui<'_> {
         self.segments(tr("Idioma", "Language"), "idioma", &[(tr("Automático", "Automatic"), "auto"), ("Español", "es"), ("English", "en")]);
     }
 
+    /// El fondo de escritorio en pequeño.
+    pub fn view(&mut self, raw: &Photo, lens: Lens, x: f32, y: f32, w: f32, h: f32) -> Photo {
+        let r = self.px(x, y, w, h);
+        let photo = raw.fit(r);
+        self.c.glass(r, &photo, (0.0, 0.0), &Lens { opacity: 0.0, bend: 0.0, shine: 0.0, radius: 14.0 * self.s, air: 0.0, ..lens });
+        photo
+    }
+
     /// El cristal elegido, sobre el fondo de escritorio y en tamaño real.
     fn sample(&mut self, raw: &Photo, lens: Lens) {
         let (x, y, w, h) = (SIDE + 24.0, self.y, W - SIDE - 48.0, 124.0);
-        let (r, s) = (self.px(x, y, w, h), self.s);
-        let photo = raw.fit(r);
-        self.c.glass(r, &photo, (0.0, 0.0), &Lens { opacity: 0.0, bend: 0.0, shine: 0.0, radius: 14.0 * s, air: 0.0, ..lens });
-        let soft = photo.blurred(self.cfg.glass[0] * s);
+        let s = self.s;
+        let soft = self.view(raw, lens, x, y, w, h).blurred(self.cfg.glass[0] * s);
         let (fg, dim) = (self.fg, ink(lens.tint));
         self.fg = dim;
         for (i, (x, w)) in [(x + 60.0, 250.0), (x + 330.0, 122.0)].into_iter().enumerate() {
@@ -497,10 +540,11 @@ impl Ui<'_> {
 
     fn elements(&mut self) {
         self.title(tr("Elementos", "Items"));
-        self.card(10);
+        self.card(11);
         self.top_bar();
         self.flag(tr("Buscar con Alt + Espacio", "Search with Alt + Space"), tr("Abre la búsqueda desde cualquier app, sin usar la lupa.", "Opens the search from any app, without the magnifying glass."), "atajo_buscar");
         self.flag(tr("Cambiar de app como en Mac", "Switch apps like on a Mac"), tr("Alt + Tab muestra una fila con el icono de cada app.", "Alt + Tab shows a row with the icon of each app."), "cambiar_apps");
+        self.flag(tr("Configuración propia", "Own Settings"), tr("Mi PC, en esta ventana, se abre en vez de la de Windows.", "My PC, in this window, opens instead of the Windows one."), "configuracion");
         self.flag("Finder", tr("Las carpetas se abren en una ventana estilo macOS.", "Folders open in a macOS-style window."), "finder");
         self.flag(tr("Vista previa con Espacio", "Preview with Space"), tr("Muestra el archivo elegido sin abrirlo, también en el escritorio.", "Shows the selected file without opening it, on the desktop too."), "vista_previa");
         self.flag(tr("Botón de inicio", "Start button"), tr("Abre el menú Inicio.", "Opens the Start menu."), "inicio");
@@ -609,24 +653,21 @@ impl Ui<'_> {
 }
 
 impl App {
-    pub fn open_settings(&mut self) {
+    /// Sin `tab`, la pestaña de Dockito en la que se quedó.
+    pub fn open_settings(&mut self, tab: Option<usize>) {
         if self.settings.is_none() {
-            self.settings = self.create_settings().ok();
+            self.settings = self.create_settings(tab.unwrap_or(0)).ok();
             self.refresh();
+        }
+        if let Some(s) = &mut self.settings {
+            s.show(tab.unwrap_or(if s.tab < PC { s.tab } else { 0 }));
         }
         if let Some(s) = &self.settings {
             shell::focus(s.hwnd);
         }
     }
 
-    pub fn show_tab(&mut self, tab: usize) {
-        if let Some(s) = &mut self.settings {
-            s.tab = tab;
-            s.dirty = true;
-        }
-    }
-
-    fn create_settings(&self) -> Result<Settings> {
+    fn create_settings(&self, tab: usize) -> Result<Settings> {
         unsafe {
             let inst = GetModuleHandleW(None)?;
             // El icono 1 lo incrusta build.rs.
@@ -650,10 +691,11 @@ impl App {
             // Que Windows vuelva a medir el marco, ahora sin título.
             SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)?;
             let mut s = Settings {
-                hwnd, dirty: true, s, dc, bmp, px, size: (w, h), tab: 0, scroll: 0, page: None, back: vec![], looked: None, zones: vec![], mouse: (-1.0, -1.0),
+                hwnd, dirty: true, s, dc, bmp, px, size: (w, h), tab, scroll: 0, text: String::new(), pc: None, page: None, back: vec![], looked: None, zones: vec![], mouse: (-1.0, -1.0),
                 press: None, focus: None, texts: HashMap::new(), liquid: self.wallpaper(), grab: None,
             };
             // Pintada antes de mostrarse: nunca aparece vacía.
+            self.stock(&mut s);
             self.paint(&mut s, vec![]);
             let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
             Ok(s)
@@ -677,8 +719,13 @@ impl App {
         if s.watching() && s.looked.is_none_or(|t| t.elapsed() > Duration::from_millis(900)) {
             self.look_back(&mut s);
         }
-        let total = if s.tab == BACK { s.back.len() } else { self.cfg.pins.len() };
-        s.scroll = s.scroll.min(total.saturating_sub(VISIBLE));
+        self.stock(&mut s);
+        let total = match (&s.pc, s.tab) {
+            (Some(p), _) => p.quick.state().outputs.as_ref().map_or(0, Vec::len),
+            (_, BACK) => s.back.len(),
+            _ => self.cfg.pins.len(),
+        };
+        s.scroll = s.scroll.min(total.saturating_sub(if s.pc.is_some() { control::OUTPUTS } else { VISIBLE }));
         let mut rows = vec![];
         if s.tab == APPS {
             // Los fijados están en `items` en el mismo orden que en la configuración.
@@ -730,8 +777,9 @@ impl App {
             let edge = Lens { radius: 0.0, air: 0.0, ..lens };
             s.liquid.draw(&mut ui.c, POINT { x: r.left, y: r.top }, vec![Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 }], self.cfg.glass[0].max(12.0) * s.s, edge);
         }
-        ui.sidebar(s.tab);
+        ui.sidebar(s.tab, &s.text);
         match s.tab {
+            PC.. => s.pc.iter().for_each(|p| ui.control(s.tab, s.scroll, p, &s.text, &s.liquid.raw, lens)),
             0 => ui.appearance(),
             1 => ui.glass(&s.liquid.raw, lens),
             START => ui.start(),
@@ -755,6 +803,9 @@ impl App {
 
     pub fn settings_event(&mut self, msg: u32, wp: WPARAM, lp: LPARAM) {
         let Some(s) = &mut self.settings else { return };
+        if msg == WM_QUICK && unsafe { IsIconic(s.hwnd) }.as_bool() {
+            return;
+        }
         s.dirty = true;
         let at = |s: &Settings| s.zones.iter().rposition(|(r, _)| inside(r, s.mouse));
         match msg {
@@ -805,6 +856,14 @@ impl App {
                 self.end_slide();
             }
             WM_MOUSEWHEEL => s.scroll = if (wp.0 >> 16) as i16 > 0 { s.scroll.saturating_sub(1) } else { s.scroll + 1 },
+            WM_CHAR if s.tab >= PC => match char::from_u32(wp.0 as u32) {
+                Some('\u{8}') => _ = s.text.pop(),
+                Some(c) if !c.is_control() && s.text.len() < 60 && !(c == ' ' && s.text.is_empty()) => {
+                    s.text.push(c);
+                    s.focus = None;
+                }
+                _ => {}
+            },
             WM_KEYDOWN if !s.zones.is_empty() => self.settings_key(VIRTUAL_KEY(wp.0 as u16)),
             _ => {}
         }
@@ -823,18 +882,21 @@ impl App {
                     Some(f) => (f + 1) % n,
                 });
             }
+            VK_ESCAPE if !s.text.is_empty() => s.text.clear(),
             VK_ESCAPE => self.settings_event(WM_CLOSE, WPARAM(0), LPARAM(0)),
             VK_UP => s.scroll = s.scroll.saturating_sub(1),
             VK_DOWN => s.scroll += 1,
             VK_LEFT | VK_RIGHT => {
                 if let Some(Do::Slide(k, min, max, step)) = current {
-                    let v: f32 = self.cfg.get(k).parse().unwrap_or(min);
-                    let v = if key == VK_LEFT { v - step } else { v + step };
-                    self.act(Act::Set(k, tidy(v.clamp(min, max))));
+                    let own = k.starts_with("pc_");
+                    let v = if own { self.pc_get(k) } else { self.cfg.get(k).parse().unwrap_or(min) };
+                    let v = (if key == VK_LEFT { v - step } else { v + step }).clamp(min, max);
+                    if own { self.pc_set(k, v) } else { self.act(Act::Set(k, tidy(v))) }
                 }
             }
             VK_SPACE | VK_RETURN => {
-                if let Some(act) = current {
+                let first = (key == VK_RETURN && !s.text.is_empty()).then(|| control::results(&s.text).into_iter().next().map(|h| h.4)).flatten();
+                if let Some(act) = current.or(first) {
                     self.run(act);
                 }
             }
@@ -850,12 +912,18 @@ impl App {
         let knob = 18.0 * s.s;
         let t = ((s.mouse.0 - r.x - knob / 2.0) / (r.w - knob)).clamp(0.0, 1.0);
         let v = min + ((max - min) * t / step).round() * step;
+        if key.starts_with("pc_") {
+            if (self.pc_get(key) - v).abs() > step / 2.0 {
+                self.pc_set(key, v);
+            }
+            return;
+        }
         self.cfg.set(key, &tidy(v));
         self.relayout();
     }
 
     fn end_slide(&mut self) {
-        if self.sliding.take().is_some() {
+        if self.sliding.take().is_some_and(|k| !k.starts_with("pc_")) {
             self.save_config();
             self.apply();
         }
@@ -877,11 +945,7 @@ impl App {
                 self.act(Act::Set("panel_botones", on.join(",")));
             }
             Do::Tab(i) => {
-                if let Some(s) = &mut self.settings {
-                    s.tab = i;
-                    s.scroll = 0;
-                    s.page = None;
-                }
+                self.settings.iter_mut().for_each(|s| s.show(i));
             }
             Do::Guide(page) => self.settings.iter_mut().for_each(|s| s.page = page),
             Do::Quit(path, name) => {
@@ -899,6 +963,19 @@ impl App {
             Do::Files => {
                 if !(self.cfg.finder && finder::spawn(&[])) {
                     shell::open("explorer.exe", "");
+                }
+            }
+            Do::Flip(key) if key.starts_with("pc_") => self.pc_set(key, 1.0 - self.pc_get(key)),
+            Do::Open(page) => self.open_place(page),
+            Do::Output(i) => {
+                let quick = self.settings.as_ref().and_then(|s| Some(&s.pc.as_ref()?.quick));
+                quick.iter().for_each(|q| q.pick(i));
+            }
+            Do::Wallpaper => {
+                if let Some(f) = shell::pick_file(owner, true) {
+                    crate::pc::set_wallpaper(&f);
+                    self.settings_photo();
+                    self.touch_top();
                 }
             }
             Do::Flip(key) => {
@@ -964,7 +1041,7 @@ fn megas(bytes: u64) -> String {
     if mb < 1000.0 { format!("{mb:.0} MB") } else { crate::lang::decimals(format!("{:.1} GB", mb / 1024.0)) }
 }
 
-fn percent(v: f32) -> String {
+pub fn percent(v: f32) -> String {
     say!("{:.0} %", "{:.0}%", v * 100.0)
 }
 

@@ -19,6 +19,7 @@ const SAME: usize = 4;
 const CANCEL: usize = 5;
 pub const START: usize = 6;
 pub const LOOK: usize = 7;
+const CONTROL: usize = 8;
 
 /// Windows no cede Alt + Tab como atajo normal: hay que tomar la tecla antes de
 /// que le llegue. Va en su propio hilo, que duerme: así escribir nunca espera
@@ -33,6 +34,7 @@ static OPEN: AtomicBool = AtomicBool::new(false);
 static TABS: AtomicBool = AtomicBool::new(false);
 static WIN: AtomicBool = AtomicBool::new(false);
 static LOOKS: AtomicBool = AtomicBool::new(false);
+static WIN_I: AtomicBool = AtomicBool::new(false);
 /// Cuándo se escribió la última letra.
 static WROTE: AtomicU32 = AtomicU32::new(0);
 /// Espacio sigue pulsado: repetirse no cuenta.
@@ -90,6 +92,13 @@ unsafe extern "system" fn pressed(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT 
                 }
             }
         }
+        if code >= 0 && down && WIN_I.load(Relaxed) && k.vkCode == VK_I.0 as u32 {
+            let held = |keys: &[VIRTUAL_KEY]| keys.iter().any(|k| GetAsyncKeyState(k.0 as i32) < 0);
+            if held(&[VK_LWIN, VK_RWIN]) && !held(&[VK_CONTROL, VK_MENU, VK_SHIFT]) {
+                let _ = PostMessageW(Some(HWND(DOCK.load(Relaxed) as *mut _)), WM_HOTKEY, WPARAM(CONTROL), LPARAM(0));
+                return LRESULT(1);
+            }
+        }
         let held = code >= 0 && k.vkCode == VK_SPACE.0 as u32 && SPACE.swap(down, Relaxed);
         if code >= 0 && down && !held && LOOKS.load(Relaxed) {
             if (VK_0.0 as u32..=VK_Z.0 as u32).contains(&k.vkCode) {
@@ -145,10 +154,12 @@ impl App {
     pub fn hotkeys(&mut self) {
         let free = !self.fullscreen && self.game.is_none();
         let (tabs, win, look) = (free && self.cfg.switch, free && self.cfg.menu && self.cfg.menu_key, free && self.cfg.look);
+        let control = free && self.cfg.control;
+        WIN_I.store(control, Relaxed);
         LOOKS.store(look, Relaxed);
         TABS.store(tabs, Relaxed);
         WIN.store(win, Relaxed);
-        self.keys.set(self.hwnd, tabs || win || look);
+        self.keys.set(self.hwnd, tabs || win || look || control);
     }
 
     pub fn hotkey(&mut self, id: usize) {
@@ -163,6 +174,7 @@ impl App {
                     self.focus(last);
                 }
             }
+            CONTROL => self.open_control(),
             _ => self.leave_switch(false),
         }
     }

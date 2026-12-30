@@ -1,6 +1,7 @@
 //! El dock: estado, entrada, animación y menús.
 
 use crate::{config::{Config, Edge, Pin}, desk, draw::*, glass::Glass, install, lang::{self, tr}, shell::{self, wide}, update};
+mod control;
 pub mod finder;
 mod guide;
 mod liquid;
@@ -46,7 +47,8 @@ enum Ev {
     Relayout,
     /// Windows cambió de claro a oscuro o de color.
     Theme,
-    OpenSettings,
+    /// Los de Dockito, o con `true` la Configuración del PC.
+    OpenSettings(bool),
     /// Suceso en la ventana de otra app.
     Notice(u32, HWND),
     Corner(u32),
@@ -796,7 +798,8 @@ impl App {
                 self.apply();
                 self.settings_photo();
             }
-            Ev::OpenSettings => self.open_settings(),
+            Ev::OpenSettings(false) => self.open_settings(None),
+            Ev::OpenSettings(true) => self.open_control(),
             Ev::Notice(event, h) => self.notice(event, h),
             Ev::Corner(msg) => {
                 self.corner_hot = msg != WM_MOUSELEAVE;
@@ -995,10 +998,9 @@ impl App {
             Act::Notices => shell::notifications(),
             Act::Quick => shell::quick_settings(),
             Act::Background => {
-                self.open_settings();
-                self.show_tab(settings::BACK);
+                self.open_settings(Some(settings::BACK));
             }
-            Act::Settings => self.open_settings(),
+            Act::Settings => self.open_settings(None),
             Act::Guide => self.open_guide(None),
             Act::Quit => unsafe { PostQuitMessage(0) },
         }
@@ -1170,7 +1172,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
                 WM_NCCALCSIZE if wp.0 != 0 => return LRESULT(0), // Sin título: se dibuja aquí.
                 WM_MOUSEMOVE => track_leave(h),
                 WM_NCHITTEST => return LRESULT(HTCLIENT as isize),
-                WM_MOVE | WM_MOUSELEAVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_CAPTURECHANGED | WM_MOUSEWHEEL | WM_KEYDOWN | WM_CLOSE => {}
+                WM_MOVE | WM_MOUSELEAVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_CAPTURECHANGED | WM_MOUSEWHEEL | WM_KEYDOWN | WM_CHAR | WM_QUICK | WM_CLOSE => {}
                 WM_DROPFILES => {
                     push(Ev::Drop(dropped(wp)));
                     return LRESULT(0);
@@ -1253,7 +1255,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             WM_DISPLAYCHANGE | WM_DPICHANGED => push(Ev::Relayout),
             // Solo el cambio de tema: reservar espacio también dispara este mensaje.
             WM_SETTINGCHANGE if lp.0 != 0 && PCWSTR(lp.0 as *const u16).as_wide() == w!("ImmersiveColorSet").as_wide() => push(Ev::Theme),
-            WM_SETTINGS => push(Ev::OpenSettings),
+            WM_SETTINGS => push(Ev::OpenSettings(wp.0 == 1)),
             WM_UPDATE => push(Ev::Updated),
             WM_HOTKEY => push(Ev::Hotkey(wp.0)),
             WM_FOUND => push(Ev::Spot(msg, wp, lp)),
@@ -1336,8 +1338,7 @@ pub fn run() {
         SetTimer(Some(hwnd), 1, 1000, None);
         motion::listen();
         if std::env::args().nth(2).as_deref() == Some("ajustes") {
-            app.open_settings();
-            app.show_tab(settings::UPDATES);
+            app.open_settings(Some(settings::UPDATES));
         } else if new {
             app.open_guide(Some(0));
         }
