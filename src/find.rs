@@ -229,7 +229,11 @@ impl Now {
 /// Carpeta número `i` de `PLACES`.
 pub fn folder(i: usize) -> Option<PathBuf> {
     let id = [FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Pictures, FOLDERID_Music, FOLDERID_Videos][i];
-    owned(unsafe { SHGetKnownFolderPath(&id, KF_FLAG_DEFAULT, None) }).map(PathBuf::from)
+    known_folder(&id)
+}
+
+pub fn known_folder(id: &windows::core::GUID) -> Option<PathBuf> {
+    owned(unsafe { SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None) }).map(PathBuf::from)
 }
 
 fn disks() -> Vec<Hit> {

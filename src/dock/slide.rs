@@ -14,6 +14,9 @@ struct Picture {
     bmp: HBITMAP,
 }
 
+// Pasa de un hilo a otro, pero nunca lo usan los dos a la vez.
+unsafe impl Send for Picture {}
+
 impl Picture {
     fn new(w: i32, h: i32) -> Option<Self> {
         shell::dib(w, h).map(|(dc, bmp, _)| Self { dc, bmp })
@@ -50,8 +53,10 @@ pub struct Slide {
     wait: Duration,
     born: Instant,
     start: Option<Instant>,
-    /// Ya se repitió la foto de la que entra.
-    again: bool,
+    /// Otra foto de la que entra, a medio camino: el dock ya se escondió y la app terminó de
+    /// pintarse. En otro hilo, para no perder cuadros.
+    again: Option<std::thread::JoinHandle<Option<Picture>>>,
+    fresh: bool,
 }
 
 impl Drop for Slide {
@@ -116,7 +121,7 @@ impl App {
         from.take(&area);
         let hwnd = create_window(w!("DockitoGlass"), WS_EX_TRANSPARENT).ok()?;
         let wait = Duration::from_millis(if unsafe { IsIconic(h) }.as_bool() { 120 } else { 40 });
-        let mut s = Slide { hwnd, area, from, to, before, way, wait, born: Instant::now(), start: None, again: false };
+        let mut s = Slide { hwnd, area, from, to, before, way, wait, born: Instant::now(), start: None, again: None, fresh: false };
         unsafe {
             // Sin esto se retrataría a sí misma. Windows 10 antes de 2020 no lo sabe hacer: ahí no hay deslizamiento.
             SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE).ok()?;
@@ -147,10 +152,19 @@ impl App {
             return self.slide.is_some();
         };
         let t = start.elapsed().as_secs_f32();
-        // Otra foto a medio camino: el dock ya se escondió y la app terminó de pintarse.
-        if !s.again && t > LONG * 0.5 {
-            s.again = true;
-            s.to.take(&s.area);
+        if s.again.is_none() && !s.fresh && t > LONG * 0.35 {
+            let r = s.area;
+            s.again = Some(std::thread::spawn(move || {
+                let p = Picture::new(r.right - r.left, r.bottom - r.top)?;
+                p.take(&r);
+                Some(p)
+            }));
+        }
+        if s.again.as_ref().is_some_and(|a| a.is_finished()) {
+            s.fresh = true;
+            if let Some(p) = s.again.take().and_then(|a| a.join().ok()).flatten() {
+                s.to = p;
+            }
         }
         s.draw(spring(t));
         if t >= LONG {
