@@ -50,6 +50,8 @@ mod units;
 #[cfg(windows)]
 mod pc;
 #[cfg(windows)]
+mod pods;
+#[cfg(windows)]
 mod quick;
 #[cfg(windows)]
 mod space;

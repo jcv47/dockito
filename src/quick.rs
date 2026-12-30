@@ -250,9 +250,11 @@ fn sound(all: &IMMDeviceEnumerator) -> Result<IAudioEndpointVolume> {
     unsafe { all.GetDefaultAudioEndpoint(eRender, eMultimedia)?.Activate(CLSCTX_ALL, None) }
 }
 
+/// Qué es una salida de audio: parlantes, audífonos, un monitor…
+pub const FORM: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0x1da5d803_d492_4edd_8c23_e0c0ffee7f0e), pid: 0 };
+
 fn outputs(all: &IMMDeviceEnumerator) -> Result<Vec<Output>> {
     const NAME: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0xa45c254e_df1c_4efd_8020_67d146a850e0), pid: 14 };
-    const FORM: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0x1da5d803_d492_4edd_8c23_e0c0ffee7f0e), pid: 0 };
     unsafe {
         let id = |d: &IMMDevice| -> Result<String> {
             let p = d.GetId()?;
