@@ -105,6 +105,7 @@ const TOPICS: [Topic; 8] = [
     Topic {
         name: ["Ajustes y dudas", "Settings and help"], hint: ["Personalizar, actualizar, salir o desinstalar.", "Customize, update, quit or uninstall."], glyph: "\u{e713}", rgb: 0x30b158, try_it: None,
         rows: &[
+            (["Configurar Windows", "Set up Windows"], ["En Mi PC: Wi-Fi, sonido, fondo, mouse… También con Win + I.", "In My PC: Wi-Fi, sound, background, mouse… Also with Win + I."], Do::Tab(super::control::PC)),
             (["Cambiar colores, tamaño y zoom", "Change colors, size and zoom"], ["En Apariencia.", "In Appearance."], Do::Tab(0)),
             (["Mover u ocultar el dock", "Move or hide the dock"], ["En Comportamiento.", "In Behavior."], Do::Tab(BEHAVIOR)),
             (["Quitar lo que no uses", "Turn off what you don't use"], ["En Elementos.", "In Items."], Do::Tab(ITEMS)),
@@ -244,8 +245,7 @@ impl Ui<'_> {
 impl App {
     /// `None` muestra la lista de temas.
     pub fn open_guide(&mut self, page: Option<usize>) {
-        self.open_settings();
-        self.show_tab(GUIDE);
+        self.open_settings(Some(GUIDE));
         self.settings.iter_mut().for_each(|s| s.page = page);
     }
 }

@@ -71,7 +71,7 @@ pub struct Quick {
 }
 
 impl Quick {
-    /// `n`: tamaño de los iconos; sin él, solo interesa el sonido. Con cada cambio envía `msg` a `hwnd`.
+    /// `n`: tamaño de los iconos, o cero sin los avisos; sin él, solo interesa el sonido. Con cada cambio envía `msg` a `hwnd`.
     pub fn new(hwnd: HWND, msg: u32, n: Option<i32>) -> Self {
         let (tx, rx) = channel();
         let state = Arc::new(Mutex::new(State::default()));
@@ -87,6 +87,12 @@ impl Quick {
 
     pub fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Pasa a sonar por la salida número `i`.
+    pub fn pick(&self, i: usize) {
+        let id = self.state().outputs.as_ref().and_then(|o| Some(o.get(i)?.id.clone()));
+        id.into_iter().for_each(|id| self.send(Cmd::Output(id)));
     }
 
     /// Lo que se pide se da por hecho; si Windows no lo acepta, se corrige solo.
@@ -110,7 +116,7 @@ fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: Option<i32>, tell: impl Fn())
     // El brillo solo se puede cambiar en la pantalla de un portátil.
     let screen = shell::battery().filter(|_| n.is_some()).and_then(|_| wmi("WmiMonitorBrightnessMethods"));
     let radios = n.and_then(|_| radios().ok()).unwrap_or_default();
-    let listener = n.and_then(|_| Listener::Current().ok());
+    let listener = n.filter(|n| *n > 0).and_then(|_| Listener::Current().ok());
     let access = |l: &Listener| -> Result<bool> {
         let mut a = l.GetAccessStatus()?;
         if a == Access::Unspecified {

@@ -333,8 +333,7 @@ impl App {
             }
             Do::Tab(tab) => {
                 self.close_search(false);
-                self.open_settings();
-                self.show_tab(tab);
+                self.open_settings(Some(tab));
             }
             Do::Power => {
                 let mut m = Menu { acts: vec![] };

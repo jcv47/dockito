@@ -1,7 +1,7 @@
 //! Todo lo que se le pregunta o se le pide a Windows: ventanas, iconos, taskbar.
 
 use crate::{back::{Group, Proc}, config::Config, draw::{self, Img, Mask, Photo}, lang::{self, tr}};
-use std::{cell::RefCell, ffi::c_void, fs, mem::size_of, os::windows::ffi::OsStrExt, path::{Path, PathBuf}};
+use std::{sync::atomic::{AtomicBool, Ordering::Relaxed}, cell::RefCell, ffi::c_void, fs, mem::size_of, os::windows::ffi::OsStrExt, path::{Path, PathBuf}};
 use windows::{
     Networking::Connectivity::NetworkInformation,
     Win32::{
@@ -268,7 +268,18 @@ pub fn focus(h: HWND) {
     }
 }
 
+/// Si la Configuración que se abre es la de Dockito.
+static OWN: AtomicBool = AtomicBool::new(true);
+
 pub fn open(target: &str, args: &str) {
+    // Por aquí pasa todo lo que abre Dockito: el dock, la búsqueda, el menú Inicio y Finder.
+    if OWN.load(Relaxed) && (target == "ms-settings:" || target.contains("windows.immersivecontrolpanel_")) {
+        // `WM_SETTINGS` con un 1: la parte de Windows.
+        let sent = unsafe { FindWindowW(w!("Dockito"), None).and_then(|h| PostMessageW(Some(h), WM_APP + 2, WPARAM(1), LPARAM(0))) };
+        if sent.is_ok() {
+            return;
+        }
+    }
     let (t, a) = (wide(target), wide(args));
     unsafe { ShellExecuteW(None, w!("open"), PCWSTR(t.as_ptr()), PCWSTR(a.as_ptr()), None, SW_SHOWNORMAL) };
 }
@@ -332,6 +343,7 @@ pub fn speak(cfg: &Config) {
         _ => !spanish(),
     });
     draw::set_accent(cfg.accent);
+    OWN.store(cfg.control, Relaxed);
 }
 
 /// Si Windows está en español.
@@ -727,11 +739,20 @@ pub fn under_mouse(h: HWND) -> bool {
 
 // ---------------------------------------------------------------- registro
 
-fn personalize(name: PCWSTR, default: bool) -> bool {
+pub const PERSONALIZE: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+
+pub fn dword(key: PCWSTR, name: PCWSTR) -> Option<u32> {
     let (mut v, mut n) = (0u32, 4u32);
-    let key = w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
     let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_DWORD, None, Some((&raw mut v).cast()), Some(&mut n)) };
-    if r == ERROR_SUCCESS { v == 1 } else { default }
+    (r == ERROR_SUCCESS).then_some(v)
+}
+
+pub fn set_dword(key: PCWSTR, name: PCWSTR, v: u32) {
+    let _ = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, key, name, REG_DWORD.0, Some((&raw const v).cast()), 4) };
+}
+
+fn personalize(name: PCWSTR, default: bool) -> bool {
+    dword(PERSONALIZE, name).map_or(default, |v| v == 1)
 }
 
 pub fn light_theme() -> bool {
@@ -976,11 +997,14 @@ pub fn dark() -> bool {
 
 /// Pone Windows y sus apps en claro u oscuro.
 pub fn set_dark(on: bool) {
-    let light = !on as u32;
-    let key = w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
     for name in [w!("AppsUseLightTheme"), w!("SystemUsesLightTheme")] {
-        let _ = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, key, name, REG_DWORD.0, Some((&raw const light).cast()), 4) };
+        set_dword(PERSONALIZE, name, !on as u32);
     }
+    recolor();
+}
+
+/// Avisa a todas las ventanas de que cambiaron los colores de Windows.
+pub fn recolor() {
     // En otro hilo: el aviso espera a que responda cada ventana, la del dock incluida.
     std::thread::spawn(|| unsafe {
         SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, WPARAM(0), LPARAM(w!("ImmersiveColorSet").as_ptr() as isize), SMTO_ABORTIFHUNG, 200, None);
