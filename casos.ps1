@@ -144,24 +144,20 @@ public class Pila { delegate bool E(IntPtr h, IntPtr l); [DllImport("user32.dll"
 $pila = { param($n) & $log "$n | $([Pila]::Ver())" }
 $todo = 'reloj 1544 48, musica 1544 176, clima 1544 344, calendario 1544 608, disco 1312 48, sistema 1184 272, tus_apps 1288 424'
 & $fuera; & $cf ''; & $abre $nuevo; & $ico 'antes'; & $dcpu 'sin widgets'
-& $cf "escritorio_widgets = $todo`nclima_lugar = 4.61,-74.08 Bogota"; Start-Sleep 9; & $shot 'e-1'; & $pila 'puestos'; & $dcpu 'siete widgets' 8
-& $cf "escritorio_widgets = $todo`nclima_lugar = 4.61,-74.08 Bogota`nescritorio_color = fondo`ntema = claro"; Start-Sleep 5; & $shot 'e-2'
-& $ico 'con widgets'
-# una ventana encima, el escritorio y vuelta
-$np = Start-Process notepad -PassThru; Start-Sleep 3; [X.V]::ShowWindow($np.MainWindowHandle, 9) | Out-Null; & $shot 'e-3'; & $pila 'con bloc de notas'
-[X.K]::Down(0x5B); [X.K]::Tap(0x44); [X.K]::Up(0x5B); Start-Sleep 3; & $shot 'e-4'; & $pila 'win d'
-[X.K]::Down(0x5B); [X.K]::Tap(0x44); [X.K]::Up(0x5B); Start-Sleep 3; & $shot 'e-5'; & $pila 'win d otra vez'; Stop-Process -Id $np.Id
-# arrastrar el reloj y hacer clic en el escritorio
-[Arr]::Lleva(1650, 100, 1000, 300); Start-Sleep 2; & $shot 'e-6'; & $log "$(Get-Content "$cfg\config.ini" | Select-String '^escritorio_widgets')"
-& $clic 700 700 1500; & $pila 'clic en el escritorio'; & $shot 'e-7'
-# una app del widget y el calendario
-& $clic 1324 460 2500; [T]::Save('e-8'); & $log "delante $([X.K]::Fg())"
-Start-Process "$jd\juego.exe" '0 0 8'; Start-Sleep 6; & $log "en un juego : widgets $(& $hay 'DockitoEscritorio')"; Start-Sleep 9; & $log "despues : widgets $(& $hay 'DockitoEscritorio')"
-Stop-Process -Name explorer -Force; Start-Sleep 9; & $pila 'explorer nuevo'; & $shot 'e-9'
 # desde los ajustes
 & $cf ''; Start-Sleep 3; & $log "quitados : widgets $(& $hay 'DockitoEscritorio')"; Start-Process $nuevo '--inicio'; Start-Sleep 3; & $tab 3; & $at 700 38 1000; [T]::Save('s-0')
-foreach ($i in 0..6) { & $at 699 ([int](90 + 44 * $i)) 700 }; Start-Sleep 2; [T]::Save('s-1'); & $log "$(Get-Content "$cfg\config.ini" | Select-String '^escritorio_')"; & $cierra; & $shot 's-2'
+foreach ($i in 0..7) { & $at 699 ([int](90 + 44 * $i)) 700 }; Start-Sleep 2; [T]::Save('s-1'); & $log "$(Get-Content "$cfg\config.ini" | Select-String '^escritorio_')"; & $cierra; & $shot 's-2'
 & $cf "escritorio_widgets = disco 100 300, reloj 400 300, sistema 100 550`nescritorio_tamano = 1.4`nidioma = en"; Start-Sleep 4; & $shot 's-3'
+
+# reloj con profundidad
+$fotos = Get-ChildItem C:\Windows\Web\Wallpaper -Recurse -Include *.jpg; $fotos | % { & $log "hay $($_.FullName)" }
+$foto = @($fotos | sort Length -Descending)[0].FullName; $vert = (Resolve-Path muestras/vertical.jpg).Path; $flor = @($fotos | ? { $_.Name -match 'img1[0-9]?\.jpg$|img2\.jpg|img4\.jpg' })
+$pon = { param($f, $e = '') [void][X.W]::SystemParametersInfo(20,0,$f,3); & $cf "fondo = $f`nescritorio_widgets = profundidad 680 100$e" }
+& $pon $vert; Start-Sleep 6; & $shot 'd-1'; & $dcpu 'reloj con profundidad'
+$q = 2; foreach ($f in @($foto) + @($flor | select -First 3 | % FullName)) { & $pon $f; Start-Sleep 5; & $shot "d-$q"; $q++ }
+& $pon $vert "`nescritorio_color = fondo"; Start-Sleep 4; Start-Process $nuevo '--inicio'; Start-Sleep 3; & $tab 3; & $at 700 38 900; [T]::Save('d-aj'); & $at 616 134 1500; [T]::Save('d-rec')
+& $at 480 111 2500; [T]::Save('d-rec2'); & $at 389 386 600; & $at 275 298 2500; [T]::Save('d-rec3'); & $log "$(Get-Content "$cfg\config.ini" -Encoding utf8 | Select-String '^recorte')"; & $at 576 386 2500; [T]::Save('d-rec4'); & $log "$(Get-Content "$cfg\config.ini" -Encoding utf8 | Select-String '^recorte')"; & $cierra; & $shot 'd-9'
+[Arr]::Lleva(960, 230, 960, 420); Start-Sleep 3; & $shot 'd-10'; & $log "$(Get-Content "$cfg\config.ini" | Select-String '^escritorio_widgets')"
 & $ico 'despues'
 Get-Process dockito -ea 0 | % { & $log "   dockito $([int]($_.PrivateMemorySize64/1MB)) MB" }
 Get-Content "$cfg\error.txt" -ea 0 | % { & $log "ERROR $_" }
