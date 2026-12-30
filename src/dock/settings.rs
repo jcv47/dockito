@@ -907,7 +907,7 @@ impl App {
             0 => ui.appearance(),
             ICONS => ui.icons(&s.samples, ["normal", "oscuro", "transparente", "tenido"].map(|k| self.skin_like(k))),
             WALL => s.wall.iter().for_each(|w| ui.wallpapers(s.page.unwrap_or(0), s.scroll, w, { let r = Self::screen(); (r.right - r.left, r.bottom - r.top) }, !self.live.bad.is_empty())),
-            GADGETS => ui.gadgets(&s.text, s.caret, self.gadgets.city),
+            GADGETS => ui.gadgets(&s.text, s.caret, self.gadgets.city, self.gadgets.offline),
             GLASS => ui.glass(&s.liquid.raw, lens),
             START => ui.start(),
             PANEL => ui.notices(),
@@ -988,16 +988,21 @@ impl App {
             // Pegar con Ctrl+V.
             WM_CHAR if wp.0 == 0x16 && (s.tab >= PC || s.tab == GADGETS) => {
                 let new: String = shell::pasted(s.hwnd).chars().filter(|c| !c.is_control()).take(60).collect();
+                if s.tab == GADGETS {
+                    s.text.clear();
+                }
                 s.text.push_str(new.trim());
-                self.gadgets.city = self.gadgets.city.filter(|b| *b);
+                self.retype();
             }
             WM_CHAR if s.tab >= PC || s.tab == GADGETS => match char::from_u32(wp.0 as u32) {
-                Some('\u{8}') => _ = s.text.pop(),
+                Some('\u{8}') => {
+                    s.text.pop();
+                    self.retype();
+                }
                 Some(c) if !c.is_control() && s.text.len() < 60 && !(c == ' ' && s.text.is_empty()) => {
                     s.text.push(c);
                     s.focus = None;
-                    // El aviso de que no apareció ya no viene al caso.
-                    self.gadgets.city = self.gadgets.city.filter(|b| *b);
+                    self.retype();
                 }
                 _ => {}
             },
@@ -1129,7 +1134,14 @@ impl App {
             Do::Day(_) => self.toggle_calendar(None),
             Do::TypeCity => {
                 owner.into_iter().for_each(shell::focus);
-                self.settings.iter_mut().for_each(|s| s.caret = true);
+                self.settings.iter_mut().for_each(|s| {
+                    // Tras una que no apareció, se escribe otra desde cero.
+                    if self.gadgets.city == Some(false) {
+                        s.text.clear();
+                    }
+                    s.caret = true;
+                });
+                self.gadgets.city = self.gadgets.city.filter(|b| *b);
             }
             Do::City => {
                 let text = self.settings.as_ref().map(|s| s.text.clone()).unwrap_or_default();
