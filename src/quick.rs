@@ -140,7 +140,7 @@ static RAD: Mutex<[Option<bool>; 2]> = Mutex::new([Some(true), Some(false)]);
 static LIT: Mutex<Option<f32>> = Mutex::new(Some(0.7));
 static EXT: Mutex<(i32, bool)> = Mutex::new((6, false));
 static VOC: Mutex<Vec<(&str, &str, f32, bool)>> = Mutex::new(vec![]);
-fn voces(n: i32) -> Option<Vec<Voice>> { let k: usize = std::fs::read_to_string(dir().join("voces.txt")).ok()?.trim().parse().ok()?; let mut v = VOC.lock().unwrap(); if v.is_empty() { *v = vec![("C:/Program Files/Google/Chrome/Application/chrome.exe", "Google Chrome", 0.8, false), ("C:/Program Files/Mozilla Firefox/firefox.exe", "Firefox", 0.35, false), ("C:/Windows/System32/mspaint.exe", "Una app de nombre muy largo", 1.0, false), ("C:/Windows/System32/notepad.exe", "Notepad", 0.5, true), ("C:/Windows/System32/win32calc.exe", "Calculadora", 0.6, false), ("C:/Windows/explorer.exe", "Explorador", 0.2, false), ("C:/no.exe", "Sin icono", 0.4, false)]; } Some(v.iter().take(k).map(|a| Voice { exe: a.0.into(), name: a.1.into(), icon: shell::icon(&a.0.replace('/', "\\"), n, false).map(Arc::new), level: a.2, mute: a.3 }).collect()) }
+fn voces(n: i32) -> Option<Vec<Voice>> { let k: usize = std::fs::read_to_string(dir().join("voces.txt")).ok()?.trim().parse().ok()?; let mut v = VOC.lock().unwrap(); if v.is_empty() { *v = vec![("C:/Program Files/Google/Chrome/Application/chrome.exe", "Google Chrome", 0.8, false), ("C:/Program Files/Mozilla Firefox/firefox.exe", "Firefox", 0.35, false), ("C:/Windows/System32/mspaint.exe", crate::lang::tr("Una app de nombre muy largo", "An app with a long name"), 1.0, false), ("C:/Windows/System32/notepad.exe", "Notepad", 0.5, true), ("C:/Windows/System32/win32calc.exe", crate::lang::tr("Calculadora", "Calculator"), 0.6, false), ("C:/Windows/explorer.exe", "Explorador", 0.2, false), ("C:/no.exe", "Sin icono", 0.4, false)]; } Some(v.iter().take(k).map(|a| Voice { exe: a.0.into(), name: a.1.into(), icon: shell::icon(&a.0.replace('/', "\\"), n, false).map(Arc::new), level: a.2, mute: a.3 }).collect()) }
 static NOW: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static VOL: Mutex<(f32, bool)> = Mutex::new((0.4, false));
 fn dir() -> std::path::PathBuf { std::path::PathBuf::from(std::env::var("APPDATA").unwrap()).join("Dockito") }
@@ -168,7 +168,7 @@ fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: Option<i32>, wifi: bool, tell
         let sound = devices.as_ref().and_then(|d| sound(d).ok());
         let outputs = devices.as_ref().and_then(|d| outputs(d).ok()).unwrap_or_default();
         let real = outputs.len();
-        let outputs = match fake() { None => outputs, Some(n) => (0..n).map(|i| Output { id: format!("{i}"), name: [crate::lang::tr("Altavoces", "Speakers"), crate::lang::tr("Audífonos", "Headphones"), crate::lang::tr("Televisor", "TV"), "USB"][i % 4].into(), glyph: ["\u{e7f5}", "\u{e7f6}", "\u{e7f4}", "\u{e95b}"][i % 4], on: i == NOW.load(std::sync::atomic::Ordering::Relaxed) }).collect() };
+        let outputs = match fake() { None => outputs, Some(n) => (0..n).map(|i| Output { id: format!("{i}"), name: ["Altavoces (Realtek(R) Audio)", "Audífonos (AirPods Pro de prueba, nombre muy largo)", "LG ULTRAGEAR (NVIDIA High Definition Audio)", "Headset (USB)"][i % 4].into(), glyph: ["\u{e7f5}", "\u{e7f6}", "\u{e7f4}", "\u{e95b}"][i % 4], on: i == NOW.load(std::sync::atomic::Ordering::Relaxed) }).collect() };
         let _ = real;
         let volume = sound.as_ref().and_then(|s| unsafe { Some((s.GetMasterVolumeLevelScalar().ok()?, s.GetMute().ok()?.as_bool())) });
         let lit = screen.as_ref().and_then(|_| wmi("WmiMonitorBrightness")).and_then(|o| unsafe { call(&o, w!("CurrentBrightness"), vec![]) }.ok()).and_then(|v| i32::try_from(&v).ok());
@@ -182,7 +182,7 @@ fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: Option<i32>, wifi: bool, tell
         let playing = outputs.iter().find(|o| o.on).map(|o| o.id.clone());
         let extras = if fake().is_some_and(|n| n > 0) { (!dir().join("sin-mejoras.txt").exists()).then(|| *EXT.lock().unwrap()) } else { playing.as_deref().and_then(extras) };
         let volume = if fake().is_some_and(|n| n > 0) { Some(*VOL.lock().unwrap()) } else { volume };
-        let (on, lit, network) = if fake().is_some_and(|n| n > 0) { (*RAD.lock().unwrap(), LIT.lock().unwrap().map(|v| (v * 100.0) as i32), crate::lang::tr("Casa", "Home").to_string()) } else { (on, lit, network) };
+        let (on, lit, network) = if fake().is_some_and(|n| n > 0) { (*RAD.lock().unwrap(), LIT.lock().unwrap().map(|v| (v * 100.0) as i32), "Casa 5G".to_string()) } else { (on, lit, network) };
         if let Ok(mut s) = out.lock() {
             (s.wifi, s.extras, s.voices) = (nets, extras, voices);
             (s.volume, s.radios, s.network, s.outputs) = (volume, on, network, Some(outputs));
