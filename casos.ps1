@@ -230,47 +230,27 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-$solo = @('nada')
-
-$pr = { Get-Process dockito | sort StartTime | select -First 1 }
-$escucha = { @(Get-NetTCPConnection -State Listen -OwningProcess (& $pr).Id -ea 0).Count }
-if ([int]$env:PARTE -eq 0) {
+$solo = @('8.9','8.10','8.11','10.6'); $script:turno = 0
 python -m pip install -q opencv-python-headless 2>&1 | Out-Null
 Set-Content $env:TEMP\qr.py "import cv2,sys`nprint(cv2.QRCodeDetector().detectAndDecode(cv2.resize(cv2.imread(sys.argv[1]),None,fx=2,fy=2,interpolation=0))[0])"
-$orig = "$docs\$(L 'Portada' 'Cover').jpg"; $isla = [X.Sh]::Isla(); & $log "escuchando antes: $(& $escucha)"
-[T]::Move(960, 12); W8 900; [T]::Move(937, 100); [T]::Move(937, 212); W8 200; [T]::Click(); W8 900; [T]::Save('d-0')
-[X.Sh]::Suelta($isla, @($orig)); W8 900; [T]::Move(960, 100); W8 700; [T]::Save('d-1')
-[T]::Move(1045, 31); W8 300; [T]::Click(); W8 1200; [T]::Save('d-2'); [T]::Move(900, 700); W8 1500; [T]::Save('d-3')
-$png = Get-ChildItem -Recurse -Filter '*d-3*.png' | select -First 1; $u = python $env:TEMP\qr.py $png.FullName; & $log "qr leido: $([bool]($u -match '^http://\d+\.\d+\.\d+\.\d+:\d+/[\w-]{22}/$')) escuchando: $(& $escucha) $(Get-NetTCPConnection -State Listen -OwningProcess (& $pr).Id -ea 0 | % LocalAddress)"
-& $log "sin clave: $(curl.exe -s -o NUL -w '%{http_code}' ($u -replace '/[\w-]{22}/$','/'))"
-& $log "pagina: $(curl.exe -s $u | Select-String -SimpleMatch (Split-Path $orig -Leaf) -Quiet)"
-curl.exe -s "${u}0" -o $env:TEMP\baja.jpg; & $log "baja igual: $((Get-FileHash $env:TEMP\baja.jpg).Hash -eq (Get-FileHash $orig).Hash)"
-W8 1500; [T]::Save('d-4')
-$sube = "$env:TEMP\sube.bin"; fsutil file createnew $sube 40000000 | Out-Null; $dl = "$env:USERPROFILE\Downloads"
-& $log "sube: $(curl.exe -s -w '%{http_code} %{time_total}s' --data-binary "@$sube" "${u}subir?Mi%20foto.jpg") $(curl.exe -s -w '%{http_code}' --data-binary "@$sube" "${u}subir?Mi%20foto.jpg")"
-& $log "descargas: $((Get-ChildItem $dl | % { "$($_.Name) $($_.Length)" }) -join ' | ') zona $((Get-Content "$dl\Mi foto.jpg:Zone.Identifier" -ea 0) -join ' ')"
-W8 1500; [T]::Save('d-5'); & $log "bandeja: $((Get-Content "$cfg\bandeja.txt" | Split-Path -Leaf) -join ' | ') memoria $([math]::Round((& $pr).PrivateMemorySize64/1MB,1)) MB"
-[T]::Move(1060, 188); W8 300; [T]::Click(); W8 1200; & $log "tras Listo escuchando: $(& $escucha) codigo $(curl.exe -s -m 4 -o NUL -w '%{http_code}' $u)"; [T]::Save('d-6')
-Add-Type -Namespace X -Name Hk -MemberDefinition '[DllImport("user32.dll",SetLastError=true)] public static extern bool RegisterHotKey(IntPtr h,int i,uint m,uint k);'
-& $log "atajo Alt+Tab: $([X.Hk]::RegisterHotKey([IntPtr]::Zero, 77, 1, 9))"
-}
 if ([int]$env:PARTE -eq 1) {
-Add-Type -Namespace X -Name Sp -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a,uint b,ref int c,uint d); [DllImport("user32.dll")] public static extern IntPtr GetDesktopWindow(); [DllImport("user32.dll")] public static extern IntPtr DefWindowProc(IntPtr h,uint m,IntPtr w,IntPtr l);'
+# Flecha: por su botón, con permiso.
+$fl = { (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons' -ea 0).'29' }
+& $log "flecha antes: [$(& $fl)]"; PonAj 0; & $at 55 42 900; & $at 100 543 1200; & $at 680 38 1000; & $at 698 188 900; [X.K]::Tap(13); W8 4000; [T]::Save('f-1'); & $log "sin flecha: [$(& $fl)] ico $((Get-Item "$cfg\vacio.ico" -ea 0).Length)"
+& $at 698 188 900; [X.K]::Tap(13); W8 4000; & $log "con flecha: [$(& $fl)] ico $(Test-Path "$cfg\vacio.ico")"; [T]::Save('f-2'); & $cierraV 'DockitoAjustes'
+Add-Type -Namespace X -Name Sp -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a,uint b,ref int c,uint d);'
 $spi = { param($n) $v = 0; [void][X.Sp]::SystemParametersInfo($n, 0, [ref]$v, 0); $v }
-$foto_ = { $t = foreach ($r in 'HKCU:\Console','HKCU:\Control Panel\Desktop') { Get-Item $r; Get-ChildItem $r -Recurse -ea 0 }; ($t | % { $i = $_; $i.GetValueNames() | sort | ? { $_ -notmatch 'Wallpaper|Transcoded|LastUpdated|ImageC' } | % { "$($i.Name)|$_|$($i.GetValue($_) -join ',')" } }) + @('HideFileExt','UseCompactMode' | % { "adv|$_|$((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced').$_)" }) + @("caret|$(& $spi 0x2006)", "ss|$(& $spi 0x0E)|$(& $spi 0x10)") }
-$a = & $foto_
-PonAj 0; $r = & $rect 'DockitoAjustes'; & $at 55 42 900; & $at 100 543 1200; [T]::Save('e-1'); & $at 674 38 1000; [T]::Save('e-2'); & $cierraV 'DockitoAjustes'
-& $conf "terminaciones = si`nexplorador_compacto = si`nterminal = si`ncursor_texto = 4`nsalvapantallas = 5"; W8 3000
-$b = & $foto_; & $log "cambios: $((Compare-Object $a $b | ? SideIndicator -eq '=>' | % InputObject) -join ' ; ')"
-$fr = "$env:LOCALAPPDATA\Microsoft\Windows Terminal\Fragments\Dockito\dockito.json"; & $log "fragmento valido: $([bool](Get-Content $fr -Raw | ConvertFrom-Json).schemes)"; Copy-Item $fr out\fragmento.json
-$c1 = Start-Process conhost.exe 'powershell.exe -NoLogo -NoExit -Command "Get-ChildItem C:\ | Select -First 5; Write-Host Hola -Fore Green; Write-Host Dockito -Fore Blue"' -PassThru; W8 3500; [T]::Save('e-3'); Stop-Process -Id $c1.Id -Force -ea 0
-Start-Process explorer $docs; W8 3000; [T]::Save('e-4'); & $cierraV 'DockitoFinder'
-Start-Process ./target/release/dockito.exe '/s'; W8 2500; [T]::Save('e-5'); & $log "salvapantallas: $(& $hay 'DockitoSalvapantallas') memoria $((Get-Process dockito | % { [math]::Round($_.PrivateMemorySize64/1MB,1) }) -join ' ')"
-[T]::Move(300, 300); W8 800; & $log "tras mover: $(& $hay 'DockitoSalvapantallas')"
-Start-Process ./target/release/dockito.exe '/p 1234'; Start-Process ./target/release/dockito.exe '/c:1234'; W8 1500; & $log "muestra y ajustes: procesos $(@(Get-Process dockito).Count) ventana $(& $hay 'DockitoSalvapantallas')"
-[void][X.Sp]::DefWindowProc((& $win 'DockitoSalvapantallas'), 0x112, [IntPtr]0xF140, $z); [void][T]::PostMessage([X.Sp]::GetDesktopWindow(), 0x112, [IntPtr]0xF140, $z); W8 3500; & $log "lo abre Windows: $(& $hay 'DockitoSalvapantallas')"; [X.K]::Tap(0x20); W8 900; & $log "tras tecla: $(& $hay 'DockitoSalvapantallas')"
-& $conf ''; W8 3000; $d = & $foto_; & $log "al apagar difiere: [$((Compare-Object $a $d | % { "$($_.SideIndicator) $($_.InputObject)" }) -join ' ; ')] fragmento $(Test-Path $fr)"
+$reg = { (Get-ItemProperty 'HKCU:\Control Panel\Desktop' | select ScreenSaveActive, ScreenSaveTimeOut, 'SCRNSAVE.EXE' | ConvertTo-Json -Compress) }
+& $log "salva antes: $(& $spi 0x0E) $(& $spi 0x10) $(& $reg)"; & $conf 'salvapantallas = 5'; W8 1500; & $log "salva puesto: $(& $spi 0x0E) $(& $spi 0x10) $(& $reg)"
+$v = 0; [void][X.Sp]::SystemParametersInfo(0x0F, 3, [ref]$v, 0); W8 15000; & $log "lo abre Windows solo: $(& $hay 'DockitoSalvapantallas')"; [X.K]::Tap(0x20); W8 900; & $log "tras tecla: $(& $hay 'DockitoSalvapantallas')"
+& $conf ''; W8 1500; & $log "salva quitado: $(& $spi 0x0E) $(& $spi 0x10) $(& $reg)"
 }
+$det = { PonAj; & $at 55 42 900; & $at 100 543 1000; & $at 680 38 700 }
+Clip '8.9' { Mira; En 698 246 900; Tira 440 540 294; Cam 960 540 1920; $script:cn = Start-Process conhost.exe 'powershell.exe -NoLogo -NoExit -Command "Get-ChildItem C:\ | Select -First 6"' -PassThru; W8 3500; Mini term; W8 1500; Stop-Process -Id $script:cn.Id -Force -ea 0 } '' $det
+Clip '8.10' { Mira; Tira 440 505 352; Go 1275 602; W8 400; Cam 960 540 1920; W8 500; Cl 3800; Mini salva; Go 1100 640; W8 1200 } '' $det
+Clip '8.11' { Mira; En 698 92 1000; En 698 140 1200; W8 400; & $cierraV 'DockitoAjustes'; Fin; Mira; W8 1800; Mini nombres } '' $det
+Clip '10.6' { Ar 5; Drag 960 10 1500; W8 700; Cam 960 0 1000; Go 960 12; W8 800; Go 937 212; Cl 800; Go 1045 31; W8 500; Cl 1800; Mini qr
+  $png = (Get-ChildItem -Recurse -Filter '*s-qr*.png' | select -First 1).FullName; $u = python $env:TEMP\qr.py $png; & $log "qr $([bool]$u)"; curl.exe -s $u -o NUL; W8 1600; Start-Process curl.exe "-s --limit-rate 300k `"${u}0`" -o NUL" -WindowStyle Hidden; W8 1200; Mini pasa; W8 1500; Go 1060 188; Cl 1500 } '' { & $musica; Fin; [void][T]::MoveWindow((& $win 'DockitoFinder'), 440, 330, 1040, 600, $true) }
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
 [IO.File]::WriteAllText("$pwd\out\pasos.txt", [G]::L.ToString()); & $log "clips $($script:hechos)"
