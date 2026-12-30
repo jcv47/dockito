@@ -18,14 +18,14 @@ pub struct Pointer {
 const SIZES: [usize; 4] = [32, 48, 64, 96];
 const FRAMES: usize = 8;
 
-fn away(px: f32, py: f32, (x1, y1, x2, y2): (f32, f32, f32, f32)) -> f32 {
+pub fn away(px: f32, py: f32, (x1, y1, x2, y2): (f32, f32, f32, f32)) -> f32 {
     let (dx, dy) = (x2 - x1, y2 - y1);
     let t = (((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy).max(1e-6)).clamp(0.0, 1.0);
     (px - x1 - t * dx).hypot(py - y1 - t * dy)
 }
 
 /// Distancia al borde de un polígono, negativa por dentro.
-fn area(px: f32, py: f32, p: &[(f32, f32)]) -> f32 {
+pub fn area(px: f32, py: f32, p: &[(f32, f32)]) -> f32 {
     let (mut near, mut inside) = (f32::MAX, false);
     for (i, a) in p.iter().enumerate() {
         let b = p[(i + 1) % p.len()];
@@ -37,7 +37,7 @@ fn area(px: f32, py: f32, p: &[(f32, f32)]) -> f32 {
     if inside { -near } else { near }
 }
 
-fn ring(cx: f32, cy: f32, r: f32, thick: f32) -> Vec<Line> {
+pub fn ring(cx: f32, cy: f32, r: f32, thick: f32) -> Vec<Line> {
     let at = |i: i32| (i as f32 / 24.0 * std::f32::consts::TAU).sin_cos();
     (0..24).map(|i| (cx + r * at(i).1, cy + r * at(i).0, cx + r * at(i + 1).1, cy + r * at(i + 1).0, thick)).collect()
 }
@@ -84,6 +84,31 @@ pub fn pointers() -> Vec<Pointer> {
     ]
 }
 
+/// Un `.cur` si hay punto que hace clic, y si no un `.ico`: por dentro son lo mismo.
+pub fn pack(sizes: &[usize], hot: Option<(f32, f32)>, draw: impl Fn(usize) -> Vec<u32>) -> Vec<u8> {
+    let mut head: Vec<u8> = vec![0, 0, if hot.is_some() { 2 } else { 1 }, 0, sizes.len() as u8, 0];
+    let mut body: Vec<u8> = vec![];
+    for &n in sizes {
+        // Los puntos, y detrás la máscara antigua, que ya no se usa pero tiene que estar.
+        let mask = n.div_ceil(32) * 4 * n;
+        let long = 40 + n * n * 4 + mask;
+        head.extend([n as u8, n as u8, 0, 0]);
+        // En un icono, aquí van los planos y los bits por punto.
+        let k = n as f32 / 32.0;
+        let two = hot.map_or([1, 32], |h| [(h.0 * k) as u16, (h.1 * k) as u16]);
+        two.iter().for_each(|v| head.extend(v.to_le_bytes()));
+        head.extend((long as u32).to_le_bytes());
+        head.extend(((6 + 16 * sizes.len() + body.len()) as u32).to_le_bytes());
+        for v in [40, n as u32, 2 * n as u32, 32 << 16 | 1, 0, 0, 0, 0, 0, 0] {
+            body.extend(v.to_le_bytes());
+        }
+        draw(n).chunks(n).rev().flatten().for_each(|p| body.extend(p.to_le_bytes()));
+        body.resize(body.len() + mask, 0);
+    }
+    head.extend(body);
+    head
+}
+
 impl Pointer {
     /// Una imagen de `n` puntos de lado, sin premultiplicar.
     pub fn draw(&self, n: usize, fill: u32, edge: u32, frame: usize) -> Vec<u32> {
@@ -116,27 +141,7 @@ impl Pointer {
 
     /// Un `.cur` con todos los tamaños.
     fn cur(&self, fill: u32, edge: u32, frame: usize) -> Vec<u8> {
-        let mut head: Vec<u8> = vec![0, 0, 2, 0, SIZES.len() as u8, 0];
-        let mut body: Vec<u8> = vec![];
-        for n in SIZES {
-            let k = n as f32 / 32.0;
-            // Los puntos, y detrás la máscara antigua, que ya no se usa pero tiene que estar.
-            let mask = n.div_ceil(32) * 4 * n;
-            let long = 40 + n * n * 4 + mask;
-            head.extend([n as u8, n as u8, 0, 0]);
-            head.extend(((self.hot.0 * k) as u16).to_le_bytes());
-            head.extend(((self.hot.1 * k) as u16).to_le_bytes());
-            head.extend((long as u32).to_le_bytes());
-            head.extend(((6 + 16 * SIZES.len() + body.len()) as u32).to_le_bytes());
-            for v in [40, n as u32, 2 * n as u32, 32 << 16 | 1, 0, 0, 0, 0, 0, 0] {
-                body.extend(v.to_le_bytes());
-            }
-            let px = self.draw(n, fill, edge, frame);
-            px.chunks(n).rev().flatten().for_each(|p| body.extend(p.to_le_bytes()));
-            body.resize(body.len() + mask, 0);
-        }
-        head.extend(body);
-        head
+        pack(&SIZES, Some(self.hot), |n| self.draw(n, fill, edge, frame))
     }
 
     /// Cómo se llama su archivo y qué lleva dentro.

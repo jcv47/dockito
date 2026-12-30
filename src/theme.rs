@@ -2,14 +2,16 @@
 //! ajustes que Windows ofrece a cada usuario; ningún archivo suyo se toca. Antes de cambiar
 //! algo se guarda cómo estaba, y al apagarlo o desinstalar vuelve tal cual.
 
-use crate::{config::Config, cursor, draw::ink, pc, shell::{self, wide}};
+use crate::{config::Config, cursor, find, icons, draw::ink, pc, shell::{self, wide}};
 use std::{fs, path::{Path, PathBuf}, sync::{Mutex, atomic::{AtomicBool, AtomicU32, Ordering::Relaxed}}};
-use windows::{Foundation::Uri, Storage::StorageFile, System::UserProfile::LockScreen, Win32::{Foundation::*, Graphics::Gdi::{COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_HOTLIGHT, GetSysColor, SetSysColors, SYS_COLOR_INDEX}, System::{Com::{COINIT_MULTITHREADED, CoInitializeEx}, Registry::*}, UI::{HiDpi::GetDpiForSystem, WindowsAndMessaging::*}}, core::*};
+use windows::{Foundation::Uri, Storage::StorageFile, System::UserProfile::LockScreen, Win32::{Foundation::*, Graphics::Gdi::{COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_HOTLIGHT, GetSysColor, SetSysColors, SYS_COLOR_INDEX}, Storage::FileSystem::GetLogicalDrives, System::{Com::{COINIT_MULTITHREADED, CoInitializeEx}, Registry::*, Threading::WaitForSingleObject, WindowsProgramming::{GetPrivateProfileStringW, WritePrivateProfileStringW}}, UI::{HiDpi::GetDpiForSystem, Shell::*, WindowsAndMessaging::*}}, core::*};
 
 const CURSORS: &str = r"Control Panel\Cursors";
 const EVENTS: &str = r"AppEvents\Schemes\Apps\.Default";
 const DWM: &str = r"Software\Microsoft\Windows\DWM";
 const ACCENT: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent";
+const CLSIDS: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID";
+const CLASSES: &str = r"Software\Classes";
 const COLORS: &str = r"Control Panel\Colors";
 
 /// Lo que hubo antes: parte, clave, nombre, tipo y datos. Sin tipo, no existía.
@@ -35,6 +37,41 @@ fn read(path: &str, name: &str) -> Option<(u32, Vec<u8>)> {
 fn write(path: &str, name: &str, kind: u32, data: &[u8]) {
     let (path, name) = (wide(path), wide(name));
     let _ = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, PCWSTR(path.as_ptr()), PCWSTR(name.as_ptr()), kind, Some(data.as_ptr().cast()), data.len() as u32) };
+}
+
+/// El icono que una carpeta pide en su `desktop.ini`, si pide alguno.
+fn asked(file: &str) -> Option<String> {
+    let (file, mut b) = (wide(file), [0u16; 1024]);
+    let n = unsafe { GetPrivateProfileStringW(w!(".ShellClassInfo"), w!("IconResource"), None, Some(&mut b), PCWSTR(file.as_ptr())) };
+    Some(String::from_utf16_lossy(&b[..n as usize])).filter(|t| !t.is_empty())
+}
+
+fn ask(file: &str, icon: &str) {
+    let (file, icon) = (wide(file), wide(icon));
+    let _ = unsafe { WritePrivateProfileStringW(w!(".ShellClassInfo"), w!("IconResource"), PCWSTR(icon.as_ptr()), PCWSTR(file.as_ptr())) };
+}
+
+/// Borra la clave si quedó vacía, y las de arriba que también: una vacía puede tapar la de Windows.
+fn sweep(path: &str) {
+    let mut path = path;
+    loop {
+        let (name, mut key) = (wide(path), HKEY::default());
+        let (mut keys, mut values) = (1, 1);
+        unsafe {
+            if RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(name.as_ptr()), None, KEY_READ, &mut key).is_err() {
+                return;
+            }
+            let _ = RegQueryInfoKeyW(key, None, None, None, Some(&mut keys), None, None, Some(&mut values), None, None, None, None);
+            let _ = RegCloseKey(key);
+            if keys + values > 0 || RegDeleteKeyW(HKEY_CURRENT_USER, PCWSTR(name.as_ptr())).is_err() {
+                return;
+            }
+        }
+        match path.rfind('\\') {
+            Some(i) => path = &path[..i],
+            None => return,
+        }
+    }
 }
 
 fn hex(b: &[u8]) -> String {
@@ -69,6 +106,17 @@ impl Old {
         }
     }
 
+    /// El icono de una carpeta de Windows. Solo cambia esa línea de su `desktop.ini`, y solo si ya la había.
+    fn ini(&mut self, folder: Option<PathBuf>, icon: &str) {
+        let Some(file) = folder.map(|f| f.join("desktop.ini").to_string_lossy().into_owned()) else { return };
+        let Some(old) = asked(&file) else { return };
+        if !self.lines.iter().any(|l| l[1] == file) {
+            self.lines.push(["iconos".into(), file.clone(), String::new(), "ini".into(), old]);
+            self.save();
+        }
+        ask(&file, icon);
+    }
+
     /// Guarda el valor de ahora y pone el nuevo.
     fn put(&mut self, part: &str, path: &str, name: &str, kind: REG_VALUE_TYPE, data: &[u8]) {
         self.keep(part, path, name);
@@ -87,11 +135,16 @@ impl Old {
     /// Deja esa parte como estaba.
     fn back(&mut self, part: &str) {
         for [_, path, name, kind, data] in self.lines.iter().filter(|l| l[0] == part && !l[1].is_empty()) {
+            if kind == "ini" {
+                ask(path, data);
+                continue;
+            }
             match kind.parse() {
                 Ok(kind) => write(path, name, kind, &unhex(data)),
                 Err(_) => {
-                    let (path, name) = (wide(path), wide(name));
-                    let _ = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, PCWSTR(path.as_ptr()), PCWSTR(name.as_ptr())) };
+                    let (at, name) = (wide(path), wide(name));
+                    let _ = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, PCWSTR(at.as_ptr()), PCWSTR(name.as_ptr())) };
+                    sweep(path);
                 }
             }
         }
@@ -142,6 +195,9 @@ pub fn undress(dir: &Path) {
     let _ = std::thread::spawn(move || {
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         wear(&Config::default(), &dir);
+        if everywhere() {
+            all_folders(false, &dir);
+        }
     }).join();
 }
 
@@ -241,6 +297,8 @@ fn wear(c: &Config, dir: &Path) {
         shell::recolor();
     }
 
+    dress_icons(&mut o, c, dir);
+
     o.wear("sonidos", if c.sounds == "windows" { "" } else { &c.sounds }, |o| {
         let soft = c.sounds == "suave";
         let to = dir.join("sonidos");
@@ -274,6 +332,147 @@ fn wear(c: &Config, dir: &Path) {
             let _ = lock(&wall);
         }
         o.save();
+    }
+}
+
+const PLAIN: [GUID; 6] = [FOLDERID_Contacts, FOLDERID_Links, FOLDERID_SavedGames, FOLDERID_SavedSearches, FOLDERID_Favorites, FOLDERID_Objects3D];
+
+pub fn folder_color(c: &Config) -> u32 {
+    match &*c.win_icons { "acento" => c.accent, "oscuro" => 0x4a4d55, _ => 0x4aa8f8 }
+}
+
+/// El icono de las carpetas normales es de todo el PC: ponerlo o quitarlo pide permiso de administrador.
+const ALL: &str = "carpeta.ico";
+const SHELL_ICONS: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons";
+
+/// El que hay puesto para las carpetas cerradas (3) o abiertas (4).
+fn shell_icon(id: u32) -> Option<String> {
+    let (name, mut b) = (wide(&id.to_string()), [0u16; 1024]);
+    let mut n = size_of_val(&b) as u32;
+    let r = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, PCWSTR(wide(SHELL_ICONS).as_ptr()), PCWSTR(name.as_ptr()), RRF_RT_REG_SZ, None, Some(b.as_mut_ptr().cast()), Some(&mut n)) };
+    (r == ERROR_SUCCESS).then(|| shell::text_of(&b))
+}
+
+fn ours(icon: &str) -> bool {
+    icon.to_lowercase().contains(r"\dockito\carpeta.ico")
+}
+
+/// Si las carpetas normales ya llevan el de Dockito.
+pub fn everywhere() -> bool {
+    shell_icon(3).is_some_and(|i| ours(&i))
+}
+
+/// Pide permiso y lo cambia. Lo hace `reg.exe`, para que nada de Dockito corra como administrador.
+pub fn all_folders(on: bool, dir: &Path) {
+    let before = dir.join("carpetas-antes.txt");
+    if on && !everywhere() {
+        // Las que hubiera puesto otro programa, para devolverlas.
+        let _ = fs::write(&before, [3, 4].map(|i| shell_icon(i).unwrap_or_default()).join("\n"));
+    }
+    let old = fs::read_to_string(&before).unwrap_or_default();
+    let mut old = old.lines();
+    let steps = [3, 4].map(|id| {
+        let icon = if on { format!("{},0", dir.join(ALL).display()) } else { old.next().unwrap_or_default().to_string() };
+        let what = if icon.is_empty() { format!("delete \"HKLM\\{SHELL_ICONS}\" /v {id}") } else { format!("add \"HKLM\\{SHELL_ICONS}\" /v {id} /d \"{icon}\"") };
+        format!("%SystemRoot%\\System32\\reg.exe {what} /f")
+    });
+    let system = std::env::var("SystemRoot").unwrap_or(r"C:\Windows".into()) + r"\System32";
+    let (exe, args, home) = (wide(&format!(r"{system}\cmd.exe")), wide(&format!("/d /s /c \"{}\"", steps.join(" & "))), wide(&system));
+    let mut e = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32, fMask: SEE_MASK_NOCLOSEPROCESS, lpVerb: w!("runas"),
+        lpFile: PCWSTR(exe.as_ptr()), lpParameters: PCWSTR(args.as_ptr()), lpDirectory: PCWSTR(home.as_ptr()), nShow: SW_HIDE.0, ..Default::default()
+    };
+    unsafe {
+        // Falla si se dice que no.
+        if ShellExecuteExW(&mut e).is_ok() {
+            WaitForSingleObject(e.hProcess, 15000);
+            let _ = CloseHandle(e.hProcess);
+        }
+    }
+    if !everywhere() {
+        let _ = fs::remove_file(&before);
+        if !on {
+            let _ = fs::remove_file(dir.join(ALL));
+        }
+    }
+    refresh();
+}
+
+/// Carpetas, Este equipo, papelera, red y discos.
+fn dress_icons(o: &mut Old, c: &Config, dir: &Path) {
+    let rgb = folder_color(c);
+    let on = c.win_icons != "windows";
+    let mask = unsafe { GetLogicalDrives() };
+    let own = dir.join("iconos");
+    if !o.wear("iconos", &if on { format!("{rgb:06x} {mask:x}") } else { String::new() }, |o| {
+        // Una carpeta por color: Windows recuerda cada archivo por su nombre.
+        let to = own.join(format!("{rgb:06x}"));
+        let _ = fs::create_dir_all(&to);
+        for name in icons::NAMES {
+            let _ = fs::write(to.join(format!("{name}.ico")), icons::file(name, rgb));
+        }
+        let at = |name: &str| format!("{},0", to.join(format!("{name}.ico")).display());
+        for kind in ["Directory", "Folder"] {
+            o.text("iconos", &format!(r"{CLASSES}\{kind}\DefaultIcon"), "", &at("carpeta"));
+        }
+        for (id, name) in [("20D04FE0-3AEA-1069-A2D8-08002B30309D", "equipo"), ("59031a47-3f72-44a7-89c5-5595fe6b30ee", "usuario"), ("F02C1A0D-BE21-4350-88B0-7367FC96EF3C", "red"), ("5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0", "panel"), ("645FF040-5081-101B-9F08-00AA002F954E", "papelera")] {
+            let key = format!(r"{CLSIDS}\{{{id}}}\DefaultIcon");
+            o.text("iconos", &key, "", &at(name));
+            if name == "papelera" {
+                o.text("iconos", &key, "empty", &at(name));
+                o.text("iconos", &key, "full", &at("papelera-llena"));
+            }
+        }
+        // Las de siempre, en Este equipo y en su sitio. En el orden de `find::folder`.
+        const HOMES: [(&str, &str); 6] = [("B4BFCC3A-DB2C-424C-B029-7FE99A87C641", "escritorio"), ("d3162b92-9365-467a-956b-92703aca08af", "documentos"), ("088e3905-0323-4b02-9826-5d99428e115f", "descargas"), ("24ad3ad4-a569-4530-98e1-ab02f9417aa8", "imagenes"), ("3dfdf296-dbec-4fb4-81d1-6a3438bcf4de", "musica"), ("f86fa3ab-70d2-4fc7-9c99-fcbf05467f3a", "videos")];
+        for (i, (id, name)) in HOMES.iter().enumerate() {
+            o.text("iconos", &format!(r"{CLASSES}\CLSID\{{{id}}}\DefaultIcon"), "", &at(name));
+            o.ini(find::folder(i), &at(name));
+        }
+        // Contactos, vínculos y las demás de la carpeta personal, sin dibujo.
+        for id in PLAIN {
+            o.ini(find::known_folder(&id), &at("carpeta"));
+        }
+        for i in (0..26).filter(|i| mask >> i & 1 == 1) {
+            o.text("iconos", &format!(r"{CLASSES}\Applications\Explorer.exe\Drives\{}\DefaultIcon", (b'A' + i) as char), "", &at("disco"));
+        }
+    }) {
+        return;
+    }
+    // El de todas las carpetas siempre está en el mismo sitio: cambiarlo de color no pide permiso otra vez.
+    let all = dir.join(ALL);
+    if on {
+        let _ = fs::write(&all, icons::file("carpeta", rgb));
+    } else if !everywhere() {
+        let _ = fs::remove_file(&all);
+    }
+    // Los de otros colores ya no hacen falta.
+    for old in fs::read_dir(&own).into_iter().flatten().flatten().filter(|f| !on || f.file_name().to_string_lossy() != format!("{rgb:06x}")) {
+        let _ = fs::remove_dir_all(old.path());
+    }
+    refresh();
+}
+
+/// Avisa a Windows de que los iconos cambiaron.
+fn refresh() {
+    // Las del escritorio guardan el suyo hasta que se les avisa una por una.
+    let desk = find::folder(0).and_then(|d| fs::read_dir(d).ok()).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir());
+    unsafe {
+        for id in [SIID_FOLDER, SIID_FOLDEROPEN] {
+            let mut i = SHSTOCKICONINFO { cbSize: size_of::<SHSTOCKICONINFO>() as u32, ..Default::default() };
+            if SHGetStockIconInfo(id, SHGSI_SYSICONINDEX, &mut i).is_ok() {
+                SHUpdateImageW(w!("imageres.dll"), id.0, 0, i.iSysImageIndex);
+                SHUpdateImageW(PCWSTR(i.szPath.as_ptr()), i.iIcon, 0, i.iSysImageIndex);
+            }
+        }
+        for f in (0..6).filter_map(find::folder).chain(PLAIN.iter().filter_map(find::known_folder)).chain(desk) {
+            let f = wide(&f.to_string_lossy());
+            SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, Some(f.as_ptr().cast()), None);
+        }
+        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST | SHCNF_FLUSH, None, None);
+        if let Ok(h) = FindWindowW(w!("Dockito"), None) {
+            let _ = PostMessageW(Some(h), crate::dock::WM_ICONS, WPARAM(0), LPARAM(0));
+        }
     }
 }
 

@@ -2,7 +2,7 @@
 //! Lo que Windows deja cambiar se cambia aquí; lo demás abre su página.
 
 use super::{settings::*, *};
-use crate::{pc, query, quick::{Cmd, Quick, State}};
+use crate::{pc, query, quick::{Cmd, Quick, State}, tune::Tune};
 
 /// Desde aquí, las pestañas son de Windows y no de Dockito.
 pub const PC: usize = 100;
@@ -19,7 +19,10 @@ const GAMES: usize = PC + 10;
 const ACCESS: usize = PC + 11;
 const WINDOWS: usize = PC + 13;
 pub const STYLE: usize = PC + 14;
-pub const SECTIONS: [([&str; 2], &str, u32); 15] = [
+pub const TUNE: usize = PC + 15;
+/// Apps de inicio que caben a la vez.
+const BOOTS: usize = 4;
+pub const SECTIONS: [([&str; 2], &str, u32); 16] = [
     (["Inicio", "Home"], "\u{e80f}", 0x0a84ff),
     (["Red e Internet", "Network"], "\u{e774}", 0x32ade6),
     (["Dispositivos", "Devices"], "\u{e702}", 0x0a84ff),
@@ -35,6 +38,7 @@ pub const SECTIONS: [([&str; 2], &str, u32); 15] = [
     (["Privacidad", "Privacy"], "\u{e72e}", 0x5e5ce6),
     (["Windows Update", "Windows Update"], "\u{e895}", 0xff9f0a),
     (["Estilo Dockito", "Dockito Style"], "\u{e790}", 0xff2d92),
+    (["Optimizar", "Optimize"], "\u{ec4a}", 0x30b158),
 ];
 
 /// Páginas de la Configuración de Windows: sección, nombre y dirección. Si una
@@ -130,13 +134,25 @@ const PAGES: [(usize, [&str; 2], &str); 87] = [
 ];
 
 /// Salidas de audio que caben a la vez.
-pub const OUTPUTS: usize = 5;
+const OUTPUTS: usize = 5;
 /// Ancho útil de la página.
 const IN: f32 = W - SIDE - 48.0;
 
 pub struct Pc {
     pub quick: Quick,
     facts: pc::Facts,
+    /// Solo mientras se ve Optimizar.
+    pub tune: Option<Tune>,
+}
+
+impl Pc {
+    /// Filas de la lista que se desliza, y cuántas caben.
+    pub fn list(&self) -> (usize, usize) {
+        match &self.tune {
+            Some(t) => (t.boot.len(), BOOTS),
+            None => (self.quick.state().outputs.as_ref().map_or(0, Vec::len), OUTPUTS),
+        }
+    }
 }
 
 /// Lo que coincide con lo escrito: nombre, dónde está, dibujo, color y a dónde lleva.
@@ -147,7 +163,7 @@ pub fn results(text: &str) -> Vec<Hit> {
     let sections = SECTIONS.iter().enumerate().map(|(i, s)| (s.0, tr("Mi PC", "My PC"), s, Do::Tab(PC + i)));
     let own = TABS.iter().enumerate().map(|(i, s)| (s.0, "Dockito", s, Do::Tab(i)));
     let pages = PAGES.iter().map(|&(i, name, page)| (name, SECTIONS[i].0[l], &SECTIONS[i], Do::Open(page)));
-    let mut out: Vec<(usize, Hit)> = sections.chain(own).chain(pages)
+    let mut out: Vec<(usize, Hit)> = sections.chain(own).chain(pages).chain([(["Borrar archivos temporales", "Delete temporary files"], SECTIONS[15].0[l], &SECTIONS[15], Do::Tab(TUNE))])
         // Vale en cualquiera de los dos idiomas: se ve el nombre en el de la app.
         .filter_map(|(name, place, s, act)| Some((name.iter().filter_map(|n| query::score(n, text)).min()?, (name[l], place, s.1, s.2, act))))
         .collect();
@@ -204,25 +220,78 @@ impl Ui<'_> {
         self.switch(label, hint, pc::get(key) > 0.5, Do::Flip(key));
     }
 
+    fn tune(&mut self, p: &Pc, first: usize) {
+        let Some(t) = &p.tune else { return };
+        let f = *t.found.lock().unwrap();
+        self.button(tr("Optimizar todo", "Optimize All"), W - 24.0 - 130.0, 38.0, 130.0, self.fg, Do::Sweep(true));
+        self.card(2);
+        let wait = tr("Calculando…", "Calculating…").to_string();
+        let temp = match (f.busy, f.freed, f.temp) {
+            (true, ..) | (_, _, None) => wait.clone(),
+            (_, Some(n), _) if n > 0 => say!("Listo: se liberaron {}.", "Done: {} freed.", query::bytes(n)),
+            (_, _, Some(0)) => tr("Todo limpio.", "All clean.").into(),
+            (_, _, Some(n)) => say!("{}. Solo lo que lleva más de un día sin usarse.", "{}. Only what has not been used for over a day.", query::bytes(n)),
+        };
+        let bin = f.bin.map_or(wait, |n| if n == 0 { tr("Vacía.", "Empty.").into() } else { query::bytes(n) });
+        for (name, hint, label, act) in [
+            (tr("Archivos temporales", "Temporary files"), temp, tr("Borrar", "Delete"), Do::Sweep(false)),
+            (tr("Papelera", "Recycle Bin"), bin, tr("Vaciar", "Empty"), Do::Bin),
+        ] {
+            let cy = self.y + ROW / 2.0;
+            self.text(name, SIDE + 40.0, cy - 8.0, 0.0, 14.0, 400, self.fg);
+            self.text(&hint, SIDE + 40.0, cy + 10.0, 0.0, 11.5, 400, self.dim());
+            self.button(label, W - 40.0 - 90.0, cy, 90.0, self.fg, act);
+            self.y += ROW;
+        }
+        self.y += 14.0;
+        self.card(3);
+        self.own(tr("Sugerencias y anuncios de Windows", "Windows suggestions and ads"), tr("Consejos, apps sugeridas y las que se instalan solas.", "Tips, suggested apps and the ones that install themselves."), "pc_sugerencias");
+        self.own(tr("Grabar siempre mientras juegas", "Always record while you play"), tr("Apagado, los juegos van más ligeros.", "When off, games run lighter."), "pc_grabar");
+        self.own(tr("Modo de juego", "Game Mode"), tr("Windows le da prioridad al juego que tengas abierto.", "Windows gives priority to the game you are playing."), "pc_juego");
+        self.y += 24.0;
+        self.text(tr("Abren al iniciar Windows", "Open when Windows starts"), SIDE + 40.0, self.y, 0.0, 12.0, 600, self.dim());
+        self.button(tr("Ver todas", "See All"), W - 24.0 - 90.0, self.y, 90.0, self.fg, Do::Open("ms-settings:startupapps"));
+        self.y += 20.0;
+        let first = first.min(t.boot.len().saturating_sub(BOOTS));
+        self.card(t.boot.len().clamp(1, BOOTS));
+        if t.boot.is_empty() {
+            self.row(tr("Ninguna app tuya abre sola.", "None of your apps opens by itself."));
+        }
+        let top = self.y;
+        for (i, b) in t.boot.iter().enumerate().skip(first).take(BOOTS) {
+            self.switch("", "", b.on, Do::Boot(i));
+            self.fit(b.label(), SIDE + 40.0, self.y - ROW / 2.0, 0.0, 14.0, 400, self.fg, IN - 100.0);
+        }
+        self.scrollbar(top, first, t.boot.len(), BOOTS);
+    }
+
     /// Windows vestido de Dockito; lo pone `theme`.
     fn style(&mut self) {
         let c = self.cfg;
         self.sheet(56.0);
         let (fill, edge) = match &*c.cursors { "blanco" => (0xffffff, 0x202024), "acento" => (c.accent, 0xffffff), _ => (0x101012, 0xffffff) };
         let all = crate::cursor::pointers();
-        let step = (IN - 32.0) / all.len() as f32;
-        for (i, p) in all.iter().enumerate() {
-            let r = self.px(SIDE + 40.0 + i as f32 * step, self.y + 14.0, 28.0, 28.0);
+        let straight = |px: Vec<u32>| px.iter().map(|c| { let a = c >> 24; a << 24 | [16, 8, 0].iter().map(|s| (c >> s & 255) * a / 255 << s).sum::<u32>() }).collect::<Vec<u32>>();
+        for (i, p) in all.iter().take(8).enumerate() {
+            let r = self.px(SIDE + 40.0 + i as f32 * 29.0, self.y + 14.0, 28.0, 28.0);
             let n = r.w.round() as usize;
-            let px = p.draw(n, fill, edge, 0).iter().map(|c| { let a = c >> 24; a << 24 | [16, 8, 0].iter().map(|s| (c >> s & 255) * a / 255 << s).sum::<u32>() }).collect();
+            let px = straight(p.draw(n, fill, edge, 0));
             self.c.image(&Img { n: n as i32, px }, r, if c.cursors == "windows" { 0.35 } else { 1.0 });
+        }
+        let rgb = crate::theme::folder_color(c);
+        for (i, name) in ["carpeta", "descargas", "equipo", "red", "papelera", "disco"].iter().enumerate() {
+            let r = self.px(W - 40.0 - 36.0 - (5 - i) as f32 * 38.0, self.y + 10.0, 36.0, 36.0);
+            let n = r.w.round() as usize;
+            let px = straight(crate::icons::draw(name, rgb, n));
+            self.c.image(&Img { n: n as i32, px }, r, if c.win_icons == "windows" { 0.35 } else { 1.0 });
         }
         self.y += 66.0;
         self.card(2);
         self.segments(tr("Puntero", "Pointer"), "punteros", &[("Windows", "windows"), (tr("Negro", "Black"), "negro"), (tr("Blanco", "White"), "blanco"), (tr("Acento", "Accent"), "acento")]);
         self.slider(tr("Tamaño", "Size"), "punteros_tamano", (32.0, 96.0, 16.0), |v| format!("{v:.0} px"));
         self.y += 10.0;
-        self.card(2);
+        self.card(3);
+        self.segments(tr("Carpetas e iconos", "Folders and icons"), "iconos_windows", &[("Windows", "windows"), (tr("Azul", "Blue"), "azul"), (tr("Acento", "Accent"), "acento"), (tr("Oscuro", "Dark"), "oscuro")]);
         self.flag(tr("Windows con tu color de acento", "Windows in your accent color"), tr("Botones, selección y menús, con el color de Dockito.", "Buttons, selection and menus, in Dockito's color."), "acento_windows");
         self.flag(tr("También en los bordes de las ventanas", "On window borders too"), tr("Necesita la opción de arriba.", "Needs the option above."), "bordes_windows");
         self.y += 10.0;
@@ -231,7 +300,11 @@ impl Ui<'_> {
         self.flag(tr("Tu fondo en la pantalla de bloqueo", "Your wallpaper on the lock screen"), tr("Cambia cuando cambies el fondo.", "Changes when you change the wallpaper."), "bloqueo");
         self.flag(tr("Oscuro de noche", "Dark at night"), tr("De 7 p. m. a 7 a. m., en Windows y en tus apps.", "From 7 pm to 7 am, in Windows and your apps."), "noche");
         self.flag(tr("Volumen de cristal", "Glass volume"), tr("Con las teclas de volumen, en vez del cuadro de Windows.", "With the volume keys, instead of the Windows box."), "volumen");
-        self.text(tr("Al apagar algo, Windows vuelve a como estaba.", "Turn something off and Windows goes back to how it was."), SIDE + 24.0, H - 26.0, 0.0, 11.5, 400, self.dim());
+        self.text(tr("Al apagar algo, Windows vuelve a como estaba.", "Turn something off and Windows goes back to how it was."), SIDE + 24.0, H - 18.0, 0.0, 11.5, 400, self.dim());
+        let (all, on) = (crate::theme::everywhere(), c.win_icons != "windows");
+        if all != on {
+            self.button(if on { tr("Todas las carpetas…", "All folders…") } else { tr("Quitar de las carpetas", "Remove from folders") }, W - 24.0 - 160.0, H - 18.0, 160.0, self.fg, Do::Folders(on));
+        }
     }
 
     /// Las páginas de Windows de esa sección, en dos columnas.
@@ -460,6 +533,7 @@ impl Ui<'_> {
                 self.button(tr("Buscar actualizaciones", "Check for Updates"), W - 40.0 - 160.0, cy, 160.0, self.fg, Do::Open("ms-settings:windowsupdate-action"));
             }
             STYLE => return self.style(),
+            TUNE => return self.tune(p, first),
             _ => self.y -= 14.0,
         }
         self.pages(tab - PC);
@@ -484,7 +558,43 @@ impl App {
         if s.tab < PC {
             s.pc = None;
         } else if s.pc.is_none() {
-            s.pc = Some(Pc { quick: Quick::new(s.hwnd, WM_QUICK, Some(0), false), facts: pc::facts(s.hwnd, WM_QUICK, (60.0 * self.dpi) as i32) });
+            s.pc = Some(Pc { quick: Quick::new(s.hwnd, WM_QUICK, Some(0), false), facts: pc::facts(s.hwnd, WM_QUICK, (60.0 * self.dpi) as i32), tune: None });
+        }
+        let Some(p) = &mut s.pc else { return };
+        if s.tab != TUNE {
+            p.tune = None;
+        } else if p.tune.is_none() {
+            let t = Tune::new();
+            t.look(s.hwnd, WM_QUICK, false);
+            p.tune = Some(t);
+        }
+    }
+
+    /// Las carpetas normales, con permiso de administrador.
+    pub fn run_folders(&mut self, on: bool, owner: Option<HWND>) {
+        let text = tr("Las carpetas especiales ya cambiaron. Las normales son de todo el PC, y Windows pide permiso para cambiarlas.\n\nSolo lo pide esta vez y al quitarlas; cambiar de color no lo vuelve a pedir. Las del escritorio se ven al reiniciar.", "Special folders have already changed. Regular ones belong to the whole PC, and Windows asks for permission to change them.\n\nIt only asks now and when you remove them; changing color does not ask again. The ones on the desktop update after a restart.");
+        if on && unsafe { MessageBoxW(owner, PCWSTR(wide(text).as_ptr()), w!("Dockito"), MB_OKCANCEL | MB_ICONINFORMATION) } != IDOK {
+            return;
+        }
+        std::thread::spawn(move || crate::theme::all_folders(on, &shell::dir()));
+    }
+
+    /// Los botones de Optimizar.
+    pub fn run_tune(&mut self, act: Do) {
+        if matches!(act, Do::Bin) {
+            self.act(Act::EmptyTrash);
+        }
+        let Some(s) = &mut self.settings else { return };
+        let Some(t) = s.pc.as_mut().and_then(|p| p.tune.as_mut()) else { return };
+        match act {
+            Do::Boot(i) => t.boot.get_mut(i).into_iter().for_each(|b| b.set(!b.on)),
+            Do::Bin => t.look(s.hwnd, WM_QUICK, false),
+            _ => {
+                t.look(s.hwnd, WM_QUICK, true);
+                if matches!(act, Do::Sweep(true)) {
+                    [("pc_sugerencias", 0.0), ("pc_grabar", 0.0), ("pc_juego", 1.0)].iter().for_each(|(k, v)| pc::set(k, *v));
+                }
+            }
         }
     }
 
@@ -527,6 +637,7 @@ mod tests {
             assert!(matches!(results(text)[0].4, Do::Open(p) if p == page), "{text}");
         }
         assert!(matches!(results("sonido")[0].4, Do::Tab(SOUND)));
+        assert!(matches!(results("temporales")[0].4, Do::Tab(TUNE)));
         assert!(results("zzzz").is_empty());
     }
 }

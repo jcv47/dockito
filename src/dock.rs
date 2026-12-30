@@ -17,6 +17,7 @@ mod bulletin;
 mod pets;
 mod desktop;
 mod settings;
+mod slide;
 mod spot;
 mod start;
 mod switch;
@@ -42,6 +43,8 @@ const WM_FOUND: u32 = WM_APP + 5;
 const WM_QUICK: u32 = WM_APP + 6;
 /// Llegaron eventos, el clima o un clic en un aviso.
 const WM_NEWS: u32 = WM_APP + 7;
+/// Cambiaron los iconos de Windows.
+pub const WM_ICONS: u32 = WM_APP + 8;
 
 enum Ev {
     Move(i32, i32),
@@ -58,6 +61,8 @@ enum Ev {
     Relayout,
     /// Windows cambió de claro a oscuro o de color.
     Theme,
+    /// Windows tiene otros iconos.
+    Icons,
     /// Los de Dockito, o con `true` la Configuración del PC.
     OpenSettings(bool),
     /// Suceso en la ventana de otra app.
@@ -200,6 +205,7 @@ struct App {
     book: calendar::Book,
     cal: Option<calendar::Cal>,
     bulletin: Option<bulletin::Bulletin>,
+    slide: Option<slide::Slide>,
     volume: Option<volume::Volume>,
     /// Si ya se puso el modo de la noche o el del día.
     night: Option<bool>,
@@ -895,6 +901,11 @@ impl App {
                 self.apply();
                 self.settings_photo();
             }
+            Ev::Icons => {
+                self.icons.clear();
+                self.dirty = true;
+                self.settings.iter_mut().for_each(|s| s.dirty = true);
+            }
             Ev::OpenSettings(false) => self.open_settings(None),
             Ev::OpenSettings(true) => self.open_control(),
             Ev::Notice(event, h) => self.notice(event, h),
@@ -1465,6 +1476,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             // Solo el cambio de tema: reservar espacio también dispara este mensaje.
             WM_SETTINGCHANGE if lp.0 != 0 && PCWSTR(lp.0 as *const u16).as_wide() == w!("ImmersiveColorSet").as_wide() => push(Ev::Theme),
             WM_SETTINGS => push(Ev::OpenSettings(wp.0 == 1)),
+            WM_ICONS => push(Ev::Icons),
             WM_UPDATE => push(Ev::Updated),
             WM_HOTKEY => push(Ev::Hotkey(wp.0)),
             WM_FOUND => push(Ev::Spot(msg, wp, lp)),
@@ -1547,7 +1559,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, volume: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), minute: 0, switch: None, keys: Default::default(), folders: Default::default(), finder: None,
+            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), minute: 0, switch: None, keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
@@ -1599,7 +1611,7 @@ pub fn run() {
             }
             let dt = last.elapsed().as_secs_f32().min(0.05);
             last = Instant::now();
-            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_volume(dt) | app.step_switch(dt);
+            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_volume(dt) | app.step_switch(dt) | app.step_slide();
             app.draw_top();
             app.draw_spot();
             app.draw_panel();

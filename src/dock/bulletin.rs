@@ -2,7 +2,7 @@
 //! Sale una vez por versión, no quita el foco y nunca aparece sobre un juego.
 
 use super::{liquid::{AIR, Liquid}, settings::*, top::Pane, *};
-use super::control::STYLE;
+use super::control::{STYLE, TUNE};
 use crate::config::newer;
 
 const W: f32 = 384.0;
@@ -16,7 +16,13 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 5] = [
+const NEWS: [(&str, &[Item]); 6] = [
+    ("0.21.0", &[
+        ("\u{e8ab}", 0x0a84ff, ["Cambiar de app, deslizando", "Slide between apps"], ["Con Alt + Tab, la pantalla se corre como en el Mac.", "With Alt + Tab, the screen slides like on a Mac."], BEHAVIOR),
+        ("\u{e8b7}", 0x32ade6, ["Carpetas e iconos", "Folders and icons"], ["Estilo Mac: azules, oscuros o de tu color.", "Mac style: blue, dark or in your color."], STYLE),
+        ("\u{e81e}", 0xff9f0a, ["Reloj de cristal", "Glass clock"], ["El reloj con profundidad, en números de cristal.", "The depth clock, in glass numbers."], GADGETS),
+        ("\u{ec4a}", 0x30b158, ["Optimizar Windows", "Optimize Windows"], ["Borra los temporales en un clic, y más.", "Delete temporary files in one click, and more."], TUNE),
+    ]),
     ("0.20.0", &[
         ("\u{e8b0}", 0x5e5ce6, ["Punteros nuevos", "New pointers"], ["Estilo Mac: negros, blancos o de tu color.", "Mac style: black, white or your color."], STYLE),
         ("\u{e790}", 0xff2d92, ["Windows a tu color", "Windows in your color"], ["Botones, menús y bordes con tu color de acento.", "Buttons, menus and borders in your accent color."], STYLE),
@@ -29,7 +35,6 @@ const NEWS: [(&str, &[Item]); 5] = [
     ]),
     ("0.18.0", &[
         ("\u{e76e}", 0xffa94d, ["Mascotas en el dock", "Pets on the dock"], ["Seis para elegir. Pasa el mouse para acariciarlas.", "Six to choose from. Hover to pet them."], PETS),
-        ("\u{ec4a}", 0x10a37f, ["Límites de IA", "AI limits"], ["Tu uso de ChatGPT, Claude y Gemini, a un clic.", "Your ChatGPT, Claude and Gemini usage, one click away."], GADGETS),
     ]),
     ("0.17.0", &[
         ("\u{e768}", 0x30b0c7, ["Tu foto, animada", "Your photo, animated"], ["Pon una foto de fondo y elige “Animar esta foto”.", "Set a photo and choose “Animate This Photo”."], WALL),

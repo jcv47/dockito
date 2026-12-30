@@ -101,6 +101,7 @@ const TOPICS: [Topic; 10] = [
             (["Alt + Shift + Tab", "Alt + Shift + Tab"], ["Avanza en sentido contrario.", "Moves the other way."], Do::Nothing),
             (["Con la fila abierta", "With the row open"], ["También sirven las flechas y el mouse. Esc cancela.", "The arrow keys and the mouse work too. Esc cancels."], Do::Nothing),
             (["Alt + la tecla encima de Tab", "Alt + the key above Tab"], ["Cambia entre las ventanas de una misma app.", "Switches between windows of the same app."], Do::Nothing),
+            (["La pantalla se desliza", "The screen slides"], ["Hacia donde está la app en el dock. Se apaga en Comportamiento.", "Towards the app's place in the dock. Turn it off in Behavior."], Do::Tab(BEHAVIOR)),
             (["En juegos y a pantalla completa", "In games and full screen"], ["Queda el Alt + Tab normal de Windows.", "You get the regular Windows Alt + Tab."], Do::Nothing),
         ],
     },
@@ -108,7 +109,6 @@ const TOPICS: [Topic; 10] = [
         name: ["Widgets y calendario", "Widgets and calendar"], hint: ["El clima, tus eventos y más, en el dock.", "Weather, your events and more, on the dock."], glyph: "\u{e787}", rgb: 0xffb340, try_it: Some((["Abrir el calendario", "Open the calendar"], Do::Day(0))),
         rows: &[
             (["Elegir los widgets", "Choose your widgets"], ["Calendario, clima, sistema, tiempo en pantalla, música y más.", "Calendar, weather, system, screen time, music and more."], Do::Tab(GADGETS)),
-            (["Límites de IA", "AI limits"], ["Tu uso de ChatGPT, Claude y Gemini, en su página oficial.", "Your ChatGPT, Claude and Gemini usage, on their official page."], Do::Tab(GADGETS)),
             (["En el escritorio", "On the desktop"], ["Reloj, música, vinilo y más, sueltos. Arrástralos a donde quieras.", "Clock, music, record and more. Drag them anywhere."], Do::Tab(GADGETS)),
             (["Reloj con profundidad", "Depth clock"], ["Queda detrás de lo que hay en tu foto. En “Recorte…” lo corriges.", "Sits behind the subject of your photo. Fix it in “Cutout…”."], Do::Tab(GADGETS)),
             (["Clic en un widget", "Click a widget"], ["Abre su tarjeta. Clic derecho para quitarlo.", "Opens its card. Right-click to remove it."], Do::Nothing),
@@ -129,7 +129,7 @@ const TOPICS: [Topic; 10] = [
             (["Animar una foto tuya", "Animate your own photo"], ["“Animar esta foto”, y elige el efecto: 3D, agua, lluvia…", "“Animate This Photo”, then pick an effect: 3D, water, rain…"], Do::Tab(WALL)),
             (["Que gaste menos", "Make it use less"], ["En Retoques: velocidad, fluidez y batería. En los juegos se cierra.", "In Edit: speed, smoothness and battery. It closes during games."], Do::Tab(WALL)),
             (["Que cambie solo", "Change it automatically"], ["En Retoques: cada 30 minutos, cada hora o cada día.", "In Edit: every 30 minutes, every hour or every day."], Do::Tab(WALL)),
-            (["Darle tu estilo a Windows", "Give Windows your style"], ["Punteros, color, sonidos, bloqueo y noche. Todo se puede deshacer.", "Pointers, color, sounds, lock screen, night. All reversible."], Do::Tab(super::control::STYLE)),
+            (["Darle tu estilo a Windows", "Give Windows your style"], ["Punteros, carpetas, color, sonidos y más. Todo se puede deshacer.", "Pointers, folders, color, sounds and more. All reversible."], Do::Tab(super::control::STYLE)),
         ],
     },
     Topic {
@@ -140,6 +140,7 @@ const TOPICS: [Topic; 10] = [
             (["Mover u ocultar el dock", "Move or hide the dock"], ["En Comportamiento.", "In Behavior."], Do::Tab(BEHAVIOR)),
             (["Quitar lo que no uses", "Turn off what you don't use"], ["En Elementos.", "In Items."], Do::Tab(ITEMS)),
             (["Cambiar el icono de una app", "Change an app's icon"], ["En Apps fijadas.", "In Pinned Apps."], Do::Tab(APPS)),
+            (["Liberar espacio y aligerar Windows", "Free up space and speed up Windows"], ["En Mi PC > Optimizar. Borra los temporales de un clic.", "In My PC > Optimize. Deletes temporary files in one click."], Do::Tab(super::control::TUNE)),
             (["Cerrar lo que quedó abierto de fondo", "Close what is still running"], ["En Segundo plano.", "In Background."], Do::Tab(BACK)),
             (["Tener la última versión", "Get the latest version"], ["Se actualiza solo. En Actualizaciones puedes buscar ya.", "It updates itself. In Updates you can check now."], Do::Tab(UPDATES)),
             (["Se movieron los iconos del escritorio", "Desktop icons moved"], ["Vuelven solos. Guarda tu orden y restáuralo en Comportamiento.", "They go back alone. Save and restore your layout in Behavior."], Do::Tab(BEHAVIOR)),
