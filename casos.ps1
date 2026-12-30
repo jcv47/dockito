@@ -263,7 +263,7 @@ if ([int]$env:PARTE -eq 2) {
   & $tres; & $conf 'vistas = no'; [T]::Move($ic, 1044); W8 1500; & $log "apagado: panel $(& $hay $V)"; [T]::Move(900, 700); W8 500
   & $conf 'posicion = izquierda'; W8 1500; [T]::Save('v-13'); foreach ($y in 300..760) { if ($y % 40) { continue }; [T]::Move(40, $y); W8 900; if (& $hay $V) { & $log "a la izquierda en y $y"; break } }; W8 600; [T]::Save('v-14'); [T]::Move(900, 900); W8 900
   & $conf; 1..12 | % { Start-Process notepad; W8 250 }; W8 1500; [T]::Move($ic, 1044); W8 1800; [T]::Save('v-15'); [T]::Move(900, 700); W8 900
-  Get-Process notepad | Stop-Process -Force; PonAj 10; W8 500; [T]::Save('v-16')
+  Get-Process notepad | Stop-Process -Force; PonAj 14; W8 800; [T]::Save('v-16'); & $cierraV 'DockitoAjustes'; W8 500; & $conf 'novedades = 0.34.0'; W8 3500; [T]::Save('v-17')
 }
 
 # ---------- captura ----------
