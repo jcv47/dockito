@@ -12,7 +12,8 @@ mod panel;
 pub mod pop;
 mod calendar;
 mod gadget;
-mod wall;
+pub mod wall;
+mod bulletin;
 mod settings;
 mod spot;
 mod start;
@@ -71,6 +72,7 @@ enum Ev {
     Panel(u32, WPARAM, LPARAM),
     /// Mensaje del calendario, tal cual.
     Calendar(u32, WPARAM, LPARAM),
+    Bulletin(u32, LPARAM),
     /// Llegó algo de internet; con `true`, se pulsó un aviso.
     News(bool),
     /// La búsqueda de actualizaciones terminó.
@@ -186,6 +188,7 @@ struct App {
     panel: Option<panel::Panel>,
     book: calendar::Book,
     cal: Option<calendar::Cal>,
+    bulletin: Option<bulletin::Bulletin>,
     gadgets: gadget::Gadgets,
     /// Último minuto en que se miró la agenda.
     minute: i64,
@@ -841,6 +844,7 @@ impl App {
                 }
                 self.turn_wall();
                 self.keep_live();
+                self.tick_bulletin();
                 self.each_minute();
                 self.tick_gadgets();
                 let time = fs::metadata(&self.cfg_file).and_then(|m| m.modified()).ok();
@@ -865,6 +869,7 @@ impl App {
                 self.wall_tint.set(None);
                 self.docked = None;
                 self.top_made = None;
+                self.bulletin = None;
                 self.apply();
                 self.settings_photo();
             }
@@ -895,6 +900,7 @@ impl App {
             Ev::Switch(msg, lp) => self.switch_event(msg, lp),
             Ev::Spot(msg, wp, lp) => self.spot_event(msg, wp, lp),
             Ev::Panel(msg, wp, lp) => self.panel_event(msg, wp, lp),
+            Ev::Bulletin(msg, lp) => self.bulletin_event(msg, lp),
             Ev::Calendar(msg, wp, lp) => self.calendar_event(msg, wp, lp),
             Ev::News(true) => {
                 shell::untoast(self.hwnd);
@@ -933,6 +939,7 @@ impl App {
         let on = self.told_full.is_some() || shell::covers(fg, Self::screen());
         if on != self.fullscreen {
             self.fullscreen = on;
+            self.bulletin = None;
             self.dirty = true;
             self.hotkeys();
             self.touch_top();
@@ -1347,6 +1354,16 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             push(Ev::Calendar(msg, wp, lp));
             return LRESULT(0);
         }
+        if class[..n] == *w!("DockitoNovedades").as_wide() {
+            match msg {
+                WM_MOUSEMOVE => track_leave(h),
+                WM_MOUSELEAVE | WM_LBUTTONUP => {}
+                WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
+                _ => return DefWindowProcW(h, msg, wp, lp),
+            }
+            push(Ev::Bulletin(msg, lp));
+            return LRESULT(0);
+        }
         if class[..n] == *w!("DockitoPanel").as_wide() {
             match msg {
                 WM_MOUSEMOVE => track_leave(h),
@@ -1432,6 +1449,8 @@ pub fn run() {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
         shell::speak(&shell::config());
+        // Antes de que se anote la nueva: dice qué novedades faltan por contar.
+        let before = install::installed_version();
         match std::env::args().nth(1).as_deref() {
             Some("--finder") => return finder::run(),
             Some("--fondo") => return crate::live::run(std::env::args().nth(2).as_deref()),
@@ -1477,7 +1496,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, gadgets: Default::default(), minute: 0, switch: None, keys: Default::default(), folders: Default::default(), finder: None,
+            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, gadgets: Default::default(), minute: 0, switch: None, keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
@@ -1488,6 +1507,11 @@ pub fn run() {
         // Quien lo estrena empieza por el manual.
         let new = !app.cfg_file.exists();
         app.load_config();
+        if app.cfg.news.is_empty() {
+            // Quien lo estrena no necesita un boletín: tiene el manual.
+            app.cfg.news = if new { update::VERSION } else { bulletin::from(&before) }.into();
+            app.save_config();
+        }
         app.apply();
         app.render();
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
@@ -1524,11 +1548,12 @@ pub fn run() {
             }
             let dt = last.elapsed().as_secs_f32().min(0.05);
             last = Instant::now();
-            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_switch(dt);
+            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_switch(dt);
             app.draw_top();
             app.draw_spot();
             app.draw_panel();
             app.draw_calendar();
+            app.draw_bulletin();
             app.draw_switch();
             if app.dirty {
                 app.render();

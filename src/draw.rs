@@ -291,6 +291,27 @@ impl Photo {
         Self { at: (0.0, 0.0), k: 1.0, w, h, px }
     }
 
+    pub fn pixels(&self) -> &[u32] {
+        &self.px
+    }
+
+    /// Entera y en el centro de `w` × `h`; alrededor, `back` agrandada hasta llenar.
+    pub fn framed(&self, back: &Self, w: i32, h: i32) -> Self {
+        let k = (w as f32 / back.w as f32).max(h as f32 / back.h as f32);
+        let (x0, y0) = ((w - self.w) / 2, (h - self.h) / 2);
+        let mut px = vec![0u32; (w * h) as usize];
+        rows(&mut px, w as usize, |y, row| {
+            let y = y as i32;
+            let from = |v: i32, all: i32, n: i32| (((v as f32 + 0.5 - all as f32 / 2.0) / k + n as f32 / 2.0) as i32).clamp(0, n - 1);
+            let by = from(y, h, back.h) * back.w;
+            for (x, p) in row.iter_mut().enumerate() {
+                let (fx, fy) = (x as i32 - x0, y - y0);
+                *p = if (0..self.w).contains(&fx) && (0..self.h).contains(&fy) { self.px[(fy * self.w + fx) as usize] } else { back.px[(by + from(x as i32, w, back.w)) as usize] };
+            }
+        });
+        Self { at: (0.0, 0.0), k: 1.0, w, h, px }
+    }
+
     pub fn wide(&self) -> f32 {
         self.w as f32
     }

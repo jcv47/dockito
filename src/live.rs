@@ -1,8 +1,8 @@
-//! Fondos de pantalla en movimiento: un video, o una escena que dibuja la tarjeta
-//! gráfica. Vive en un proceso aparte (`--fondo`), en ventanas detrás de los iconos:
+//! Fondos de pantalla en movimiento: un video, una escena que dibuja la tarjeta
+//! gráfica, o una foto quieta a la que se le da vida. Vive en un proceso aparte (`--fondo`), en ventanas detrás de los iconos:
 //! el dock no carga con nada, y en un juego se cierra y devuelve toda su memoria.
 
-use crate::{config::{self, Config}, shell};
+use crate::{config::{self, Config}, dock::wall, draw::Photo, shell};
 use std::{cell::Cell, ffi::c_void, time::{Duration, Instant}};
 use windows::{
     Win32::{
@@ -27,8 +27,15 @@ float h(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32)
 float n(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
   return lerp(lerp(h(i), h(i + float2(1, 0)), f.x), lerp(h(i + float2(0, 1)), h(i + 1), f.x), f.y); }
 float f(float2 p) { float v = 0, a = .5; for (int i = 0; i < 4; i++) { v += a * n(p); p = p * 2.03 + 7.1; a *= .5; } return v; }
+
+Texture2D pic : register(t0); Texture2D map : register(t1); SamplerState ss : register(s0);
+// La foto, llenando la pantalla; `b` la desenfoca. `z` es la fuerza del movimiento: empieza en cero.
+float3 pho(float2 u, float b) { return pic.SampleLevel(ss, (u - .5) * y + .5, b).rgb; }
+// Una cámara que se acerca, se aleja y mira hacia el mouse, sin salirse nunca de la foto.
+float2 cam(float2 u, float a) { a *= z;
+  return (u - .5) / (1 + a * (1 + .6 * sin(t * .15))) + .5 + a * (.11 * float2(sin(t * .11), cos(t * .13)) + .14 * m); }
 float4 ps(float4 at : SV_Position) : SV_Target {
-  float2 u = at.xy / r, q = (at.xy - .5 * r) / r.y + m * .03; float3 o;
+  float2 u = at.xy / r, q = (at.xy - .5 * r) / r.y + m * .03; float3 o; float k = min(z, 1);
 ";
 const TAIL: &str = "
   // Un ruido mínimo evita que se vean escalones entre tonos.
@@ -67,6 +74,56 @@ fn scene(name: &str) -> (&'static str, i32) {
   for (int i = 0; i < 7; i++) {
     float w = .24 * sin(q.x * (1.4 + i * .13) + t * (.25 + i * .04) + i * .5) * cos(q.x * .7 + t * .17 + i * .22);
     o += lerp(c[2].rgb, c[3].rgb, i / 6.) * .0045 / (abs(q.y - w) + .004); }", 1),
+        // Los que siguen le dan vida a una foto quieta.
+        "camara" => ("
+  o = pho(cam(u, .11), 0);", 1),
+        // Lo del centro y de abajo suele estar más cerca: se mueve más que el resto.
+        "relieve" => ("
+  float2 v = cam(u, .045), e = (u - float2(.5, .72)) * float2(2.3, 1.5);
+  o = pho(v + z * (exp(-dot(e, e)) - .4) * (float2(sin(t * .55) * .011, cos(t * .4) * .005) + m * float2(.035, .02)), 0);", 1),
+        // El cielo y el agua corren; las plantas se mecen. Dos copias que se turnan esconden el salto.
+        "brisa" => ("
+  float2 v = cam(u, .03), a = map.SampleLevel(ss, (v - .5) * y + .5, 0).rg, w = float2(f(v * 7 + t * .2), f(v * 7 + 31 - t * .17)) - .47;
+  float2 s = float2(sin(t * 1.5 + v.x * 9 + w.x * 9), .4 * sin(t * 1.2 + v.y * 8)) * .0045 * (.4 + n(v * 3 - t * .4)); o = 0;
+  for (int i = 0; i < 2; i++) { float p = frac(t * .06 + i * .5);
+    float2 d = z * (float2(p - .5, 0) * .045 + w * .012);
+    // Si por ahí llega a algo quieto, no lo arrastra.
+    d *= min(a.x, map.SampleLevel(ss, (v + d * a.x - .5) * y + .5, 0).r);
+    o += pho(v + d + z * a.y * s, 0) * (1 - abs(2 * p - 1)); }", 1),
+        "agua" => ("
+  float2 v = cam(u, .03); float d = v.y - .72, a = saturate(d / .28), e = 1 / (a + .14);
+  float w = n(float2((v.x - .5) * e * 5, e * 8 + t * .9)) + n(float2((v.x - .5) * e * 10 + 5, e * 15 - t * .7)) - 1;
+  float3 c = pho(float2(v.x + w * .035 * a, .72 - d * 1.7 + w * .05 * (a + .1)), 1) * float3(.70, .83, .94) + pow(saturate(w), 3) * .5;
+  o = lerp(pho(v, 0), c, smoothstep(0, .006, d) * k * .94);", 1),
+        // Gotas en un vidrio, que voltean lo de atrás, y la lluvia más allá.
+        "goteo" => ("
+  float2 v = cam(u, .03), a = float2(r.x / r.y, 1), b = 0; float g = 0;
+  for (int l = 0; l < 4; l++) { float2 s = l < 2 ? float2(34 + l * 21, 20 + l * 12) : float2(13 + l * 3, 3), p = u * s;
+    if (l > 1) p.y -= t * (.12 + .16 * h(float2(floor(p.x), l)));
+    float2 i = floor(p); float c = h(i + l * 7.7), w = (l < 2 ? .0045 : .010) * (.6 + c);
+    float2 d = (frac(p) - .5 - (float2(h(i + 3.3), h(i + 8.1)) - .5) * .7) / s * a; if (l > 1) d.y *= .7;
+    float x = smoothstep(w, w * .75, length(d)) * step(l < 2 ? .62 : .5, c) * (l < 2 ? smoothstep(0, .2, frac(t * .04 + c * 9)) : 1);
+    b = lerp(b, d / w, x); g = max(g, x); }
+  o = lerp(pho(v, 0), pho(v, 2.5), .3 * k) * lerp(1, float3(.80, .86, .94), k);
+  for (int j = 0; j < 3; j++) { float p = (q.x + q.y * .07) * (46 + j * 30), c = h(float2(floor(p), j + 2.3));
+    o += .16 * k * smoothstep(.8, 1, frac(u.y * (.6 + .25 * j) - t * (.9 + c * .8) + c * 7)) * smoothstep(.5, .1, abs(frac(p) - .5) * 2) * step(.5, c); }
+  o = lerp(o, pho(v - b * .07, 1) * (.95 - .35 * b.y) + .5 * smoothstep(.45, .1, length(b + .45)), g * k);", 1),
+        "nieve" => ("
+  o = pho(cam(u, .035), 0) * lerp(1, float3(.86, .92, 1), k);
+  for (int l = 0; l < 6; l++) { float s = 3.5 + l * 2.6; float2 p = q * s + float2(.5 * sin(t * .35 + l * 2) + l * 4.4, -t * (.9 + l * .13)), i = floor(p);
+    float a = h(i + l * 5.1), w = .05 + .09 * a;
+    float2 e = frac(p) - .5 - (float2(h(i + 2.7), h(i + 6.3)) - .5) * .7; e.x += .08 * sin(t + a * 30);
+    o += smoothstep(w, w * (l < 2 ? 0 : .4), length(e)) * step(.45, a) * (l < 2 ? .45 : .85 - l * .08) * k; }", 1),
+        "luces" => ("
+  o = pho(cam(u, .035), 0); float3 g = float3(1, .58, .26) * pow(f(q * 1.1 + float2(t * .06, -t * .03)), 2) * 1.1;
+  for (int i = 0; i < 26; i++) { float a = h(float2(i, 3.1)), b = h(float2(i, 7.7)), w = .008 + .045 * b * b;
+    float2 p = float2((a - .5) * 2 + .05 * sin(t * .3 + i), .55 - frac(h(float2(i, 5.9)) + t * .02 * (.5 + a)) * 1.1); float d = length(q - p);
+    g += lerp(float3(1, .74, .42), float3(1, .92, .8), a) * smoothstep(w, w * .8, d) * (.3 + .4 * (1 - b)) * (.6 + .4 * sin(t * (.6 + a) + i)); }
+  o = 1 - (1 - o) * (1 - saturate(g * k * .8));", 1),
+        "niebla" => ("
+  float2 v = cam(u, .035), p = q * float2(1.3, 2.3) + float2(t * .07, 0);
+  float a = smoothstep(.28, .75, f(p + f(p * 1.7 - t * .04) * .9)) * (.3 + .7 * smoothstep(.1, 1, u.y)) * k * .85;
+  o = lerp(pho(v, 0), pho(.5, 9) * .4 + float3(.48, .52, .56), a);", 1),
         _ => ("
   float2 w = float2(f(q * 1.2 + t * .05), f(q * 1.2 + 5.2 - t * .04)); float v = f(q * 1.3 + w * 2.2 + t * .03);
   o = lerp(c[0].rgb, c[1].rgb, smoothstep(.2, .7, v));
@@ -90,6 +147,8 @@ struct Scene {
     swap: IDXGISwapChain,
     push: ID3D11Buffer,
     size: (i32, i32),
+    /// La parte de la foto que se ve.
+    part: [f32; 2],
     colors: [[f32; 4]; 4],
 }
 
@@ -114,18 +173,74 @@ fn painted_by_cpu() -> bool {
     }
 }
 
+fn build(code: &str, entry: PCSTR, target: PCSTR) -> Result<ID3DBlob> {
+    let compile: Compile = api(w!("d3dcompiler_47.dll"), s!("D3DCompile"))?;
+    let (mut out, mut bad) = (None, None);
+    unsafe { compile(code.as_ptr().cast(), code.len(), PCSTR::null(), std::ptr::null(), std::ptr::null(), entry, target, 0, 0, &mut out, &mut bad) }.ok()?;
+    out.ok_or_else(|| E_FAIL.into())
+}
+
+/// Una foto en la tarjeta gráfica, con sus copias cada vez más pequeñas: sirven de desenfoque.
+fn texture(dev: &ID3D11Device, ctx: &ID3D11DeviceContext, p: &Photo) -> Result<Option<ID3D11ShaderResourceView>> {
+    let (w, h) = (p.wide() as u32, p.tall() as u32);
+    let desc = D3D11_TEXTURE2D_DESC {
+        Width: w,
+        Height: h,
+        ArraySize: 1,
+        Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+        BindFlags: (D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET).0 as u32,
+        MiscFlags: D3D11_RESOURCE_MISC_GENERATE_MIPS.0 as u32,
+        ..Default::default()
+    };
+    let (mut tex, mut view) = (None, None);
+    unsafe {
+        dev.CreateTexture2D(&desc, None, Some(&mut tex))?;
+        let tex: ID3D11Texture2D = tex.ok_or_else(|| Error::from(E_FAIL))?;
+        ctx.UpdateSubresource(&tex, 0, None, p.pixels().as_ptr().cast(), w * 4, 0);
+        dev.CreateShaderResourceView(&tex, None, Some(&mut view))?;
+        view.iter().for_each(|v| ctx.GenerateMips(v));
+    }
+    Ok(view)
+}
+
+/// Qué se mueve en una foto, en pequeño: en rojo el cielo y el agua, en verde las plantas.
+/// ponytail: lo adivina por el color; si falla mucho, que se pueda pintar a mano.
+fn moves(p: &Photo) -> Photo {
+    let step = |x: f32, a: f32, b: f32| { let t = ((x - a) / (b - a)).clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) };
+    let p = Photo::new(p.pixels(), p.wide() as i32, p.tall() as i32, (0.0, 0.0), (p.wide() as i32 / 160).max(1));
+    let (w, h) = (p.wide() as usize, p.tall() as usize);
+    let rgb = |c: u32| [16, 8, 0].map(|s| (c >> s & 255) as f32 / 255.0);
+    let blue = |[r, g, b]: [f32; 3]| step((g + b) / 2.0 - r, 0.02, 0.08) * step(b - g, -0.1, -0.04);
+    let high = &p.pixels()[..w * (h / 3).max(1)];
+    // Lo blanco de arriba son nubes solo si el resto es cielo; si no, puede ser una pared.
+    let sky = (high.iter().map(|c| blue(rgb(*c))).sum::<f32>() / high.len() as f32 * 4.0).min(1.0);
+    // Lo que cambia de golpe es un borde, y al correrlo se vería doble.
+    let calm = |i: usize| {
+        let near = |j: usize| (0..3).map(|k| (rgb(p.pixels()[i])[k] - rgb(p.pixels()[j.min(w * h - 1)])[k]).abs()).fold(0.0, f32::max);
+        1.0 - step(near(if i % w + 1 < w { i + 1 } else { i }).max(near(if i / w + 1 < h { i + w } else { i })), 0.06, 0.14)
+    };
+    let of = |(i, c): (usize, &u32)| {
+        let c = rgb(*c);
+        let [r, g, b] = c;
+        let gray = 1.0 - step(r.max(g).max(b) - r.min(g).min(b), 0.08, 0.16);
+        let cloud = if i / w * 100 < h * 55 { step((r + g + b) / 3.0, 0.55, 0.75) * gray * sky } else { 0.0 };
+        let plant = step((g - r + 0.05).min(g - b), 0.02, 0.07);
+        ((blue(c).max(cloud) * calm(i) * 255.0) as u32) << 16 | ((plant * 255.0) as u32) << 8
+    };
+    let px: Vec<u32> = p.pixels().iter().enumerate().map(of).collect();
+    // Suave, y un poco hacia adentro: el borde de lo que está quieto no se toca.
+    let soft = Photo::new(&px, w as i32, h as i32, (0.0, 0.0), 1).blurred(4.0);
+    let px: Vec<u32> = soft.pixels().iter().map(|c| rgb(*c).iter().fold(0, |v, x| v << 8 | (step(*x, 0.75, 1.0) * 255.0) as u32)).collect();
+    Photo::new(&px, w as i32, h as i32, (0.0, 0.0), 1)
+}
+
 impl Scene {
-    fn new(hwnd: HWND, w: i32, h: i32, name: &str, colors: &[u32]) -> Result<Self> {
+    fn new(hwnd: HWND, w: i32, h: i32, name: &str, colors: &[u32], photo: Option<Photo>) -> Result<Self> {
         let (body, part) = scene(name);
         let code = format!("{HEAD}{body}{TAIL}");
-        let compile: Compile = api(w!("d3dcompiler_47.dll"), s!("D3DCompile"))?;
         let create: Create = api(w!("d3d11.dll"), s!("D3D11CreateDeviceAndSwapChain"))?;
         unsafe {
-            let build = |entry, target| -> Result<ID3DBlob> {
-                let (mut out, mut bad) = (None, None);
-                compile(code.as_ptr().cast(), code.len(), PCSTR::null(), std::ptr::null(), std::ptr::null(), entry, target, 0, 0, &mut out, &mut bad).ok()?;
-                out.ok_or_else(|| E_FAIL.into())
-            };
             let bytes = |b: &ID3DBlob| std::slice::from_raw_parts(b.GetBufferPointer().cast::<u8>(), b.GetBufferSize());
             let desc = |w: i32, h: i32| DXGI_SWAP_CHAIN_DESC {
                 BufferDesc: DXGI_MODE_DESC { Width: w as u32, Height: h as u32, Format: DXGI_FORMAT_B8G8R8A8_UNORM, ..Default::default() },
@@ -143,9 +258,9 @@ impl Scene {
                 create(std::ptr::null_mut(), kind, HMODULE::default(), 0, std::ptr::null(), 0, D3D11_SDK_VERSION, &desc(w, h), &mut swap, &mut dev, std::ptr::null_mut(), &mut ctx).ok().map(|_| (w, h))
             };
             // Sin tarjeta gráfica (una máquina virtual) dibuja el procesador: mucho más pequeño.
-            let (w, h) = if painted_by_cpu() { start(D3D_DRIVER_TYPE_WARP, part.max(2) * 2)? } else { start(D3D_DRIVER_TYPE_HARDWARE, part)? };
+            let (w, h) = if painted_by_cpu() { start(D3D_DRIVER_TYPE_WARP, if photo.is_some() { 2 } else { part.max(2) * 2 })? } else { start(D3D_DRIVER_TYPE_HARDWARE, part)? };
             let (Some(swap), Some(dev), Some(ctx)) = (swap, dev, ctx) else { return Err(E_FAIL.into()) };
-            let (vs, ps) = (build(s!("vs"), s!("vs_4_0"))?, build(s!("ps"), s!("ps_4_0"))?);
+            let (vs, ps) = (build(&code, s!("vs"), s!("vs_4_0"))?, build(&code, s!("ps"), s!("ps_4_0"))?);
             let (mut v, mut p, mut push, mut view) = (None, None, None, None);
             dev.CreateVertexShader(bytes(&vs), None, Some(&mut v))?;
             dev.CreatePixelShader(bytes(&ps), None, Some(&mut p))?;
@@ -159,17 +274,23 @@ impl Scene {
             ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             ctx.RSSetViewports(Some(&[D3D11_VIEWPORT { Width: w as f32, Height: h as f32, MaxDepth: 1.0, ..Default::default() }]));
             ctx.OMSetRenderTargets(Some(&[view]), None);
+            let mut seen = [1.0; 2];
+            if let Some(p) = photo {
+                let c = crop((p.wide(), p.tall()), (w as f32, h as f32));
+                seen = [c.right - c.left, c.bottom - c.top];
+                ctx.PSSetShaderResources(0, Some(&[texture(&dev, &ctx, &p)?, texture(&dev, &ctx, &moves(&p))?]));
+            }
             let mut to = [[0.0; 4]; 4];
             for (i, c) in to.iter_mut().enumerate() {
                 let rgb = colors[i % colors.len()];
                 *c = [16, 8, 0, 24].map(|s| (rgb >> s & 255) as f32 / 255.0);
             }
-            Ok(Self { ctx, swap, push: push.ok_or_else(|| Error::from(E_FAIL))?, size: (w, h), colors: to })
+            Ok(Self { ctx, swap, push: push.ok_or_else(|| Error::from(E_FAIL))?, size: (w, h), part: seen, colors: to })
         }
     }
 
-    fn draw(&self, t: f32, mouse: [f32; 2], every: u32) -> bool {
-        let push = Push { size: [self.size.0 as f32, self.size.1 as f32], t, z: 0.0, mouse, y: [0.0; 2], colors: self.colors };
+    fn draw(&self, t: f32, z: f32, mouse: [f32; 2], every: u32) -> bool {
+        let push = Push { size: [self.size.0 as f32, self.size.1 as f32], t, z, mouse, y: self.part, colors: self.colors };
         unsafe {
             self.ctx.UpdateSubresource(&self.push, 0, None, (&raw const push).cast(), 0, 0);
             self.ctx.Draw(3, 0);
@@ -234,7 +355,7 @@ fn video(hwnd: HWND, path: &str, speed: f64) -> Result<IMFMediaEngineEx> {
     }
 }
 
-/// La parte del video que llena la pantalla sin deformarse.
+/// La parte del video o la foto que llena la pantalla sin deformarse.
 fn crop((vw, vh): (f32, f32), (w, h): (f32, f32)) -> MFVideoNormalizedRect {
     let k = (w / h) / (vw / vh);
     let (x, y) = ((1.0 - k.min(1.0)) / 2.0, (1.0 - (1.0 / k).min(1.0)) / 2.0);
@@ -379,9 +500,14 @@ fn show(dock: HWND, cfg: &Config) -> Result<i32> {
             if layers {
                 let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA);
             }
-            let show = match config::live(&cfg.live) {
-                Some((name, colors)) => Show::Scene(Scene::new(hwnd, w, h, name, &colors)?),
-                None => Show::Video(video(hwnd, &cfg.live, cfg.live_speed as f64)?),
+            let show = match (config::motion(&cfg.live), config::live(&cfg.live)) {
+                (Some(name), _) => {
+                    // La borraron o no se puede leer: queda la quieta.
+                    let Some(photo) = wall::photo(cfg, w, h) else { return Ok(UNREADABLE) };
+                    Show::Scene(Scene::new(hwnd, w, h, name, &[0], Some(photo))?)
+                }
+                (_, Some((name, colors))) => Show::Scene(Scene::new(hwnd, w, h, name, &colors, None)?),
+                _ => Show::Video(video(hwnd, &cfg.live, cfg.live_speed as f64)?),
             };
             // Justo debajo de los iconos y encima del fondo quieto.
             let _ = SetWindowPos(hwnd, under, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
@@ -393,6 +519,8 @@ fn show(dock: HWND, cfg: &Config) -> Result<i32> {
         // Empieza en cualquier momento: así no se ve siempre igual al encender.
         let mut t = (std::process::id() % 1000) as f32;
         let (mut last, mut looked, mut mouse) = (Instant::now(), None::<Instant>, [0.0f32; 2]);
+        // Arranca igual a la foto quieta y se va soltando: no se nota el cambio.
+        let mut calm = 0.0f32;
         loop {
             let mut msg = MSG::default();
             while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
@@ -441,7 +569,10 @@ fn show(dock: HWND, cfg: &Config) -> Result<i32> {
                 continue;
             }
             // Después de una pausa sigue donde iba, sin dar un salto.
-            t += (now - last).as_secs_f32().min(0.1) * cfg.live_speed;
+            let dt = (now - last).as_secs_f32().min(0.1);
+            t += dt * cfg.live_speed;
+            calm = (calm + dt / 3.0).min(1.0);
+            let z = calm * calm * (3.0 - 2.0 * calm) * cfg.live_force;
             last = now;
             let mut p = POINT::default();
             let _ = GetCursorPos(&mut p);
@@ -458,7 +589,7 @@ fn show(dock: HWND, cfg: &Config) -> Result<i32> {
                     (0..2).for_each(|i| mouse[i] += (to[i].clamp(-0.5, 0.5) - mouse[i]) * 0.06);
                 }
                 // La tarjeta se reinició (un controlador nuevo): se empieza de cero.
-                if !d.draw(t, mouse, if first { every } else { 0 }) {
+                if !d.draw(t, z, mouse, if first { every } else { 0 }) {
                     return Ok(0);
                 }
                 first = false;
@@ -493,5 +624,27 @@ mod tests {
             assert_eq!(colors.len(), 4);
             assert!(name == "seda" || scene(name).0 != scene("seda").0, "{name}");
         }
+        for (_, _, spec) in config::MOTIONS {
+            assert!(scene(config::motion(spec).unwrap()).0 != scene("seda").0, "{spec}");
+        }
+    }
+
+    #[test]
+    fn every_scene_compiles() {
+        for spec in config::LIVE.iter().chain(&config::MOTIONS).map(|l| l.2) {
+            let name = config::motion(spec).unwrap_or_else(|| config::live(spec).unwrap().0);
+            build(&format!("{HEAD}{}{TAIL}", scene(name).0), s!("ps"), s!("ps_4_0")).unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
+    }
+
+    #[test]
+    fn only_nature_moves() {
+        // Cielo arriba, piel en el medio y pasto abajo.
+        let px: Vec<u32> = (0..160 * 90).map(|i| match i / 160 { 0..30 => 0x7ab0e8, 30..60 => 0xe0a888, _ => 0x4a8a30 }).collect();
+        let m = moves(&Photo::new(&px, 160, 90, (0.0, 0.0), 1));
+        assert_eq!([10, 45, 80].map(|y| m.pixels()[y * 160 + 80]), [0xff0000, 0, 0x00ff00]);
+        // Una pared blanca no es una nube.
+        let m = moves(&Photo::new(&vec![0xf0eeec; 160 * 90], 160, 90, (0.0, 0.0), 1));
+        assert!(m.pixels().iter().all(|p| *p == 0));
     }
 }

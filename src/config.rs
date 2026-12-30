@@ -37,6 +37,17 @@ pub const LIVE: [(&str, &str, &str); 12] = [
     ("Neón", "Neon", "neon #08060f-#160a2a-#ff2d92-#2de2ff"), ("Láser", "Laser", "neon #04100c-#0a1f1a-#30d158-#ffd60a"),
 ];
 
+/// Lo que se le puede hacer a una foto quieta para que se mueva.
+pub const MOTIONS: [(&str, &str, &str); 8] = [
+    ("3D", "3D", "foto relieve"), ("Cámara", "Camera", "foto camara"), ("Brisa", "Breeze", "foto brisa"), ("Agua", "Water", "foto agua"),
+    ("Lluvia", "Rain", "foto goteo"), ("Nieve", "Snow", "foto nieve"), ("Luces", "Lights", "foto luces"), ("Niebla", "Fog", "foto niebla"),
+];
+
+/// `foto efecto` -> efecto. La foto es la de `fondo`.
+pub fn motion(v: &str) -> Option<&'static str> {
+    MOTIONS.iter().find(|m| m.2 == v).and_then(|m| m.2.strip_prefix("foto "))
+}
+
 /// `escena #rrggbb-…` -> escena y colores. Si no, es la ruta de un video.
 pub fn live(v: &str) -> Option<(&str, Vec<u32>)> {
     let (name, colors) = v.split_once(' ')?;
@@ -119,10 +130,14 @@ pub struct Config {
     /// Carpeta de donde salen, y cada cuántos minutos cambia solo; 0 = nunca.
     pub wall_dir: String,
     pub wall_every: f32,
-    /// Fondo en movimiento: una escena o un video. Vacío = quieto.
+    /// Fondo en movimiento: una escena, un video o un efecto sobre la foto. Vacío = quieto.
     pub live: String,
     pub live_speed: f32,
     pub live_fps: f32,
+    /// La última versión de la que ya se vieron las novedades.
+    pub news: String,
+    /// Cuánto se mueve una foto.
+    pub live_force: f32,
     /// Quieto mientras el portátil use la batería.
     pub live_battery: bool,
     /// El cristal de los paneles: desenfoque, color, refracción y brillo.
@@ -204,6 +219,8 @@ impl Default for Config {
             live: String::new(),
             live_speed: 1.0,
             live_fps: 30.0,
+            news: String::new(),
+            live_force: 1.0,
             live_battery: true,
             glass: STYLES[0].1,
             glass_radius: 26.0,
@@ -327,6 +344,8 @@ impl Config {
             "fondo_cada" => num(&mut self.wall_every, v, 0.0, 1440.0),
             "vivo" => self.live = v.into(),
             "vivo_velocidad" => num(&mut self.live_speed, v, 0.25, 2.0),
+            "novedades" => self.news = v.into(),
+            "vivo_fuerza" => num(&mut self.live_force, v, 0.25, 2.0),
             "vivo_cuadros" => num(&mut self.live_fps, v, 15.0, 60.0),
             "vivo_bateria" => flag(&mut self.live_battery, v),
             "cristal" => self.glass = STYLES.iter().find(|s| s.0 == v).map_or(self.glass, |s| s.1),
@@ -419,8 +438,9 @@ impl Config {
              fondo = {}\nfondo_desenfoque = {}\nfondo_luz = {}\nfondo_color = {}\nfondo_tinte = {}\n\
              # rellenar | ajustar | centrar | mosaico. fondo_cada: minutos para cambiarlo solo; 0 = nunca\n\
              fondo_ajuste = {}\nfondo_carpeta = {}\nfondo_cada = {}\n\
-             # En movimiento: una escena con sus colores, o la ruta de un video. Vacío = quieto\n\
-             vivo = {}\nvivo_velocidad = {}\nvivo_cuadros = {}\nvivo_bateria = {}\n\n\
+             # En movimiento: una escena con sus colores, la ruta de un video, o un efecto sobre la foto\n\
+             # de arriba: foto relieve | camara | brisa | agua | goteo | nieve | luces | niebla. Vacío = quieto\n\
+             vivo = {}\nvivo_velocidad = {}\nvivo_fuerza = {}\nvivo_cuadros = {}\nvivo_bateria = {}\n\n\
              # Cristal de los paneles: desenfoque (0-60), color (0-1), refracción del borde (0-60),\n\
              # brillo (0-1) y esquinas (0-40)\n\
              cristal_desenfoque = {}\ncristal_color = {}\ncristal_refraccion = {}\ncristal_brillo = {}\n\
@@ -431,7 +451,8 @@ impl Config {
              # Panel de notificaciones propio\n\
              panel = {}\npanel_columnas = {}\npanel_musica = {}\npanel_accesos = {}\npanel_notificaciones = {}\n\
              panel_calendario = {}\npanel_botones = {}\n\n\
-             # Idioma: auto (el de Windows) | es | en\nidioma = {}\nactualizar = {}\n\n\
+             # Idioma: auto (el de Windows) | es | en\nidioma = {}\nactualizar = {}\n\
+             # La última versión de la que ya viste las novedades\nnovedades = {}\n\n\
              # Apps fijadas, en orden. Icono propio opcional: app = C:\\ruta\\app.exe | C:\\iconos\\app.png\n",
             self.size, self.zoom, self.spacing, self.theme, self.opacity, self.radius, self.margin,
             b(self.blur), b(self.auto_hide), b(self.reserve), b(self.hide_taskbar),
@@ -440,11 +461,11 @@ impl Config {
             self.accent, self.skin, self.skin_tint, b(self.plate),
             self.widgets.join(","), b(self.widgets_small), self.weather_place, self.weather_unit, self.remind,
             self.wall, self.wall_blur, self.wall_light, self.wall_color, self.wall_tint, self.wall_fit, self.wall_dir, self.wall_every,
-            self.live, self.live_speed, self.live_fps, b(self.live_battery),
+            self.live, self.live_speed, self.live_force, self.live_fps, b(self.live_battery),
             self.glass[0], self.glass[1], self.glass[2], self.glass[3], self.glass_radius, b(self.glass_settings),
             b(self.menu), b(self.menu_key), self.menu_design, self.menu_place, self.menu_cols, self.menu_rows, self.menu_icon, b(self.menu_plates), b(self.menu_recent),
             b(self.panel), self.panel_cols, b(self.panel_music), b(self.panel_quick), b(self.panel_notes), b(self.panel_calendar), self.tiles.join(","),
-            self.lang, b(self.update),
+            self.lang, b(self.update), self.news,
         );
         for f in &self.feeds {
             s += &format!("calendario = #{:06x} | {} | {}\n", f.rgb, f.name, f.url);
