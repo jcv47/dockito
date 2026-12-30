@@ -35,7 +35,6 @@ const NEWS: [(&str, &[Item]); 6] = [
     ]),
     ("0.18.0", &[
         ("\u{e76e}", 0xffa94d, ["Mascotas en el dock", "Pets on the dock"], ["Seis para elegir. Pasa el mouse para acariciarlas.", "Six to choose from. Hover to pet them."], PETS),
-        ("\u{ec4a}", 0x10a37f, ["Límites de IA", "AI limits"], ["Tu uso de ChatGPT, Claude y Gemini, a un clic.", "Your ChatGPT, Claude and Gemini usage, one click away."], GADGETS),
     ]),
     ("0.17.0", &[
         ("\u{e768}", 0x30b0c7, ["Tu foto, animada", "Your photo, animated"], ["Pon una foto de fondo y elige “Animar esta foto”.", "Set a photo and choose “Animate This Photo”."], WALL),

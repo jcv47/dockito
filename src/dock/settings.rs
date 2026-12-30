@@ -104,8 +104,6 @@ pub enum Do {
     TypeCity,
     Forget,
     Tasks,
-    /// La página de uso de una IA (ver `gadget::AIS`).
-    Ai(usize),
     /// Pone o quita un widget del escritorio.
     Board(usize),
     /// Un toque en la foto para corregir el recorte; `Side`: qué hacen los toques; `Uncut`: el automático.
