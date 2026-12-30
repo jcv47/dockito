@@ -148,8 +148,13 @@ Start-Sleep 4; [T]::Save('v-2'); & $dv 'quieto'
 $q = & $video muestras/vertical.mp4; [T]::Move(960, 540); Start-Sleep -m 500; [T]::Save('v-11'); & $dv 'vertical'; [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 2; $q.Refresh(); & $log "cerro $($q.HasExited)"
 'no es un video' > "$env:TEMP\malo.mp4"; $q = & $video "$env:TEMP\malo.mp4"; Start-Sleep 2; [T]::Save('v-12'); & $dv 'malo'; [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 1
 
-# Registro: ofrecido en Abrir con y en las predeterminadas
-foreach ($r in 'Software\Classes\Dockito.Video\shell\open\command','Software\Dockito\Capabilities\FileAssociations','Software\RegisteredApplications','Software\Classes\.mp4\OpenWithProgids') { & $log "reg $r | $((Get-Item "HKCU:\$r" -ea 0 | % { $i = $_; $i.GetValueNames() | % { "$_=$($i.GetValue($_))" } }) -join ' ; ')" }
-# La lista sin Dockito de por medio: cuanto dura la de Windows
-& $conf "novedades = 0.26.0`navisos = windows"; & $xml '<toast><visual><binding template="ToastGeneric"><text>Elige</text><text>x</text></binding></visual><actions><input id="s" type="selection" defaultInput="1"><selection id="1" content="Uno"/><selection id="2" content="Dos"/></input><action content="Ok" arguments="a"/></actions></toast>'
-foreach ($i in 1..7) { Start-Sleep 2; & $log "lista sola $($i*2) s | $([bool](& $nt))" }
+
+# Se esconden al reproducir: otra vez desde el principio, con el mouse quieto
+$q = & $video muestras/fractal.mp4; Start-Sleep 3; [X.K]::Tap(32); Start-Sleep -m 3300; [T]::Save('v-13'); [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 1
+# Instalado de verdad, como tras una actualizacion
+$inst = "$env:LOCALAPPDATA\Programs\Dockito\dockito.exe"; New-Item (Split-Path $inst) -ItemType Directory -Force | Out-Null; Copy-Item ./target/release/dockito.exe $inst -Force
+$regs = { param($n) foreach ($r in 'Software\Classes\Dockito.Video\shell\open\command','Software\Dockito\Capabilities\FileAssociations','Software\RegisteredApplications','Software\Classes\.mp4\OpenWithProgids') { & $log "reg $n $r | $((Get-Item "HKCU:\$r" -ea 0 | % { $i = $_; $i.GetValueNames() | ? { $_ -notmatch '^App' } | % { "$_=$($i.GetValue($_))" } }) -join ' ; ')" } }
+Start-Process $inst '--actualizado'; Start-Sleep 5; & $regs 'puesto'
+$c = (Get-Item 'HKCU:\Software\Classes\Dockito.Video\shell\open\command' -ea 0); if ($c) { $c = $c.GetValue('') -replace '%1', (Resolve-Path muestras/vertical.mp4).Path; & $log "orden $c"; Start-Process cmd "/c start `"`" $c" -WindowStyle Hidden; Start-Sleep 4; $q = Get-Process dockito | sort StartTime | select -Last 1; & $dv 'desde Abrir con'; [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 1 }
+Start-Process 'ms-settings:defaultapps?registeredAppUser=Dockito'; Start-Sleep 6; [T]::Save('v-14'); Get-Process SystemSettings -ea 0 | Stop-Process -Force; Start-Sleep 1
+Start-Process $inst '--desinstalar'; Start-Sleep 2; [X.K]::Tap(13); Start-Sleep 4; [X.K]::Tap(13); Start-Sleep 1; & $regs 'quitado'; & $log "exe queda $(Test-Path $inst)"
