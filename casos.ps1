@@ -45,7 +45,7 @@ $z = [IntPtr]::Zero; $null_ = [NullString]::Value
 $win = { param($c = 'DockitoAjustes') [T]::FindWindow($c, $null_) }
 $rect = { param($c) $r = New-Object T+R; [void][T]::GetWindowRect((& $win $c), [ref]$r); $r }
 $at = { param($x, $y, $ms = 450) $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + $x, $r.T + $y); [T]::Click(); Start-Sleep -Milliseconds $ms }
-$tab = { param($i) & $at 100 ([int](97 + 34.5 * $i)) }
+$tab = { param($i) & $at 100 ([int](94 + 32.6 * $i)) }
 $shot = { param($n) [T]::Move(5, 500); Start-Sleep -Milliseconds 350; [T]::Save($n) }
 $mem = { param($n) $p.Refresh(); & $log "$n : vivo $(-not $p.HasExited), privada $([int]($p.PrivateMemorySize64/1MB)) MB, $([X.K]::Fg())" }
 $cierra = { [void][T]::PostMessage((& $win), 0x10, $z, $z); Start-Sleep -Milliseconds 600 }
@@ -242,6 +242,8 @@ if ([int]$env:PARTE -eq 0) {
   & $va 0 4000; & $modo 'normal'; [T]::Save('mo-5'); & $va 1 5000; & $modo 'estudio otra vez'; [T]::Save('mo-6'); & $va 3 5000; & $modo 'juego'; & $va 0 5000; & $modo 'normal final'; [T]::Save('mo-7')
 }
 if ([int]$env:PARTE -eq 1) {
+  $ve = { param($n) & $aviso 'Ana' $n; foreach ($k in 1..12) { W8 500; if (& $hay 'DockitoAviso') { break } }; & $log "$n, aviso de cristal: $(& $hay 'DockitoAviso') a los $k"; [T]::Save("mo-$($n[0])$($n.Length)"); W8 8000 }
+  & $ve 'control antes'; & $log "avisos antes: $((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications' -ea 0).ToastEnabled) $(((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings' -ea 0).PSObject.Properties | ? Name -like 'NOC*' | % { "$($_.Name)=$($_.Value)" }) -join ' ')"
   & $va 4; & $modo 'stream'; & $aviso 'Ana' 'Hola en silencio'; foreach ($n in 1..12) { W8 400; $v = & $hay 'DockitoAviso'; if ($n -in 3,8) { [T]::Save("mo-a$n") }; & $log "en stream, aviso de cristal: $v" }
   Go 1890 13; Cl 1300; [T]::Save('mo-b'); [X.K]::Tap(0x1B); W8 500
   & $va 0; & $modo 'normal'; & $aviso 'Ana' 'Hola con aviso'; foreach ($n in 1..14) { W8 500; if (& $hay 'DockitoAviso') { break } }; [T]::Save('mo-c'); & $log "en normal, aviso de cristal: $(& $hay 'DockitoAviso') a los $n"; W8 9000; & $aviso 'Ana' 'Otro aviso'; foreach ($n in 1..14) { W8 500; if (& $hay 'DockitoAviso') { break } }; [T]::Save('mo-d'); & $log "segundo en normal, aviso de cristal: $(& $hay 'DockitoAviso') a los $n"; Get-Content "$cfg\avisos.txt" -ea 0 | select -Last 5 | % { & $log "avisos.txt $_" }
@@ -251,21 +253,33 @@ if ([int]$env:PARTE -eq 2) {
   Add-Type -OutputAssembly "$dir\fantasma.exe" -OutputType WindowsApplication -TypeDefinition 'public class P { public static void Main() { System.Threading.Thread.Sleep(600000); } }'
   $p = Start-Process "$dir\fantasma.exe" -PassThru; W8 800
   & $va 3; Go 1497 13; Cl 700; foreach ($k in 1..6) { [X.K]::Tap(0x28); W8 90 }; [X.K]::Tap(0x0D); W8 2500; [T]::Save('mo-p')
-  $r = & $rect 'DockitoAjustes'; Go ($r.L + 600) ($r.T + 347); Cl 1300; [T]::Save('mo-q'); & $modo 'elegida'
+  $r = & $rect 'DockitoAjustes'; foreach ($y in 306, 355) { $a = Get-Content "$cfg\config.ini" -Raw; Go ($r.L + 660) ($r.T + $y); Cl 1200; if ((Get-Content "$cfg\config.ini" -Raw) -match 'modo_cierra = juego \| .*fantasma') { break }; Cl 900 }; [T]::Save('mo-q'); & $modo 'elegida'
   & $va 0; & $va 3 1500; [T]::Save('mo-r'); [X.K]::Tap(0x1B); W8 1200; & $modo 'cancelado'; & $log "vive: $(!$p.HasExited)"
-  & $va 3 1500; [X.K]::Tap(0x0D); W8 5000; & $modo 'aceptado'; & $log "vive: $(!$p.HasExited)"; [T]::Save('mo-s')
+  & $va 3 1200; foreach ($k in 1..2) { [X.K]::Tap(0x28); W8 90 }; [X.K]::Tap(0x0D); W8 3000; & $modo 'sin cerrar'; & $log "vive: $(!$p.HasExited)"; & $va 0
+  & $va 3 1200; [X.K]::Tap(0x28); W8 90; [X.K]::Tap(0x0D); W8 5000; & $modo 'aceptado'; & $log "vive: $(!$p.HasExited)"; [T]::Save('mo-s')
 }
 & $log "vivo: $((Get-Process dockito -ea 0).Count)"
 
-if ([int]$env:PARTE -eq 0) {
+# ---------- clip de modos ----------
+Remove-Item $cfg\cancion.txt -ea 0; W8 1000
+$solo = @('10.8'); $script:turno = -1
+$g = { param($m, $f, [int[]]$n) "modo_guarda = $m | fondo = $f"; $n | % { "modo_guarda = $m | app = $($apps[$_])" } }
+$cm = (@('modo = normal') + (& $g 'estudio' '#0f3d3e-#e2dcc8-#1d5c5c-#7fa99b' (0,1,2)) + (& $g 'juego' '#0b0b12-#5b2be0-#120a2e-#e0218a' (0,5))) -join "`n"
+$ir = { param([int]$i) Go 1497 13; Cl 900; Go 1555 (34 + 28 * $i); W8 250; Cl 3800 }
+Clip '10.8' { & $log "apps $($apps -join ' ; ')"; Cam 1560 0 900; & $ir 1; Mini m1; Cam 960 540 1920; W8 1800; & $ir 3; Mini m2; W8 1200; & $ir 0; W8 1200; Cam 1560 0 900; Go 1497 13; Cl 900; Go 1555 185; W8 250; Cl 2000; Mira; W8 2500; Mini m3 } $cm
+
+if ([int]$env:PARTE -eq 2) {
   & $cierra; W8 1500; Get-Process dockito -ea 0 | Stop-Process -Force; W8 800
-  $t = Get-Content Cargo.toml -Raw; Set-Content Cargo.toml ($t -replace '(?m)^version = "[\d.]+"', 'version = "0.31.9"') -NoNewline
-  $sw = [Diagnostics.Stopwatch]::StartNew(); cargo build --release 2>&1 | select -Last 2 | % { & $log "cargo $_" }; & $log "vieja compilada en $([int]$sw.Elapsed.TotalSeconds) s, repo $env:GITHUB_REPOSITORY"; Set-Content Cargo.toml $t -NoNewline
-  $d = "$env:LOCALAPPDATA\Programs\Dockito"; mkdir $d -Force | Out-Null; Copy-Item target\release\dockito.exe "$d\dockito.exe" -Force
-  & $conf 'actualizar = si'; $h0 = (Get-FileHash "$d\dockito.exe").Hash; Start-Process "$d\dockito.exe"
-  foreach ($n in 1..45) { W8 2000; $h1 = (Get-FileHash "$d\dockito.exe" -ea 0).Hash; if ($h1 -and $h1 -ne $h0) { break } }
-  W8 8000; $u = (Invoke-RestMethod "https://github.com/$env:GITHUB_REPOSITORY/releases/latest/download/dockito.exe.sha256"); if ($u -is [byte[]]) { $u = [Text.Encoding]::ASCII.GetString($u) }
-  & $log "se actualizo: $($h1 -ne $h0) ; es la publicada: $($h1 -eq $u.Split(' ')[0]) ; version $((Get-Item "$d\dockito.exe").VersionInfo.FileVersion) ; corre $((Get-Process dockito -ea 0 | % { "$($_.Path) $($_.StartTime.ToString('HH:mm:ss'))" }) -join ' ; ')"; [T]::Save('upd')
+  try { powershell -NoProfile -File store\pack.ps1 2>&1 | select -Last 3 | % { & $log "pack $_" } } catch { & $log "pack $_" }
+  & $log "msix $((Get-Item store\Dockito.msix -ea 0).Length)"
+  Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' AllowDevelopmentWithoutDevLicense 1 -ea 0
+  powershell -NoProfile -Command "Add-AppxPackage -Register '$pwd\store\out\AppxManifest.xml'" 2>&1 | select -First 6 | % { & $log "registro $_" }
+  $pk = powershell -NoProfile -Command "(Get-AppxPackage Dockito.Dockito).PackageFamilyName"; & $log "paquete $pk"
+  & $conf; $m0 = (Get-Item "$cfg\config.ini").LastWriteTime; Start-Process "shell:AppsFolder\$pk!Dockito"; W8 7000; & $log "corre $((Get-Process dockito -ea 0 | % Path) -join ' ; ')"; [T]::Save('pk-1')
+  & $aviso 'Ana' 'Desde el paquete'; W8 4000; [T]::Save('pk-2'); Go 1537 13; Cl 1500; Aj 13; Go 900 900; W8 500; [T]::Save('pk-3'); Aj 8; Go 900 900; W8 600; [T]::Save('pk-4')
+  $r = & $rect 'DockitoAjustes'; & $log "config escrita afuera: $((Get-Item "$cfg\config.ini").LastWriteTime -gt $m0) ; escondida: $(@(Get-ChildItem "$env:LOCALAPPDATA\Packages\$pk\LocalCache" -Recurse -File -ea 0).Count) archivos"
+  Aj 13; Go ($r.L + 660) ($r.T + 190); Cl 4000; & $log "tras restaurar corre: $((Get-Process dockito -ea 0).Count)"; [T]::Save('pk-5')
+  powershell -NoProfile -Command "Get-AppxPackage Dockito.Dockito | Remove-AppxPackage" 2>&1 | % { & $log "quitar $_" }
 }
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
