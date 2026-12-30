@@ -1,4 +1,4 @@
-﻿Set-DisplayResolution -Width 1440 -Height 900 -Force; Start-Sleep 2
+﻿Set-DisplayResolution -Width 1920 -Height 1080 -Force; Start-Sleep 2
 Add-Type -ReferencedAssemblies System.Windows.Forms -MemberDefinition @'
 [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, IntPtr e);
 [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h,System.Text.StringBuilder s,int n);
@@ -49,6 +49,7 @@ $tab = { param($i) & $at 100 (99 + 37 * $i) }
 $shot = { param($n) [T]::Move(5, 500); Start-Sleep -Milliseconds 350; [T]::Save($n) }
 $mem = { param($n) $p.Refresh(); & $log "$n : vivo $(-not $p.HasExited), privada $([int]($p.PrivateMemorySize64/1MB)) MB, $([X.K]::Fg())" }
 $cierra = { [void][T]::PostMessage((& $win), 0x10, $z, $z); Start-Sleep -Milliseconds 600 }
+1..36 | % { "x" > "$([Environment]::GetFolderPath('Desktop'))\doc$('{0:d2}' -f $_).txt" }; Start-Sleep 3
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
 
@@ -74,17 +75,49 @@ $hay = { param($c) (& $win $c) -ne $z }
 
 
 
-Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int s);' -Name Q -Namespace X
-$est = { param($m) $s = 0; [void][X.Q]::SHQueryUserNotificationState([ref]$s); & $log "$m estado $s, ToastEnabled $((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications' -ea 0).ToastEnabled), politica $((Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer','HKCU:\SOFTWARE\Policies\Microsoft\Windows\Explorer' -ea 0) | Out-String)"; & $log "$((Get-Service 'WpnUserService*','WpnService' | % { "$($_.Name)=$($_.Status)" }) -join ' ')" }
-& $est 'con dockito'
-$ni = New-Object System.Windows.Forms.NotifyIcon; $ni.Icon = [System.Drawing.SystemIcons]::Information; $ni.Visible = $true
-$ni.ShowBalloonTip(5000, 'Control', 'aviso normal de Windows', 'Info'); 1..4 | % { Start-Sleep 1; [T]::Save("c1-$_") }; $ni.Visible = $false
-$cfgm = "$((Get-Date).AddMinutes(3).ToString('yyyy-MM-dd HH:mm')) 60 | Llamar al banco"; & $log $cfgm
-Set-Content "$cfg\eventos.txt" $cfgm -Encoding ascii
-Stop-Process $p -Force; Start-Sleep 1; Start-Process ./target/release/dockito.exe; Start-Sleep 3
-Start-Sleep (61 - (Get-Date).Second); 1..6 | % { [T]::Save("v-$_"); Start-Sleep -m 900 }
-# sin dockito: el mismo control
-Get-Process dockito | Stop-Process -Force; Start-Process ./target/release/dockito.exe '--restaurar' -Wait; Start-Sleep 2
-& $est 'sin dockito'
-$ni.Visible = $true; $ni.ShowBalloonTip(5000, 'Control 2', 'sin dockito', 'Info'); 1..4 | % { Start-Sleep 1; [T]::Save("c2-$_") }
-Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings' -ea 0 | % { & $log "  $($_.PSChildName) $((Get-ItemProperty $_.PSPath).Enabled)" }
+
+$ico = { param($n) & $log "$n | $(./target/release/examples/iconos.exe ver $env:TEMP\ref.txt) | $((Get-Content "$cfg\iconos.txt" -TotalCount 1 -ea 0))" }
+$rep = { ./target/release/examples/iconos.exe poner $env:TEMP\ref.txt; Start-Sleep 1; & $log "   (repuestos: $(./target/release/examples/iconos.exe ver $env:TEMP\ref.txt))" }
+$sale = { param($x = 640) [T]::Move($x, 1040); Start-Sleep -m 300; [X.M]::Right(); Start-Sleep -m 900; & $k '{UP}{ENTER}' 300 }
+$area = { $s = [System.Windows.Forms.Screen]::PrimaryScreen; "pantalla $($s.Bounds.Width)x$($s.Bounds.Height) area $($s.WorkingArea.Y)..$($s.WorkingArea.Bottom)" }
+Add-Type -ReferencedAssemblies System.Windows.Forms,System.Drawing -OutputType WindowsApplication -OutputAssembly "$env:TEMP\juego.exe" -TypeDefinition @'
+using System; using System.Drawing; using System.Windows.Forms; using System.Runtime.InteropServices;
+public class J : Form {
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] public struct D { [MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)] public string n; public short a,b,s,e; public int f; public int x,y,o,fo; public short c,d,yr,tt,co; [MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)] public string fn; public short lp; public int bpp,w,h,df,fr; public int i1,i2,i3,i4,i5,i6,i7,i8; }
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int ChangeDisplaySettingsW(ref D d,uint f);
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int ChangeDisplaySettingsW(IntPtr d,uint f);
+  [STAThread] static void Main(string[] a) {
+    int w=int.Parse(a[0]),h=int.Parse(a[1]),s=int.Parse(a[2]);
+    if(w>0){ var d=new D(); d.s=(short)Marshal.SizeOf(typeof(D)); d.w=w; d.h=h; d.f=0x180000; Console.WriteLine(ChangeDisplaySettingsW(ref d,4)); }
+    var f=new J{FormBorderStyle=FormBorderStyle.None,WindowState=FormWindowState.Maximized,BackColor=Color.DarkRed,TopMost=true,Text="Juego"};
+    f.Bounds=Screen.PrimaryScreen.Bounds; var t=new Timer{Interval=s*1000}; t.Tick+=(o,e)=>f.Close(); t.Start(); Application.Run(f);
+    if(w>0) ChangeDisplaySettingsW(IntPtr.Zero,0);
+  } }
+'@
+$jd = 'C:\Juegos\steamapps\common\Prueba'; mkdir $jd -Force | Out-Null; Copy-Item "$env:TEMP\juego.exe" "$jd\juego.exe"
+Start-Sleep 6; & $log (& $area)
+# acomodo del usuario: huecos, varios lejos, abajo del todo
+foreach ($m in 'doc01 14 2','doc02 9 4','doc03 20 0','doc04 6 8','doc05 6 0','doc06 7 0','doc07 8 1','doc08 12 7') { $a = $m -split ' '; [void](./target/release/examples/iconos.exe mover $a[0] $a[1] $a[2]) }
+Start-Sleep 1; ./target/release/examples/iconos.exe ref $env:TEMP\ref.txt | Out-Null; & $ico '0 acomodado'; & $shot 'i-0'
+# 1 cambiar el fondo
+[void][X.W]::SystemParametersInfo(20,0,'C:\Windows\Web\Wallpaper\Windows\img0.jpg',3); Start-Sleep 7; & $ico '1 fondo'
+# 2 juego sin cambiar resolucion
+Start-Process "$jd\juego.exe" '0 0 12'; Start-Sleep 9; & $log "   $(& $area)"; & $ico '2 durante'; Start-Sleep 14; & $ico '2 juego'; & $rep
+# 3 juego que cambia la resolucion
+Start-Process "$jd\juego.exe" '1280 960 14'; Start-Sleep 11; & $log "   $(& $area)"; & $ico '3 durante'; Start-Sleep 18; & $log "   $(& $area)"; & $ico '3 juego 1280'; & $shot 'i-3'; & $rep
+# 4 resolucion sin juego
+Set-DisplayResolution -Width 1280 -Height 1024 -Force; Start-Sleep 8; & $ico '4 durante'; Set-DisplayResolution -Width 1920 -Height 1080 -Force; Start-Sleep 10; & $ico '4 resolucion'; & $rep
+# 5 cerrar por el menu y abrir a la vez, como al actualizar
+& $sale; Start-Process ./target/release/dockito.exe '--actualizado'; Start-Sleep 12; & $log "   vivos $(@(Get-Process dockito).Count)"; & $ico '5 actualizar'; & $rep
+# 6 muerte subita y vuelta
+Get-Process dockito | Stop-Process -Force; Start-Sleep 3; & $ico '6 muerto'; Start-Process ./target/release/dockito.exe '--inicio'; Start-Sleep 11; & $ico '6 revive'; & $rep
+# 7 muchos fijados y widgets: el dock encoge
+$mu = (1..18 | % { "app = $d\nota 1.txt|N$_" }) -join "`n"
+Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`n$((Get-ChildItem C:\Windows\System32\*.exe | select -First 26 | % { "app = $($_.FullName)" }) -join "`n")`ntema = oscuro`nwidgets = calendario,clima,sistema,tiempo,bateria" -Encoding utf8; Start-Sleep 9; & $log "   $(& $area)"; & $ico '7 lleno'; & $shot 'i-7'
+1..3 | % { Start-Process notepad }; Start-Sleep 3; [void][X.W]::SystemParametersInfo(20,0,"$env:TEMP\fondo.bmp",3); Start-Sleep 7; & $log "   $(& $area)"; & $ico '7 lleno y fondo'
+Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`ntema = oscuro" -Encoding utf8; Start-Sleep 9; & $ico '7 vacio'; & $rep
+# 8 ocultar solo
+foreach ($v in 'si','no','si','no') { Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`ntema = oscuro`nauto_ocultar = $v" -Encoding utf8; Start-Sleep 7; & $ico "8 ocultar $v" }; & $rep
+# 9 Explorer se reinicia
+Stop-Process -Name explorer -Force; Start-Sleep 14; & $ico '9 explorer'; & $shot 'i-9'
+Get-Content "$cfg\iconos.txt" -Encoding utf8 | ? { $_ -match '^(ultima )?\d+ \d+$' } | % { & $log "  $_" }

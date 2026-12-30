@@ -24,6 +24,15 @@ fn main() {
                 println!("mover {n} {:?}", v.SelectAndPositionItems(1, &(id as *const _), Some(&p), 0x80));
                 return;
             }
+            if args.first().map(|a| a.as_str()) == Some("poner") {
+                let f = std::fs::read_to_string(&args[1]).unwrap();
+                if let Some(l) = f.lines().find(|l| l.split(' ').next() == Some(n.as_str())) {
+                    let c: Vec<i32> = l.split(' ').skip(1).map(|x| x.parse().unwrap()).collect();
+                    let p = POINT { x: r.left + c[0] * sp.x + 2, y: r.top + c[1] * sp.y + 2 };
+                    let _ = v.SelectAndPositionItems(1, &(id as *const _), Some(&p), 0x80);
+                }
+                continue;
+            }
             now.insert(n, ((at.x - r.left).div_euclid(sp.x), (at.y - r.top).div_euclid(sp.y)));
         }
         if args.first().map(|a| a.as_str()) == Some("ref") {
