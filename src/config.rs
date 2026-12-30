@@ -435,7 +435,7 @@ impl Config {
             "calendario" => {
                 // El enlace va al final: puede llevar cualquier cosa.
                 let mut p = v.splitn(3, '|').map(str::trim);
-                if let (Some(rgb), Some(name), Some(url)) = (p.next().and_then(color), p.next(), p.next().filter(|u| u.starts_with("https://"))) {
+                if let (Some(rgb), Some(name), Some(url)) = (p.next().and_then(color), p.next(), p.next().filter(|u| u.starts_with("https://") || u.starts_with("google:"))) {
                     self.feeds.push(Feed { rgb, name: name.into(), url: url.into() });
                 }
             }

@@ -11,6 +11,8 @@ const W: f32 = 360.0;
 const GAP: f32 = 10.0;
 /// Lo que cabe en la segunda parte de la tarjeta.
 const LINES: usize = 3;
+/// Donde se responde, y los botones.
+const ROW: f32 = 38.0;
 
 #[derive(Clone)]
 struct Card {
@@ -18,11 +20,42 @@ struct Card {
     title: String,
     text: String,
     icon: Option<Arc<Img>>,
+    field: Option<Field>,
+    /// Lo que dice cada botón, y si ya se puede usar.
+    verbs: Vec<(String, bool)>,
+}
+
+/// Dónde se responde. Se escribe en el de Windows, aunque no se vea; aquí se copia.
+#[derive(Clone, PartialEq)]
+struct Field {
+    hint: String,
+    text: String,
+    focus: bool,
+}
+
+/// Qué se le hace al aviso de verdad.
+enum Act {
+    Open,
+    Quit,
+    Write,
+    Verb(usize),
 }
 
 impl PartialEq for Card {
     fn eq(&self, o: &Self) -> bool {
-        (&self.from, &self.title, &self.text) == (&o.from, &o.title, &o.text)
+        (&self.from, &self.title, &self.text, &self.field, &self.verbs) == (&o.from, &o.title, &o.text, &o.field, &o.verbs)
+    }
+}
+
+impl Card {
+    /// Un solo botón va al lado de donde se responde.
+    fn beside(&self) -> bool {
+        self.field.is_some() && self.verbs.len() == 1
+    }
+
+    fn height(&self, lines: usize) -> f32 {
+        let rows = self.field.is_some() as u8 + (!self.verbs.is_empty() && !self.beside()) as u8;
+        height(lines) + rows as f32 * ROW + if rows > 0 { 4.0 } else { 0.0 }
     }
 }
 
@@ -30,8 +63,8 @@ pub struct Toast {
     window: HWND,
     /// Vacía, el de Windows ya se fue.
     cards: Arc<Mutex<Vec<Card>>>,
-    /// Cuál se tocó, y si es para abrirlo o para quitarlo. Al soltarlo, el hilo termina.
-    tx: Sender<(usize, bool)>,
+    /// Cuál se tocó, y para qué. Al soltarlo, el hilo termina.
+    tx: Sender<(usize, Act)>,
     face: Option<Face>,
 }
 
@@ -120,17 +153,38 @@ impl Eyes {
         Ok(self.list(&unsafe { self.auto.ElementFromHandle(h) }?)?.into_iter().filter(is).collect())
     }
 
-    /// Lo que dice; nada si trae algo que la tarjeta no sabe mostrar: botones, dónde responder,
-    /// una foto grande o un avance.
+    /// Los botones propios del aviso, sin los de Windows ni el de borrar lo escrito.
+    fn verb(e: &IUIAutomationElement) -> bool {
+        unsafe {
+            e.CurrentControlType().is_ok_and(|k| k == UIA_ButtonControlTypeId)
+                && !e.CurrentAutomationId().is_ok_and(|i| ["SettingsButton", "DismissButton", "DeleteButton"].contains(&&*i.to_string()))
+                && e.CurrentName().is_ok_and(|n| !n.is_empty())
+        }
+    }
+
+    /// Lo que dice; nada si trae algo que la tarjeta no sabe mostrar: una foto grande, una lista o
+    /// un avance.
     fn read(&self, toast: &IUIAutomationElement, dpi: f32) -> Result<Option<Card>> {
-        let mut card = Card { from: String::new(), title: String::new(), text: String::new(), icon: None };
-        for e in self.list(toast)? {
+        let mut card = Card { from: String::new(), title: String::new(), text: String::new(), icon: None, field: None, verbs: vec![] };
+        let all = self.list(toast)?;
+        // Lo que hay dentro de un botón o de donde se escribe ya se cuenta con ellos.
+        let own: Vec<RECT> = all.iter().filter(|e| Self::verb(e) || unsafe { e.CurrentControlType() }.is_ok_and(|k| k == UIA_EditControlTypeId)).filter_map(|e| unsafe { e.CurrentBoundingRectangle() }.ok()).collect();
+        let inside = |e: &IUIAutomationElement| unsafe { e.CurrentBoundingRectangle() }.is_ok_and(|r| own.iter().any(|o| r != *o && r.left >= o.left && r.right <= o.right && r.top >= o.top && r.bottom <= o.bottom));
+        for e in all.iter() {
             let (kind, id) = unsafe { (e.CurrentControlType()?, e.CurrentAutomationId()?.to_string()) };
             let name = || unsafe { e.CurrentName() }.unwrap_or_default().to_string();
             match &*id {
                 "SettingsButton" | "DismissButton" => {}
                 "SenderName" => card.from = name(),
                 "TitleText" => card.title = name(),
+                _ if Self::verb(e) => card.verbs.push((name(), unsafe { e.CurrentIsEnabled() }?.as_bool())),
+                _ if kind == UIA_EditControlTypeId => {
+                    // Con dos respuestas, mejor la de Windows.
+                    if card.field.is_some() { return Ok(None); }
+                    let text = unsafe { e.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)?.CurrentValue()? }.to_string();
+                    card.field = Some(Field { hint: name(), text, focus: unsafe { e.CurrentHasKeyboardFocus() }?.as_bool() });
+                }
+                _ if inside(e) => {}
                 _ if kind == UIA_TextControlTypeId => {
                     if !card.text.is_empty() { card.text.push(' '); }
                     card.text += &name();
@@ -139,45 +193,60 @@ impl Eyes {
                     let r = unsafe { e.CurrentBoundingRectangle() }?;
                     if (r.bottom - r.top) as f32 > 72.0 * dpi { return Ok(None); }
                 }
-                _ if [UIA_ButtonControlTypeId, UIA_EditControlTypeId, UIA_ComboBoxControlTypeId, UIA_ProgressBarControlTypeId, UIA_HyperlinkControlTypeId].contains(&kind) => return Ok(None),
+                _ if [UIA_ComboBoxControlTypeId, UIA_ProgressBarControlTypeId, UIA_HyperlinkControlTypeId].contains(&kind) => return Ok(None),
                 _ => {}
             }
         }
-        Ok((!card.title.is_empty()).then_some(card))
+        Ok((!card.title.is_empty() && card.verbs.len() <= 5).then_some(card))
     }
 
-    fn press(&self, h: HWND, i: usize, open: bool) -> Result<()> {
+    fn act(&self, h: HWND, i: usize, act: &Act) -> Result<()> {
         let toasts = self.toasts(h)?;
         let toast = toasts.get(i).ok_or_else(Error::empty)?;
-        let id = unsafe { self.auto.CreatePropertyCondition(UIA_AutomationIdPropertyId, &"DismissButton".into()) }?;
-        let what = if open { toast.clone() } else { unsafe { toast.FindFirst(TreeScope_Descendants, &id) }? };
+        let find = |is: &dyn Fn(&IUIAutomationElement) -> bool, n: usize| self.list(toast)?.into_iter().filter(|e| is(e)).nth(n).ok_or_else(Error::empty);
+        let what = match act {
+            Act::Open => toast.clone(),
+            Act::Quit => find(&|e| unsafe { e.CurrentAutomationId() }.is_ok_and(|id| id == "DismissButton"), 0)?,
+            Act::Verb(n) => find(&Self::verb, *n)?,
+            Act::Write => return unsafe { find(&|e| e.CurrentControlType().is_ok_and(|k| k == UIA_EditControlTypeId), 0)?.SetFocus() },
+        };
         unsafe { what.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)?.Invoke() }
     }
 }
 
 /// Acompaña a los avisos de Windows mientras su ventana está a la vista: pueden salir varios sin que
 /// se vaya. `home`: dónde salió. `known`: esa ventana ya mostró otros, así que se le espera más.
-fn watch(h: HWND, home: RECT, known: bool, dpi: f32, rx: &Receiver<(usize, bool)>, out: &Mutex<Vec<Card>>, tell: impl Fn()) {
+fn watch(h: HWND, home: RECT, known: bool, dpi: f32, rx: &Receiver<(usize, Act)>, out: &Mutex<Vec<Card>>, tell: impl Fn()) {
     let show = |cards: Vec<Card>| {
         *out.lock().unwrap_or_else(|e| e.into_inner()) = cards;
         tell();
     };
     let Ok(eyes) = Eyes::open() else { return back(h, home) };
     // `theirs`: el que está a la vista es el de Windows, porque trae más de lo que aquí cabe.
-    let (mut seen, mut now, mut theirs, mut next) = (Instant::now(), vec![], false, Instant::now());
+    let (mut seen, mut now, mut theirs, mut next) = (Instant::now(), Vec::<Card>::new(), false, Instant::now());
+    // Hasta cuándo se espera a que el de Windows reciba el teclado.
+    let mut asked = None::<Instant>;
     while !cloaked(h) {
         if next <= Instant::now() {
             let all = eyes.toasts(h).ok().and_then(|t| t.iter().map(|t| eyes.read(t, dpi).ok()).collect::<Option<Vec<_>>>()).unwrap_or_default();
-            match all.into_iter().collect::<Option<Vec<Card>>>() {
+            let mut all = all.into_iter().collect::<Option<Vec<Card>>>();
+            let writing = all.iter().flatten().any(|c| c.field.as_ref().is_some_and(|f| f.focus));
+            if writing { asked = None; }
+            // No lo recibió: que se responda en el de Windows, a la vista, hasta que se vaya.
+            if asked.is_some_and(|t| t < Instant::now()) { all = None; }
+            match all {
                 Some(mut cards) if !cards.is_empty() => {
                     away(h);
                     (seen, theirs) = (Instant::now(), false);
                     if cards != now {
-                        now = cards.clone();
+                        let old = |c: &Card| now.iter().find(|o| (&o.from, &o.title) == (&c.from, &c.title));
+                        let new: Vec<bool> = cards.iter().map(|c| old(c).is_none()).collect();
+                        cards.iter_mut().for_each(|c| c.icon = old(c).and_then(|o| o.icon.clone()));
                         show(cards.clone());
                         // El icono tarda más que las letras.
-                        cards.iter_mut().for_each(|c| c.icon = crate::quick::icon_of(&c.title, (40.0 * dpi) as i32));
-                        if cards.iter().any(|c| c.icon.is_some()) { show(cards); }
+                        cards.iter_mut().zip(&new).filter(|c| *c.1).for_each(|(c, _)| c.icon = crate::quick::icon_of(&c.title, (40.0 * dpi) as i32));
+                        if new.contains(&true) { show(cards.clone()); }
+                        now = cards;
                     }
                 }
                 // Entre un aviso y el siguiente pasa un momento sin ninguno.
@@ -193,10 +262,14 @@ fn watch(h: HWND, home: RECT, known: bool, dpi: f32, rx: &Receiver<(usize, bool)
                 }
             }
             // Lo escrito cambia poco: con mirarlo dos veces por segundo basta.
-            next = Instant::now() + Duration::from_millis(if now.is_empty() && !theirs { 0 } else { 450 });
+            next = Instant::now() + Duration::from_millis(if now.is_empty() && !theirs { 0 } else if writing || asked.is_some() { 50 } else { 450 });
         }
-        match rx.recv_timeout(Duration::from_millis(if now.is_empty() && !theirs { 30 } else { 120 })) {
-            Ok((i, open)) => _ = eyes.press(h, i, open),
+        match rx.recv_timeout(Duration::from_millis(if now.is_empty() && !theirs || next < Instant::now() + Duration::from_millis(60) { 30 } else { 120 })) {
+            Ok((i, act)) => {
+                let _ = eyes.act(h, i, &act);
+                if matches!(act, Act::Write) { asked = Some(Instant::now() + Duration::from_millis(700)); }
+                next = Instant::now();
+            }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
@@ -245,7 +318,7 @@ impl App {
         self.toast_window = Some(t.window);
         let wide = |s: &str| shell::text(&[(s, 12.5 * d, 400)]).w as f32 / d;
         let cards: Vec<_> = cards.into_iter().map(|c| { let l = wrap(&c.text, W - 92.0, LINES, wide); (c, l) }).collect();
-        let h = cards.iter().map(|c| height(c.1.len()) + GAP).sum::<f32>() - GAP;
+        let h = cards.iter().map(|c| c.0.height(c.1.len()) + GAP).sum::<f32>() - GAP;
         let size = SIZE { cx: ((W + 2.0 * AIR) * d) as i32, cy: ((h + 2.0 * AIR) * d) as i32 };
         if let Some(f) = t.face.as_mut().filter(|f| f.pane.size == size) {
             (f.cards, f.pane.dirty, f.gone) = (cards, true, false);
@@ -287,7 +360,7 @@ impl App {
         let Some(f) = &mut t.face else { return };
         let d = self.dpi;
         let mut y = AIR;
-        let slots: Vec<Rect> = f.cards.iter().map(|c| { let r = Rect { x: AIR, y, w: W, h: height(c.1.len()) }; y += r.h + GAP; r }).collect();
+        let slots: Vec<Rect> = f.cards.iter().map(|c| { let r = Rect { x: AIR, y, w: W, h: c.0.height(c.1.len()) }; y += r.h + GAP; r }).collect();
         let l = self.crystal();
         // ponytail: la foto de atrás es la del momento en que sale; más opaca, no se nota si cambia.
         let lens = Lens { opacity: l.opacity.max(0.7), ..l };
@@ -309,8 +382,10 @@ impl App {
         f.pane.mouse = if msg == WM_MOUSELEAVE { (-1.0, -1.0) } else { ((lp.0 as i16) as f32, ((lp.0 >> 16) as i16) as f32) };
         if msg == WM_LBUTTONUP {
             match f.pane.hit() {
-                Some((_, Do::Note(i))) => _ = t.tx.send((i, true)),
-                Some((_, Do::Dismiss(i))) => _ = t.tx.send((i as usize, false)),
+                Some((_, Do::Note(i))) => _ = t.tx.send((i, Act::Open)),
+                Some((_, Do::Dismiss(i))) => _ = t.tx.send((i as usize, Act::Quit)),
+                Some((_, Do::Answer(i))) => _ = t.tx.send((i, Act::Write)),
+                Some((_, Do::Verb(i, n))) => _ = t.tx.send((i, Act::Verb(n))),
                 _ => {}
             }
         }
@@ -333,7 +408,7 @@ impl Ui<'_> {
         if self.zone(r.x, r.y, r.w, r.h, Do::Note(i)) {
             self.fill(r.x, r.y, r.w, r.h, self.cfg.glass_radius.min(r.h / 2.0), self.fg, 0.06);
         }
-        let cy = r.y + r.h / 2.0;
+        let cy = r.y + height(lines.len()) / 2.0;
         match &c.icon {
             Some(icon) => { let at = self.px(r.x + 14.0, cy - 20.0, 40.0, 40.0); self.c.image(icon, at, 1.0); }
             None => {
@@ -355,6 +430,22 @@ impl Ui<'_> {
         let hot = self.zone(bx, by, 22.0, 22.0, Do::Dismiss(i as u32));
         self.fill(bx, by, 22.0, 22.0, 11.0, self.fg, if hot { 0.24 } else { 0.1 });
         self.text("\u{e8bb}", bx + 11.0, by + 11.0, 0.5, 8.0, 400, self.fg);
+        let (x, w, mut y) = (r.x + 14.0, r.w - 28.0, r.y + height(lines.len()) - 4.0);
+        if let Some(f) = &c.field {
+            let w = if c.beside() { w - 96.0 } else { w };
+            let hot = self.zone(x, y, w, ROW - 8.0, Do::Answer(i));
+            self.fill(x, y, w, ROW - 8.0, 15.0, self.fg, if hot || f.focus { 0.18 } else { 0.1 });
+            self.typed(x + 14.0, y + 15.0, w - 28.0, 12.5, &spot::Typed { text: &f.text, from: &f.text, to: &f.text, caret: f.focus, note: "" }, &f.hint);
+            if !c.beside() { y += ROW; }
+        }
+        let (n, x, w) = if c.beside() { (1.0, x + w - 88.0, 88.0) } else { (c.verbs.len() as f32, x, w) };
+        let each = (w - 8.0 * (n - 1.0)) / n;
+        for (k, (name, on)) in c.verbs.iter().enumerate() {
+            let bx = x + k as f32 * (each + 8.0);
+            let hot = *on && self.zone(bx, y, each, ROW - 8.0, Do::Verb(i, k));
+            self.fill(bx, y, each, ROW - 8.0, 15.0, self.fg, if hot { 0.24 } else { 0.12 });
+            self.fit(name, bx + each / 2.0, y + 15.0, 0.5, 12.5, 600, if *on { self.fg } else { self.dim() }, each - 16.0);
+        }
     }
 }
 
