@@ -131,13 +131,14 @@ $nuevo = (Resolve-Path ./target/release/dockito.exe).Path; Copy-Item "$env:TEMP\
 # la ciudad del clima, con la version publicada y con la nueva
 Invoke-WebRequest https://github.com/jcv47/dockito/releases/download/v0.15.0/dockito.exe -OutFile "$env:TEMP\dockito.exe" -UseBasicParsing
 $lugar = { "$(Get-Content "$cfg\config.ini" -Encoding utf8 | Select-String '^clima_lugar')" }
+$busca = { param($de) foreach ($q in 1..36) { Start-Sleep -m 500; $l = & $lugar; if ($l -ne $de) { break } }; "$l en $($q / 2) s" }
 $ciudad = { param($exe, $t)
   & $fuera; & $cf 'widgets = clima'; & $abre $exe; $x = 0; $r = & $rect 'Dockito'; $y = [int](($r.T + $r.B) / 2) + 10; if ($y -lt 1000) { $y = 1035 }
   foreach ($q in 940..1060 | ? { $_ % 20 -eq 0 }) { [T]::Move($q, $y); Start-Sleep -m 200; [T]::Click(); Start-Sleep -m 900; if (& $hay 'DockitoAjustes') { $x = $q; break }; & $k '{ESC}' 200 }
   & $log "$t : ajustes en x=$x, al frente $([X.K]::Fg())"; & $k 'bogota' 400; & $shot "c-$t-1"; & $k '{ENTER}' 4000; & $shot "c-$t-2"; & $log "$t : $(& $lugar)"
   & $cierra; [T]::Move($x, $y); Start-Sleep -m 200; [T]::Click(); Start-Sleep 2; $r = & $rect 'DockitoPanel'; [T]::Save("c-$t-3")
-  [T]::Move($r.Rr - 58, $r.T + 57); Start-Sleep -m 300; [T]::Click(); Start-Sleep 2; & $log "$t : engranaje, al frente $([X.K]::Fg())"; & $at 400 444 500; [T]::Save("c-$t-4"); & $k 'quito' 400; [T]::Save("c-$t-5"); & $k '{ENTER}' 4000; & $log "$t : $(& $lugar)"
-  & $k 'xqzwv{ENTER}' 4000; [T]::Save("c-$t-6"); & $k '{ESC}' 200; [Windows.Forms.Clipboard]::SetText('Cartagena'); & $k '^v' 400; & $k '{ENTER}' 4000; [T]::Save("c-$t-7"); & $log "$t : $(& $lugar)"; & $cierra }
+  [T]::Move($r.Rr - 58, $r.T + 57); Start-Sleep -m 300; [T]::Click(); Start-Sleep 2; & $log "$t : engranaje, al frente $([X.K]::Fg())"; & $at 400 444 500; [T]::Save("c-$t-4"); $a = & $lugar; & $k 'quito' 400; [T]::Save("c-$t-5"); & $k '{ENTER}' 100; & $log "$t quito : $(& $busca $a)"
+  & $k 'xqzwv{ENTER}' 4000; [T]::Save("c-$t-6"); & $k '{ESC}' 200; [Windows.Forms.Clipboard]::SetText('Cartagena'); $a = & $lugar; & $k '^v' 400; & $k '{ENTER}' 100; & $log "$t pegada : $(& $busca $a)"; [T]::Save("c-$t-7"); & $cierra }
 & $ciudad "$env:TEMP\dockito.exe" 'v0.15'
 & $ciudad $nuevo 'nuevo'
 # dos procesos de fondo que se reviven el uno al otro
