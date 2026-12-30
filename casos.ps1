@@ -45,7 +45,7 @@ $z = [IntPtr]::Zero; $null_ = [NullString]::Value
 $win = { param($c = 'DockitoAjustes') [T]::FindWindow($c, $null_) }
 $rect = { param($c) $r = New-Object T+R; [void][T]::GetWindowRect((& $win $c), [ref]$r); $r }
 $at = { param($x, $y, $ms = 450) $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + $x, $r.T + $y); [T]::Click(); Start-Sleep -Milliseconds $ms }
-$tab = { param($i) & $at 100 (64 + 40 * $i) }
+$tab = { param($i) & $at 100 (101 + 40 * $i) }
 $shot = { param($n) [T]::Move(5, 500); Start-Sleep -Milliseconds 350; [T]::Save($n) }
 $mem = { param($n) $p.Refresh(); & $log "$n : vivo $(-not $p.HasExited), privada $([int]($p.PrivateMemorySize64/1MB)) MB, $([X.K]::Fg())" }
 $cierra = { [void][T]::PostMessage((& $win), 0x10, $z, $z); Start-Sleep -Milliseconds 600 }
@@ -57,31 +57,26 @@ $dlg = [T]::FindWindow('#32770', 'System Properties'); if ($dlg -ne $z) { [void]
 $own = { [T]::Move(1187, 14); Start-Sleep -m 300; [T]::Click(); Start-Sleep 2 }
 $sim = { param($n) Set-Content "$cfg\simula.txt" $n }
 
-& $sim 3; & $own; & $mem 'sonido'
-[T]::Move(1400, 14); [T]::Click(); Start-Sleep 3; [T]::Save('s-panel'); $r = & $rect 'DockitoPanel'; & $mem 'panel'
-[T]::Move($r.L+30+308, $r.T+30+271); [T]::Click(); Start-Sleep 2; & $mem 'desde el panel'; [T]::Save('s-desde-panel')
-[T]::Move(1187, 14); [T]::Click(); Start-Sleep 1; & $log "se cierra: $((& $win 'DockitoPanel') -eq $z)"
-[T]::Move(1106, 14); [T]::Click(); Start-Sleep 2; & $tab 9; & $at 480 186 900; [T]::Save('s-manual'); & $cierra
-# --- iconos del escritorio
-$sal = { [void][T]::PostMessage([T]::FindWindow('Dockito', $null_), 0x10, $z, $z); $p.WaitForExit(9000) | Out-Null; Start-Sleep 3; & $log "cerrado: $($p.HasExited)" }
-& $sal; Remove-Item "$cfg\*" -Force
-Set-DisplayResolution -Width 1920 -Height 1080 -Force; Start-Sleep 3
-$e = [Environment]::GetFolderPath('Desktop'); 1..46 | % { "x" > "$e\ico$('{0:d2}' -f $_).txt" }; Start-Sleep 4
-$ico = { param($n, $a = @('ver','out\r.txt')) & $log "$n | $(./target/release/examples/iconos.exe @a)" }
-$mv = { ./target/release/examples/iconos.exe mover @args | Out-Null; Start-Sleep 1 }
-$pon = { param($auto, $ms = 7000) Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`ntema = oscuro`nidioma = es`nauto_ocultar = $auto`nreservar_espacio = si`nbarra_superior = completa" -Encoding utf8; Start-Sleep -Milliseconds $ms }
-$abre = { param($exe, $como = '--inicio') $script:p = Start-Process $exe $como -PassThru; Start-Sleep 8 }
-& $ico 'inicio' ref,'out\r.txt'
-Invoke-WebRequest https://github.com/jcv47/dockito/releases/download/v0.12.0/dockito.exe -OutFile viejo.exe -UseBasicParsing
-& $pon 'no' 0; & $abre ./viejo.exe; & $ico '0.12.0 normal'
-& $mv ico20 15 3; & $mv ico21 16 3; & $ico '0.12.0 movidos 20 y 21'
-& $pon 'si'; & $ico '0.12.0 AL OCULTAR (el fallo)'; & $pon 'no'; & $ico '0.12.0 de vuelta'
-& $abre ./target/release/dockito.exe '--actualizado'; & $ico 'NUEVO encima'
-& $pon 'si'; & $ico 'NUEVO al ocultar'; [T]::Save('i-oculto')
-& $mv ico30 18 9; & $mv ico31 18 5; & $ico 'movidos 30 y 31 ocultando'
-& $pon 'no'; & $ico 'normal'; & $pon 'si'; & $ico 'ocultar otra vez'; & $pon 'no'; & $ico 'normal otra vez'; [T]::Save('i-normal')
-& $sal; & $ico 'cerrado'; & $abre ./target/release/dockito.exe; & $ico 'abierto otra vez'; & $pon 'si'; & $ico 'ocultar tras reabrir'
-Set-DisplayResolution -Width 1440 -Height 900 -Force; Start-Sleep 9; & $ico 'pantalla 1440x900'; Set-DisplayResolution -Width 1920 -Height 1080 -Force; Start-Sleep 11; & $ico 'pantalla 1920x1080'
-Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' AutoRestartShell 0
-$p.Kill(); Stop-Process -Name explorer -Force; Start-Sleep 2; & $abre ./target/release/dockito.exe; Start-Process explorer.exe; Start-Sleep 13; & $ico 'encendido: el escritorio llega tarde'
-& $pon 'no'; & $ico 'y normal'; & $mem 'final'
+
+$sec = { param($i, $ms = 450) & $at 100 ([int](131 + 35.5 * $i)) $ms }
+$wini = { [X.K]::Down(0x5B); [X.K]::Tap(0x49); [X.K]::Up(0x5B); Start-Sleep 2 }
+$reg = { param($n) $q = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'; & $log "$n | oscuro $(1-$q.AppsUseLightTheme) transp $($q.EnableTransparency) juego $((Get-ItemProperty 'HKCU:\Software\Microsoft\GameBar' -ErrorAction SilentlyContinue).AutoGameModeEnabled) mouse $((Get-ItemProperty 'HKCU:\Control Panel\Mouse').MouseSensitivity) rueda $((Get-ItemProperty 'HKCU:\Control Panel\Desktop').WheelScrollLines) fondo $((Get-ItemProperty 'HKCU:\Control Panel\Desktop').WallPaper)" }
+& $reg 'antes'
+& $sim 7; & $wini; & $mem 'Win+I'; & $shot 'c00'
+1..13 | % { & $sec $_; [T]::Save("c$('{0:d2}' -f $_)") }
+& $mem 'secciones'
+& $sec 3; $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + 460, $r.T + 300); [T]::Wheel(-120); [T]::Wheel(-120); Start-Sleep 1; [T]::Save('c-rueda')
+& $sec 2; & $at 700 92; $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + 440, $r.T + 140); [T]::Drag(60, 0); Start-Sleep 1; [T]::Save('c-mouse'); & $reg 'mouse mas rapido'; [X.K]::Tap(0x09)
+& $sec 10; & $at 600 92; & $reg 'juego cambiado'
+& $sec 5; & $at 600 276 1500; & $reg 'transparencia'; & $at 600 228 2500; & $reg 'oscuro cambiado'; [T]::Save('c-claro5'); & $sec 0; & $shot 'c-claro0'
+& $k 'panta' 700; [T]::Save('c-buscar'); & $k 'zzz' 500; [T]::Save('c-nada'); & $k '{ESC}' 500; & $mem 'tras Esc'; & $k 'fuentes' 500; & $k '{ENTER}' 4000; & $mem 'Enter en fuentes'; [T]::Save('c-fuentes')
+Stop-Process -Name SystemSettings -Force -ErrorAction SilentlyContinue
+& $wini; & $at 144 56 700; & $shot 'c-dockito'; & $tab 5; & $shot 'c-elementos'; & $tab 0; & $at 650 500 900; [T]::Save('c-ap')
+& $cierra; & $mem 'cerrada'
+Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`ntema = oscuro`nidioma = en`ncristal_ajustes = no" -Encoding utf8; Start-Sleep 3
+& $wini; & $shot 'c-en0'; & $sec 6; [T]::Save('c-en6'); & $sec 12; [T]::Save('c-en12'); & $cierra
+Remove-Item "$cfg\simula.txt"; & $wini; & $shot 'c-real'; & $cierra
+[T]::Move(5,500); Start-Process 'ms-settings:' ; Start-Sleep 4; & $mem 'ms-settings desde otra app'; Stop-Process -Name SystemSettings -Force -ErrorAction SilentlyContinue
+Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`ntema = oscuro`nidioma = es`nconfiguracion = no" -Encoding utf8; Start-Sleep 3
+& $wini; Start-Sleep 2; & $mem 'Win+I apagado'
+& $mem 'final'
