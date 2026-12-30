@@ -99,25 +99,48 @@ Start-Sleep 6; & $log (& $area)
 # acomodo del usuario: huecos, varios lejos, abajo del todo
 foreach ($m in 'doc01 14 2','doc02 9 4','doc03 20 0','doc04 6 8','doc05 6 0','doc06 7 0','doc07 8 1','doc08 12 7') { $a = $m -split ' '; [void](./target/release/examples/iconos.exe mover $a[0] $a[1] $a[2]) }
 Start-Sleep 1; ./target/release/examples/iconos.exe ref $env:TEMP\ref.txt | Out-Null; & $ico '0 acomodado'; & $shot 'i-0'
-# 1 cambiar el fondo
-[void][X.W]::SystemParametersInfo(20,0,'C:\Windows\Web\Wallpaper\Windows\img0.jpg',3); Start-Sleep 7; & $ico '1 fondo'
-# 2 juego sin cambiar resolucion
-Start-Process "$jd\juego.exe" '0 0 12'; Start-Sleep 9; & $log "   $(& $area)"; & $ico '2 durante'; Start-Sleep 14; & $ico '2 juego'; & $rep
-# 3 juego que cambia la resolucion
-Start-Process "$jd\juego.exe" '1280 960 14'; Start-Sleep 11; & $log "   $(& $area)"; & $ico '3 durante'; Start-Sleep 18; & $log "   $(& $area)"; & $ico '3 juego 1280'; & $shot 'i-3'; & $rep
-# 4 resolucion sin juego
-Set-DisplayResolution -Width 1280 -Height 1024 -Force; Start-Sleep 8; & $ico '4 durante'; Set-DisplayResolution -Width 1920 -Height 1080 -Force; Start-Sleep 10; & $ico '4 resolucion'; & $rep
-# 5 cerrar por el menu y abrir a la vez, como al actualizar
-& $sale; Start-Process ./target/release/dockito.exe '--actualizado'; Start-Sleep 12; & $log "   vivos $(@(Get-Process dockito).Count)"; & $ico '5 actualizar'; & $rep
-# 6 muerte subita y vuelta
-Get-Process dockito | Stop-Process -Force; Start-Sleep 3; & $ico '6 muerto'; Start-Process ./target/release/dockito.exe '--inicio'; Start-Sleep 11; & $ico '6 revive'; & $rep
-# 7 muchos fijados y widgets: el dock encoge
-$mu = (1..18 | % { "app = $d\nota 1.txt|N$_" }) -join "`n"
-Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`n$((Get-ChildItem C:\Windows\System32\*.exe | select -First 26 | % { "app = $($_.FullName)" }) -join "`n")`ntema = oscuro`nwidgets = calendario,clima,sistema,tiempo,bateria" -Encoding utf8; Start-Sleep 9; & $log "   $(& $area)"; & $ico '7 lleno'; & $shot 'i-7'
-1..3 | % { Start-Process notepad }; Start-Sleep 3; [void][X.W]::SystemParametersInfo(20,0,"$env:TEMP\fondo.bmp",3); Start-Sleep 7; & $log "   $(& $area)"; & $ico '7 lleno y fondo'
-Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`ntema = oscuro" -Encoding utf8; Start-Sleep 9; & $ico '7 vacio'; & $rep
-# 8 ocultar solo
-foreach ($v in 'si','no','si','no') { Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`ntema = oscuro`nauto_ocultar = $v" -Encoding utf8; Start-Sleep 7; & $ico "8 ocultar $v" }; & $rep
-# 9 Explorer se reinicia
-Stop-Process -Name explorer -Force; Start-Sleep 14; & $ico '9 explorer'; & $shot 'i-9'
-Get-Content "$cfg\iconos.txt" -Encoding utf8 | ? { $_ -match '^(ultima )?\d+ \d+$' } | % { & $log "  $_" }
+
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public class Esc {
+  [StructLayout(LayoutKind.Sequential)] public struct H { public int type, size; public uint lo; public int hi; public uint id; public int rel; }
+  [DllImport("user32.dll")] static extern int GetDisplayConfigBufferSizes(uint f, out uint p, out uint m);
+  [DllImport("user32.dll")] static extern int QueryDisplayConfig(uint f, ref uint p, byte[] ps, ref uint m, byte[] ms, IntPtr z);
+  [DllImport("user32.dll")] static extern int DisplayConfigSetDeviceInfo(ref H h);
+  public static string Pon(int rel) { uint p, m; GetDisplayConfigBufferSizes(2, out p, out m); var a = new byte[p*72]; var b = new byte[m*64]; int q = QueryDisplayConfig(2, ref p, a, ref m, b, IntPtr.Zero);
+    var h = new H { type = -4, size = 24, lo = BitConverter.ToUInt32(a,0), hi = BitConverter.ToInt32(a,4), id = BitConverter.ToUInt32(a,8), rel = rel }; return q + "/" + DisplayConfigSetDeviceInfo(ref h); }
+}
+'@
+$ref = { ./target/release/examples/iconos.exe ref $env:TEMP\ref.txt | Out-Null }
+$mv = { param($n, $c, $f) [void](./target/release/examples/iconos.exe mover $n $c $f) }
+$cf = { param($t) Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`ntema = oscuro`n$t" -Encoding utf8 }
+$res = { param($w, $h) Set-DisplayResolution -Width $w -Height $h -Force }
+# 1 mover e inmediatamente un juego que cambia la resolucion
+& $mv 'doc05' 11 3; & $mv 'doc09' 12 3; & $ref
+Start-Process "$jd\juego.exe" '1280 960 4'; Start-Sleep 14; & $ico '1 mover y juego sin esperar'
+# 2 mover, salir del escritorio, juego
+& $mv 'doc06' 15 5; Start-Process notepad; Start-Sleep 3; & $ref; Start-Process "$jd\juego.exe" '1280 960 8'; Start-Sleep 18; & $ico '2 mover, otra app y juego'
+# 3 parpadeo: la resolucion va y vuelve enseguida
+& $rep; Start-Sleep 5; & $ref; [void](& $res 1280 1024); [void](& $res 1920 1080); Start-Sleep 8; & $ico '3 parpadeo'
+[void](& $res 1280 1024); Start-Sleep -m 700; [void](& $res 1920 1080); Start-Sleep 8; & $ico '3 parpadeo lento'; & $shot 'i-3'
+# 4 cerrar con el menu: el escritorio queda en orden; mover con el dock cerrado; abrir
+& $sale; Start-Sleep 7; & $log "   vivos $(@(Get-Process dockito -ea 0).Count) $(& $area)"; & $ico '4 cerrado'; & $mv 'doc07' 16 6; & $ref; Start-Process ./target/release/dockito.exe '--inicio'; Start-Sleep 9; & $ico '4 abierto otra vez'
+# 5 cerrar y abrir enseguida
+& $sale; Start-Sleep -m 700; Start-Process ./target/release/dockito.exe '--inicio'; Start-Sleep 12; & $log "   vivos $(@(Get-Process dockito -ea 0).Count)"; & $ico '5 cerrar y abrir ya'
+# 6 archivo nuevo, borrado y vuelto a crear
+$ds = [Environment]::GetFolderPath('Desktop'); 'x' > "$ds\nuevo.txt"; Start-Sleep 3; & $mv 'nuevo' 18 2; Start-Process notepad; Start-Sleep 4; & $ref; Remove-Item "$ds\nuevo.txt"; Start-Sleep 2; 'y' > "$ds\nuevo.txt"; Start-Sleep 2; Start-Process notepad; Start-Sleep 5; & $ico '6 vuelto a crear'
+# 7 matar y revivir
+Get-Process dockito | Stop-Process -Force; Start-Sleep 2; Start-Process ./target/release/dockito.exe '--inicio'; Start-Sleep 10; & $ico '7 muerto y vivo'
+# 8 ocultar, izquierda, sin barra
+& $cf 'auto_ocultar = si'; Start-Sleep 6; & $cf 'posicion = izquierda'; Start-Sleep 6; & $cf 'barra_superior = no'; Start-Sleep 6; & $cf ''; Start-Sleep 7; & $ico '8 de vuelta'
+# 9 explorer
+Stop-Process -Name explorer -Force; Start-Sleep 13; & $ico '9 explorer'
+# 10 escala
+& $log "   escala $([Esc]::Pon(1)) $((Get-ItemProperty 'HKCU:\Control Panel\Desktop\WindowMetrics' -ea 0).AppliedDPI)"; Start-Sleep 8; & $ico '10 escala mayor'; & $shot 'i-10'; & $log "   escala $([Esc]::Pon(0))"; Start-Sleep 9; & $ico '10 escala normal'
+Get-Process notepad -ea 0 | Stop-Process
+# 11 guardar y restaurar desde ajustes
+Start-Process ./target/release/dockito.exe; Start-Sleep 3; & $tab 7; [T]::Save('i-aj'); $r = & $rect 'DockitoAjustes'; $w = $r.Rr - $r.L; & $at ($w - 86) 526 1500; & $mv 'doc05' 21 1; & $mv 'doc20' 21 2; Start-Sleep 1; & $at 300 20 1500; [T]::Save('i-aj2'); & $at ($w - 86) 526 5000; & $cierra; & $ico '11 restaurado'
+# 12 sin cuadricula
+& $log "   $(./target/release/examples/iconos.exe modo libre)"; Start-Sleep 2; Start-Process notepad; Start-Sleep 4; & $cf 'auto_ocultar = si'; Start-Sleep 6; & $cf ''; Start-Sleep 7; & $ico '12 libre'; [void](& $res 1280 1024); Start-Sleep 6; [void](& $res 1920 1080); Start-Sleep 8; & $ico '12 libre y resolucion'
+& $log "   $(./target/release/examples/iconos.exe modo rejilla)"; Get-Content "$cfg\iconos.txt" -TotalCount 3 | % { & $log "  $_" }
+& $mem 'fin'

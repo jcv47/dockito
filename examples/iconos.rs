@@ -10,6 +10,12 @@ fn main() {
         let d = all.FindWindowSW(&VARIANT::from(0i32), &VARIANT::default(), SWC_DESKTOP, &mut h, SWFO_NEEDDISPATCH).unwrap();
         let b: IShellBrowser = d.cast::<IServiceProvider>().unwrap().QueryService(&SID_STopLevelBrowser).unwrap();
         let v: IFolderView2 = b.QueryActiveShellView().unwrap().cast().unwrap();
+        if args.first().map(|a| a.as_str()) == Some("modo") {
+            let (snap, auto) = (FWF_SNAPTOGRID.0 as u32, FWF_AUTOARRANGE.0 as u32);
+            let on = match args[1].as_str() { "libre" => 0, "auto" => snap | auto, _ => snap };
+            println!("modo {} {:?}", args[1], v.SetCurrentFolderFlags(snap | auto, on));
+            return;
+        }
         let (mut r, mut sp) = (RECT::default(), POINT::default());
         SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&raw mut r as *mut _), Default::default()).unwrap();
         v.GetSpacing(&mut sp).unwrap();
