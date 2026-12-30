@@ -17,7 +17,7 @@ pub const NAMES: [([&str; 2], &str, [&str; 2]); BOARDS.len()] = [
 ];
 
 /// Medidas de cada uno, en el orden de `BOARDS`.
-const SIZES: [(f32, f32); BOARDS.len()] = [(230.0, 112.0), (560.0, 200.0), (COL, 152.0), (208.0, 208.0), (COL, 250.0), (COL, 132.0), (COL, 318.0), (232.0, 128.0)];
+const SIZES: [(f32, f32); BOARDS.len()] = [(230.0, 112.0), (560.0, 280.0), (COL, 152.0), (208.0, 208.0), (COL, 250.0), (COL, 132.0), (COL, 318.0), (232.0, 128.0)];
 /// Al soltarlos quedan alineados a esta cuadrícula.
 const GRID: f32 = 8.0;
 const PAST: usize = 60;
@@ -507,26 +507,13 @@ impl Ui<'_> {
         }
     }
 
-    /// La hora en números llenitos de cristal, que doblan la foto de atrás.
+    /// La hora en números de cristal, que doblan la foto de atrás.
     fn glass_clock(&mut self, photo: Option<&Photo>, tint: u32) {
-        let (w, _) = SIZES[1];
-        let time = shell::clock().0;
-        let grow = 6.5 * self.s;
-        let gap = (grow * 1.1) as i32;
-        let parts: Vec<Rc<Mask>> = time.chars().map(|c| self.mask(c.encode_utf8(&mut [0; 4]), 150.0, 600)).collect();
-        // Cada número aparte: engordados, se tocarían.
-        let mut all = Mask { w: parts.iter().map(|m| m.w + gap).sum(), h: parts.iter().map(|m| m.h).max().unwrap_or(0), a: vec![] };
-        all.a = vec![0; (all.w * all.h) as usize];
-        let mut x = 0;
-        for m in &parts {
-            for (i, a) in m.a.iter().enumerate() {
-                all.a[(i as i32 / m.w * all.w + x + i as i32 % m.w) as usize] = *a;
-            }
-            x += m.w + gap;
-        }
-        let at = (((AIR + w / 2.0) * self.s) as i32 - (all.w - gap) / 2, ((AIR + 118.0) * self.s) as i32 - all.h / 2);
+        let mid = ((AIR + SIZES[1].0 / 2.0) * self.s) as i32;
+        // Sin "a. m.", como en el iPhone.
+        let time: String = shell::clock().0.chars().filter(|c| c.is_ascii_digit() || *c == ':' || *c == '.').collect();
         let plain = Photo::plain(tint);
-        self.c.letters(&all, at, grow, 16.0 * self.s, photo.unwrap_or(&plain), (0.0, 0.0), &Lens { tint, opacity: 0.32, bend: 20.0 * self.s, shine: 1.2, radius: 0.0, air: 14.0 * self.s });
+        self.c.clock(time.trim_matches('.'), &self.cfg.clock_style, self.s, mid, AIR * self.s, photo.unwrap_or(&plain), tint, |c, size, weight| shell::text(&[(c, size, weight)]));
     }
 
     /// Un vinilo con la carátula en el centro.
@@ -603,7 +590,7 @@ impl Ui<'_> {
 
     /// La página de ajustes.
     pub fn boards(&mut self) {
-        const ROW: f32 = 44.0;
+        const ROW: f32 = 38.0;
         self.title("Widgets");
         self.places(true);
         self.sheet(BOARDS.len() as f32 * ROW);
@@ -623,7 +610,8 @@ impl Ui<'_> {
             self.y += ROW;
         }
         self.y += 14.0;
-        self.card(2);
+        self.card(3);
+        self.segments(tr("Reloj de cristal", "Glass clock"), "reloj_estilo", &[(tr("Relleno", "Filled"), "lleno"), (tr("Plantilla", "Stencil"), "plantilla"), (tr("Rieles", "Rails"), "rieles"), (tr("Alto", "Tall"), "alto")]);
         self.segments(tr("Color", "Color"), "escritorio_color", &[(tr("Cristal", "Glass"), "cristal"), (tr("Del fondo", "Wallpaper"), "fondo"), (tr("Carátula", "Cover"), "caratula")]);
         self.slider(tr("Tamaño", "Size"), "escritorio_tamano", (0.6, 1.4, 0.05), |v| format!("{:.0} %", v * 100.0));
         self.text(tr("Arrástralos a donde quieras. Quedan debajo de tus ventanas y se van en los juegos.", "Drag them anywhere. They stay below your windows and leave during games."), SIDE + 24.0, H - 24.0, 0.0, 11.5, 400, self.dim());

@@ -432,6 +432,20 @@ fn rows(px: &mut [u32], w: usize, f: impl Fn(usize, &mut [u32]) + Sync) {
     });
 }
 
+impl Mask {
+    /// La misma, con ese ancho.
+    pub fn narrowed(&self, w: i32) -> Mask {
+        let w = w.clamp(1, self.w.max(1));
+        let k = self.w as f32 / w as f32;
+        let a = (0..w * self.h).map(|i| {
+            let (from, to, row) = ((i % w) as f32 * k, ((i % w) + 1) as f32 * k, i / w * self.w);
+            let sum: f32 = (from as i32..(to.ceil() as i32).min(self.w)).map(|x| self.a[(row + x) as usize] as f32 * (to.min(x as f32 + 1.0) - from.max(x as f32))).sum();
+            (sum / k).round() as u8
+        }).collect();
+        Mask { w, h: self.h, a }
+    }
+}
+
 /// Distancia de cada punto al borde de las letras, negativa por dentro, con `edge` puntos más por lado.
 fn distance(m: &Mask, edge: i32, grow: f32) -> Vec<f32> {
     let (w, h) = ((m.w + 2 * edge) as usize, (m.h + 2 * edge) as usize);
@@ -558,11 +572,57 @@ impl Canvas<'_> {
         });
     }
 
+    /// La hora en números de cristal: `lleno`, `plantilla` (cortados), `rieles` (solo el contorno) o
+    /// `alto`. `mid` y `top`: su centro y desde dónde hay sitio, con la fecha arriba.
+    #[allow(clippy::too_many_arguments)]
+    pub fn clock(&mut self, time: &str, style: &str, s: f32, mid: i32, top: f32, photo: &Photo, tint: u32, mask: impl Fn(&str, f32, i32) -> Mask) {
+        let (size, weight, grow, bevel, opacity) = match style {
+            "plantilla" => (150.0, 600, 6.5, 14.0, 0.34),
+            "rieles" => (150.0, 600, 4.0, 3.0, 0.62),
+            "alto" => (290.0, 300, 7.0, 11.0, 0.40),
+            _ => (150.0, 600, 6.5, 16.0, 0.32),
+        };
+        let gap = (grow * if style == "alto" { 1.9 } else { 1.1 } * s) as i32;
+        let parts: Vec<Mask> = time.chars().map(|c| {
+            let tall = style == "alto" && c.is_ascii_digit();
+            let m = mask(c.encode_utf8(&mut [0; 4]), if tall { size } else { 150.0 } * s, weight);
+            // Más angosto en vez de otra letra: así vale en cualquier Windows.
+            if tall { m.narrowed(m.w * 38 / 100) } else { m }
+        }).collect();
+        // Cada número aparte: engordados, se tocarían.
+        let mut all = Mask { w: parts.iter().map(|m| m.w + gap).sum(), h: parts.iter().map(|m| m.h).max().unwrap_or(0), a: vec![] };
+        all.a = vec![0; (all.w * all.h) as usize];
+        let (mut x, mut slits) = (0, vec![]);
+        for (m, c) in parts.iter().zip(time.chars()) {
+            for (i, a) in m.a.iter().enumerate() {
+                all.a[((i as i32 / m.w + (all.h - m.h) / 2) * all.w + x + i as i32 % m.w) as usize] = *a;
+            }
+            // El 1 y el 7 son casi un solo palo: cortados no se leen.
+            if matches!(style, "plantilla" | "rieles") && c.is_ascii_digit() && !"17".contains(c) {
+                slits.push(x as f32 + m.w as f32 / 2.0);
+            }
+            x += m.w + gap;
+        }
+        let at = (mid - (all.w - gap) / 2, (top + if style == "alto" { 160.0 } else { 118.0 } * s) as i32 - all.h / 2);
+        let lens = Lens { tint, opacity, bend: 20.0 * s, shine: 1.2, radius: 0.0, air: 14.0 * s };
+        self.letters(&all, at, grow * s, bevel * s, if style == "rieles" { 2.7 * s } else { 0.0 }, (&slits, 2.6 * s), photo, (0.0, 0.0), &lens);
+    }
+
     /// Unas letras de cristal, engordadas `grow` píxeles: así quedan llenitas y sin esquinas.
-    pub fn letters(&mut self, m: &Mask, (x, y): (i32, i32), grow: f32, bevel: f32, photo: &Photo, origin: (f32, f32), l: &Lens) {
+    /// `rail`: si no es cero, solo su contorno, un tubo de ese radio. `slits`: cortes de arriba
+    /// abajo, por dónde pasan y la mitad de su ancho.
+    #[allow(clippy::too_many_arguments)]
+    fn letters(&mut self, m: &Mask, (x, y): (i32, i32), grow: f32, bevel: f32, rail: f32, (slits, half): (&[f32], f32), photo: &Photo, origin: (f32, f32), l: &Lens) {
         let edge = (grow + l.air).ceil() as i32 + 2;
         let (w, h) = ((m.w + 2 * edge) as usize, (m.h + 2 * edge) as usize);
-        let far = distance(m, edge, grow);
+        let mut far = distance(m, edge, grow);
+        if rail > 0.0 {
+            far.iter_mut().for_each(|d| *d = (*d + rail).abs() - rail);
+        }
+        for (i, d) in far.iter_mut().enumerate() {
+            let x = (i % w) as f32 + 0.5 - edge as f32;
+            slits.iter().for_each(|s| *d = d.max(half - (x - s).abs()));
+        }
         let at = |x: usize, y: usize| far[y.min(h - 1) * w + x.min(w - 1)];
         let (left, top) = (x - edge, y - edge);
         let side = |px: f32, py: f32| {
