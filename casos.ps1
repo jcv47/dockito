@@ -144,6 +144,7 @@ $orig = foreach ($a in 'Rojo','Verde','Azul') { $h = [T]::FindWindow([NullString
 (Get-Content "$cfg\config.ini") -replace '^organizador = .*','organizador = si' | Set-Content "$cfg\config.ini"
 [T]::Rec('e-entra', 1600, 5, 0.3, [Action]{ }); & $est 'encendido'; [T]::Save('e-1'); & $mem 'encendido'
 [T]::Move(95, 470); Start-Sleep -m 400; [T]::Save('e-hover')
+$reg = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons'
 [T]::Rec('e-cambia', 900, 5, 0.3, [Action]{ [T]::Click() }); Start-Sleep 1; & $est 'clic en la primera'; [T]::Save('e-2')
 & $clic 95 600 1500; & $est 'clic en la segunda'; [T]::Save('e-3')
 $h = [T]::GetForegroundWindow(); [T]::ShowWindow($h, 3) | Out-Null; Start-Sleep 2; & $est 'maximizada'; [T]::Move(960, 500); Start-Sleep 1; [T]::Save('e-4'); [T]::Move(0, 500); Start-Sleep 1; [T]::Save('e-5'); [T]::Move(960, 500); Start-Sleep 1; [T]::Save('e-6')
@@ -152,5 +153,15 @@ $h = [T]::GetForegroundWindow(); [T]::ShowWindow($h, 3) | Out-Null; Start-Sleep 
 Stop-Process -Name Rojo; Start-Sleep 2; & $est 'se cerro Rojo'; [T]::Save('e-9')
 (Get-Content "$cfg\config.ini") -replace '^organizador = .*','organizador = no' | Set-Content "$cfg\config.ini"; Start-Sleep 3; & $est 'apagado'; [T]::Save('e-10'); & $log "al principio $($orig -join ' / ')"
 (Get-Content "$cfg\config.ini") -replace '^organizador = .*','organizador = si' | Set-Content "$cfg\config.ini"; Start-Sleep 3; & $est 'encendido otra vez'; & $mem 'fin'
-Get-Content "$cfg\escena.txt" -ea 0 | select -First 60 | % { & $log "  $_" }
 [void][T]::PostMessage([T]::FindWindow('Dockito', [NullString]::Value), 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 3; & $est 'sin Dockito'; $p.Refresh(); & $log "salio $($p.HasExited)"
+# Carpetas: elegir el color pide el permiso ahi mismo.
+$p = Start-Process $p.Path -PassThru -ea 0; Start-Sleep 5
+if (-not [T]::FindWindow('Dockito', [NullString]::Value)) { & $log 'no reabrio' }
+& $clic 1570 13 1500; & $log "ajustes: $(& $win)"; & $at 55 57 800; & $at 100 565 1200; [T]::Save('c-1')
+$ic = { (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons' -ea 0).'3' }
+& $log "antes: $(& $ic)"
+& $at 500 265 1500; [T]::Save('c-2'); & $log "pregunta: $([T]::FindWindow('#32770','Dockito'))"
+& $k '{ESC}' 1200; & $log "dijo que no: $(& $ic)"; [T]::Save('c-3')
+& $at 590 265 1500; & $k '{ENTER}' 3500; & $log "dijo que si: $(& $ic)"; [T]::Save('c-4')
+& $at 675 265 1500; & $log "otro color, sin preguntar: $([T]::FindWindow('#32770','Dockito'))"
+& $at 412 265 3500; & $log "de vuelta a Windows: $(& $ic)"; [T]::Save('c-5')
