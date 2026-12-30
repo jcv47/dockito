@@ -31,8 +31,6 @@ struct Card {
     back: Option<Instant>,
 }
 
-fn dep(t: String) { use std::io::Write; if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(shell::dir().join("escena.txt")) { let _ = writeln!(f, "{t}"); } }
-
 impl Drop for Card {
     fn drop(&mut self) {
         let _ = unsafe { DwmUnregisterThumbnail(self.thumb) };
@@ -189,7 +187,7 @@ impl App {
             let (name, icon) = (self.name_of(i), self.icon_of(i));
             let Some(s) = &mut self.stage else { return };
             let full = motion::bounds(wins[0]).map(rect).unwrap_or_default();
-            let thumb = unsafe { DwmRegisterThumbnail(s.stand, wins[0]) }; dep(format!("registro {thumb:?} de {:?}", wins[0])); let thumb = thumb.unwrap_or(0);
+            let thumb = unsafe { DwmRegisterThumbnail(s.stand, wins[0]) }.unwrap_or(0);
             let c = Card { wins, name, icon, thumb, full, from: full, at: full, born: Instant::now(), t: 0.0, leaving: false, back: None };
             s.cards.insert(place.min(s.cards.len()), c);
         }
@@ -263,7 +261,7 @@ impl App {
                 fSourceClientAreaOnly: false.into(),
                 ..Default::default()
             };
-            let q = unsafe { DwmUpdateThumbnailProperties(c.thumb, &props) }; if c.t == 0.0 || c.t == 1.0 { let mut w = RECT::default(); let v = unsafe { let _ = GetWindowRect(s.stand, &mut w); IsWindowVisible(s.stand).as_bool() }; dep(format!("mini {:x} {:?} t {} {:?} | stand {:?} visible {v} {w:?} ex {:x} previo {:?}", c.thumb, q, c.t, r, s.stand, unsafe { GetWindowLongPtrW(s.stand, GWL_EXSTYLE) }, unsafe { GetWindow(s.stand, GW_HWNDPREV) })); }
+            let _ = unsafe { DwmUpdateThumbnailProperties(c.thumb, &props) };
         }
         s.pane.dirty = true;
     }
