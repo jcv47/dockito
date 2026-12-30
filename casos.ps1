@@ -158,7 +158,7 @@ $q = & $video "$dir\Mi video.mp4"; [T]::Move(960, 540); Start-Sleep -m 400; & $d
 $ed = (Get-ChildItem "$dir\Mi video (editado).mp4" -ea 0).FullName; if ($ed) { $q = & $video $ed; Start-Sleep 1; [T]::Save('e-13'); [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 1 }
 
 # lo mismo a pantalla completa
-$q = & $video "$dir\parado.mp4"; [T]::Move(960, 540); Start-Sleep -m 400; [X.K]::Tap(70); Start-Sleep 1; [T]::Move(900, 500); Start-Sleep 1; [T]::Save('e-14')
+$q = & $video "$dir\parado.mp4"; [T]::Move(960, 540); Start-Sleep -m 400; [X.K]::Tap(70); Start-Sleep 1; [T]::Move(900, 500); Start-Sleep 1; [T]::Save('e-14'); [X.K]::Tap(70); Start-Sleep 1; [T]::Move(905, 505); Start-Sleep -m 400; [T]::Save('e-15'); [void][T]::MoveWindow((& $win 'DockitoVideo'), 200, 100, 1500, 500, $true); Start-Sleep 1; [T]::Move(900, 400); Start-Sleep -m 500; [T]::Save('e-16'); [T]::Click(); Start-Sleep -m 600; [T]::Save('e-17')
 $b2 = { param([int]$dx, [int]$dy, [int]$ms = 500) $r = & $rect (& $win 'DockitoMando'); }
 [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 1
 
@@ -168,3 +168,10 @@ $q = & $video "$dir\mudo.mp4"; [T]::Move(960, 540); Start-Sleep -m 400; & $b -34
 $q = & $video "$dir\parado.mp4"; [T]::Move(960, 540); Start-Sleep -m 400; & $b -34 28 900; [X.K]::Tap(40); [X.K]::Tap(40); Start-Sleep -m 200; [X.K]::Tap(13); Start-Sleep 5; [T]::Save('e-12'); & $todo 'cuadro vertical'; [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 1
 $q = & $video "$dir\parado.mp4"; [T]::Move(960, 540); Start-Sleep -m 400; [T]::Save('e-10'); & $dv 'vertical'; [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 1
 Copy-Item "$dir\Mi video (editado).mp4" out\editado.mp4 -ea 0; Copy-Item "$dir\*cuadro*" out\ -ea 0
+
+# ¿se puede grabar la pantalla?
+mkdir ff -Force | Out-Null; Push-Location ff; npm pack '@ffmpeg-installer/win32-x64' 2>&1 | Out-Null; tar -xf (Get-ChildItem *.tgz)[0].Name; Pop-Location
+$ff = (Get-ChildItem ff -Recurse -Filter ffmpeg.exe)[0].FullName; & $log "ffmpeg $ff"
+$t0 = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); & $log "graba $t0"
+$g = Start-Process $ff '-hide_banner -y -f gdigrab -framerate 30 -draw_mouse 0 -t 6 -i desktop -copyts -c:v libx264 -preset ultrafast -crf 16 -pix_fmt yuv420p out\graba.mkv' -PassThru -NoNewWindow -RedirectStandardError out\ff.txt
+1..60 | % { [T]::Move(400 + 15 * $_, 1040); Start-Sleep -m 60 }; $g.WaitForExit(15000) | Out-Null
