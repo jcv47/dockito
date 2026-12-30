@@ -269,14 +269,15 @@ $i.WaitForExit(); & $log "salio $($i.ExitCode)"; W8 3500; & $shot 'a-instalo'; [
 W8 12000; & $log "mutex despues $([X.Q]::M())"; & $shot 'a-despues'
 & $conf 'actividades = no'; W8 2500; $p.Refresh(); $c = $p.TotalProcessorTime; W8 10000; $p.Refresh(); & $log "cpu sin, en 10 s: $([int]($p.TotalProcessorTime - $c).TotalMilliseconds) ms"; & $mem 'apagado'
 & $conf 'actividades = si'; W8 2500; $p.Refresh(); $c = $p.TotalProcessorTime; W8 10000; $p.Refresh(); & $log "cpu en 10 s: $([int]($p.TotalProcessorTime - $c).TotalMilliseconds) ms"; & $mem 'encendido'
-PonAj 9; & $shot 'a-ajustes'
+New-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Prueba' -Force | Out-Null; W8 700; Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Prueba' DisplayName 'Spotify de prueba'; Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Prueba' UninstallString 'x'; W8 3500; & $shot 'a-nueva'
+Set-Content "$cfg\cancion.txt" x; W8 2500; PonAj 9; & $shot 'a-ajustes' 
 }
 
 if ([int]$env:PARTE -eq 0) {
 python -m pip install -q opencv-python-headless 2>&1 | Out-Null
 Set-Content $env:TEMP\qr.py "import cv2,sys`nprint(cv2.QRCodeDetector().detectAndDecode(cv2.resize(cv2.imread(sys.argv[1]),None,fx=2,fy=2,interpolation=0))[0])"
 $orig = "$docs\$(L 'Portada' 'Cover').jpg"; $isla = [X.Sh]::Isla()
-[X.Sh]::Suelta($isla, @($orig)); W8 900; [T]::Move(960, 100); W8 700; [T]::Move(1045, 31); W8 300; [T]::Click(); W8 1200; [T]::Move(900, 700); W8 1500; [T]::Save('q-1')
+[X.Sh]::Suelta($isla, @($orig)); W8 900; [T]::Move(960, 12); W8 1200; [T]::Move(960, 100); W8 700; [T]::Move(1045, 31); W8 300; [T]::Click(); W8 1200; [T]::Move(900, 700); W8 1500; [T]::Save('q-1')
 $u = python $env:TEMP\qr.py (Get-ChildItem -Recurse -Filter '*q-1*.png' | select -First 1).FullName; & $log "qr: $([bool]($u -match '^http://[\d.]+:\d+/[\w-]{10}/#[\w-]{43}$'))"
 $dom = & "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" --headless=new --disable-gpu --user-data-dir="$env:TEMP\ch" --virtual-time-budget=4000 --dump-dom $u 2>$null | Out-String
 & $log "pagina descifra el nombre: $($dom.Contains((Split-Path $orig -Leaf))) ; en claro: $((curl.exe -s ($u -replace '#.*') | Out-String).Contains((Split-Path $orig -Leaf)))"
@@ -284,7 +285,7 @@ W8 1000; [T]::Save('q-2'); [T]::Move(960, 100); W8 600; [T]::Move(1060, 188); W8
 $bajas = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path; $n = L 'Vacaciones' 'Holidays'
 $f = [IO.File]::Create('C:\grande.bin'); $f.SetLength(12GB); $f.Close(); New-Item D:\destino -ItemType Directory -Force | Out-Null
 $solo = @('10.7'); $script:turno = -1
-Clip '10.7' { Cam 960 0 1100; $j = Start-Process powershell "-NoProfile -Command `"`$f=[IO.File]::Open('$bajas\$n.mp4.crdownload','Create','Write','ReadWrite,Delete'); `$b=New-Object byte[] 1300000; 1..110 | %{`$f.Write(`$b,0,`$b.Length);`$f.Flush();Start-Sleep -m 100}; `$f.Close(); Rename-Item '$bajas\$n.mp4.crdownload' '$n.mp4'`"" -PassThru -WindowStyle Hidden; W8 5500; Mini baja; Start-Process powershell '-NoProfile -Command "(New-Object -ComObject Shell.Application).NameSpace(\"D:\destino\").CopyHere(\"C:\grande.bin\"); Start-Sleep 60"' -WindowStyle Hidden; Go 960 12; W8 4500; Mini dos; Go 900 640; $j.WaitForExit(15000) | Out-Null; W8 3000; Mini listo; W8 800; Go 960 12; W8 2200; Mini fin }
+Clip '10.7' { Cam 960 0 1100; $j = Start-Process powershell "-NoProfile -Command `"`$f=[IO.File]::Open('$bajas\$n.mp4.crdownload','Create','Write','ReadWrite,Delete'); `$b=New-Object byte[] 1300000; 1..50 | %{`$f.Write(`$b,0,`$b.Length);`$f.Flush();Start-Sleep -m 100}; `$f.Close(); Rename-Item '$bajas\$n.mp4.crdownload' '$n.mp4'`"" -PassThru -WindowStyle Hidden; W8 4500; Mini baja; $j.WaitForExit(15000) | Out-Null; W8 2500; Mini listo; W8 2500; Start-Process powershell '-NoProfile -Command "(New-Object -ComObject Shell.Application).NameSpace(\"D:\destino\").CopyHere(\"C:\grande.bin\"); Start-Sleep 60"' -WindowStyle Hidden; W8 4500; Mini dos; Go 960 12; W8 3500; Mini fin }
 }
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
