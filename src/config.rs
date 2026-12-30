@@ -124,6 +124,8 @@ pub struct Config {
     pub boards: Vec<(String, f32, f32)>,
     /// cristal, fondo o caratula.
     pub board_tint: String,
+    /// Los números del reloj de cristal: lleno, plantilla, rieles o alto.
+    pub clock_style: String,
     pub board_size: f32,
     /// Los punteros del mouse: windows, negro, blanco o acento.
     pub cursors: String,
@@ -240,6 +242,7 @@ impl Default for Config {
             pets: vec![],
             boards: vec![],
             board_tint: "cristal".into(),
+            clock_style: "lleno".into(),
             board_size: 1.0,
             cursors: "windows".into(),
             cursor_size: 32.0,
@@ -395,6 +398,7 @@ impl Config {
                 };
                 self.cut = (list.split(',').filter_map(one).collect(), of.trim().into());
             }
+            "reloj_estilo" if ["lleno", "plantilla", "rieles", "alto"].contains(&v) => self.clock_style = v.into(),
             "escritorio_color" if ["cristal", "fondo", "caratula"].contains(&v) => self.board_tint = v.into(),
             "escritorio_tamano" => num(&mut self.board_size, v, 0.6, 1.4),
             "punteros" if ["windows", "negro", "blanco", "acento"].contains(&v) => self.cursors = v.into(),
@@ -519,7 +523,7 @@ impl Config {
              widgets = {}\nwidgets_compactos = {}\nclima_lugar = {}\nclima_unidad = {}\n\
              # gato, perro, conejo, pato, dino, fantasma\nmascotas = {}\nmascotas_tamano = {}\n\
              # Sueltos en el escritorio, con su lugar: reloj 40 60, musica 40 190. Color: cristal | fondo | caratula\n\
-             escritorio_widgets = {}\nescritorio_color = {}\nescritorio_tamano = {}\n\
+             escritorio_widgets = {}\nescritorio_color = {}\nreloj_estilo = {}\nescritorio_tamano = {}\n\
              punteros = {}\npunteros_tamano = {}\nacento_windows = {}\nbordes_windows = {}\niconos_windows = {}\nsonidos = {}\nbloqueo = {}\nnoche = {}\nvolumen = {}\nrecorte = {} | {}\n\
              # Minutos antes de cada evento; 0 = sin aviso\naviso_eventos = {}\n\n\
              # Fondo de pantalla: la imagen original y sus efectos\n\
@@ -548,7 +552,7 @@ impl Config {
             self.effect, self.top, b(self.search_key), b(self.look), b(self.switch), b(self.slide), b(self.finder), b(self.control),
             self.accent, self.skin, self.skin_tint, b(self.plate),
             self.widgets.join(","), b(self.widgets_small), self.weather_place, self.weather_unit, self.pets.join(","), self.pet_size,
-            self.boards.iter().map(|b| format!("{} {} {}", b.0, b.1, b.2)).collect::<Vec<_>>().join(", "), self.board_tint, self.board_size,
+            self.boards.iter().map(|b| format!("{} {} {}", b.0, b.1, b.2)).collect::<Vec<_>>().join(", "), self.board_tint, self.clock_style, self.board_size,
             self.cursors, self.cursor_size, b(self.win_accent), b(self.win_borders), self.win_icons, self.sounds, b(self.lock_wall), b(self.night), b(self.volume),
             self.cut.0.iter().map(|t| format!("{:.3} {:.3} {}", t.0, t.1, t.2 as u8)).collect::<Vec<_>>().join(", "), self.cut.1, self.remind,
             self.wall, self.wall_blur, self.wall_light, self.wall_color, self.wall_tint, self.wall_fit, self.wall_dir, self.wall_every,
