@@ -9,7 +9,7 @@ use std::{path::Path, sync::Mutex};
 use windows::ApplicationModel::DataTransfer::{Clipboard, ClipboardHistoryItemsResultStatus};
 use windows::Win32::{
     Foundation::{GlobalFree, HANDLE},
-    System::{DataExchange::*, Memory::*, Ole::{OleInitialize, DROPEFFECT_COPY, DROPEFFECT_LINK}},
+    System::{DataExchange::*, Memory::*, Com::{CoInitializeEx, COINIT_APARTMENTTHREADED}, Ole::{OleInitialize, DROPEFFECT_COPY, DROPEFFECT_LINK}},
 };
 
 pub const MUSIC: usize = 0;
@@ -127,6 +127,7 @@ fn history(hwnd: HWND, ask: Ask) {
         if let Ask::Join = ask {
             shell::set_dword(w!(r"Software\Microsoft\Clipboard"), w!("EnableClipboardHistory"), 1);
         }
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
         if !matches!(ask, Ask::Read(false)) {
             // Windows lo anota un momento después.
             std::thread::sleep(Duration::from_millis(300));

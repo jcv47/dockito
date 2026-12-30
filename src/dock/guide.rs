@@ -197,8 +197,6 @@ impl Ui<'_> {
                 self.fill(SIDE + 38.0, cy - 14.0, 28.0, 28.0, 7.0, t.rgb, 1.0);
                 self.text(t.glyph, SIDE + 52.0, cy, 0.5, 14.0, 400, 0xffffff);
             }
-            let how = ["También lo abres con clic derecho en el dock > Manual de uso.", "You can also open it by right-clicking the dock > User Guide."];
-            self.text(how[lang], SIDE + 24.0, H - 34.0, 0.0, 11.5, 400, self.dim());
             return;
         };
         self.title(t.name[lang]);
