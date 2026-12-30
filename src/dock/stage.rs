@@ -80,6 +80,13 @@ fn spots(sizes: &[(f32, f32)], area: Rect, d: f32) -> Vec<Rect> {
     }).collect()
 }
 
+/// Los ajustes de Dockito van por encima de todo esto: ni apartan ni se apartan.
+fn own(h: HWND) -> bool {
+    let mut p = 0;
+    unsafe { GetWindowThreadProcessId(h, Some(&mut p)) };
+    p == std::process::id()
+}
+
 fn iconic(h: HWND) -> bool {
     unsafe { IsIconic(h) }.as_bool()
 }
@@ -158,7 +165,7 @@ impl App {
         let main = unsafe { GetAncestor(front, GA_ROOTOWNER) };
         let shown = motion::bounds(main);
         s.covered = shown.map(rect).is_some_and(|r| self.items.iter().any(|i| i.wins.contains(&main)) && r.x < strip.x + strip.w && r.x + r.w > strip.x);
-        if s.cards.iter().any(|c| c.leaving) || shown.is_none() {
+        if s.cards.iter().any(|c| c.leaving) || shown.is_none() || own(main) {
             return;
         }
         if let Some(item) = self.items.iter().position(|i| i.wins.contains(&main)) && unsafe { MonitorFromWindow(main, MONITOR_DEFAULTTONEAREST) == MonitorFromWindow(self.hwnd, MONITOR_DEFAULTTONEAREST) } {
@@ -174,7 +181,7 @@ impl App {
             let waits = |h: &HWND| {
                 let ex = WINDOW_EX_STYLE(unsafe { GetWindowLongPtrW(*h, GWL_EXSTYLE) } as u32);
                 // Lo que siempre va encima, como un video flotante, no estorba.
-                !but.contains(h) && !ex.contains(WS_EX_TOPMOST) && motion::bounds(*h).is_some() && unsafe { MonitorFromWindow(*h, MONITOR_DEFAULTTONEAREST) } == here
+                !but.contains(h) && !own(*h) && !ex.contains(WS_EX_TOPMOST) && motion::bounds(*h).is_some() && unsafe { MonitorFromWindow(*h, MONITOR_DEFAULTTONEAREST) } == here
             };
             let wins: Vec<HWND> = item.wins.iter().copied().filter(waits).collect();
             // Las que ya van de camino siguen a la vista un instante.
