@@ -473,7 +473,7 @@ impl Ui<'_> {
     }
 
     /// La pestaña de ajustes.
-    pub fn gadgets(&mut self, typed: &str, city: Option<bool>) {
+    pub fn gadgets(&mut self, typed: &str, caret: bool, city: Option<bool>) {
         self.title("Widgets");
         self.card(WIDGETS.len());
         let on = &self.cfg.widgets;
@@ -504,15 +504,25 @@ impl Ui<'_> {
         self.flag(tr("Compactos", "Compact"), tr("Del tamaño de un icono. En un dock vertical siempre lo son.", "The size of an icon. On a vertical dock they always are."), "widgets_compactos");
         let cy = self.row(tr("Ciudad", "City"));
         let (x, w) = (SIDE + 110.0, W - SIDE - 110.0 - 128.0);
-        self.fill(x, cy - 15.0, w, 30.0, 9.0, self.fg, 0.1);
+        let hot = self.zone(x, cy - 15.0, w, 30.0, Do::TypeCity);
+        let writing = caret || !typed.is_empty();
+        self.fill(x, cy - 15.0, w, 30.0, 9.0, self.fg, if hot || writing { 0.16 } else { 0.1 });
+        if writing {
+            self.ring(x, cy - 15.0, w, 30.0, 9.0, accent(), 1.0, 1.5);
+        }
         let place = widget::spot(&self.cfg.weather_place).map(|p| p.2);
         let (t, rgb) = match (typed, city, place) {
+            ("", Some(true) | None, _) if caret => ("|".to_string(), self.fg),
             ("", Some(false), _) => (tr("No la encontré: revisa la conexión o cómo se escribe", "Not found: check the connection or the spelling").to_string(), 0xff6961),
             ("", _, Some(p)) => (p.into(), self.fg),
             ("", ..) => (tr("Escribe el nombre y pulsa Enter", "Type its name and press Enter").into(), self.dim()),
             (t, ..) => (format!("{t}|"), self.fg),
         };
-        self.fit(&t, x + 12.0, cy, 0.0, 13.0, 400, rgb, w - 20.0);
+        let lost = !typed.is_empty() && city == Some(false);
+        self.fit(&t, x + 12.0, cy, 0.0, 13.0, 400, rgb, w - if lost { 120.0 } else { 20.0 });
+        if lost {
+            self.text(tr("No la encontré", "Not found"), x + w - 12.0, cy, 1.0, 12.0, 400, 0xff6961);
+        }
         self.button(if city == Some(true) { tr("Buscando…", "Searching…") } else { tr("Buscar", "Search") }, W - 120.0, cy, 80.0, self.fg, Do::City);
         self.segments(tr("Temperatura", "Temperature"), "clima_unidad", &[("°C", "c"), ("°F", "f")]);
         self.slider(tr("Avisar antes de un evento", "Remind me before an event"), "aviso_eventos", (0.0, 60.0, 5.0), |v| if v == 0.0 { tr("No", "Off").into() } else { format!("{v:.0} min") });

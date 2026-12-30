@@ -22,7 +22,7 @@ const WM_BAD: u32 = WM_APP + 2;
 
 const HEAD: &str = "
 cbuffer b : register(b0) { float2 r; float t; float z; float2 m; float2 y; float4 c[4]; }
-float4 vs(uint i : SV_VertexID) : SV_Position { return float4(i == 1 ? 3 : -1, i == 2 ? 3 : -1, 0, 1); }
+float4 vs(uint i : SV_VertexID) : SV_Position { return float4(i == 2 ? 3 : -1, i == 1 ? 3 : -1, 0, 1); }
 float h(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }
 float n(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
   return lerp(lerp(h(i), h(i + float2(1, 0)), f.x), lerp(h(i + float2(0, 1)), h(i + 1), f.x), f.y); }
@@ -183,15 +183,35 @@ impl IMFMediaEngineNotify_Impl for Ears_Impl {
     }
 }
 
+fn gpu() -> Result<IMFDXGIDeviceManager> {
+    type Create = unsafe extern "system" fn(*mut c_void, D3D_DRIVER_TYPE, HMODULE, D3D11_CREATE_DEVICE_FLAG, *const D3D_FEATURE_LEVEL, u32, u32, *mut Option<ID3D11Device>, *mut D3D_FEATURE_LEVEL, *mut Option<ID3D11DeviceContext>) -> HRESULT;
+    unsafe {
+        let (mut dev, mut ctx, mut token, mut all) = (None, None, 0, None);
+        let flags = D3D11_CREATE_DEVICE_VIDEO_SUPPORT | D3D11_CREATE_DEVICE_BGRA_SUPPORT;
+        api::<Create>(w!("d3d11.dll"), s!("D3D11CreateDevice"))?(std::ptr::null_mut(), D3D_DRIVER_TYPE_HARDWARE, HMODULE::default(), flags, std::ptr::null(), 0, D3D11_SDK_VERSION, &mut dev, std::ptr::null_mut(), &mut ctx).ok()?;
+        let dev = dev.ok_or_else(|| Error::from(E_FAIL))?;
+        // El reproductor la usa desde varios hilos a la vez.
+        let _ = dev.cast::<ID3D11Multithread>()?.SetMultithreadProtected(true);
+        api::<unsafe extern "system" fn(*mut u32, *mut Option<IMFDXGIDeviceManager>) -> HRESULT>(w!("mfplat.dll"), s!("MFCreateDXGIDeviceManager"))?(&mut token, &mut all).ok()?;
+        let all = all.ok_or_else(|| Error::from(E_FAIL))?;
+        all.ResetDevice(&dev, token)?;
+        Ok(all)
+    }
+}
+
 fn video(hwnd: HWND, path: &str, speed: f64) -> Result<IMFMediaEngineEx> {
     unsafe {
         api::<unsafe extern "system" fn(u32, u32) -> HRESULT>(w!("mfplat.dll"), s!("MFStartup"))?(MF_VERSION, MFSTARTUP_LITE).ok()?;
         let mut set: Option<IMFAttributes> = None;
-        api::<unsafe extern "system" fn(*mut Option<IMFAttributes>, u32) -> HRESULT>(w!("mfplat.dll"), s!("MFCreateAttributes"))?(&mut set, 3).ok()?;
+        api::<unsafe extern "system" fn(*mut Option<IMFAttributes>, u32) -> HRESULT>(w!("mfplat.dll"), s!("MFCreateAttributes"))?(&mut set, 4).ok()?;
         let set = set.ok_or_else(|| Error::from(E_FAIL))?;
         let ears: IMFMediaEngineNotify = Ears(hwnd.0 as isize).into();
         set.SetUnknown(&MF_MEDIA_ENGINE_CALLBACK, &ears)?;
         set.SetUINT64(&MF_MEDIA_ENGINE_PLAYBACK_HWND, hwnd.0 as u64)?;
+        // Con esto el video lo descifra la tarjeta gráfica. Sin ella, el procesador.
+        if let Ok(gpu) = gpu() {
+            set.SetUnknown(&MF_MEDIA_ENGINE_DXGI_MANAGER, &gpu)?;
+        }
         set.SetUINT32(&MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM.0 as u32)?;
         let make: IMFMediaEngineClassFactory = CoCreateInstance(&CLSID_MFMediaEngineClassFactory, None, CLSCTX_INPROC_SERVER)?;
         let e: IMFMediaEngineEx = make.CreateInstance(MF_MEDIA_ENGINE_FORCEMUTE.0 as u32, &set)?.cast()?;
@@ -303,8 +323,8 @@ thread_local!(static READY: Cell<bool> = const { Cell::new(false) });
 
 extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
-        // Cambió la pantalla o se reinició Explorer: el dock abre otro, ya medido.
-        WM_DISPLAYCHANGE | WM_DESTROY => LEAVE.set(LEAVE.get().or(Some(0))),
+        // Se reinició Explorer: el dock abre otro.
+        WM_DESTROY => LEAVE.set(LEAVE.get().or(Some(0))),
         WM_BAD => LEAVE.set(Some(UNREADABLE)),
         WM_READY => READY.set(true),
         WM_ERASEBKGND => return LRESULT(1),
@@ -317,7 +337,10 @@ extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
 /// `--fondo <ventana del dock>`. Lo que hay que mostrar está en la configuración.
 pub fn run(dock: Option<&str>) {
     let dock = HWND(dock.and_then(|d| d.parse::<isize>().ok()).unwrap_or_default() as *mut _);
-    let code = show(dock, &shell::config()).unwrap_or(UNREADABLE);
+    let code = show(dock, &shell::config()).unwrap_or_else(|e| {
+        let _ = std::fs::write(shell::dir().join("error-fondo.txt"), e.to_string());
+        UNREADABLE
+    });
     std::process::exit(code);
 }
 
@@ -327,7 +350,14 @@ fn show(dock: HWND, cfg: &Config) -> Result<i32> {
         let inst: HINSTANCE = GetModuleHandleW(None)?.into();
         let class = w!("DockitoFondo");
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst, lpszClassName: class, ..Default::default() });
-        let Some((host, under, layers)) = behind() else { return Ok(0) };
+        // Al encender, o si Explorer se reinició, el escritorio tarda en aparecer.
+        let found = (0..40).find_map(|i| {
+            if i > 0 {
+                std::thread::sleep(Duration::from_millis(500));
+            }
+            behind()
+        });
+        let Some((host, under, layers)) = found else { return Ok(0) };
         let areas = monitors();
         let mut all = vec![];
         for area in &areas {
@@ -376,7 +406,10 @@ fn show(dock: HWND, cfg: &Config) -> Result<i32> {
             }
             if looked.is_none_or(|l| l.elapsed() > Duration::from_millis(500)) {
                 looked = Some(Instant::now());
-                if !dock.is_invalid() && !IsWindow(Some(dock)).as_bool() {
+                // Una ventana dentro de otra no recibe el aviso de que cambió la pantalla,
+                // ni siempre el de que Explorer se cerró con todo adentro.
+                if !IsWindow(Some(host)).as_bool() || monitors() != areas || !dock.is_invalid() && !IsWindow(Some(dock)).as_bool() {
+                    // El dock abre otro, ya medido.
                     return Ok(0);
                 }
                 let rest = cfg.live_battery && unplugged();

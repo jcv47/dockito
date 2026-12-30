@@ -429,7 +429,7 @@ impl Ui<'_> {
         self.fit(&name, x, y + 22.0, 0.0, 15.0, 600, self.fg, 180.0);
         let hint = if edited { tr("Con retoques", "Edited") } else { tr("Sin retoques", "Not edited") };
         let (hint, color) = match () {
-            _ if bad => (tr("Windows no puede leer ese video", "Windows cannot play that video"), 0xff453a),
+            _ if bad => (tr("Windows no puede leer ese video", "Windows cannot play that video"), self.fg),
             _ if !live.is_empty() => (tr("En movimiento", "Live"), self.dim()),
             _ => (hint, self.dim()),
         };

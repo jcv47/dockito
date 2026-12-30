@@ -98,6 +98,8 @@ pub enum Do {
     Erased(usize),
     /// Busca la ciudad escrita, borra el tiempo en pantalla y abre el Administrador de tareas.
     City,
+    /// Escribir en el campo de la ciudad.
+    TypeCity,
     Forget,
     Tasks,
     /// Guarda el orden de los iconos del escritorio, o vuelve al guardado.
@@ -158,6 +160,8 @@ pub struct Settings {
     scroll: usize,
     /// Lo escrito en la búsqueda de "Mi PC".
     text: String,
+    /// El cursor está en el campo de la ciudad.
+    caret: bool,
     pub pc: Option<Pc>,
     pub page: Option<usize>,
     back: Vec<Back>,
@@ -186,12 +190,13 @@ impl Settings {
 
     /// Borra lo escrito.
     pub fn clear(&mut self) {
+        self.caret = false;
         self.text.clear();
     }
 
     fn show(&mut self, tab: usize) {
         (self.tab, self.scroll, self.page, self.dirty) = (tab, 0, None, true);
-        self.text.clear();
+        self.clear();
     }
 }
 
@@ -792,7 +797,7 @@ impl App {
             // Que Windows vuelva a medir el marco, ahora sin título.
             SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)?;
             let mut s = Settings {
-                hwnd, dirty: true, s, dc, bmp, px, size: (w, h), tab, scroll: 0, text: String::new(), pc: None, page: None, back: vec![], samples: vec![], wall: None, looked: None, zones: vec![], mouse: (-1.0, -1.0),
+                hwnd, dirty: true, s, dc, bmp, px, size: (w, h), tab, scroll: 0, text: String::new(), caret: false, pc: None, page: None, back: vec![], samples: vec![], wall: None, looked: None, zones: vec![], mouse: (-1.0, -1.0),
                 press: None, focus: None, texts: HashMap::new(), liquid: self.wallpaper(), grab: None,
             };
             // Pintada antes de mostrarse: nunca aparece vacía.
@@ -894,7 +899,7 @@ impl App {
             0 => ui.appearance(),
             ICONS => ui.icons(&s.samples, ["normal", "oscuro", "transparente", "tenido"].map(|k| self.skin_like(k))),
             WALL => s.wall.iter().for_each(|w| ui.wallpapers(s.page.unwrap_or(0), s.scroll, w, { let r = Self::screen(); (r.right - r.left, r.bottom - r.top) }, !self.live.bad.is_empty())),
-            GADGETS => ui.gadgets(&s.text, self.gadgets.city),
+            GADGETS => ui.gadgets(&s.text, s.caret, self.gadgets.city),
             GLASS => ui.glass(&s.liquid.raw, lens),
             START => ui.start(),
             PANEL => ui.notices(),
@@ -944,7 +949,7 @@ impl App {
             }
             WM_MOUSELEAVE => s.mouse = (-1.0, -1.0),
             WM_LBUTTONDOWN => {
-                s.focus = None;
+                (s.focus, s.caret) = (None, false);
                 s.press = at(s);
                 // Donde no hay nada que pulsar, se agarra la ventana.
                 s.grab = s.press.is_none().then(|| POINT { x: (lp.0 as i16) as i32, y: ((lp.0 >> 16) as i16) as i32 });
@@ -970,11 +975,19 @@ impl App {
                 self.end_slide();
             }
             WM_MOUSEWHEEL => s.scroll = if (wp.0 >> 16) as i16 > 0 { s.scroll.saturating_sub(1) } else { s.scroll + 1 },
+            // Pegar con Ctrl+V.
+            WM_CHAR if wp.0 == 0x16 && (s.tab >= PC || s.tab == GADGETS) => {
+                let new: String = shell::pasted(s.hwnd).chars().filter(|c| !c.is_control()).take(60).collect();
+                s.text.push_str(new.trim());
+                self.gadgets.city = self.gadgets.city.filter(|b| *b);
+            }
             WM_CHAR if s.tab >= PC || s.tab == GADGETS => match char::from_u32(wp.0 as u32) {
                 Some('\u{8}') => _ = s.text.pop(),
                 Some(c) if !c.is_control() && s.text.len() < 60 && !(c == ' ' && s.text.is_empty()) => {
                     s.text.push(c);
                     s.focus = None;
+                    // El aviso de que no apareció ya no viene al caso.
+                    self.gadgets.city = self.gadgets.city.filter(|b| *b);
                 }
                 _ => {}
             },
@@ -996,7 +1009,7 @@ impl App {
                     Some(f) => (f + 1) % n,
                 });
             }
-            VK_ESCAPE if !s.text.is_empty() => s.text.clear(),
+            VK_ESCAPE if !s.text.is_empty() || s.caret => s.clear(),
             VK_ESCAPE => self.settings_event(WM_CLOSE, WPARAM(0), LPARAM(0)),
             VK_UP => s.scroll = s.scroll.saturating_sub(1),
             VK_DOWN => s.scroll += 1,
@@ -1103,6 +1116,10 @@ impl App {
             Do::Keep => crate::desk::keep(),
             Do::PutBack => crate::desk::put_back(),
             Do::Day(_) => self.toggle_calendar(None),
+            Do::TypeCity => {
+                owner.into_iter().for_each(shell::focus);
+                self.settings.iter_mut().for_each(|s| s.caret = true);
+            }
             Do::City => {
                 let text = self.settings.as_ref().map(|s| s.text.clone()).unwrap_or_default();
                 self.find_city(&text);
