@@ -112,12 +112,19 @@ impl Copies {
     }
 }
 
-/// Lo que dice su ventana: "Copiando 3 elementos de A a B".
+/// "Copiando 3 elementos de" queda en "Copiando 3 elementos": el origen va aparte, en un enlace.
+fn brief(t: &str) -> Option<String> {
+    let words: Vec<_> = t.split_whitespace().collect();
+    let n = words.iter().position(|w| w.starts_with(|c: char| c.is_ascii_digit()))?;
+    (words.len() > 1 && !t.contains('%')).then(|| words[..words.len().min(n + 2)].join(" "))
+}
+
+/// Lo que dice su ventana.
 fn about(h: HWND) -> Option<String> {
     unsafe {
         let auto: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()?;
         let all = auto.ElementFromHandle(h).ok()?.FindAll(TreeScope_Descendants, &auto.CreateTrueCondition().ok()?).ok()?;
-        (0..all.Length().ok()?).filter_map(|i| all.GetElement(i).ok()?.CurrentName().ok()).map(|n| n.to_string()).find(|n| n.contains(' ') && !n.contains('%') && n.chars().any(|c| c.is_ascii_digit()))
+        (0..all.Length().ok()?).filter_map(|i| all.GetElement(i).ok()?.CurrentName().ok()).find_map(|n| brief(&n.to_string()))
     }
 }
 
@@ -222,30 +229,33 @@ struct Apps {
     known: HashSet<String>,
     /// Un instalador tarda en escribir todos sus datos: se vuelve a mirar unas veces más.
     again: u32,
+    busy: bool,
 }
 
 impl Apps {
     fn new() -> Self {
-        Self { count: space::installed(), known: space::programs().into_iter().map(|p| p.name).collect(), again: 0 }
+        Self { count: space::installed(), known: space::programs().into_iter().map(|p| p.name).collect(), again: 0, busy: false }
     }
 
     fn look(&mut self, ended: &mut Vec<Job>) -> Vec<Job> {
         let job = |name: String, note: &str| Job { kind: Kind::Install, name, note: note.into(), part: None, done: false, window: 0, path: String::new() };
+        // Solo se mira si existe: tomarlo haría fallar a otro instalador.
+        let busy = match unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, w!("Global\\_MSIExecute")) } {
+            Ok(h) => { let _ = unsafe { CloseHandle(h) }; true }
+            Err(e) => e.code() == E_ACCESSDENIED,
+        };
+        // Al cambiar una versión por otra quedan las mismas.
         let count = space::installed();
-        if count != self.count {
+        if count != self.count || self.busy && !busy {
             (self.count, self.again) = (count, 5);
         }
+        self.busy = busy;
         if self.again > 0 {
             self.again -= 1;
             let now: HashSet<String> = space::programs().into_iter().map(|p| p.name).collect();
             ended.extend(now.difference(&self.known).map(|n| job(n.clone(), tr("Quedó instalada", "Installed"))));
             self.known = now;
         }
-        // Solo se mira si existe: tomarlo haría fallar a otro instalador.
-        let busy = match unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, w!("Global\\_MSIExecute")) } {
-            Ok(h) => { let _ = unsafe { CloseHandle(h) }; true }
-            Err(e) => e.code() == E_ACCESSDENIED,
-        };
         if busy { vec![job(tr("Instalando un programa", "Installing a program").into(), "Windows Installer")] } else { vec![] }
     }
 }
@@ -256,6 +266,9 @@ mod tests {
 
     #[test]
     fn copy_titles() {
+        assert_eq!(brief("Copying 1 item from").as_deref(), Some("Copying 1 item"));
+        assert_eq!(brief("Moviendo 1.234 elementos de").as_deref(), Some("Moviendo 1.234 elementos"));
+        assert_eq!((brief("45% complete"), brief("Nombre: x")), (None, None));
         assert_eq!(percent("45% complete"), Some(0.45));
         assert_eq!(percent("Paused - 7 % completado"), Some(0.07));
         assert_eq!(percent("已完成 100%"), Some(1.0));
