@@ -177,8 +177,14 @@ $base = 'finder = no'
 $j = 0; foreach ($t in 'iconos_windows = azul', "iconos_windows = acento`nacento = #ff5e9c", 'iconos_windows = oscuro') { $j++; & $cf "$base`n$t"; Start-Sleep 7; if ($j -eq 1) { Copy-Item (Get-ChildItem "$cfg\iconos\*\carpeta.ico")[0].FullName "$env:TEMP\azul.ico"; Add-Content "$cfg\config.ini" 'novedades = 0.20.0'; Start-Sleep 5 }; & $shot "c-$j-esc"; & $ico "iconos $j"; & $ex "c-$j-casa" $env:USERPROFILE; if ($j -lt 3) { & $ex "c-$j-pc" '::{20D04FE0-3AEA-1069-A2D8-08002B30309D}' }; & $log "archivos $((Get-ChildItem "$cfg\iconos" -Recurse -File -ea 0).Count), $([int]((Get-ChildItem "$cfg\iconos" -Recurse -File -ea 0 | measure Length -Sum).Sum/1KB)) KB" }
 & $cf "iconos_windows = azul`nfinder = si"; Start-Sleep 7; Start-Process $nuevo "--finder `"$env:USERPROFILE`""; Start-Sleep 4; [T]::Save('c-finder'); Get-CimInstance Win32_Process -Filter "name='dockito.exe'" | ? { $_.CommandLine -match 'finder' } | % { Stop-Process -Id $_.ProcessId -Force }
 & $fuera; & $abre $nuevo; & $cf $base; Start-Sleep 7; & $di 'iconos apagados' $antes; & $shot 'c-9-esc'; & $ico 'iconos apagados'; & $ex 'c-9-casa' $env:USERPROFILE
+# todas las carpetas
+$hk = { param($n) $q = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons' -ea 0; & $log "$n | 3=$($q.'3') 4=$($q.'4') | archivo $(Test-Path "$cfg\carpeta.ico")" }
+& $cf "$base`niconos_windows = azul"; Start-Sleep 7; & $hk 'antes de permitir'; & $wini; & $at 100 564 900; & $shot 't-antes'; & $at 656 602 1200; [T]::Save('t-aviso'); & $k '{ENTER}' 6000; & $hk 'permitido'; [T]::Save('t-permitido'); & $cierra
+& $ex 't-1-casa' $env:USERPROFILE; & $shot 't-1-esc'; & $ico 'todas azules'
+& $cf "$base`niconos_windows = acento`nacento = #ff5e9c"; Start-Sleep 8; & $ex 't-2-casa' $env:USERPROFILE; & $shot 't-2-esc'; & $hk 'otro color'
+& $cf $base; Start-Sleep 7; & $wini; & $at 100 564 900; [T]::Save('t-quitar'); & $at 656 602 6000; & $hk 'quitado'; & $cierra; & $ex 't-9-casa' $env:USERPROFILE; & $shot 't-9-esc'; & $di 'carpetas quitadas' $antes; & $ico 'carpetas quitadas'
 # ajustes, en los dos idiomas
-foreach ($l in 'es','en') { & $cf "$base`nidioma = $l"; Start-Sleep 3; Start-Process $nuevo '--inicio'; Start-Sleep 3; & $tab 8; [T]::Save("a-$l-com"); & $cierra; & $wini; & $at 100 598 900; [T]::Save("a-$l-pc"); & $cierra }
+foreach ($l in 'es','en') { & $cf "$base`nidioma = $l"; Start-Sleep 3; Start-Process $nuevo '--inicio'; Start-Sleep 3; & $tab 8; [T]::Save("a-$l-com"); & $cierra; & $wini; & $at 100 564 900; [T]::Save("a-$l-pc"); & $cierra }
 # deslizar
 & $cf $base; Start-Sleep 3
 $n1 = Start-Process notepad -PassThru; Start-Sleep 2; $n2 = Start-Process powershell -ArgumentList '-NoProfile','-NoExit','-Command',"`$host.UI.RawUI.BackgroundColor='DarkMagenta'; cls; 'dos'; Get-Process | select -First 30" -PassThru; Start-Sleep 4; $n1.Refresh(); $n2.Refresh()
@@ -198,25 +204,19 @@ Get-Process SystemSettings -ea 0 | Stop-Process -Force; $q = 1; foreach ($f in @
 & $dcpu 'reloj de cristal' 5; & $pon $vert "`nescritorio_color = fondo"; Start-Sleep 5; & $shot 'd-tinte'
 & $di 'al final' $antes; & $ico 'despues'
 Copy-Item salida\*.png out -ea 0
-# experimento: quien manda en la carpeta amarilla
-& $fuera
-Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"
-using System; using System.Runtime.InteropServices;
-public class Fo { [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] public struct S { public uint n; public IntPtr h; public int sys, i; [MarshalAs(UnmanagedType.ByValTStr,SizeConst=260)] public string p; }
- [DllImport("shell32.dll",CharSet=CharSet.Unicode)] static extern int SHGetStockIconInfo(int id, uint f, ref S s); [DllImport("shell32.dll",CharSet=CharSet.Unicode)] static extern void SHUpdateImage(string f,int i,uint u,int x);
- [DllImport("shell32.dll",CharSet=CharSet.Unicode)] static extern int Shell_GetCachedImageIndex(string f,int i,uint u);
- public static string Ver() { var s = new S(); s.n = (uint)Marshal.SizeOf(typeof(S)); SHGetStockIconInfo(3, 0x4000, ref s); return s.p + "," + s.i + " sys " + s.sys; }
- public static void Toca() { var s = new S(); s.n = (uint)Marshal.SizeOf(typeof(S)); for (int k = 3; k < 5; k++) { SHGetStockIconInfo(k, 0x4000, ref s); SHUpdateImage("imageres.dll", k, 0, s.sys); SHUpdateImage(s.p, s.i, 0, s.sys); } } }
-"@
-$azul = "$env:TEMP\carpeta.ico"; Copy-Item "$env:TEMP\azul.ico" $azul
-$avisa = { [Fo]::Toca(); [X.S2]::SHChangeNotify(0x8000000,0x1000,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3 }
-$reini = { Stop-Process -Name explorer -Force; Start-Sleep 6; if (-not (Get-Process explorer -ea 0)) { Start-Process explorer; Start-Sleep 5 } }
-$mira = { param($n) & $log "$n | $([Fo]::Ver()) | nuevo $(powershell -NoProfile -Command '1' )"; Start-Process explorer.exe 'C:\Program Files'; Start-Sleep 4; [T]::Save("e-$n"); [void][T]::PostMessage([T]::FindWindow('CabinetWClass', $null_), 0x10, $z, $z); Start-Sleep 1 }
-$si = 'Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons'
-$pone = { param($h) New-Item "$($h):\$si" -Force | Out-Null; 3,4 | % { Set-ItemProperty "$($h):\$si" "$_" "$azul,0" } }
-& $pone 'HKCU'; & $avisa; & $mira '1-hkcu'; & $reini; & $mira '2-hkcu-reinicio'; Remove-Item "HKCU:\$si" -Recurse
-foreach ($c in 'Directory','Folder') { New-Item "HKCU:\Software\Classes\$c\DefaultIcon" -Force -Value "$azul,0" | Out-Null }; & $reini; & $mira '3-clases-reinicio'; Remove-Item 'HKCU:\Software\Classes\Directory','HKCU:\Software\Classes\Folder' -Recurse -ea 0
-& $pone 'HKLM'; & $avisa; & $mira '4-hklm'; & $reini; & $mira '5-hklm-reinicio'; Remove-Item "HKLM:\$si" -Recurse; & $avisa; & $mira '6-quitado'; & $reini; & $mira '7-quitado-reinicio'
+# optimizar
+$tmp = [IO.Path]::GetTempPath(); $viejo = (Get-Date).AddDays(-3); $so = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
+$hace = { param($n, $mb, $v = $true) mkdir "$tmp$n" -Force | Out-Null; $f = "$tmp$n\datos.bin"; [IO.File]::WriteAllBytes($f, (New-Object byte[] ($mb * 1MB))); if ($v) { foreach ($x in (Get-Item $f), (Get-Item "$tmp$n")) { $x.CreationTime = $viejo; $x.LastWriteTime = $viejo } } }
+& $hace 'zz-vieja' 40; & $hace 'zz-nueva' 5 $false; & $hace 'zz-abierta' 7; $fh = [IO.File]::Open("$tmp`zz-abierta\datos.bin", 'Open', 'Read', 'ReadWrite'); (Get-Item "$tmp`zz-abierta").LastWriteTime = $viejo
+mkdir "$env:USERPROFILE\zz-mia" -Force | Out-Null; 'mio' > "$env:USERPROFILE\zz-mia\a.txt"; cmd /c mklink /J "$tmp`zz-enlace" "$env:USERPROFILE\zz-mia" | Out-Null; (Get-Item "$tmp`zz-enlace").CreationTime = $viejo
+foreach ($n in 'Prueba A','Prueba B','Prueba C','Prueba D','Prueba E','Prueba F') { Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' $n 'C:\Windows\System32\notepad.exe' }
+$que = { param($n) & $log "$n | $((Get-ChildItem $tmp -Force -ea 0 | ? Name -like 'zz-*' | % Name) -join ' ') | mia $(Test-Path "$env:USERPROFILE\zz-mia\a.txt") | anuncios $((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager' -ea 0).SoftLandingEnabled) juego $((Get-ItemProperty 'HKCU:\Software\Microsoft\GameBar' -ea 0).AutoGameModeEnabled) graba $((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR' -ea 0).HistoricalCaptureEnabled) | inicio $((Get-Item $so -ea 0).GetValueNames() | ? { $_ -like 'Prueba*' } | % { "$_=$((Get-ItemProperty $so).$_[0])" })" }
+foreach ($l in 'en','es') { & $cf "$base`nidioma = $l"; Start-Sleep 3; & $wini; & $at 100 596 4000; & $shot "o-$l"; if ($l -eq 'en') { & $cierra } }
+& $que 'antes'; & $dcpu 'optimizar abierto' 3
+& $at 675 92 6000; & $que 'borrar'; & $shot 'o-borrado'
+& $at 675 390 800; & $que 'inicio A'; & $at 675 390 800; & $que 'inicio A otra vez'; [Arr]::Gira(-240); Start-Sleep 1; & $shot 'o-rueda'
+& $at 675 202 800; & $que 'anuncios'; & $at 671 38 6000; & $que 'todo'; & $shot 'o-todo'
+$fh.Close(); (Get-Item "$tmp`zz-abierta").LastWriteTime = $viejo; & $at 675 92 6000; & $que 'ya cerrada'; & $dcpu 'despues de optimizar' 3; & $cierra
 Copy-Item salida\*.png out -ea 0
 Get-Process dockito -ea 0 | % { & $log "   dockito $([int]($_.PrivateMemorySize64/1MB)) MB" }
 Get-Content "$cfg\error.txt" -ea 0 | % { & $log "ERROR $_" }
