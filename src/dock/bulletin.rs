@@ -16,7 +16,10 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 14] = [
+const NEWS: [(&str, &[Item]); 15] = [
+    ("0.29.1", &[
+        ("\u{e7c4}", 0xff9f0a, ["Alt + Tab, siempre el de Dockito", "Alt + Tab, always Dockito's"], ["Con el PC ocupado, a veces salía el de Windows.", "With a busy PC, the Windows one sometimes showed up."], BEHAVIOR),
+    ]),
     ("0.29.0", &[
         ("\u{e767}", 0x5e5ce6, ["Potenciador de sonido", "Sound booster"], ["Más volumen, graves y claridad en todas tus apps. En Sonido.", "More volume, bass and clarity in all your apps. In Sound."], SOUND),
     ]),

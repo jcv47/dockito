@@ -3,7 +3,7 @@
 
 use super::{settings::*, top::Pane, *};
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering::Relaxed};
-use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::System::Threading::{GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
 
 const PAD: f32 = 18.0;
 /// Aire entre un icono y el borde de su celda.
@@ -49,6 +49,9 @@ static SPACE: AtomicBool = AtomicBool::new(false);
 static ALONE: AtomicBool = AtomicBool::new(false);
 static HELD: AtomicBool = AtomicBool::new(false);
 
+/// Milisegundos.
+const RENEW: u32 = 3000;
+
 impl Keys {
     fn set(&mut self, dock: HWND, on: bool) {
         if on == self.0.is_some() {
@@ -61,11 +64,27 @@ impl Keys {
         DOCK.store(dock.0 as isize, Relaxed);
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || unsafe {
+            // Con el PC ocupado, Windows quita sin avisar a quien tarda en contestar.
+            let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
             let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(pressed), None, 0);
             let _ = tx.send(hook.is_ok().then(|| GetCurrentThreadId()));
-            let Ok(hook) = hook else { return };
+            let Ok(mut hook) = hook else { return };
+            // No hay forma de saber si ya lo quitó: se pone otro cada tanto.
+            SetTimer(None, 0, RENEW, None);
             let mut msg = MSG::default();
-            while GetMessageW(&mut msg, None, 0, 0).as_bool() {}
+            while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                if msg.message == WM_TIMER && let Ok(new) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(pressed), None, 0) {
+                    let _ = UnhookWindowsHookEx(std::mem::replace(&mut hook, new));
+                    // Lo que se soltó mientras no había nadie.
+                    let up = |k: VIRTUAL_KEY| GetAsyncKeyState(k.0 as i32) >= 0;
+                    if up(VK_LWIN) && up(VK_RWIN) {
+                        HELD.store(false, Relaxed);
+                    }
+                    if up(VK_SPACE) {
+                        SPACE.store(false, Relaxed);
+                    }
+                }
+            }
             let _ = UnhookWindowsHookEx(hook);
         });
         self.0 = rx.recv().ok().flatten();
