@@ -1,6 +1,10 @@
 [package]
 name = "dockito"
+<<<<<<< HEAD
 version = "0.26.0"
+=======
+version = "0.25.0"
+>>>>>>> origin/main
 edition = "2024"
 
 [target.'cfg(windows)'.dependencies]
