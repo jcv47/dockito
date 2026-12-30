@@ -18,9 +18,9 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
 const NEWS: [(&str, &[Item]); 17] = [
     ("0.32.0", &[
-        ("\u{e945}", 0xff9f0a, ["Todo se mueve mejor", "Everything moves better"], ["Los iconos se hunden al pulsarlos y se hacen sitio, y los paneles se van suave.", "Icons sink when pressed and make room for each other, and panels fade away."], BEHAVIOR),
-        ("\u{e72e}", 0x30d158, ["Actualizaciones comprobadas", "Verified updates"], ["Una versión nueva solo se instala si es idéntica a la publicada.", "A new version only installs if it is identical to the published one."], UPDATES),
-        ("\u{e787}", 0x0a84ff, ["Un calendario solo tuyo", "A calendar just for you"], ["Ya no pide cuenta de Google. Tus eventos y los enlaces iCal siguen igual.", "No more Google account. Your events and iCal links stay the same."], PANEL),
+        ("\u{e945}", 0xff9f0a, ["Todo se mueve mejor", "Everything moves better"], ["Iconos que responden y paneles más suaves.", "Icons that respond and smoother panels."], BEHAVIOR),
+        ("\u{e72e}", 0x30d158, ["Actualizaciones comprobadas", "Verified updates"], ["Solo se instala lo que se publicó de verdad.", "Only what was really published installs."], UPDATES),
+        ("\u{e787}", 0x0a84ff, ["Un calendario solo tuyo", "A calendar just for you"], ["Sin cuenta de Google; iCal sigue igual.", "No Google account; iCal still works."], PANEL),
     ]),
     ("0.31.0", &[
         ("\u{e895}", 0x0a84ff, ["Actividades en vivo", "Live activities"], ["Copias, descargas e instalaciones en el notch, mientras pasan.", "Copies, downloads and installs on the notch, as they happen."], ITEMS),
