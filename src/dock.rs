@@ -21,6 +21,7 @@ mod spot;
 mod start;
 mod switch;
 mod top;
+mod volume;
 
 use std::{cell::RefCell, collections::HashMap, fs, mem::size_of, path::PathBuf, rc::Rc, time::{Duration, Instant, SystemTime}};
 use windows::{
@@ -75,6 +76,8 @@ enum Ev {
     /// Mensaje del calendario, tal cual.
     Calendar(u32, WPARAM, LPARAM),
     Bulletin(u32, LPARAM),
+    /// La píldora del volumen ya sabe cuánto hay.
+    Volume,
     /// Un paso de las mascotas.
     Pets,
     /// El disco del escritorio gira un poco.
@@ -197,6 +200,9 @@ struct App {
     book: calendar::Book,
     cal: Option<calendar::Cal>,
     bulletin: Option<bulletin::Bulletin>,
+    volume: Option<volume::Volume>,
+    /// Si ya se puso el modo de la noche o el del día.
+    night: Option<bool>,
     pets: pets::Pets,
     desktop: desktop::Desktop,
     gadgets: gadget::Gadgets,
@@ -313,6 +319,8 @@ impl App {
     /// Aplica una configuración nueva desde cero.
     fn apply(&mut self) {
         shell::speak(&self.cfg);
+        crate::theme::dress(&self.cfg, shell::dir());
+        self.dusk();
         if let Some(s) = &self.settings {
             let _ = unsafe { SetWindowTextW(s.hwnd, &HSTRING::from(tr("Ajustes de Dockito", "Dockito Settings"))) };
         }
@@ -918,6 +926,7 @@ impl App {
             Ev::Spin => self.spin_board(),
             Ev::Desktop(h, msg, lp) => self.board_event(h, msg, lp),
             Ev::Bulletin(msg, lp) => self.bulletin_event(msg, lp),
+            Ev::Volume => self.volume_news(),
             Ev::Calendar(msg, wp, lp) => self.calendar_event(msg, wp, lp),
             Ev::News(true) => {
                 shell::untoast(self.hwnd);
@@ -1001,12 +1010,21 @@ impl App {
         }
     }
 
+    /// Oscuro desde las 7 de la noche hasta las 7 de la mañana. Solo al cambiar: si entretanto se elige otro, se respeta.
+    fn dusk(&mut self) {
+        let dark = self.cfg.night.then(|| !(7 * 60..19 * 60).contains(&shell::minute().rem_euclid(1440)));
+        if std::mem::replace(&mut self.night, dark) != dark && dark.is_some_and(|d| d != shell::dark()) {
+            shell::set_dark(dark == Some(true));
+        }
+    }
+
     fn each_minute(&mut self) {
         let now = shell::minute();
         if now == std::mem::replace(&mut self.minute, now) {
             return;
         }
         self.remind();
+        self.dusk();
         if self.game.is_none() {
             self.book.sync(&self.cfg.feeds, self.hwnd, false);
         }
@@ -1381,6 +1399,12 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             push(Ev::Bulletin(msg, lp));
             return LRESULT(0);
         }
+        if class[..n] == *w!("DockitoVolumen").as_wide() {
+            if msg == WM_QUICK {
+                push(Ev::Volume);
+            }
+            return DefWindowProcW(h, msg, wp, lp);
+        }
         if class[..n] == *w!("DockitoEscritorio").as_wide() {
             match msg {
                 WM_MOUSEMOVE => track_leave(h),
@@ -1523,7 +1547,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), minute: 0, switch: None, keys: Default::default(), folders: Default::default(), finder: None,
+            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, volume: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), minute: 0, switch: None, keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
@@ -1575,12 +1599,13 @@ pub fn run() {
             }
             let dt = last.elapsed().as_secs_f32().min(0.05);
             last = Instant::now();
-            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_switch(dt);
+            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_volume(dt) | app.step_switch(dt);
             app.draw_top();
             app.draw_spot();
             app.draw_panel();
             app.draw_calendar();
             app.draw_bulletin();
+            app.draw_volume();
             app.draw_boards();
             app.draw_switch();
             if app.dirty {
