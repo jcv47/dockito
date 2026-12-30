@@ -133,22 +133,30 @@ $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
 & $conf "novedades = 0.25.0"
 
 
-& $log "servicio: $((Get-Service cbdhsvc* | % { "$($_.Name) $($_.Status) $($_.StartType)" }) -join ' ; ') | politica $((Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System' -ea 0).AllowClipboardHistory) | base $((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\cbdhsvc' -ea 0).Start)"
-# Fondos sin cargador, desde el arranque
-$foto = { param($n) $v = @(Get-Process | ? { $_.MainWindowHandle -ne 0 -and $_.ProcessName -notmatch 'dockito|explorer' }); [T]::Save($n) }
-Set-Content "$cfg\bateria.txt" 'si'
-$casos = @(@('neon','fondo = #08060f-#160a2a-#ff2d92-#2de2ff','vivo = neon #08060f-#160a2a-#ff2d92-#2de2ff'), @('estrellas','fondo = #050814-#141a3c-#5a4bd0-#ffffff','vivo = estrellas #050814-#141a3c-#5a4bd0-#ffffff'))
-foreach ($c in $casos) { Stop-Process -Name dockito -Force -ea 0; Start-Sleep 1; Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`ntema = oscuro`nnovedades = 0.27.0`n$($c[1])`n$($c[2])" -Encoding utf8; $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 7; & $foto "w-$($c[0])" }
-
-& $clic 1539 13 1500; & $at 100 (80+34.5*2+17); & $at 372 283 6000; [T]::Save('w-galeria')
-& $log "escenas: $((Get-ChildItem "$cfg\escenas-1-*" -Recurse -File -ea 0 | % { "$($_.Name)=$([int]($_.Length/1KB))" }) -join ' ')"
-& $at 300 520 5000; [T]::Save('w-elegido'); & $log "quieta: $((Get-ChildItem "$cfg\escena" -ea 0 | % { "$($_.Name)=$([int]($_.Length/1KB))" }) -join ' ') | $((Get-ItemProperty 'HKCU:\Control Panel\Desktop').WallPaper)"
-& $mem 'fondos'; Get-Process dockito | % { & $log "proceso $([int]($_.PrivateMemorySize64/1MB)) MB" }
-Remove-Item "$cfg\bateria.txt"; Start-Sleep 3; [T]::Save('w-a'); Start-Sleep 3; [T]::Save('w-b')
-& $cierra
-& $conf "novedades = 0.27.0"; Start-Sleep 3
-Get-Service cbdhsvc* | % { try { Set-Service $_.Name -StartupType Manual -ea Stop } catch {}; try { Start-Service $_.Name -ea Stop } catch { & $log "servicio no: $_" } }
-Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\cbdhsvc' Start 3 -ea 0
+Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
+$video = { param($f) $q = Start-Process ./target/release/dockito.exe "--video `"$((Resolve-Path $f).Path)`"" -PassThru; Start-Sleep 3; $q }
+$dv = { param($n) $v = & $win 'DockitoVideo'; $t = New-Object T+R; [void][T]::GetWindowRect($v, [ref]$t); $q.Refresh(); & $log "$n | ventana $($v -ne $z) $($t.L),$($t.T),$($t.Rr),$($t.B) | vivo $(-not $q.HasExited) RAM $([int]($q.PrivateMemorySize64/1MB)) MB cpu $([int]$q.TotalProcessorTime.TotalMilliseconds) | $([X.K]::Fg())" }
+$dir = "$env:TEMP\peli"; New-Item $dir -ItemType Directory -Force | Out-Null; Copy-Item muestras/fractal.mp4 "$dir\Mi video.mp4"; Copy-Item muestras/vertical.mp4 "$dir\parado.mp4"
+$sh = New-Object -ComObject Shell.Application
+$dat = { param($f) $i = $sh.NameSpace($dir).ParseName($f); if ($i) { "$f $([math]::Round($i.ExtendedProperty('System.Media.Duration')/1e7,2)) s $($i.ExtendedProperty('System.Video.FrameWidth'))x$($i.ExtendedProperty('System.Video.FrameHeight')) o$($i.ExtendedProperty('System.Video.Orientation')) $([int]($i.Size/1KB)) KB" } else { "$f no esta" } }
+$todo = { param($n) & $log "$n | $((Get-ChildItem $dir | % { & $dat $_.Name }) -join ' ; ') | error $(Get-Content "$cfg\error-video.txt" -ea 0)" }
+$b = { param($x, $y, $ms = 500) $r = & $rect 'DockitoVideo'; $an = [math]::Min(620, $r.Rr - $r.L - 32); $x0 = ($r.L + $r.Rr) / 2 - $an / 2; if ($x -lt 0) { $x = $an + $x }; $script:bx = [int]($x0 + $x); $script:by = [int]($r.B - 100 + $y); [T]::Move($bx, $by); Start-Sleep -m 250; [T]::Click(); Start-Sleep -m $ms }
+$arr = { param($x1, $x2) $r = & $rect 'DockitoVideo'; $x0 = ($r.L + $r.Rr) / 2 - 310; $y = $r.B - 100 + 63; [T]::Move([int]($x0+$x1), $y); Start-Sleep -m 200; [X.V]::B(2); foreach ($s in 1..10) { [T]::Move([int]($x0 + $x1 + ($x2-$x1)*$s/10), $y); Start-Sleep -m 40 }; [X.V]::B(4); Start-Sleep -m 500 }
+& $todo 'antes'
+$q = & $video "$dir\Mi video.mp4"; [T]::Move(960, 540); Start-Sleep -m 400; & $dv 'abre'
+& $b -34 28 900; [T]::Save('e-1'); [T]::Move($bx + 40, $by - 190); [X.K]::Tap(40); Start-Sleep -m 300; [T]::Save('e-1b'); [X.K]::Tap(13); Start-Sleep 1; [T]::Save('e-2')
+& $arr 72 191; [T]::Save('e-3'); & $arr 548 310; [T]::Save('e-4')
+& $b 81 27; & $b 125 27; [T]::Save('e-5')
+& $b -60 27 700; [T]::Save('e-6'); foreach ($i in 1..60) { Start-Sleep 1; if ((Get-ChildItem $dir).Count -gt 2 -and -not (Get-Process -Id $q.Id).HasExited) { $f = Get-ChildItem $dir | ? Name -match 'editado'; $n = $f.Length; Start-Sleep 2; if ((Get-Item $f.FullName).Length -eq $n -and $n -gt 0) { break } } }; Start-Sleep 3; [T]::Move(961, 541); Start-Sleep -m 400; [T]::Save('e-7'); & $todo "guardado en ~$i s"; & $dv 'tras guardar'
+# un cuadro
+& $b -34 28 900; [X.K]::Tap(40); [X.K]::Tap(40); Start-Sleep -m 200; [X.K]::Tap(13); Start-Sleep 4; [T]::Save('e-8'); & $todo 'cuadro'
+# cancelar a la mitad y cerrar a la mitad
+& $b -34 28 900; [X.K]::Tap(40); [X.K]::Tap(13); Start-Sleep -m 800; & $b 125 27; & $b -60 27 250; & $b -63 27 1500; [T]::Save('e-9'); & $todo 'cancelado'
+& $b -60 27 250; [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 4; $q.Refresh(); & $log "cerro $($q.HasExited)"; & $todo 'cerrado a la mitad'
+$q = & $video "$dir\parado.mp4"; [T]::Move(960, 540); Start-Sleep -m 400; [T]::Save('e-10'); & $dv 'vertical'; [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 1
+Copy-Item "$dir\*editado*" out\editado.mp4 -ea 0; Copy-Item "$dir\*cuadro*" out\ -ea 0
+Get-Service cbdhsvc_* | Restart-Service -Force -ea 0
+Set-ItemProperty 'HKCU:\Software\Microsoft\Clipboard' EnableClipboardHistory 1 -ea 0; New-Item 'HKCU:\Software\Microsoft\Clipboard' -ea 0 | Out-Null; Set-ItemProperty 'HKCU:\Software\Microsoft\Clipboard' EnableClipboardHistory 1; Get-Service cbdhsvc_* | Restart-Service -Force -ea 0; Start-Sleep 3
 # Windows + V
 $cb = 'HKCU:\Software\Microsoft\Clipboard'; & $log "historial antes: $((Get-ItemProperty $cb -ea 0).EnableClipboardHistory)"
 $notch = { [T]::Move(960, 4); Start-Sleep -m 900 }
