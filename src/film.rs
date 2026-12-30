@@ -112,15 +112,19 @@ fn render(path: &str, e: Edit, now: &Mutex<Now>, stop: &AtomicBool) -> Result<St
         clip.SetVolume(0.0)?;
     }
     let profile = film.CreateDefaultEncodingProfile()?;
-    if e.turn > 0 {
+    let via = std::env::var("VIA").unwrap_or_default();
+    if e.turn > 0 && via == "marca" {
+        let id = GUID::from_u128(0xc380465d_2271_428c_9b83_ecea3b4a85c1);
+        profile.Video()?.Properties()?.Insert(id, &windows::Foundation::PropertyValue::CreateUInt32(e.turn as u32 * 90)?)?;
+    } else if e.turn > 0 {
         let v = profile.Video()?;
         let (w, h) = (v.Width()?, v.Height()?);
-        let (w, h) = if e.turn % 2 == 1 { (h, w) } else { (w, h) };
+        let (w, h) = if e.turn % 2 == 1 && via != "igual" { (h, w) } else { (w, h) };
         v.SetWidth(w)?;
         v.SetHeight(h)?;
         let turn = VideoTransformEffectDefinition::new()?;
         turn.SetRotation(MediaRotation(e.turn as i32))?;
-        turn.SetOutputSize(Size { Width: w as f32, Height: h as f32 })?;
+        if via != "sin" { turn.SetOutputSize(Size { Width: w as f32, Height: h as f32 })?; }
         clip.VideoEffectDefinitions()?.Append(&turn)?;
     }
     let dir = StorageFolder::GetFolderFromPathAsync(&HSTRING::from(path.parent().unwrap_or(&path).as_os_str()))?.join()?;
@@ -176,6 +180,21 @@ fn free(path: &Path, ext: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `VIDEO=archivo cargo test every_edit -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn every_edit() {
+        let v = std::env::var("VIDEO").unwrap();
+        let all = Edit { to: 5.0, ..Default::default() };
+        let part = Edit { from: 1.3, to: 2.6, ..all };
+        for (n, via, e) in [("igual", "", all), ("corte", "", part), ("mudo", "", Edit { mute: true, ..all }), ("180", "", Edit { turn: 2, ..all }), ("90", "", Edit { turn: 1, ..all }), ("90 sin", "sin", Edit { turn: 1, ..all }), ("90 igual", "igual", Edit { turn: 1, ..all }), ("90 marca", "marca", Edit { turn: 1, ..all }), ("todo marca", "marca", Edit { turn: 3, mute: true, ..part })] {
+            unsafe { std::env::set_var("VIA", via) };
+            let j = Job::save(v.clone(), e);
+            let end = loop { match j.now() { Now::Working(_) => std::thread::sleep(Duration::from_millis(50)), x => break x } };
+            match end { Now::Done(p) => { let q = Path::new(&v).with_file_name(format!("m {n}.mp4")); fs::rename(p, &q).unwrap(); println!("MATRIZ {n}: bien") } _ => println!("MATRIZ {n}: {}", fs::read_to_string(shell::dir().join("error-video.txt")).unwrap_or_default()) }
+        }
+    }
 
     #[test]
     fn ends_never_cross() {
