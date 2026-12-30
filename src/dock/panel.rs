@@ -497,6 +497,10 @@ impl App {
         if let Some(on) = radio {
             return p.quick.send(Cmd::Radio(i, !on));
         }
+        if TILES[i] == "captura" && self.cfg.snap {
+            self.panel = None;
+            return self.shot_click(super::shot::Key::Take(crate::reel::Kind::Photo, false));
+        }
         if TILES[i] == "oscuro" {
             return shell::set_dark(!shell::dark());
         }

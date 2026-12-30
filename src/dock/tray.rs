@@ -18,8 +18,9 @@ pub const SHELF: usize = 2;
 pub const NOTES: usize = 3;
 pub const TIMER: usize = 4;
 pub const TODO: usize = 5;
+pub const SHOT: usize = 6;
 /// Solo está mientras haya algo en curso.
-pub const LIVE: usize = 6;
+pub const LIVE: usize = 7;
 /// Alto de cada actividad, y cuántas caben.
 const DEED: f32 = 54.0;
 const DEEDS: usize = 4;
@@ -48,9 +49,13 @@ impl Clock {
     }
 
     fn text(&self) -> String {
-        let s = self.left().as_secs_f32().ceil() as u32;
-        if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
+        minutes(Duration::from_secs(self.left().as_secs_f32().ceil() as u64))
     }
+}
+
+pub fn minutes(t: Duration) -> String {
+    let s = t.as_secs();
+    if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
 }
 
 #[derive(Default)]
@@ -75,6 +80,10 @@ pub struct Tray {
     drop: Option<Drop>,
     watch: Option<Watch>,
     pub jobs: Vec<Job>,
+    /// Desde cuándo se graba la pantalla, y lo que se cuenta un momento al terminar una captura
+    /// (con si salió bien).
+    pub rec: Option<Instant>,
+    pub news: Option<(String, Instant, bool)>,
     /// Desde cuándo hay algo en curso: los turnos empiezan por eso.
     pub since: Option<Instant>,
 }
@@ -259,7 +268,7 @@ impl Tray {
 
     /// Hay algo que se perdería al reiniciar Dockito.
     pub fn busy(&self) -> bool {
-        self.pinned() || self.clock.is_some()
+        self.pinned() || self.clock.is_some() || self.rec.is_some()
     }
 
     /// Abierto aunque el mouse se vaya.
@@ -399,6 +408,7 @@ impl App {
     pub fn tray_tick(&mut self) {
         self.drop_tick();
         self.jobs_tick();
+        self.shot_tick();
         let now = shell::minute();
         if self.tray.todo.iter().any(|t| t.0 <= now) {
             let (due, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.tray.todo).into_iter().partition(|t| t.0 <= now);
@@ -436,6 +446,7 @@ impl App {
                 }
             }
             Do::Write => self.tray_write(h),
+            Do::Shot(k) => return self.shot_click(k),
             Do::Beam(i) => self.drop_open(i),
             Do::BeamOff => t.drop = None,
             Do::Firewall => shell::open("control.exe", "/name Microsoft.WindowsFirewall /page pageConfigureApps"),
@@ -535,8 +546,8 @@ impl App {
 impl Ui<'_> {
     /// La fila de pestañas.
     pub fn tray_tabs(&mut self, mid: f32, cy: f32, t: &Tray, ready: bool) {
-        let (page, n) = (t.page, if t.jobs.is_empty() && t.page != LIVE { 6 } else { 7 });
-        for (i, glyph) in ["\u{e8d6}", "\u{e77f}", "\u{e7b8}", "\u{e70b}", "\u{e916}", "\u{ea8f}", "\u{e895}"].into_iter().enumerate().take(n) {
+        let (page, n) = (t.page, if t.jobs.is_empty() && t.page != LIVE { 7 } else { 8 });
+        for (i, glyph) in ["\u{e8d6}", "\u{e77f}", "\u{e7b8}", "\u{e70b}", "\u{e916}", "\u{ea8f}", "\u{e7a8}", "\u{e895}"].into_iter().enumerate().take(n) {
             let x = mid + (i as f32 - (n - 1) as f32 / 2.0) * 46.0;
             let hot = ready && self.zone(x - 23.0, cy - 15.0, 46.0, 30.0, Do::Page(i));
             if hot || i == page {
@@ -559,6 +570,9 @@ impl Ui<'_> {
         }
         if t.page == LIVE {
             return self.deeds(left, right, t, ready);
+        }
+        if t.page == SHOT {
+            return self.shot_page(left, right, t, said, ready);
         }
         if let (SHELF, Some(d)) = (t.page, &t.drop) {
             return self.drop_card(left, right, d, said, ready);
@@ -803,6 +817,13 @@ pub struct Peek {
 
 /// `song`: hay una canción, que también tiene su turno.
 pub fn peek(t: &Tray, song: bool, secs: f64) -> Option<Peek> {
+    if let Some(r) = t.rec {
+        return Some(Peek { glyph: "\u{ea3b}", rgb: 0xff453a, text: minutes(r.elapsed()), side: "●".into(), part: None, job: false });
+    }
+    if let Some((text, _, ok)) = &t.news {
+        let (glyph, rgb) = if *ok { ("\u{e73e}", 0x30d158) } else { ("\u{e7ba}", 0xff9f0a) };
+        return Some(Peek { glyph, rgb, text: text.clone(), side: String::new(), part: None, job: true });
+    }
     // Lo que acaba de terminar no espera turno.
     if t.jobs.iter().all(|j| !j.done) {
         let turns = t.jobs.len() + (t.clock.is_some() || song && !t.jobs.is_empty()) as usize;

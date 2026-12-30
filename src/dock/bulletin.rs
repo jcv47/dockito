@@ -16,7 +16,12 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 18] = [
+const NEWS: [(&str, &[Item]); 19] = [
+    ("0.34.0", &[
+        ("\u{e722}", 0x64d2ff, ["Captura con flechas y texto", "Capture with arrows and text"], ["En el notch o con Windows + Mayús + S.", "On the notch or Windows + Shift + S."], ITEMS),
+        ("\u{e714}", 0xff453a, ["Graba tu pantalla", "Record your screen"], ["Video con sonido, o un GIF para un chat.", "Video with sound, or a GIF for a chat."], ITEMS),
+        ("\u{e727}", 0x5e5ce6, ["Tapa lo privado", "Hide what is private"], ["Cubre un dato antes de enviar la foto.", "Cover a detail before sending the picture."], ITEMS),
+    ]),
     ("0.33.0", &[
         ("\u{e708}", 0x7d7aff, ["Modos con un clic", "Modes in one click"], ["Estudio, Trabajo, Juego y Stream, en la luna.", "Study, Work, Gaming and Stream, on the moon."], MODE),
         ("\u{e7e7}", 0xff453a, ["Silencio cuando lo pides", "Quiet when you ask"], ["Cada modo decide si salen avisos.", "Each mode decides if notifications show."], MODE),

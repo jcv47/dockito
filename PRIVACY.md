@@ -7,7 +7,8 @@ Dockito no tiene cuentas, anuncios, telemetría ni servidor propio. Nadie recibe
 Ajustes, notas, recordatorios, eventos, la lista de la bandeja y los enlaces iCal se guardan en tu
 carpeta de usuario (`%APPDATA%\Dockito`). El historial del portapapeles solo vive en la memoria: se
 pierde al cerrar Dockito y omite lo que un gestor marca como contraseña. Los avisos de otras apps se
-leen para mostrarlos con otro diseño; no se guardan ni se envían.
+leen para mostrarlos con otro diseño; no se guardan ni se envían. Las capturas y grabaciones se guardan
+solo en tus carpetas de Imágenes y Videos, y el micrófono se usa únicamente si lo enciendes para grabar.
 
 ## Con quién se conecta
 
