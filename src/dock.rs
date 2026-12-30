@@ -395,6 +395,10 @@ impl App {
         // `active` = última ventana ajena al dock que tuvo el foco.
         let ours = self.spot.as_ref().map(|s| s.pane.hwnd).or(self.panel.as_ref().map(|p| p.pane.hwnd)).or(self.cal.as_ref().map(|c| c.pane.hwnd));
         if fg != self.hwnd && fg != self.active && ours != Some(fg) {
+            // Quien sale del escritorio pudo mover iconos.
+            if shell::class_is(self.active, w!("Progman")) || shell::class_is(self.active, w!("WorkerW")) {
+                desk::look();
+            }
             self.active = fg;
             self.dirty = true;
         }
@@ -511,7 +515,9 @@ impl App {
     /// espacio si se pidió, y nos dice cuándo hay algo en pantalla completa.
     /// Deja en `win` el borde útil.
     fn appbar(&mut self) {
-        let t = (self.thick() + self.margin() * 1.5) as i32;
+        // El tamaño elegido y no el encogido: abrir o cerrar apps no cambia lo que se reserva.
+        let full = self.cfg.size * self.dpi;
+        let t = (full + 2.0 * (full * 0.17).round() + self.margin() * 1.5) as i32;
         let reserve = self.cfg.reserve && !self.cfg.auto_hide;
         // Repetirlo sin necesidad hace parpadear las ventanas maximizadas.
         let docked = Some((self.cfg.edge, reserve, self.cfg.hide_taskbar, t));
@@ -1374,7 +1380,11 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
                 push(Ev::Drop(dropped(wp)));
             }
             WM_TIMER => push(Ev::Tick),
-            WM_DISPLAYCHANGE | WM_DPICHANGED => push(Ev::Relayout),
+            WM_DISPLAYCHANGE | WM_DPICHANGED => {
+                desk::shake();
+                push(Ev::Relayout);
+            }
+            WM_SETTINGCHANGE if wp.0 as u32 == SPI_SETWORKAREA.0 => desk::shake(),
             WM_SETTINGCHANGE if wp.0 as u32 == SPI_SETDESKWALLPAPER.0 => push(Ev::Theme),
             // Solo el cambio de tema: reservar espacio también dispara este mensaje.
             WM_SETTINGCHANGE if lp.0 != 0 && PCWSTR(lp.0 as *const u16).as_wide() == w!("ImmersiveColorSet").as_wide() => push(Ev::Theme),
@@ -1399,7 +1409,10 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
                 push(Ev::Windows);
             }
             // Explorer se reinició: hay que ocultar su barra nueva y registrarse otra vez.
-            _ if msg >= 0xC000 && msg == RegisterWindowMessageW(w!("TaskbarCreated")) => push(Ev::Relayout),
+            _ if msg >= 0xC000 && msg == RegisterWindowMessageW(w!("TaskbarCreated")) => {
+                desk::shake();
+                push(Ev::Relayout);
+            }
             _ => return DefWindowProcW(h, msg, wp, lp),
         }
         LRESULT(0)
@@ -1420,18 +1433,30 @@ pub fn run() {
                 install::finish_update();
                 // Que Windows termine de acomodar el escritorio al irse la versión anterior.
                 std::thread::sleep(Duration::from_millis(1200));
+                let start = Instant::now();
+                while FindWindowW(w!("Dockito"), None).is_ok() && start.elapsed() < Duration::from_secs(8) {
+                    std::thread::sleep(Duration::from_millis(100));
+                }
             }
             _ if install::offer() => return,
             _ => {}
         }
-        let _mutex = CreateMutexW(None, true, w!("Local\\Dockito"));
-        if GetLastError() == ERROR_ALREADY_EXISTS {
+        let start = Instant::now();
+        let mut mutex = CreateMutexW(None, true, w!("Local\\Dockito"));
+        while GetLastError() == ERROR_ALREADY_EXISTS {
             // Ya está abierto: volver a ejecutarlo abre los ajustes.
             let _ = AllowSetForegroundWindow(ASFW_ANY);
             if let Ok(h) = FindWindowW(w!("Dockito"), None) {
                 let _ = PostMessageW(Some(h), WM_SETTINGS, WPARAM(0), LPARAM(0));
+                return;
             }
-            return;
+            // Sin ventana, se está cerrando: se le espera.
+            if start.elapsed() > Duration::from_secs(8) {
+                return;
+            }
+            let _ = mutex.map(|m| CloseHandle(m));
+            std::thread::sleep(Duration::from_millis(100));
+            mutex = CreateMutexW(None, true, w!("Local\\Dockito"));
         }
         let _ = fs::create_dir_all(shell::dir());
         // Si algo falla, lo último que hace el proceso es devolver la barra de Windows.
@@ -1519,5 +1544,9 @@ pub fn run() {
         let mut d = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: hwnd, ..Default::default() };
         SHAppBarMessage(ABM_REMOVE, &mut d);
         shell::restore_taskbar();
+        // Al actualizarse, los acomoda la versión que llega.
+        if !update::leaving() {
+            desk::leave();
+        }
     }
 }

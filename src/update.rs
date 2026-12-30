@@ -4,7 +4,7 @@
 //! dentro del dock, y cero memoria mientras no se usa.
 
 use crate::{config::newer, install};
-use std::{fs, os::windows::process::CommandExt, path::Path, process::Command, sync::Mutex, thread};
+use std::{fs, os::windows::process::CommandExt, path::Path, process::Command, sync::{Mutex, atomic::{AtomicBool, Ordering::Relaxed}}, thread};
 use windows::Win32::{Foundation::*, System::Threading::CREATE_NO_WINDOW, UI::WindowsAndMessaging::PostMessageW};
 
 /// `usuario/repo`. GitHub Actions lo define al compilar; una copia compilada a
@@ -22,6 +22,7 @@ pub enum State {
     Failed(String),
 }
 
+static LEAVING: AtomicBool = AtomicBool::new(false);
 static STATE: Mutex<State> = Mutex::new(State::Idle);
 
 pub fn state() -> State {
@@ -93,7 +94,13 @@ pub fn download(url: &str, to: &Path) -> Result<(), String> {
 }
 
 /// Abre la versión recién instalada, que espera a que esta se cierre.
+/// Si este proceso se va para que entre la versión nueva.
+pub fn leaving() -> bool {
+    LEAVING.load(Relaxed)
+}
+
 pub fn restart(show_settings: bool) {
+    LEAVING.store(true, Relaxed);
     let mut c = Command::new(install::exe());
     c.arg("--actualizado");
     if show_settings {

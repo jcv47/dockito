@@ -100,6 +100,9 @@ pub enum Do {
     City,
     Forget,
     Tasks,
+    /// Guarda el orden de los iconos del escritorio, o vuelve al guardado.
+    Keep,
+    PutBack,
     /// Pone este fondo: una imagen o unos colores.
     Wall(String),
     WallColor,
@@ -610,13 +613,23 @@ impl Ui<'_> {
             self.text(t, x + w / 2.0, y + h + 14.0, 0.5, 12.5, 400, self.fg);
         }
         self.y += 146.0;
-        self.card(6);
+        self.card(7);
         self.segments(tr("Animación al minimizar", "Minimize animation"), "animacion", &[("Genie", "genie"), (tr("Escala", "Scale"), "escala"), (tr("Ninguna", "None"), "no")]);
         self.slider(tr("Distancia al borde", "Distance from the edge"), "margen", (0.0, 60.0, 1.0), |v| format!("{v:.0} px"));
         self.flag(tr("Ocultar automáticamente", "Hide automatically"), tr("Aparece al llevar el mouse al borde de la pantalla.", "It shows up when the mouse reaches the edge of the screen."), "auto_ocultar");
         self.flag(tr("Reservar espacio", "Reserve space"), tr("Las ventanas maximizadas no quedan debajo del dock.", "Maximized windows do not go under the dock."), "reservar_espacio");
         self.flag(tr("Ocultar la barra de Windows", "Hide the Windows taskbar"), tr("Vuelve sola al salir de Dockito.", "It comes back when you quit Dockito."), "ocultar_barra_windows");
         self.switch(tr("Abrir al iniciar Windows", "Open when Windows starts"), "", shell::autostart(), Do::Autostart);
+        let cy = self.y + ROW / 2.0;
+        self.text(tr("Orden del escritorio", "Desktop layout"), SIDE + 40.0, cy - 8.0, 0.0, 14.0, 400, self.fg);
+        self.text(tr("Dockito lo cuida solo. Esto es por si acaso.", "Dockito looks after it. This is just in case."), SIDE + 40.0, cy + 10.0, 0.0, 11.5, 400, self.dim());
+        let mut x = W - 40.0 - 92.0;
+        if crate::desk::saved() {
+            self.button(tr("Restaurar", "Restore"), x, cy, 92.0, self.fg, Do::PutBack);
+            x -= 100.0;
+        }
+        self.button(tr("Guardar", "Save"), x, cy, 92.0, self.fg, Do::Keep);
+        self.y += ROW;
     }
 
     pub fn top_bar(&mut self) {
@@ -1083,6 +1096,8 @@ impl App {
                 self.act(Act::Set(key, v.into()));
             }
             Do::Pick(key, v) => self.act(Act::Set(key, v)),
+            Do::Keep => crate::desk::keep(),
+            Do::PutBack => crate::desk::put_back(),
             Do::Day(_) => self.toggle_calendar(None),
             Do::City => {
                 let text = self.settings.as_ref().map(|s| s.text.clone()).unwrap_or_default();
