@@ -24,6 +24,8 @@ mod media;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod query;
 #[cfg(windows)]
+mod quick;
+#[cfg(windows)]
 mod shell;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod tidy;

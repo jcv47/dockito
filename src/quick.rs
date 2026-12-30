@@ -1,0 +1,211 @@
+//! Lo que muestra el panel de notificaciones: volumen, brillo, Wi-Fi,
+//! Bluetooth y los avisos de las apps. Vive en su propio hilo y solo mientras
+//! el panel está abierto.
+
+use crate::{draw::Img, find::call, shell};
+use std::{collections::HashMap, sync::{Arc, Mutex, MutexGuard, mpsc::{Receiver, RecvTimeoutError, Sender, channel}}, thread, time::Duration};
+use windows::{
+    Devices::Radios::{Radio, RadioKind, RadioState},
+    Networking::Connectivity::NetworkInformation,
+    UI::Notifications::{KnownNotificationBindings, NotificationKinds, UserNotification, Management::{UserNotificationListener as Listener, UserNotificationListenerAccessStatus as Access}},
+    Win32::{
+        Foundation::*,
+        Media::Audio::{Endpoints::IAudioEndpointVolume, IMMDeviceEnumerator, MMDeviceEnumerator, eMultimedia, eRender},
+        System::Com::*,
+        UI::WindowsAndMessaging::PostMessageW,
+    },
+    core::*,
+};
+
+#[derive(Clone, PartialEq)]
+pub enum Cmd {
+    /// Enciende o apaga: 0 Wi-Fi, 1 Bluetooth.
+    Radio(usize, bool),
+    Volume(f32),
+    Mute(bool),
+    Light(f32),
+    Dismiss(u32),
+    Clear,
+}
+
+pub struct Note {
+    pub id: u32,
+    pub app: String,
+    pub title: String,
+    pub body: String,
+    /// Cómo abrir la app, si se sabe.
+    pub path: String,
+    /// En las unidades de `shell::now`.
+    pub when: i64,
+    pub icon: Option<Arc<Img>>,
+}
+
+#[derive(Default)]
+pub struct State {
+    /// Nada si el PC no lo tiene.
+    pub radios: [Option<bool>; 2],
+    pub network: String,
+    pub volume: Option<(f32, bool)>,
+    pub light: Option<f32>,
+    pub notes: Vec<Note>,
+    /// Si Windows deja leer los avisos; nada mientras no se sabe.
+    pub allowed: Option<bool>,
+}
+
+pub struct Quick {
+    tx: Sender<Cmd>,
+    state: Arc<Mutex<State>>,
+}
+
+impl Quick {
+    /// `n`: tamaño de los iconos. Con cada cambio envía `msg` a `hwnd`.
+    pub fn new(hwnd: HWND, msg: u32, n: i32) -> Self {
+        let (tx, rx) = channel();
+        let state = Arc::new(Mutex::new(State::default()));
+        let (out, hwnd) = (state.clone(), hwnd.0 as isize);
+        thread::spawn(move || {
+            let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+            work(&rx, &out, n, || {
+                let _ = unsafe { PostMessageW(Some(HWND(hwnd as *mut _)), msg, WPARAM(0), LPARAM(0)) };
+            });
+        });
+        Self { tx, state }
+    }
+
+    pub fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Lo que se pide se da por hecho; si Windows no lo acepta, se corrige solo.
+    pub fn send(&self, cmd: Cmd) {
+        let mut s = self.state();
+        match cmd {
+            Cmd::Radio(i, on) => s.radios[i] = Some(on),
+            Cmd::Volume(v) => s.volume = Some((v, false)),
+            Cmd::Mute(on) => s.volume = s.volume.map(|v| (v.0, on)),
+            Cmd::Light(v) => s.light = Some(v),
+            Cmd::Dismiss(id) => s.notes.retain(|n| n.id != id),
+            Cmd::Clear => s.notes.clear(),
+        }
+        let _ = self.tx.send(cmd);
+    }
+}
+
+fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: i32, tell: impl Fn()) {
+    let sound = sound().ok();
+    // El brillo solo se puede cambiar en la pantalla de un portátil.
+    let screen = shell::battery().and_then(|_| wmi("WmiMonitorBrightnessMethods"));
+    let radios = radios().unwrap_or_default();
+    let listener = Listener::Current().ok();
+    let access = |l: &Listener| -> Result<bool> {
+        let mut a = l.GetAccessStatus()?;
+        if a == Access::Unspecified {
+            a = l.RequestAccessAsync()?.join()?;
+        }
+        Ok(a == Access::Allowed)
+    };
+    let mut icons: HashMap<String, Option<Arc<Img>>> = HashMap::new();
+    let mut first = true;
+    loop {
+        let volume = sound.as_ref().and_then(|s| unsafe { Some((s.GetMasterVolumeLevelScalar().ok()?, s.GetMute().ok()?.as_bool())) });
+        let lit = screen.as_ref().and_then(|_| wmi("WmiMonitorBrightness")).and_then(|o| unsafe { call(&o, w!("CurrentBrightness"), vec![]) }.ok()).and_then(|v| i32::try_from(&v).ok());
+        let on = [0, 1].map(|i| radios[i].as_ref().and_then(|r| Some(r.State().ok()? == RadioState::On)));
+        let network = NetworkInformation::GetInternetConnectionProfile().and_then(|p| p.ProfileName()).unwrap_or_default().to_string();
+        if let Ok(mut s) = out.lock() {
+            (s.volume, s.radios, s.network) = (volume, on, network);
+            s.light = lit.map(|v| v as f32 / 100.0);
+        }
+        if std::mem::take(&mut first) {
+            tell(); // Los avisos pueden tardar un poco más.
+        }
+        let allowed = listener.as_ref().is_some_and(|l| access(l).unwrap_or(false));
+        let notes = listener.as_ref().filter(|_| allowed).and_then(|l| notes(l, n, &mut icons).ok()).unwrap_or_default();
+        if let Ok(mut s) = out.lock() {
+            (s.allowed, s.notes) = (Some(allowed), notes);
+        }
+        tell();
+        let mut next = match rx.recv_timeout(Duration::from_millis(1500)) {
+            Ok(c) => Some(c),
+            Err(RecvTimeoutError::Timeout) => None,
+            Err(RecvTimeoutError::Disconnected) => return,
+        };
+        while let Some(mut c) = next.take() {
+            // Al arrastrar llegan muchos seguidos: solo importa el último.
+            while let Ok(b) = rx.try_recv() {
+                if !matches!((&b, &c), (Cmd::Volume(_), Cmd::Volume(_)) | (Cmd::Light(_), Cmd::Light(_))) {
+                    next = Some(b);
+                    break;
+                }
+                c = b;
+            }
+            obey(&c, sound.as_ref(), screen.as_ref(), &radios, listener.as_ref());
+            next = next.or_else(|| rx.recv_timeout(Duration::from_millis(250)).ok());
+        }
+    }
+}
+
+fn obey(c: &Cmd, sound: Option<&IAudioEndpointVolume>, screen: Option<&IDispatch>, radios: &[Option<Radio>; 2], listener: Option<&Listener>) {
+    unsafe {
+        match *c {
+            Cmd::Volume(v) => {
+                if let Some(s) = sound {
+                    let _ = s.SetMasterVolumeLevelScalar(v, std::ptr::null());
+                    let _ = s.SetMute(false, std::ptr::null());
+                }
+            }
+            Cmd::Mute(on) => _ = sound.map(|s| s.SetMute(on, std::ptr::null())),
+            Cmd::Light(v) => _ = screen.map(|s| call(s, w!("WmiSetBrightness"), vec![1i32.into(), ((v * 100.0).round() as i32).into()])),
+            Cmd::Radio(i, on) => _ = radios[i].as_ref().map(|r| r.SetStateAsync(if on { RadioState::On } else { RadioState::Off }).and_then(|r| r.join())),
+            Cmd::Dismiss(id) => _ = listener.map(|l| l.RemoveNotification(id)),
+            Cmd::Clear => _ = listener.map(|l| l.ClearNotifications()),
+        }
+    }
+}
+
+fn sound() -> Result<IAudioEndpointVolume> {
+    unsafe {
+        let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+        all.GetDefaultAudioEndpoint(eRender, eMultimedia)?.Activate(CLSCTX_ALL, None)
+    }
+}
+
+fn radios() -> Result<[Option<Radio>; 2]> {
+    let _ = Radio::RequestAccessAsync()?.join();
+    let all: Vec<Radio> = Radio::GetRadiosAsync()?.join()?.into_iter().collect();
+    Ok([RadioKind::WiFi, RadioKind::Bluetooth].map(|k| all.iter().find(|r| r.Kind().is_ok_and(|x| x == k)).cloned()))
+}
+
+/// Primer objeto de esa clase entre los que describen los monitores.
+fn wmi(class: &str) -> Option<IDispatch> {
+    unsafe {
+        let root: IDispatch = CoGetObject(w!("winmgmts:{impersonationLevel=impersonate}!root/wmi"), None).ok()?;
+        let all = call(&root, w!("ExecQuery"), vec![format!("SELECT * FROM {class}").as_str().into()]).ok()?;
+        let one = call(&IDispatch::try_from(&all).ok()?, w!("ItemIndex"), vec![0i32.into()]).ok()?;
+        IDispatch::try_from(&one).ok()
+    }
+}
+
+fn notes(l: &Listener, n: i32, icons: &mut HashMap<String, Option<Arc<Img>>>) -> Result<Vec<Note>> {
+    let mut out: Vec<Note> = l.GetNotificationsAsync(NotificationKinds::Toast)?.join()?.into_iter().filter_map(|u| read(&u).ok()).collect();
+    out.sort_by_key(|n| std::cmp::Reverse(n.when));
+    for note in &mut out {
+        note.icon = icons.entry(note.path.clone()).or_insert_with(|| shell::icon(&note.path, n, false).map(Arc::new)).clone();
+    }
+    Ok(out)
+}
+
+fn read(u: &UserNotification) -> Result<Note> {
+    let texts = u.Notification()?.Visual()?.GetBinding(&KnownNotificationBindings::ToastGeneric()?)?.GetTextElements()?;
+    let mut texts = texts.into_iter().filter_map(|t| Some(t.Text().ok()?.to_string().replace(['\r', '\n'], " ")));
+    // Hay apps de escritorio de las que Windows no dice el nombre.
+    let app = u.AppInfo();
+    Ok(Note {
+        id: u.Id()?,
+        app: app.as_ref().ok().and_then(|a| a.DisplayInfo().ok()?.DisplayName().ok()).unwrap_or_default().to_string(),
+        path: app.as_ref().ok().and_then(|a| a.AppUserModelId().ok()).map_or(String::new(), |id| format!(r"shell:AppsFolder\{id}")),
+        title: texts.next().unwrap_or_default(),
+        body: texts.collect::<Vec<_>>().join(" "),
+        when: u.CreationTime()?.UniversalTime,
+        icon: None,
+    })
+}

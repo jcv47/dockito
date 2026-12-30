@@ -103,7 +103,7 @@ impl Flight {
         let px = unsafe { std::slice::from_raw_parts_mut(self.px, (w * h) as usize) };
         let t = if self.out { 1.0 - progress } else { progress };
         fly(&mut Canvas { w, h, px }, &self.shot, self.win, self.slot, app.cfg.edge, self.genie, t);
-        update_layered(self.overlay, POINT { x: self.area.left, y: self.area.top }, SIZE { cx: w, cy: h }, self.dc);
+        update_layered(self.overlay, POINT { x: self.area.left, y: self.area.top }, SIZE { cx: w, cy: h }, self.dc, 1.0);
     }
 }
 

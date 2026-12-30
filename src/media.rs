@@ -5,11 +5,12 @@
 use crate::{draw::{Img, Shot, palette}, shell};
 use std::{sync::{Arc, Mutex, mpsc::{Receiver, Sender, channel}}, thread, time::{Duration, Instant}};
 use windows::{
+    Data::Pdf::{PdfDocument, PdfPageRenderOptions},
     Foundation::TypedEventHandler,
     Graphics::Imaging::*,
     Media::Control::{GlobalSystemMediaTransportControlsSession as Session, GlobalSystemMediaTransportControlsSessionManager as Manager, GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status},
-    Storage::Streams::IRandomAccessStreamReference,
-    Win32::{Foundation::*, System::Com::*, UI::WindowsAndMessaging::PostMessageW},
+    Storage::Streams::{IRandomAccessStream, IRandomAccessStreamReference, InMemoryRandomAccessStream},
+    Win32::{Foundation::*, System::{Com::*, WinRT::CreateRandomAccessStreamOnFile}, UI::WindowsAndMessaging::PostMessageW},
     core::*,
 };
 
@@ -180,6 +181,52 @@ fn read(s: &Session, playing: bool, n: u32) -> Result<Song> {
         position: position as f32,
         at: Instant::now(),
     })
+}
+
+/// Una imagen del disco, derecha y reducida hasta caber en `max`.
+pub fn picture(path: &str, max: (u32, u32)) -> Result<Shot> {
+    let file: IRandomAccessStream = unsafe { CreateRandomAccessStreamOnFile(&HSTRING::from(path), 0) }?;
+    decode(&file, max)
+}
+
+/// Una página de un PDF, y cuántas tiene.
+pub fn page(path: &str, i: u32, max: (u32, u32)) -> Result<(Shot, u32)> {
+    let file: IRandomAccessStream = unsafe { CreateRandomAccessStreamOnFile(&HSTRING::from(path), 0) }?;
+    let doc = PdfDocument::LoadFromStreamAsync(&file)?.join()?;
+    let all = doc.PageCount()?;
+    let page = doc.GetPage(i.min(all.saturating_sub(1)))?;
+    let size = page.Size()?;
+    let k = (max.0 as f32 / size.Width).min(max.1 as f32 / size.Height);
+    let how = PdfPageRenderOptions::new()?;
+    how.SetDestinationWidth((size.Width * k) as u32)?;
+    how.SetDestinationHeight((size.Height * k) as u32)?;
+    let out = InMemoryRandomAccessStream::new()?;
+    page.RenderWithOptionsToStreamAsync(&out, &how)?.join()?;
+    Ok((decode(&out.cast()?, max)?, all))
+}
+
+fn decode(from: &IRandomAccessStream, max: (u32, u32)) -> Result<Shot> {
+    let d = BitmapDecoder::CreateAsync(from)?.join()?;
+    let (w, h) = (d.PixelWidth()?.max(1), d.PixelHeight()?.max(1));
+    // Las fotos del celular pueden venir acostadas.
+    let turned = d.OrientedPixelWidth()? != w;
+    let (mw, mh) = if turned { (max.1, max.0) } else { max };
+    let k = (mw as f64 / w as f64).min(mh as f64 / h as f64).min(1.0);
+    let (sw, sh) = (((w as f64 * k) as u32).max(1), ((h as f64 * k) as u32).max(1));
+    let t = BitmapTransform::new()?;
+    t.SetScaledWidth(sw)?;
+    t.SetScaledHeight(sh)?;
+    t.SetInterpolationMode(BitmapInterpolationMode::Fant)?;
+    let px = d
+        .GetPixelDataTransformedAsync(BitmapPixelFormat::Bgra8, BitmapAlphaMode::Premultiplied, &t, ExifOrientationMode::RespectExifOrientation, ColorManagementMode::ColorManageToSRgb)?
+        .join()?
+        .DetachPixelData()?;
+    let px: Vec<u32> = px.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect();
+    let (w, h) = if turned { (sh as i32, sw as i32) } else { (sw as i32, sh as i32) };
+    if px.len() != (w * h) as usize {
+        return Err(E_FAIL.into());
+    }
+    Ok(Shot { w, h, px })
 }
 
 /// Carátula recortada en cuadrado, con las esquinas redondeadas.

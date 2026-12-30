@@ -19,7 +19,7 @@ struct Topic {
     try_it: Option<(Both, Do)>,
 }
 
-const TOPICS: [Topic; 7] = [
+const TOPICS: [Topic; 8] = [
     Topic {
         name: ["Primeros pasos", "Getting started"], hint: ["Qué es cada cosa en tu pantalla.", "What everything on your screen is."], glyph: "\u{e80f}", rgb: 0x0a84ff, try_it: None,
         rows: &[
@@ -44,13 +44,25 @@ const TOPICS: [Topic; 7] = [
     Topic {
         name: ["Barra superior y notch", "Top bar and notch"], hint: ["Música, volumen, Wi-Fi y notificaciones.", "Music, volume, Wi-Fi and notifications."], glyph: "\u{e8d6}", rgb: 0xff375f, try_it: None,
         rows: &[
-            (["Botón de la izquierda", "Button on the left"], ["Abre el menú Inicio de Windows.", "Opens the Windows Start menu."], Do::Nothing),
+            (["Botón de la izquierda", "Button on the left"], ["Abre el menú Inicio.", "Opens the Start menu."], Do::Nothing),
             (["Pulso", "Pulse"], ["Muestra las apps en segundo plano y permite cerrarlas.", "Shows the apps running in the background and lets you close them."], Do::Tab(BACK)),
-            (["Lupa", "Magnifying glass"], ["Busca apps y archivos.", "Finds apps and files."], Do::Guide(Some(3))),
+            (["Lupa", "Magnifying glass"], ["Busca apps y archivos.", "Finds apps and files."], Do::Guide(Some(4))),
             (["Wi-Fi", "Wi-Fi"], ["Muestra las redes para conectarte.", "Shows the networks you can join."], Do::Nothing),
-            (["Botón junto a la hora", "Button next to the clock"], ["Volumen y batería.", "Volume and battery."], Do::Nothing),
-            (["Fecha y hora", "Date and time"], ["Abre las notificaciones.", "Opens your notifications."], Do::Nothing),
+            (["Botón junto a la hora", "Button next to the clock"], ["Volumen, brillo y accesos rápidos.", "Volume, brightness and quick settings."], Do::Nothing),
+            (["Fecha y hora", "Date and time"], ["Abre el panel de notificaciones.", "Opens the notification panel."], Do::Guide(Some(3))),
             (["Notch", "Notch"], ["Pasa el mouse para pausar o cambiar de canción. La rueda cambia el volumen.", "Hover to pause or change the song. The mouse wheel changes the volume."], Do::Nothing),
+        ],
+    },
+    Topic {
+        name: ["Menú Inicio y panel", "Start menu and panel"], hint: ["Tus apps, tus avisos y los accesos rápidos.", "Your apps, notifications and quick settings."], glyph: "\u{e71d}", rgb: 0x64d2ff, try_it: Some((["Probar el menú", "Try the menu"], Do::Start)),
+        rows: &[
+            (["Tecla Windows", "Windows key"], ["Abre y cierra el menú. También el botón de inicio del dock.", "Opens and closes the menu. So does the Start button on the dock."], Do::Nothing),
+            (["Escribir con el menú abierto", "Type with the menu open"], ["Busca apps y archivos al momento.", "Finds apps and files right away."], Do::Nothing),
+            (["Clic derecho en una app", "Right-click an app"], ["La fija en el menú o en el dock.", "Pins it to the menu or the dock."], Do::Nothing),
+            (["Cambiar el diseño del menú", "Change the menu layout"], ["Panel, tarjetas o apps; columnas, filas e iconos.", "Panel, cards or apps; columns, rows and icons."], Do::Tab(START)),
+            (["Panel de notificaciones", "Notification panel"], ["Haz clic en la hora. Trae música, botones y calendario.", "Click the clock. It has music, buttons and a calendar."], Do::Notices),
+            (["Elegir qué lleva el panel", "Choose what the panel has"], ["Quita partes o cambia sus botones.", "Remove parts or change its buttons."], Do::Tab(PANEL)),
+            (["Cambiar el cristal", "Change the glass"], ["Desenfoque, color, refracción y brillo.", "Blur, color, refraction and shine."], Do::Tab(1)),
         ],
     },
     Topic {
@@ -68,6 +80,7 @@ const TOPICS: [Topic; 7] = [
     Topic {
         name: ["Finder", "Finder"], hint: ["Tus carpetas, con el estilo del Mac.", "Your folders, Mac style."], glyph: "\u{e8b7}", rgb: 0x32ade6, try_it: Some((["Abrir Finder", "Open Finder"], Do::Files)),
         rows: &[
+            (["Vista previa", "Preview"], ["Elige un archivo y pulsa Espacio. También sirve en el escritorio.", "Select a file and press Space. It works on the desktop too."], Do::Nothing),
             (["Botones de colores", "Colored buttons"], ["Rojo cierra, amarillo minimiza y verde agranda.", "Red closes, yellow minimizes and green enlarges."], Do::Nothing),
             (["Cambiar la vista", "Change the view"], ["Ctrl + 1 iconos, Ctrl + 2 lista, Ctrl + 3 galería.", "Ctrl + 1 icons, Ctrl + 2 list, Ctrl + 3 gallery."], Do::Nothing),
             (["Moverse", "Move around"], ["Alt + ← vuelve, Alt + → avanza y Alt + ↑ sube una carpeta.", "Alt + ← goes back, Alt + → forward and Alt + ↑ up one folder."], Do::Nothing),
@@ -92,9 +105,9 @@ const TOPICS: [Topic; 7] = [
         name: ["Ajustes y dudas", "Settings and help"], hint: ["Personalizar, actualizar, salir o desinstalar.", "Customize, update, quit or uninstall."], glyph: "\u{e713}", rgb: 0x30b158, try_it: None,
         rows: &[
             (["Cambiar colores, tamaño y zoom", "Change colors, size and zoom"], ["En Apariencia.", "In Appearance."], Do::Tab(0)),
-            (["Mover u ocultar el dock", "Move or hide the dock"], ["En Comportamiento.", "In Behavior."], Do::Tab(1)),
-            (["Quitar lo que no uses", "Turn off what you don't use"], ["En Elementos.", "In Items."], Do::Tab(2)),
-            (["Cambiar el icono de una app", "Change an app's icon"], ["En Apps fijadas.", "In Pinned Apps."], Do::Tab(3)),
+            (["Mover u ocultar el dock", "Move or hide the dock"], ["En Comportamiento.", "In Behavior."], Do::Tab(BEHAVIOR)),
+            (["Quitar lo que no uses", "Turn off what you don't use"], ["En Elementos.", "In Items."], Do::Tab(ITEMS)),
+            (["Cambiar el icono de una app", "Change an app's icon"], ["En Apps fijadas.", "In Pinned Apps."], Do::Tab(APPS)),
             (["Cerrar lo que quedó abierto de fondo", "Close what is still running"], ["En Segundo plano.", "In Background."], Do::Tab(BACK)),
             (["Tener la última versión", "Get the latest version"], ["Se actualiza solo. En Actualizaciones puedes buscar ya.", "It updates itself. In Updates you can check now."], Do::Tab(UPDATES)),
             (["Desapareció la barra de arriba", "The top bar disappeared"], ["Se quita sola en los juegos y vuelve al cerrarlos.", "It hides during games and comes back when you close them."], Do::Nothing),
@@ -152,25 +165,26 @@ impl Ui<'_> {
         }
         // El ajuste del que habla el tema, aquí mismo.
         self.y += 12.0;
-        if (1..6).contains(&n) {
+        if (1..7).contains(&n) {
             self.card(1);
         }
-        let flags: [(Both, Both, &str); 5] = [
+        let flags: [(Both, Both, &str); 6] = [
             (["Ocultar automáticamente", "Hide automatically"], ["Aparece al llevar el mouse al borde de la pantalla.", "It shows up when the mouse reaches the edge of the screen."], "auto_ocultar"),
-            (["", ""], ["", ""], ""),
+            (["", ""], ["", ""], "barra"),
+            (["", ""], ["", ""], "menu"),
             (["Buscar con Alt + Espacio", "Search with Alt + Space"], ["Apágalo si otra app usa ese atajo.", "Turn it off if another app uses that shortcut."], "atajo_buscar"),
             (["Usar Finder", "Use Finder"], ["Apagado, las carpetas se abren en el Explorador de Windows.", "When off, folders open in Windows File Explorer."], "finder"),
             (["Cambiar de app como en Mac", "Switch apps like on a Mac"], ["Apagado, queda el Alt + Tab de Windows.", "When off, you get the Windows Alt + Tab."], "cambiar_apps"),
         ];
         if let Some((label, hint, key)) = n.checked_sub(1).and_then(|n| flags.get(n)) {
-            if key.is_empty() {
-                self.top_bar();
-            } else {
-                self.flag(label[lang], hint[lang], key);
+            match *key {
+                "barra" => self.top_bar(),
+                "menu" => self.own_menu(),
+                key => self.flag(label[lang], hint[lang], key),
             }
         }
         if let Some((label, act)) = &t.try_it {
-            self.button(label[lang], SIDE + 24.0, H - 34.0, 150.0, ACCENT, act.clone());
+            self.button(label[lang], SIDE + 24.0, H - 34.0, 150.0, accent(), act.clone());
         }
         let (label, next) = TOPICS.get(n + 1).map_or((["Volver a los temas", "Back to topics"][lang].into(), None), |t| (format!("{}: {}", ["Siguiente", "Next"][lang], t.name[lang]), Some(n + 1)));
         self.button(&label, W - 24.0 - 230.0, H - 34.0, 230.0, self.fg, Do::Guide(next));
@@ -178,20 +192,20 @@ impl Ui<'_> {
 
     /// Selector de idioma de toda la app; `right` es donde termina.
     fn languages(&mut self, right: f32) {
-        self.fill(right - 72.0, 24.0, 72.0, 28.0, 7.0, self.fg, 0.1);
+        self.fill(right - 72.0, 24.0, 72.0, 28.0, 14.0, self.fg, 0.1);
         for (i, (name, v)) in [("ES", "es"), ("EN", "en")].into_iter().enumerate() {
             let x = right - 72.0 + i as f32 * 36.0;
             self.zone(x, 24.0, 36.0, 28.0, Do::Pick("idioma", v.into()));
             let on = i == lang::en() as usize;
             if on {
-                self.fill(x + 2.0, 26.0, 32.0, 24.0, 6.0, ACCENT, 1.0);
+                self.fill(x + 2.0, 26.0, 32.0, 24.0, 12.0, accent(), 1.0);
             }
             self.text(name, x + 18.0, 38.0, 0.5, 12.5, 400, if on { 0xffffff } else { self.fg });
         }
     }
 
     fn badge(&mut self, i: usize, x: f32, cy: f32) {
-        self.fill(x - 10.0, cy - 10.0, 20.0, 20.0, 10.0, ACCENT, 1.0);
+        self.fill(x - 10.0, cy - 10.0, 20.0, 20.0, 10.0, accent(), 1.0);
         self.text(&(i + 1).to_string(), x, cy, 0.5, 12.0, 600, 0xffffff);
     }
 
@@ -199,8 +213,8 @@ impl Ui<'_> {
     fn map(&mut self) {
         let (w, h) = (300.0, 170.0);
         let (x, y) = (SIDE + (W - SIDE - w) / 2.0, self.y);
-        self.fill(x, y, w, h, 10.0, ACCENT, 0.22);
-        self.fill(x + 55.0, y + 36.0, 150.0, 84.0, 6.0, self.card, 1.0);
+        self.fill(x, y, w, h, 10.0, accent(), 0.22);
+        self.fill(x + 55.0, y + 36.0, 150.0, 84.0, 6.0, self.card, self.veil.max(0.3));
         for (i, rgb) in [0xff5f57, 0xfebc2e, 0x28c840].into_iter().enumerate() {
             self.fill(x + 63.0 + i as f32 * 9.0, y + 43.0, 6.0, 6.0, 3.0, rgb, 1.0);
         }

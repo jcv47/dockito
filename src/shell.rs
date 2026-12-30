@@ -1,6 +1,6 @@
 //! Todo lo que se le pregunta o se le pide a Windows: ventanas, iconos, taskbar.
 
-use crate::{back::{Group, Proc}, config::Config, draw::{Img, Mask}, lang::{self, tr}};
+use crate::{back::{Group, Proc}, config::Config, draw::{self, Img, Mask, Photo}, lang::{self, tr}};
 use std::{cell::RefCell, ffi::c_void, fs, mem::size_of, os::windows::ffi::OsStrExt, path::{Path, PathBuf}};
 use windows::{
     Networking::Connectivity::NetworkInformation,
@@ -9,7 +9,8 @@ use windows::{
         Globalization::*,
         Graphics::{Dwm::*, Gdi::*},
         Storage::{EnhancedStorage::*, FileSystem::WIN32_FIND_DATAW, Packaging::Appx::GetApplicationUserModelId},
-        System::{Com::*, Diagnostics::ToolHelp::*, Power::*, ProcessStatus::*, RemoteDesktop::ProcessIdToSessionId, Registry::*, SystemInformation::{GetLocalTime, GetSystemTimeAsFileTime}, Threading::*},
+        Security::Authentication::Identity::{GetUserNameExW, NameDisplay},
+        System::{Com::*, Diagnostics::ToolHelp::*, Power::*, Shutdown::LockWorkStation, ProcessStatus::*, RemoteDesktop::ProcessIdToSessionId, Registry::*, SystemInformation::{GetLocalTime, GetSystemTimeAsFileTime}, Threading::*},
         UI::{Controls::Dialogs::*, Input::KeyboardAndMouse::*, Shell::{Common::COMDLG_FILTERSPEC, PropertiesSystem::*, *}, WindowsAndMessaging::*},
     },
     core::*,
@@ -323,13 +324,14 @@ pub fn config() -> Config {
     fs::read(dir().join("config.ini")).map(|b| Config::parse(&String::from_utf8_lossy(&b))).unwrap_or_default()
 }
 
-/// Pone la app en el idioma elegido, o en el de Windows.
+/// Pone la app en el idioma elegido, o en el de Windows, y con su color de acento.
 pub fn speak(cfg: &Config) {
     lang::set(match cfg.lang.as_str() {
         "es" => false,
         "en" => true,
         _ => !spanish(),
     });
+    draw::set_accent(cfg.accent);
 }
 
 /// Si Windows está en español.
@@ -337,11 +339,14 @@ fn spanish() -> bool {
     unsafe { GetUserDefaultUILanguage() & 0x3ff == 0x0a }
 }
 
+/// Marca de las teclas que pulsa Dockito, para no tomarlas por las del usuario.
+pub const OURS: usize = 0xd0c;
+
 /// Pulsa una combinación de teclas, p. ej. Win+D.
 pub fn keys(combo: &[VIRTUAL_KEY]) {
     let key = |vk: VIRTUAL_KEY, flags| INPUT {
         r#type: INPUT_KEYBOARD,
-        Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, dwFlags: flags, ..Default::default() } },
+        Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, dwFlags: flags, dwExtraInfo: OURS, ..Default::default() } },
     };
     let mut seq: Vec<INPUT> = combo.iter().map(|&k| key(k, KEYBD_EVENT_FLAGS(0))).collect();
     seq.extend(combo.iter().rev().map(|&k| key(k, KEYEVENTF_KEYUP)));
@@ -350,8 +355,13 @@ pub fn keys(combo: &[VIRTUAL_KEY]) {
 
 // ---------------------------------------------------------------- accesos directos
 
-/// Destino y argumentos de un .lnk.
+/// Destino y argumentos de un .lnk que abre un .exe.
 fn link(path: &str) -> Option<(String, String)> {
+    points_to(path).filter(|(exe, _)| exe.to_lowercase().ends_with(".exe") && Path::new(exe).exists())
+}
+
+/// Destino y argumentos de cualquier .lnk.
+pub fn points_to(path: &str) -> Option<(String, String)> {
     if !path.to_lowercase().ends_with(".lnk") {
         return None;
     }
@@ -362,8 +372,7 @@ fn link(path: &str) -> Option<(String, String)> {
         link.GetArguments(&mut args).ok()?;
         link.GetPath(&mut exe, std::ptr::null_mut::<WIN32_FIND_DATAW>(), 0).ok()?;
         let s = |b: &[u16]| String::from_utf16_lossy(b.split(|&c| c == 0).next().unwrap_or_default());
-        let exe = s(&exe);
-        (exe.to_lowercase().ends_with(".exe") && Path::new(&exe).exists()).then(|| (exe, s(&args)))
+        Some((s(&exe), s(&args)))
     }
 }
 
@@ -643,18 +652,45 @@ pub fn pick_color(owner: Option<HWND>, rgb: u32) -> Option<u32> {
     unsafe { ChooseColorW(&mut c) }.as_bool().then(|| swap(c.rgbResult.0))
 }
 
+/// Idioma de los días y los meses.
+fn place() -> PCWSTR {
+    match (lang::en(), spanish()) {
+        (true, true) => w!("en-US"),
+        (false, false) => w!("es-ES"),
+        _ => PCWSTR::null(),
+    }
+}
+
+/// Una fecha escrita con el formato de Windows que se pida, p. ej. `MMMM yyyy`.
+pub fn day((y, m, d): (i64, i64, i64), format: PCWSTR) -> String {
+    let t = SYSTEMTIME { wYear: y as u16, wMonth: m as u16, wDay: d as u16, ..Default::default() };
+    let mut b = [0u16; 60];
+    let n = unsafe { GetDateFormatEx(place(), ENUM_DATE_FORMATS_FLAGS(0), Some(&t), format, Some(&mut b), None) };
+    let s = String::from_utf16_lossy(&b[..(n - 1).max(0) as usize]);
+    // "diciembre 2026" -> "Diciembre 2026"
+    let mut c = s.chars();
+    c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+}
+
+pub fn today() -> (i64, i64, i64) {
+    let t = unsafe { GetLocalTime() };
+    (t.wYear as i64, t.wMonth as i64, t.wDay as i64)
+}
+
+/// Con qué día empieza la semana en este país, 0 = lunes.
+pub fn week_start() -> i64 {
+    let mut b = [0u16; 4];
+    let n = unsafe { GetLocaleInfoEx(PCWSTR::null(), LOCALE_IFIRSTDAYOFWEEK, Some(&mut b)) };
+    if n > 0 { (b[0] as i64 - 48).clamp(0, 6) } else { 0 }
+}
+
 /// Hora y fecha en el formato regional del usuario; el día y el mes, en el idioma de la app.
 pub fn clock() -> (String, String) {
     unsafe {
         let t = GetLocalTime();
         let (mut a, mut b) = ([0u16; 40], [0u16; 40]);
         let n = GetTimeFormatEx(PCWSTR::null(), TIME_NOSECONDS, Some(&t), None, Some(&mut a));
-        let place = match (lang::en(), spanish()) {
-            (true, true) => w!("en-US"),
-            (false, false) => w!("es-ES"),
-            _ => PCWSTR::null(),
-        };
-        let m = GetDateFormatEx(place, ENUM_DATE_FORMATS_FLAGS(0), Some(&t), w!("ddd d MMM"), Some(&mut b), None);
+        let m = GetDateFormatEx(place(), ENUM_DATE_FORMATS_FLAGS(0), Some(&t), w!("ddd d MMM"), Some(&mut b), None);
         let s = |b: &[u16], n: i32| String::from_utf16_lossy(&b[..(n - 1).max(0) as usize]);
         (s(&a, n), s(&b, m))
     }
@@ -855,6 +891,100 @@ pub fn windows_11() -> bool {
         let build = String::from_utf16_lossy(b.split(|&c| c == 0).next().unwrap_or_default());
         r == ERROR_SUCCESS && build.parse::<u32>().is_ok_and(|v| v >= 22000)
     })
+}
+
+/// Lo que se ve ahora en esa parte de la pantalla.
+pub fn photo(at: POINT, size: SIZE, k: i32) -> Option<Photo> {
+    unsafe {
+        let screen = GetDC(None);
+        let made = dib(size.cx, size.cy);
+        let shot = made.and_then(|(dc, bmp, px)| {
+            let ok = BitBlt(dc, 0, 0, size.cx, size.cy, Some(screen), at.x, at.y, SRCCOPY).is_ok() && GdiFlush().as_bool();
+            let px = std::slice::from_raw_parts(px, (size.cx * size.cy) as usize);
+            let shot = ok.then(|| Photo::new(px, size.cx, size.cy, (at.x as f32, at.y as f32), k));
+            let _ = DeleteDC(dc);
+            let _ = DeleteObject(bmp.into());
+            shot
+        });
+        ReleaseDC(None, screen);
+        shot
+    }
+}
+
+/// El fondo de escritorio, sin ventanas.
+/// ponytail: el del monitor principal; en otro se ve el borde estirado.
+pub fn wallpaper(scr: RECT, k: i32) -> Option<Photo> {
+    unsafe {
+        let (w, h) = (scr.right - scr.left, scr.bottom - scr.top);
+        let (dc, bmp, px) = dib(w, h)?;
+        let ok = PaintDesktop(dc).as_bool() && GdiFlush().as_bool();
+        let photo = ok.then(|| Photo::new(std::slice::from_raw_parts(px, (w * h) as usize), w, h, (0.0, 0.0), k));
+        let _ = DeleteDC(dc);
+        let _ = DeleteObject(bmp.into());
+        photo
+    }
+}
+
+/// Nombre del usuario y su foto, redonda.
+pub fn user(n: i32) -> (String, Option<Img>) {
+    let mut b = [0u16; 128];
+    let mut len = b.len() as u32;
+    let full = unsafe { GetUserNameExW(NameDisplay, Some(PWSTR(b.as_mut_ptr())), &mut len) };
+    let name = Some(String::from_utf16_lossy(&b[..(len as usize).min(b.len())])).filter(|s| full && !s.trim().is_empty());
+    // `SHGetUserPicturePath` no tiene nombre público: es el 261.
+    let picture = function(w!("shell32.dll"), PCSTR(std::ptr::without_provenance(261))).and_then(|f| unsafe {
+        type Get = unsafe extern "system" fn(PCWSTR, u32, *mut u16, u32) -> HRESULT;
+        let mut path = [0u16; 260];
+        std::mem::transmute::<unsafe extern "system" fn() -> isize, Get>(f)(PCWSTR::null(), 0x80000000, path.as_mut_ptr(), 260).ok().ok()?;
+        let mut s = crate::media::picture(&PCWSTR(path.as_ptr()).to_string().ok()?, (n as u32, n as u32)).ok().filter(|s| s.w == s.h)?;
+        s.round(s.w as f32 / 2.0);
+        Some(Img { n: s.w, px: s.px })
+    });
+    (name.unwrap_or_else(|| std::env::var("USERNAME").unwrap_or_default()), picture)
+}
+
+/// Últimos archivos abiertos: nombre, ruta y hace cuántos segundos.
+pub fn recent(max: usize) -> Vec<(String, String, i64)> {
+    let dir = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join(r"Microsoft\Windows\Recent");
+    let mut links: Vec<_> = fs::read_dir(dir).into_iter().flatten().flatten()
+        .filter(|f| f.path().extension().is_some_and(|e| e == "lnk"))
+        .filter_map(|f| Some((f.metadata().ok()?.modified().ok()?, f.path())))
+        .collect();
+    links.sort_by_key(|l| std::cmp::Reverse(l.0));
+    links.into_iter().take(40).filter_map(|(t, l)| {
+        let (path, _) = points_to(&l.to_string_lossy())?;
+        // En una unidad de red apagada, mirar si existe tarda medio minuto.
+        let file = !path.starts_with(r"\\") && Path::new(&path).is_file();
+        let name = Path::new(&path).file_name()?.to_string_lossy().into_owned();
+        file.then(|| (name, path, t.elapsed().map_or(0, |e| e.as_secs() as i64)))
+    }).take(max).collect()
+}
+
+/// Bloquear, suspender, reiniciar, apagar o cerrar sesión. Las apps con algo
+/// sin guardar pueden preguntar: no se fuerza nada.
+pub fn power(what: usize) {
+    match what {
+        0 => _ = unsafe { LockWorkStation() },
+        1 => _ = std::thread::spawn(|| unsafe { SetSuspendState(false, false, false) }),
+        n => open("shutdown.exe", ["/r /t 0", "/s /hybrid /t 0", "/l"][n.min(4) - 2]),
+    }
+}
+
+pub fn dark() -> bool {
+    !personalize(w!("AppsUseLightTheme"), true)
+}
+
+/// Pone Windows y sus apps en claro u oscuro.
+pub fn set_dark(on: bool) {
+    let light = !on as u32;
+    let key = w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+    for name in [w!("AppsUseLightTheme"), w!("SystemUsesLightTheme")] {
+        let _ = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, key, name, REG_DWORD.0, Some((&raw const light).cast()), 4) };
+    }
+    // En otro hilo: el aviso espera a que responda cada ventana, la del dock incluida.
+    std::thread::spawn(|| unsafe {
+        SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, WPARAM(0), LPARAM(w!("ImmersiveColorSet").as_ptr() as isize), SMTO_ABORTIFHUNG, 200, None);
+    });
 }
 
 /// La opción de accesibilidad "Efectos de animación" de Windows.

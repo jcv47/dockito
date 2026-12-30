@@ -205,6 +205,26 @@ pub fn date(days: i64) -> (i64, i64, i64) {
     (yoe + era * 400 + (m <= 2) as i64, m, doy - (153 * mp + 2) / 5 + 1)
 }
 
+/// Primer día que se dibuja en la hoja del mes `m`. `first`: con qué día
+/// empieza la semana, 0 = lunes.
+pub fn sheet(y: i64, m: i64, first: i64) -> i64 {
+    let start = days(y, m, 1);
+    // El 1 de enero de 1970 fue jueves.
+    start - (start + 3 - first).rem_euclid(7)
+}
+
+/// Hace cuánto pasó algo.
+pub fn ago(secs: i64, en: bool) -> String {
+    let (n, es, english) = match secs {
+        ..60 => return if en { "Now" } else { "Ahora" }.into(),
+        60..3600 => (secs / 60, "min", "min"),
+        3600..86400 => (secs / 3600, "h", "h"),
+        86400..172800 => return if en { "Yesterday" } else { "Ayer" }.into(),
+        _ => (secs / 86400, "días", "days"),
+    };
+    if en { format!("{n} {english} ago") } else { format!("Hace {n} {es}") }
+}
+
 /// Tamaño como se lee: "1,2 GB".
 pub fn bytes(n: u64) -> String {
     let (mut v, mut u) = (n as f64, 0);
@@ -489,5 +509,15 @@ mod tests {
         assert!(a.matches("Playa 1.JPG", 2 << 20, 0));
         assert!(!a.matches("Playa 1.JPG", 2000, 0) && !a.matches("playa.pdf", 2 << 20, 0) && !a.matches("campo.jpg", 2 << 20, 0) && !a.matches("playa", 2 << 20, 0));
         assert_eq!([bytes(0), bytes(1536), bytes(120 << 30), bytes(1023 << 20)], ["0 bytes", "1,5 KB", "120 GB", "1,0 GB"]);
+    }
+
+    #[test]
+    fn month_sheets() {
+        // Diciembre de 2026 empieza en martes; marzo de 2026, en domingo.
+        assert_eq!(date(sheet(2026, 12, 0)), (2026, 11, 30));
+        assert_eq!(date(sheet(2026, 12, 6)), (2026, 11, 29));
+        assert_eq!(date(sheet(2026, 3, 6)), (2026, 3, 1));
+        assert_eq!(date(sheet(2026, 13, 0)), (2026, 12, 28));
+        assert_eq!([30, 7200, 90000, 260000].map(|s| ago(s, false)), ["Ahora", "Hace 2 h", "Ayer", "Hace 3 días"]);
     }
 }

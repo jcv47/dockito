@@ -5,7 +5,7 @@ use super::{settings::*, *};
 use crate::media::{Cmd, Media, Song};
 use std::sync::Arc;
 
-const BAR: f32 = 28.0;
+pub const BAR: f32 = 28.0;
 /// Lienzo del notch: lo transparente deja pasar los clics.
 const AREA: (f32, f32) = (460.0, 190.0);
 const OPEN: (f32, f32) = (400.0, 172.0);
@@ -24,6 +24,8 @@ pub struct Pane {
     zones: Vec<(Rect, Do)>,
     pub mouse: (f32, f32),
     pub dirty: bool,
+    /// Para aparecer y desaparecer sin volver a dibujar.
+    pub alpha: f32,
 }
 
 pub struct Top {
@@ -71,7 +73,11 @@ impl Pane {
             let _ = unsafe { DestroyWindow(hwnd) };
             return None;
         };
-        Some(Self { hwnd, dc, bmp, px, size, zones: vec![], mouse: (-1.0, -1.0), dirty: true })
+        Some(Self { hwnd, dc, bmp, px, size, zones: vec![], mouse: (-1.0, -1.0), dirty: true, alpha: 1.0 })
+    }
+
+    pub fn zones(&self) -> &[(Rect, Do)] {
+        &self.zones
     }
 
     pub fn hit(&self) -> Option<(Rect, Do)> {
@@ -84,10 +90,14 @@ impl Pane {
         let (w, h) = (self.size.cx, rows.min(self.size.cy));
         let px = unsafe { std::slice::from_raw_parts_mut(self.px, (w * h) as usize) };
         px.fill(0);
-        let mut ui = Ui { c: Canvas { w, h, px }, s: app.dpi, texts, zones: vec![], mouse: self.mouse, cfg: &app.cfg, fg, card: 0, y: 0.0, a: 1.0 };
+        let mut ui = Ui { c: Canvas { w, h, px }, s: app.dpi, texts, zones: vec![], mouse: self.mouse, cfg: &app.cfg, fg, card: 0, veil: 0.0, y: 0.0, a: 1.0 };
         draw(&mut ui);
         self.zones = ui.zones;
-        update_layered(self.hwnd, at, SIZE { cx: w, cy: h }, self.dc);
+        self.show(at, rows);
+    }
+
+    pub fn show(&self, at: POINT, rows: i32) {
+        update_layered(self.hwnd, at, SIZE { cx: self.size.cx, cy: rows.min(self.size.cy) }, self.dc, self.alpha);
         let _ = unsafe { ShowWindow(self.hwnd, SW_SHOWNOACTIVATE) };
     }
 }
@@ -208,34 +218,40 @@ impl Ui<'_> {
             cy = 142.0;
         }
         cy += dy;
+        self.controls(mid, cy, song.playing, ready);
+        if e < 0.999 {
+            // Aún no caben: que no asomen por fuera mientras se abre.
+            let r = self.exact(x - 12.0, 0.0, w + 24.0, h);
+            self.c.crop(r);
+        }
+    }
+
+    /// Anterior, pausa y siguiente.
+    pub fn controls(&mut self, mid: f32, cy: f32, playing: bool, ready: bool) {
+        let (rgb, a) = (self.fg, self.a);
         for (dx, cmd) in [(-66.0, Cmd::Previous), (0.0, Cmd::Toggle), (66.0, Cmd::Next)] {
             let cx = mid + dx;
             if ready && self.zone(cx - 22.0, cy - 20.0, 44.0, 40.0, Do::Media(cmd)) {
-                self.fill(cx - 19.0, cy - 19.0, 38.0, 38.0, 19.0, 0xffffff, 0.16);
+                self.fill(cx - 19.0, cy - 19.0, 38.0, 38.0, 19.0, rgb, 0.16);
             }
             let round = 1.4 * self.s;
             match cmd {
-                Cmd::Toggle if song.playing => {
-                    self.fill(cx - 8.0, cy - 10.0, 6.0, 20.0, 1.8, 0xffffff, 1.0);
-                    self.fill(cx + 2.0, cy - 10.0, 6.0, 20.0, 1.8, 0xffffff, 1.0);
+                Cmd::Toggle if playing => {
+                    self.fill(cx - 8.0, cy - 10.0, 6.0, 20.0, 1.8, rgb, 1.0);
+                    self.fill(cx + 2.0, cy - 10.0, 6.0, 20.0, 1.8, rgb, 1.0);
                 }
                 Cmd::Toggle => {
                     let r = self.exact(cx - 7.5, cy - 11.0, 19.0, 22.0);
-                    self.c.triangle(r, false, round, 0xffffff, large);
+                    self.c.triangle(r, false, round, rgb, a);
                 }
                 _ => {
                     let back = cmd == Cmd::Previous;
                     for x in [cx - 12.5, cx - 0.5] {
                         let r = self.exact(x, cy - 7.5, 13.0, 15.0);
-                        self.c.triangle(r, back, round, 0xffffff, large);
+                        self.c.triangle(r, back, round, rgb, a);
                     }
                 }
             }
-        }
-        if e < 0.999 {
-            // Aún no caben: que no asomen por fuera mientras se abre.
-            let r = self.exact(x - 12.0, 0.0, w + 24.0, h);
-            self.c.crop(r);
         }
     }
 
@@ -247,7 +263,7 @@ impl Ui<'_> {
                 ui.fill(x, 3.0, w, BAR - 6.0, 6.0, ui.fg, 0.12);
             }
         };
-        hover(self, 8.0, 34.0, Do::Keys(&[VK_LWIN]));
+        hover(self, 8.0, 34.0, Do::Start);
         for (dx, dy) in [(0.0, 0.0), (6.5, 0.0), (0.0, 6.5), (6.5, 6.5)] {
             self.fill(19.0 + dx, cy - 6.0 + dy, 5.5, 5.5, 1.0, self.fg, 1.0);
         }
@@ -316,6 +332,10 @@ impl App {
         let media = Media::new(island.hwnd, WM_MEDIA, (24.0 * s).ceil() as u32 * 4);
         self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), hover: false, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, shown: None, old: None, fresh: 1.0, born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
         self.draw_top();
+    }
+
+    pub fn media(&self) -> Option<&Media> {
+        self.top.as_ref().map(|t| &t.media)
     }
 
     pub fn top_windows(&self) -> impl Iterator<Item = HWND> {
@@ -447,9 +467,9 @@ impl App {
             WM_LBUTTONUP => match p.hit() {
                 Some((_, Do::Media(cmd))) => t.media.send(cmd),
                 Some((r, Do::Seek)) => t.media.send(Cmd::Seek(((p.mouse.0 - r.x) / r.w).clamp(0.0, 1.0))),
-                Some((_, Do::Keys(k))) => shell::keys(k),
-                Some((_, Do::Notices)) => shell::notifications(),
-                Some((_, Do::Quick)) => shell::quick_settings(),
+                Some((_, Do::Start)) => self.toggle_start(true),
+                Some((_, Do::Notices)) => self.act(Act::Notices),
+                Some((_, Do::Quick)) => self.act(Act::Quick),
                 Some((_, Do::Tab(tab))) => {
                     self.open_settings();
                     self.show_tab(tab);
@@ -458,7 +478,8 @@ impl App {
                 Some((_, Do::Network)) => shell::open("ms-availablenetworks:", ""),
                 _ => {}
             },
-            _ => {} // WM_MEDIA: basta con redibujar.
+            WM_MEDIA => self.panel.iter_mut().for_each(|p| p.pane.dirty = true),
+            _ => {}
         }
     }
 }
