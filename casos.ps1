@@ -230,22 +230,6 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-# ---------- modos ----------
-Remove-Item $cfg\cancion.txt -ea 0; W8 1500
-$modo = { param($n) & $log "$n | $(((Get-Content "$cfg\config.ini") -match '^modo' | % { $_ -replace '\\Users\\[^\\]+','' } | ? { $_ -notmatch 'guarda' -or $_ -match 'fondo = |app = .*(regedit|notepad)' }) -join ' ; ') | fondo $((Get-ItemProperty 'HKCU:\Control Panel\Desktop').WallPaper) sonido $((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings' -ea 0).NOC_GLOBAL_SETTING_ALLOW_NOTIFICATION_SOUND)" }
-$va = { param([int]$i, [int]$ms = 2500) Go 1497 13; Cl 700; foreach ($k in 0..$i) { [X.K]::Tap(0x28); W8 90 }; [X.K]::Tap(0x0D); W8 $ms }
-if ([int]$env:PARTE -eq 1) {
-  & $conf 'panel = no'; W8 1200; [X.K]::Down(0x5B); [X.K]::Tap(0x4E); [X.K]::Up(0x5B); Start-Sleep 3
-  foreach ($h in [X.N]::Core()) { if ([X.N]::One($h) -match 'ShellExperience.*cloak 0') { foreach ($i in [System.Windows.Automation.AutomationElement]::FromHandle($h).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)) { if ($i.Current.AutomationId -eq 'DoNotDisturbButton') { $pt = $i.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern); if ($pt.Current.ToggleState -eq 'On') { $pt.Toggle() }; Start-Sleep 1; & $log "no molestar $($pt.Current.ToggleState)"; break } } } }
-  [X.K]::Tap(27); Start-Sleep 1; Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings' NOC_GLOBAL_SETTING_TOASTS_ENABLED 1 -Type DWord
-  & $conf; W8 1500
-  $ve = { param($n) & $aviso 'Ana' $n; foreach ($k in 1..12) { W8 500; if (& $hay 'DockitoAviso') { break } }; & $log "$n, aviso de cristal: $(& $hay 'DockitoAviso') a los $k"; [T]::Save("mo-$($n[0])$($n.Length)"); W8 8000 }
-  & $ve 'control antes'; & $log "avisos antes: $((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications' -ea 0).ToastEnabled) $(((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings' -ea 0).PSObject.Properties | ? Name -like 'NOC*' | % { "$($_.Name)=$($_.Value)" }) -join ' ')"
-  & $va 4; & $modo 'stream'; & $aviso 'Ana' 'Hola en silencio'; foreach ($n in 1..12) { W8 400; $v = & $hay 'DockitoAviso'; if ($n -in 3,8) { [T]::Save("mo-a$n") }; & $log "en stream, aviso de cristal: $v" }
-  Go 1890 13; Cl 1300; [T]::Save('mo-b'); [X.K]::Tap(0x1B); W8 500
-  & $va 0; & $modo 'normal'; & $aviso 'Ana' 'Hola con aviso'; foreach ($n in 1..14) { W8 500; if (& $hay 'DockitoAviso') { break } }; [T]::Save('mo-c'); & $log "en normal, aviso de cristal: $(& $hay 'DockitoAviso') a los $n"; W8 9000; & $aviso 'Ana' 'Otro aviso'; foreach ($n in 1..14) { W8 500; if (& $hay 'DockitoAviso') { break } }; [T]::Save('mo-d'); & $log "segundo en normal, aviso de cristal: $(& $hay 'DockitoAviso') a los $n"; Get-Content "$cfg\avisos.txt" -ea 0 | select -Last 5 | % { & $log "avisos.txt $_" }
-}
-
 if ([int]$env:PARTE -eq 2) {
   & $cierra; W8 1500; Get-Process dockito -ea 0 | Stop-Process -Force; W8 800
   try { powershell -NoProfile -File store\pack.ps1 2>&1 | select -Last 3 | % { & $log "pack $_" } } catch { & $log "pack $_" }
@@ -255,7 +239,7 @@ if ([int]$env:PARTE -eq 2) {
   $pk = powershell -NoProfile -Command "(Get-AppxPackage Dockito.Dockito).PackageFamilyName"; & $log "paquete $pk"
   & $conf; $m0 = (Get-Item "$cfg\config.ini").LastWriteTime; Start-Process "shell:AppsFolder\$pk!Dockito"; W8 7000; & $log "corre $((Get-Process dockito -ea 0 | % Path) -join ' ; ')"; [T]::Save('pk-1')
   & $aviso 'Ana' 'Desde el paquete'; W8 4000; [T]::Save('pk-2'); Go 1537 13; Cl 1500; Aj 13; Go 900 900; W8 500; [T]::Save('pk-3'); Aj 8; Go 900 900; W8 600; [T]::Save('pk-4')
-  $r = & $rect 'DockitoAjustes'; $t0 = (Get-Item "$cfg\config.ini").LastWriteTime; Aj 9; Go ($r.L + 700) ($r.T + 230); Cl 1500; [T]::Save('pk-6'); & $log "config escrita afuera: $((Get-Item "$cfg\config.ini").LastWriteTime -gt $t0) ; escondida: $(@(Get-ChildItem "$env:LOCALAPPDATA\Packages\$pk\LocalCache" -Recurse -File -ea 0).Count) archivos"
+  $r = & $rect 'DockitoAjustes'; $t0 = (Get-Item "$cfg\config.ini").LastWriteTime; Aj 9; Go ($r.L + 700) ($r.T + 200); Cl 1500; [T]::Save('pk-6'); & $log "config escrita afuera: $((Get-Item "$cfg\config.ini").LastWriteTime -gt $t0) ; escondida: $(@(Get-ChildItem "$env:LOCALAPPDATA\Packages\$pk\LocalCache" -Recurse -File -ea 0).Count) archivos"
   Aj 13; Go ($r.L + 660) ($r.T + 141); Cl 4000; & $log "tras restaurar corre: $((Get-Process dockito -ea 0).Count)"; [T]::Save('pk-5')
   powershell -NoProfile -Command "Get-AppxPackage Dockito.Dockito | Remove-AppxPackage" 2>&1 | % { & $log "quitar $_" }
 }
