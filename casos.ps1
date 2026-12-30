@@ -50,7 +50,11 @@ $shot = { param($n) [T]::Move(5, 500); Start-Sleep -Milliseconds 350; [T]::Save(
 $mem = { param($n) $p.Refresh(); & $log "$n : vivo $(-not $p.HasExited), privada $([int]($p.PrivateMemorySize64/1MB)) MB, $([X.K]::Fg())" }
 $cierra = { [void][T]::PostMessage((& $win), 0x10, $z, $z); Start-Sleep -Milliseconds 600 }
 1..36 | % { "x" > "$([Environment]::GetFolderPath('Desktop'))\doc$('{0:d2}' -f $_).txt" }; Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.19.0'
+$hd = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel'; New-Item $hd -Force | Out-Null
+foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c5-5595fe6b30ee}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}') { Set-ItemProperty $hd $g 0 -Type DWord }
+mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
+Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
+Add-Content "$cfg\config.ini" 'novedades = 0.20.0'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
 
@@ -114,7 +118,7 @@ public class Esc {
 '@
 $ref = { ./target/release/examples/iconos.exe ref $env:TEMP\ref.txt | Out-Null }
 $mv = { param($n, $c, $f) [void](./target/release/examples/iconos.exe mover $n $c $f) }
-$cf = { param($t) Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`ntema = oscuro`nnovedades = 0.19.0`n$t" -Encoding utf8 }
+$cf = { param($t) Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`ntema = oscuro`nnovedades = 0.20.0`n$t" -Encoding utf8 }
 $res = { param($w, $h) Set-DisplayResolution -Width $w -Height $h -Force }
 
 Add-Type @'
@@ -163,22 +167,38 @@ $copia = { $o = @(); foreach ($c in $claves) { foreach ($i in @(Get-Item $c -ea 
 $dif = { param($n, $a) $x = @(Compare-Object $a (& $copia)); & $log "$n | $($x.Count) valores distintos"; $x | select -First 6 | % { & $log "     $($_.SideIndicator) $($_.InputObject)" } }
 $bloq = { try { [void][Windows.System.UserProfile.LockScreen,Windows.System.UserProfile,ContentType=WindowsRuntime]; "$([Windows.System.UserProfile.LockScreen]::OriginalImageFile)" } catch { "error $_" } }
 mkdir salida -Force | Out-Null
-& $fuera; $antes = & $copia; $lb = powershell -NoProfile -Command $bloq; & $log "bloqueo antes $lb"; & $raton 'p-0'
-& $cf ''; & $abre $nuevo; & $dif 'recien abierto' $antes; & $dcpu 'reposo'
-Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a,uint b,IntPtr c,uint d);' -Name P2 -Namespace X
-$tam = { param($n) & $log "$n | base $((Get-ItemProperty 'HKCU:\Control Panel\Cursors').CursorBaseSize) $(powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms; [Windows.Forms.SystemInformation]::CursorSize")"; & $raton $n }
-& $cf "punteros = blanco`npunteros_tamano = 64"; Start-Sleep 4; & $tam 'p-blanco64'
-& $cf "punteros = negro`npunteros_tamano = 96`nacento = #ffd60a`nacento_windows = si"; Start-Sleep 4; & $tam 'p-negro96'
-$np = Start-Process notepad -PassThru; Start-Sleep 3; [X.V]::ShowWindow($np.MainWindowHandle, 9) | Out-Null; & $k 'hola{HOME}+{END}' 500; $r = New-Object T+R; [void][T]::GetWindowRect($np.MainWindowHandle, [ref]$r); [T]::Move($r.L + 300, $r.T + 200); Start-Sleep 1; & $log "sobre el bloc: $([Raton]::Ver())"; [T]::Save('v-amarillo'); Stop-Process -Id $np.Id -Force
-& $log ("resaltado {0:x6} texto {1:x6}" -f [Raton]::GetSysColor(13), [Raton]::GetSysColor(14))
-& $cf "punteros_tamano = 48"; Start-Sleep 4; & $tam 'p-windows48'
-$dwm = { $q = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\DWM'; '{0:x8} {1:x8} menu {2:x8}' -f $q.ColorizationColor, $q.AccentColor, (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent' -ea 0).AccentColorMenu }
-$linea = { param($n, $s) $u = ''; $w = [Diagnostics.Stopwatch]::StartNew(); while ($w.Elapsed.TotalSeconds -lt $s) { $v = & $dwm; if ($v -ne $u) { & $log "   $n $([int]$w.ElapsedMilliseconds) ms $v"; $u = $v }; Start-Sleep -m 100 } }
-foreach ($i in 1..3) { & $cf "acento = #ffd60a`nacento_windows = si`nbordes_windows = si"; & $linea "pone $i" 3; & $cf "acento = #30b158`nacento_windows = si"; & $linea "cambia $i" 3; & $cf ''; & $linea "quita $i" 11; & $dif "vuelta $i" $antes }
-& $cf "punteros = negro`npunteros_tamano = 96"; Start-Sleep 4; & $fuera; [void][X.P2]::SystemParametersInfo(0x57, 0, [IntPtr]::Zero, 0); & $tam 'p-reinicio'; & $abre $nuevo; & $tam 'p-reabierto'
-# cerrar y volver a abrir no pierde el original
-& $fuera; & $abre $nuevo; & $cf ''; Start-Sleep 7; & $raton 'p-vuelta'; & $dif 'todo apagado' $antes; & $log "bloqueo al volver $(powershell -NoProfile -Command $bloq)"; & $log "guardado: $((Get-Content "$cfg\windows-original.txt" -Raw -ea 0).Length) letras"
-Add-Content "$cfg\config.ini" 'novedades = 0.19.0'; Start-Sleep 5; [T]::Save('s-4'); & $ico 'despues'
+$ic = { $o = @(); foreach ($c in 'HKCU:\Software\Classes\Directory','HKCU:\Software\Classes\Folder','HKCU:\Software\Classes\CLSID','HKCU:\Software\Classes\Applications','HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID') { foreach ($i in @(Get-Item $c -ea 0) + @(Get-ChildItem $c -Recurse -ea 0)) { if ($i) { $o += "$($i.Name)"; foreach ($v in $i.GetValueNames()) { $o += "$($i.Name)|$v|$($i.GetValueKind($v))|$($i.GetValue($v, '', 'DoNotExpandEnvironmentNames'))" } } } }; foreach ($f in 'Desktop','Documents','Downloads','Pictures','Music','Videos') { $q = Get-Item "$env:USERPROFILE\$f\desktop.ini" -Force -ea 0; $o += "$f $($q.Attributes) $(if ($q) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($q.FullName)) })" }; $o | sort }
+$di = { param($n, $a) $x = @(Compare-Object $a (& $ic)); & $log "$n | $($x.Count) diferencias"; $x | select -First 8 | % { $m = "$($_.InputObject)"; & $log "     $($_.SideIndicator) $($m.Substring(0, [Math]::Min(170, $m.Length)))" } }
+$ex = { param($n, $q) Start-Process explorer.exe $q; Start-Sleep 4; $h = [T]::FindWindow('CabinetWClass', $null_); [X.V]::ShowWindow($h, 9) | Out-Null; [void][T]::Move(1800, 900); Start-Sleep -m 400; [T]::Save($n); [void][T]::PostMessage($h, 0x10, $z, $z); Start-Sleep 1 }
+$base = 'finder = no'
+& $fuera; $antes = & $ic; $antes | select -First 12 | % { $m = "$_"; & $log "hay $($m.Substring(0, [Math]::Min(120, $m.Length)))" }
+& $cf $base; & $abre $nuevo; & $di 'recien abierto' $antes; & $ico 'antes'; & $dcpu 'reposo'
+& $ex 'c-0-casa' $env:USERPROFILE; & $ex 'c-0-pc' '::{20D04FE0-3AEA-1069-A2D8-08002B30309D}'
+$j = 0; foreach ($t in 'iconos_windows = azul', "iconos_windows = acento`nacento = #ff5e9c", 'iconos_windows = oscuro') { $j++; & $cf "$base`n$t"; Start-Sleep 7; & $shot "c-$j-esc"; & $ico "iconos $j"; & $ex "c-$j-casa" $env:USERPROFILE; if ($j -lt 3) { & $ex "c-$j-pc" '::{20D04FE0-3AEA-1069-A2D8-08002B30309D}' }; & $log "archivos $((Get-ChildItem "$cfg\iconos" -Recurse -File -ea 0).Count), $([int]((Get-ChildItem "$cfg\iconos" -Recurse -File -ea 0 | measure Length -Sum).Sum/1KB)) KB" }
+& $cf "iconos_windows = azul`nfinder = si"; Start-Sleep 7; Start-Process $nuevo "--finder `"$env:USERPROFILE`""; Start-Sleep 4; [T]::Save('c-finder'); Get-CimInstance Win32_Process -Filter "name='dockito.exe'" | ? { $_.CommandLine -match 'finder' } | % { Stop-Process -Id $_.ProcessId -Force }
+& $fuera; & $abre $nuevo; & $cf $base; Start-Sleep 7; & $di 'iconos apagados' $antes; & $shot 'c-9-esc'; & $ico 'iconos apagados'; & $ex 'c-9-casa' $env:USERPROFILE
+# ajustes, en los dos idiomas
+foreach ($l in 'es','en') { & $cf "$base`nidioma = $l"; Start-Sleep 3; Start-Process $nuevo '--inicio'; Start-Sleep 3; & $tab 8; [T]::Save("a-$l-com"); & $cierra; Start-Process 'ms-settings:' -ea 0; & $wini; Start-Sleep 1; [T]::Save("a-$l-pc"); & $cierra }
+# deslizar
+& $cf $base; Start-Sleep 3
+$n1 = Start-Process notepad -PassThru; Start-Sleep 2; $n2 = Start-Process powershell -ArgumentList '-NoProfile','-NoExit','-Command',"`$host.UI.RawUI.BackgroundColor='DarkMagenta'; cls; 'dos'; Get-Process | select -First 30" -PassThru; Start-Sleep 4; $n1.Refresh(); $n2.Refresh()
+[X.V]::ShowWindow($n1.MainWindowHandle, 3) | Out-Null; [X.V]::ShowWindow($n2.MainWindowHandle, 3) | Out-Null; Start-Sleep 2; & $log "delante $([X.K]::Fg()) | $([X.K]::Wins())"
+$alt = { param($veces = 1, $ms = 1500, $aguanta = 0) [X.K]::Down(0x12); 1..$veces | % { [X.K]::Tap(9) }; Start-Sleep -m $aguanta; [X.K]::Up(0x12); Start-Sleep -m $ms }
+$cu = { param($n) $q = Get-Content "$cfg\cuadros.txt" -ea 0; $m = @($q | % { [int]($_ -split ' ')[0] } | ? { $_ -ge 0 }); $mx = 0; for ($i = 1; $i -lt $m.Count; $i++) { if ($m[$i] -gt $m[$i-1]) { $mx = [Math]::Max($mx, $m[$i] - $m[$i-1]) } }; & $log "$n | delante $([X.K]::Fg()) | cuadros $($m.Count) salto mayor $mx ms, ultimo $($q | select -Last 1)"; Remove-Item "$cfg\cuadros.txt" -ea 0 }
+Set-Content "$cfg\desliza.txt" 'tiempos'
+& $alt; & $cu 'rapido 1'; & $alt; & $cu 'rapido 2'; & $alt 1 1500 600; & $cu 'con la fila'; & $alt 1 60; & $alt 1 1500; & $cu 'dos seguidos'
+[X.V]::ShowWindow($n1.MainWindowHandle, 6) | Out-Null; Start-Sleep 1; & $alt; & $cu 'desde minimizada'; & $pila 'ventanas'
+Set-Content "$cfg\desliza.txt" 'fotos'; Remove-Item "$cfg\cuadro-*.bmp" -ea 0; & $alt 1 6000; $w0 = @(Get-ChildItem "$cfg\cuadro-*.bmp"); & $cu 'con fotos'; $w0 | % { $im = [Drawing.Image]::FromFile($_.FullName); $im.Save((Join-Path $PWD "salida\$($_.BaseName).png")); $im.Dispose() }; & $shot 'z-final'
+Remove-Item "$cfg\desliza.txt"; & $cf "$base`ndeslizar_apps = no"; Start-Sleep 3; Set-Content "$cfg\desliza.txt" 'tiempos'; & $alt; & $cu 'apagado'; & $dcpu 'despues de deslizar'
+Stop-Process -Id $n1.Id,$n2.Id -Force -ea 0; Remove-Item "$cfg\desliza.txt"; & $ico 'tras deslizar'
+# reloj de cristal
+$fotos = Get-ChildItem C:\Windows\Web\Wallpaper -Recurse -Include *.jpg; $foto = @($fotos | sort Length -Descending)[0].FullName; $vert = (Resolve-Path muestras/vertical.jpg).Path; $flor = @($fotos | ? { $_.Name -match 'img1[0-9]?\.jpg$|img2\.jpg|img4\.jpg' })
+$pon = { param($f, $e = '') [void][X.W]::SystemParametersInfo(20,0,$f,3); & $cf "fondo = $f`nescritorio_widgets = profundidad 680 100$e" }
+$q = 1; foreach ($f in @($vert, $foto) + @($flor | select -First 2 | % FullName)) { & $pon $f; Start-Sleep 5; & $shot "d-$q"; $q++ }
+& $dcpu 'reloj de cristal' 5; & $pon $vert "`nescritorio_color = fondo"; Start-Sleep 5; & $shot 'd-tinte'
+# boletin
+& $cf "$base"; Start-Sleep 1; (Get-Content "$cfg\config.ini") -replace '0.21.0','0.20.0' | Set-Content "$cfg\config.ini" -Encoding utf8; & $fuera; & $cf $base; & $abre $nuevo; Start-Sleep 3; [T]::Save('b-1')
+& $di 'al final' $antes; & $ico 'despues'
 Copy-Item salida\*.png out -ea 0
 Get-Process dockito -ea 0 | % { & $log "   dockito $([int]($_.PrivateMemorySize64/1MB)) MB" }
 Get-Content "$cfg\error.txt" -ea 0 | % { & $log "ERROR $_" }
