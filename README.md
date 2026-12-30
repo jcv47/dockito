@@ -29,6 +29,11 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Iconos**: normales, oscuros, transparentes o teñidos con el acento o el fondo.
 - **Fondo de pantalla**: colores propios, los de Windows o tus fotos, con desenfoque, brillo,
   color y tinte, y cambio automático. La foto original no se toca.
+- **Fondos en movimiento**: doce escenas que dibuja la tarjeta gráfica, o un video propio
+  (MP4 y los que Windows sepa leer). Corren en su propio proceso: se detienen detrás de una
+  ventana maximizada o con batería, y en los juegos se cierran del todo.
+- **Orden del escritorio**: cada icono vuelve a su lugar después de un juego, un cambio de
+  resolución o una actualización. También se puede guardar y restaurar a mano.
 - **Wi-Fi**: las redes, la contraseña y la conexión, en una tarjeta de cristal.
 - **Menús** de clic derecho de cristal, en el dock, el menú Inicio y Finder.
 - **Liquid glass**: desenfoque, color, refracción, brillo, esquinas y color de acento se

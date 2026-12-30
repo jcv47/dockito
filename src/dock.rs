@@ -162,8 +162,9 @@ struct App {
     hide: f32,
     left_at: Instant,
     fullscreen: bool,
-    /// Lo que dice Windows sobre pantalla completa; no se entera de todos los juegos.
-    told_full: bool,
+    /// Lo que dice Windows sobre pantalla completa; no se entera de todos los juegos,
+    /// ni avisa siempre cuando se acaba: vale mientras siga la ventana de la que habló.
+    told_full: Option<HWND>,
     /// Juego abierto: sin barra superior hasta que se cierre o se minimice.
     game: Option<HWND>,
     /// Ventana en la que se busca un juego, y cuántas veces se miró.
@@ -851,7 +852,7 @@ impl App {
                 }
             }
             Ev::Fullscreen(on) => {
-                self.told_full = on;
+                self.told_full = on.then(|| unsafe { GetForegroundWindow() });
                 self.check_full();
             }
             Ev::Theme => {
@@ -927,7 +928,9 @@ impl App {
             self.apply_top();
             self.keep_live();
         }
-        let on = self.told_full || shell::covers(fg, Self::screen());
+        let desk = shell::class_is(fg, w!("Progman")) || shell::class_is(fg, w!("WorkerW"));
+        self.told_full.take_if(|h| desk || gone(*h));
+        let on = self.told_full.is_some() || shell::covers(fg, Self::screen());
         if on != self.fullscreen {
             self.fullscreen = on;
             self.dirty = true;
@@ -1479,7 +1482,7 @@ pub fn run() {
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
             dpi: 1.0, icon: 48.0, pad: 8.0, room: 0.0, win: App::screen(), pos: POINT::default(), size: SIZE::default(), surface: None,
-            mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, fullscreen: false, told_full: false, game: None, probe: (HWND::default(), 0), bounce: vec![],
+            mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, fullscreen: false, told_full: None, game: None, probe: (HWND::default(), 0), bounce: vec![],
             live: Default::default(), press: None, dragging: false, dirty: true, light: false, settings: None, sliding: None, docked: None,
         };
         // Quien lo estrena empieza por el manual.

@@ -10,7 +10,7 @@ use windows::{
         Graphics::{Dwm::*, Gdi::*},
         Storage::{EnhancedStorage::*, FileSystem::WIN32_FIND_DATAW, Packaging::Appx::GetApplicationUserModelId},
         Security::Authentication::Identity::{GetUserNameExW, NameDisplay},
-        System::{Com::*, Diagnostics::ToolHelp::*, Power::*, Shutdown::LockWorkStation, ProcessStatus::*, RemoteDesktop::ProcessIdToSessionId, Time::SystemTimeToTzSpecificLocalTime, LibraryLoader::GetModuleHandleW, Registry::*, SystemInformation::{GetLocalTime, GetSystemTimeAsFileTime}, Threading::*},
+        System::{Com::*, DataExchange::*, Memory::*, Diagnostics::ToolHelp::*, Power::*, Shutdown::LockWorkStation, ProcessStatus::*, RemoteDesktop::ProcessIdToSessionId, Time::SystemTimeToTzSpecificLocalTime, LibraryLoader::GetModuleHandleW, Registry::*, SystemInformation::{GetLocalTime, GetSystemTimeAsFileTime}, Threading::*},
         UI::{Controls::Dialogs::*, Input::KeyboardAndMouse::*, Shell::{Common::COMDLG_FILTERSPEC, PropertiesSystem::*, *}, WindowsAndMessaging::*},
     },
     core::*,
@@ -254,6 +254,25 @@ pub fn title(h: HWND) -> String {
     let mut buf = [0u16; 80];
     let n = unsafe { GetWindowTextW(h, &mut buf) };
     String::from_utf16_lossy(&buf[..n as usize])
+}
+
+/// El texto del portapapeles.
+pub fn pasted(owner: HWND) -> String {
+    unsafe {
+        if OpenClipboard(Some(owner)).is_err() {
+            return String::new();
+        }
+        // 13 = CF_UNICODETEXT.
+        let text = GetClipboardData(13).ok().and_then(|h| {
+            let g = HGLOBAL(h.0);
+            let p = GlobalLock(g).cast::<u16>();
+            let t = (!p.is_null()).then(|| PCWSTR(p).to_string().unwrap_or_default());
+            let _ = GlobalUnlock(g);
+            t
+        });
+        let _ = CloseClipboard();
+        text.unwrap_or_default()
+    }
 }
 
 pub fn focus(h: HWND) {
