@@ -111,6 +111,14 @@ impl Quick {
     }
 }
 
+static RAD: Mutex<[Option<bool>; 2]> = Mutex::new([Some(true), Some(false)]);
+static LIT: Mutex<Option<f32>> = Mutex::new(Some(0.7));
+static NOW: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static VOL: Mutex<(f32, bool)> = Mutex::new((0.4, false));
+fn dir() -> std::path::PathBuf { std::path::PathBuf::from(std::env::var("APPDATA").unwrap()).join("Dockito") }
+fn note(t: String) { use std::io::Write; if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir().join("depura.txt")) { let _ = writeln!(f, "{t}"); } }
+fn fake() -> Option<usize> { std::fs::read_to_string(dir().join("simula.txt")).ok()?.trim().parse().ok() }
+
 fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: Option<i32>, tell: impl Fn()) {
     let devices: Option<IMMDeviceEnumerator> = unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }.ok();
     // El brillo solo se puede cambiar en la pantalla de un portátil.
@@ -130,11 +138,15 @@ fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: Option<i32>, tell: impl Fn())
         // Cada vez: la salida pudo cambiar, o desconectarse.
         let sound = devices.as_ref().and_then(|d| sound(d).ok());
         let outputs = devices.as_ref().and_then(|d| outputs(d).ok()).unwrap_or_default();
+        let real = outputs.len();
+        let outputs = match fake() { None => outputs, Some(n) => (0..n).map(|i| Output { id: format!("{i}"), name: ["Altavoces (Realtek(R) Audio)", "Audífonos (AirPods Pro de prueba, nombre muy largo)", "LG ULTRAGEAR (NVIDIA High Definition Audio)", "Headset (USB)"][i % 4].into(), glyph: ["\u{e7f5}", "\u{e7f6}", "\u{e7f4}", "\u{e95b}"][i % 4], on: i == NOW.load(std::sync::atomic::Ordering::Relaxed) }).collect() };
+        let _ = real;
         let volume = sound.as_ref().and_then(|s| unsafe { Some((s.GetMasterVolumeLevelScalar().ok()?, s.GetMute().ok()?.as_bool())) });
         let lit = screen.as_ref().and_then(|_| wmi("WmiMonitorBrightness")).and_then(|o| unsafe { call(&o, w!("CurrentBrightness"), vec![]) }.ok()).and_then(|v| i32::try_from(&v).ok());
         let on = [0, 1].map(|i| radios[i].as_ref().and_then(|r| Some(r.State().ok()? == RadioState::On)));
         let network = NetworkInformation::GetInternetConnectionProfile().and_then(|p| p.ProfileName()).unwrap_or_default().to_string();
         let volume = if fake().is_some_and(|n| n > 0) { Some(*VOL.lock().unwrap()) } else { volume };
+        let (on, lit, network) = if fake().is_some_and(|n| n > 0) { (*RAD.lock().unwrap(), LIT.lock().unwrap().map(|v| (v * 100.0) as i32), "Casa 5G".to_string()) } else { (on, lit, network) };
         if let Ok(mut s) = out.lock() {
             (s.volume, s.radios, s.network, s.outputs) = (volume, on, network, Some(outputs));
             s.light = lit.map(|v| v as f32 / 100.0);
@@ -171,6 +183,8 @@ fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: Option<i32>, tell: impl Fn())
 fn obey(c: &Cmd, a: Option<&IAudioEndpointVolume>, b: Option<&IDispatch>, d: &[Option<Radio>; 2], e: Option<&Listener>) {
     match c {
         Cmd::Volume(v) => *VOL.lock().unwrap() = (*v, false),
+        Cmd::Radio(i, on) => { RAD.lock().unwrap()[*i] = Some(*on); note(format!("radio {i} {on}")); }
+        Cmd::Light(v) => *LIT.lock().unwrap() = Some(*v),
         Cmd::Mute(m) => VOL.lock().unwrap().1 = *m,
         Cmd::Output(id) => { NOW.store(id.parse().unwrap_or(0), std::sync::atomic::Ordering::Relaxed); note(format!("salida {id}: Windows responde {:?}", sound_through(id))); }
         _ => {}
