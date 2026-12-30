@@ -85,7 +85,7 @@ pub fn degrees(c: f32, unit: &str) -> String {
 }
 
 /// Letras y símbolos que no pueden ir tal cual en una dirección.
-fn encode(t: &str) -> String {
+pub fn encode(t: &str) -> String {
     t.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 

@@ -117,7 +117,7 @@ const TOPICS: [Topic; 10] = [
             (["Clic en un widget", "Click a widget"], ["Abre su tarjeta. Clic derecho para quitarlo.", "Opens its card. Right-click to remove it."], Do::Nothing),
             (["Añadir un evento", "Add an event"], ["En el calendario, escribe “10:30 Dentista” o “Gym 7 pm cada semana”.", "In the calendar, type “10:30 Dentist” or “Gym 7 pm every week”."], Do::Nothing),
             (["Cambiar o borrar uno tuyo", "Change or delete yours"], ["Clic en él para cambiarlo. Pasa el mouse para ver la papelera.", "Click it to change it. Hover over it to see the bin."], Do::Nothing),
-            (["Ver Google, Outlook o iCloud", "See Google, Outlook or iCloud"], ["Pega su enlace iCal en Calendarios. Aquí solo se leen.", "Paste its iCal link in Calendars. They are read-only here."], Do::Nothing),
+            (["Ver Google, Outlook o iCloud", "See Google, Outlook or iCloud"], ["En Calendarios, conecta Google o pega un enlace iCal. Solo se leen.", "In Calendars, connect Google or paste an iCal link. Read-only."], Do::Nothing),
             (["Avisos", "Reminders"], ["Minutos antes, y con el botón Unirse si es una videollamada.", "Minutes before, with a Join button if it is a video call."], Do::Tab(GADGETS)),
         ],
     },

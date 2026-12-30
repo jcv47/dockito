@@ -12,6 +12,7 @@ mod panel;
 pub mod pop;
 mod calendar;
 mod gadget;
+mod google;
 pub mod wall;
 mod bulletin;
 mod toast;
