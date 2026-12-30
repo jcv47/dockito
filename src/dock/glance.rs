@@ -13,7 +13,8 @@ const PAD: f32 = 8.0;
 const GAP: f32 = 10.0;
 const WAIT: Duration = Duration::from_millis(400);
 const GRACE: Duration = Duration::from_millis(300);
-const ROUND: f32 = 8.0;
+/// Windows pinta las miniaturas con esquinas rectas, sin dejar recortarlas: el borde las sigue.
+const ROUND: f32 = 1.5;
 
 pub struct Glance {
     pub pane: Pane,
@@ -111,8 +112,6 @@ impl App {
         unsafe {
             let _ = DwmExtendFrameIntoClientArea(stand, &MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 });
             let _ = SetLayeredWindowAttributes(stand, COLORREF(0), 255, LWA_ALPHA);
-            // Las esquinas redondas: fuera de estos recortes no se dibuja nada.
-            let all = CreateRectRgn(0, 0, 0, 0);
             for (n, &h) in wins.iter().enumerate() {
                 let cell = Rect { x: l + PAD + (n % cols) as f32 * cw, y: AIR + PAD + (n / cols) as f32 * ch, w: cw, h: ch };
                 let t = DwmRegisterThumbnail(stand, h).unwrap_or(0);
@@ -122,16 +121,11 @@ impl App {
                 let (vw, vh) = (fw * k, fh * k);
                 let view = Rect { x: cell.x + (cw - vw) / 2.0, y: cell.y + HEAD + (th - vh) / 2.0, w: vw, h: vh };
                 let r = RECT { left: (view.x * d).round() as i32, top: (view.y * d).round() as i32, right: ((view.x + vw) * d).round() as i32, bottom: ((view.y + vh) * d).round() as i32 };
-                let round = (2.0 * ROUND * d) as i32;
-                let one = CreateRoundRectRgn(r.left, r.top, r.right + 1, r.bottom + 1, round, round);
-                CombineRgn(Some(all), Some(all), Some(one), RGN_OR);
-                let _ = DeleteObject(one.into());
                 let props = DWM_THUMBNAIL_PROPERTIES { dwFlags: DWM_TNP_RECTDESTINATION | DWM_TNP_SOURCECLIENTAREAONLY | DWM_TNP_VISIBLE | DWM_TNP_OPACITY, rcDestination: r, fVisible: true.into(), ..Default::default() };
                 let _ = DwmUpdateThumbnailProperties(t, &props);
                 g.thumbs.push((h, t));
                 g.cells.push((cell, view));
             }
-            SetWindowRgn(stand, Some(all), false);
         }
         self.glance = Some(g);
     }
@@ -211,10 +205,23 @@ impl App {
         let blur = self.cfg.glass[0] * d;
         let Glance { pane, thumbs, icon, liquid, texts, at, card, cells, shown, .. } = &mut g;
         let c = Rect { x: (card.x * d).round(), y: (card.y * d).round(), w: (card.w * d).round(), h: (card.h * d).round() };
-        let (front, bg) = (self.active, ink(self.background()));
+        let (front, edge, bg) = (self.active, self.cfg.edge, ink(self.background()));
         let at = POINT { y: at.y + rise(*shown, d), ..*at };
         pane.paint(&self.cfg, d, texts, bg, at, i32::MAX, |ui| {
             liquid.draw(&mut ui.c, at, vec![c], blur, lens);
+            // Del lado del dock no cabe la sombra entera: que se apague, sin un corte.
+            let (w, h) = (ui.c.w, ui.c.h);
+            for y in 0..h {
+                for x in 0..w {
+                    let out = [c.x - x as f32, x as f32 + 1.0 - c.x - c.w, y as f32 + 1.0 - c.y - c.h].into_iter().fold(0.0, f32::max);
+                    let room = match edge { Edge::Bottom => h as f32 - c.y - c.h, Edge::Left => c.x, Edge::Right => w as f32 - c.x - c.w };
+                    let near = match edge { Edge::Bottom => h - 1 - y, Edge::Left => x, Edge::Right => w - 1 - x } as f32;
+                    if out > 0.0 && near < room {
+                        let p = &mut ui.c.px[(y * w + x) as usize];
+                        *p = u32::from_ne_bytes(p.to_ne_bytes().map(|v| (v as f32 * near / room) as u8));
+                    }
+                }
+            }
             for (i, ((h, _), (cell, view))) in thumbs.iter().zip(cells.iter()).enumerate() {
                 let hot = ui.zone(cell.x, cell.y, cell.w, cell.h, Do::Hit(i));
                 if hot {
