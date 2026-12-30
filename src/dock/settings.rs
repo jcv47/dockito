@@ -112,6 +112,8 @@ pub enum Do {
     /// Uno en movimiento, o un video por elegir.
     Live(String),
     LiveVideo,
+    /// Vuelve a mostrar las novedades.
+    Bulletin,
     /// Quita los retoques.
     WallPlain,
     /// Botones de la ventana de archivos.
@@ -665,7 +667,7 @@ impl Ui<'_> {
     fn updates(&mut self) {
         use update::State::*;
         self.title(tr("Actualizaciones", "Updates"));
-        self.card(2);
+        self.card(3);
         let cy = self.y + ROW / 2.0;
         let state = match update::state() {
             _ if update::REPO.is_none() => tr("Esta copia no está conectada a las actualizaciones.", "This copy is not connected to updates.").into(),
@@ -683,6 +685,8 @@ impl Ui<'_> {
         }
         self.y += ROW;
         self.flag(tr("Actualizar automáticamente", "Update automatically"), tr("Descarga e instala las versiones nuevas sin preguntar.", "Downloads and installs new versions without asking."), "actualizar");
+        let cy = self.row(tr("Novedades de esta versión", "What's new in this version"));
+        self.button(tr("Ver", "Show"), W - 40.0 - 110.0, cy, 110.0, self.fg, Do::Bulletin);
     }
 
     fn icon(&mut self, icon: Option<&Img>, cy: f32) {
@@ -842,7 +846,7 @@ impl App {
             s.wall = None;
         }
         let total = match (&s.pc, s.tab) {
-            (_, WALL) => wall::rows(&s) + 4,
+            (_, WALL) => wall::rows(&s, &self.cfg) + 4,
             (Some(p), _) => p.quick.state().outputs.as_ref().map_or(0, Vec::len),
             (_, BACK) => s.back.len(),
             _ => self.cfg.pins.len(),
@@ -1083,6 +1087,7 @@ impl App {
         let owner = self.settings.as_ref().map(|s| s.hwnd);
         match act {
             Do::Start => self.toggle_start(false),
+            Do::Bulletin => self.open_bulletin(),
             Do::Notices => self.act(Act::Notices),
             Do::Close => self.settings_event(WM_CLOSE, WPARAM(0), LPARAM(0)),
             Do::Minimize => _ = owner.map(|h| unsafe { ShowWindow(h, SW_MINIMIZE) }),
@@ -1197,7 +1202,7 @@ impl App {
                     // El fondo, los calendarios y la ciudad son del usuario, no ajustes de aspecto.
                     self.cfg = Config {
                         pins: old.pins, menu_apps: old.menu_apps, lang: old.lang, feeds: old.feeds, weather_place: old.weather_place, wall: old.wall, wall_blur: old.wall_blur, wall_light: old.wall_light,
-                        wall_color: old.wall_color, wall_tint: old.wall_tint, wall_fit: old.wall_fit, wall_dir: old.wall_dir, wall_every: old.wall_every, live: old.live, live_speed: old.live_speed, live_fps: old.live_fps, live_battery: old.live_battery, ..Default::default()
+                        wall_color: old.wall_color, wall_tint: old.wall_tint, wall_fit: old.wall_fit, wall_dir: old.wall_dir, wall_every: old.wall_every, live: old.live, news: old.news, live_speed: old.live_speed, live_force: old.live_force, live_fps: old.live_fps, live_battery: old.live_battery, ..Default::default()
                     };
                     self.save_config();
                     self.apply();

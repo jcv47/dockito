@@ -1,0 +1,166 @@
+//! El boletín: después de actualizarse, una tarjeta en la esquina cuenta lo nuevo.
+//! Sale una vez por versión, no quita el foco y nunca aparece sobre un juego.
+
+use super::{liquid::{AIR, Liquid}, settings::*, top::Pane, *};
+use crate::config::newer;
+
+const W: f32 = 384.0;
+const HEAD: f32 = 66.0;
+const ROW: f32 = 54.0;
+const FOOT: f32 = 54.0;
+/// Las que caben sin que deje de ser un mini boletín.
+const MOST: usize = 6;
+
+type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
+
+/// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
+/// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
+const NEWS: [(&str, &[Item]); 2] = [
+    ("0.17.0", &[
+        ("\u{e768}", 0x30b0c7, ["Tu foto, animada", "Your photo, animated"], ["Pon una foto de fondo y elige “Animar esta foto”.", "Set a photo and choose “Animate This Photo”."], WALL),
+        ("\u{e790}", 0xff2d92, ["Ocho efectos", "Eight effects"], ["3D, cámara, brisa, agua, lluvia, nieve, luces y niebla.", "3D, camera, breeze, water, rain, snow, lights and fog."], WALL),
+        ("\u{e740}", 0x5e5ce6, ["Fotos verticales completas", "Whole portrait photos"], ["En Retoques, “Entera” las muestra sin cortarlas.", "In Edit, “Whole” shows them without cropping."], WALL),
+        ("\u{e789}", 0xff9f0a, ["Este boletín", "This bulletin"], ["Lo nuevo de cada versión, al actualizarse.", "What is new in each version, after updating."], UPDATES),
+    ]),
+    ("0.16.0", &[
+        ("\u{e714}", 0x0a84ff, ["Fondos en movimiento", "Live wallpapers"], ["Doce escenas, o un video tuyo.", "Twelve scenes, or your own video."], WALL),
+        ("\u{e8b7}", 0x32ade6, ["Finder con pestañas", "Finder with tabs"], ["Ctrl + T, o clic con la rueda en una carpeta.", "Ctrl + T, or middle-click a folder."], GUIDE),
+        ("\u{e80a}", 0x30b158, ["El escritorio, en su sitio", "Your desktop, in its place"], ["Los iconos vuelven solos; también se pueden guardar.", "Icons return by themselves; you can also save them."], BEHAVIOR),
+    ]),
+];
+
+/// Lo que no ha visto quien venía de la versión `seen`. Si ya lo vio todo, lo último.
+fn since(seen: &str) -> Vec<&'static Item> {
+    let fresh = NEWS.iter().enumerate().filter(|(i, n)| *i == 0 || newer(n.0, seen));
+    fresh.flat_map(|(_, n)| n.1).take(MOST).collect()
+}
+
+/// Desde dónde contar en una configuración que aún no lo dice: `before` es la versión
+/// que estaba instalada, si se sabe.
+pub fn from(before: &str) -> &str {
+    if before.is_empty() || !newer(update::VERSION, before) { NEWS[1].0 } else { before }
+}
+
+pub struct Bulletin {
+    pane: Pane,
+    liquid: Liquid,
+    texts: Texts,
+    at: POINT,
+    list: Vec<&'static Item>,
+    shown: f32,
+}
+
+impl App {
+    /// Cada segundo: sale si hay algo por contar, y se aparta si estorba.
+    pub fn tick_bulletin(&mut self) {
+        if self.fullscreen || self.game.is_some() || self.panel.is_some() || self.cal.is_some() || self.spot.is_some() {
+            self.bulletin = None;
+        } else if self.bulletin.is_none() && self.flights.is_empty() && newer(update::VERSION, &self.cfg.news) {
+            self.open_bulletin();
+        }
+    }
+
+    pub fn open_bulletin(&mut self) {
+        let (scr, d) = (Self::screen(), self.dpi);
+        let list = since(&self.cfg.news);
+        let h = HEAD + list.len() as f32 * ROW + FOOT;
+        let size = SIZE { cx: ((W + 2.0 * AIR) * d) as i32, cy: ((h + 2.0 * AIR) * d) as i32 };
+        let dock = self.thick() + self.margin();
+        let (x, y) = match self.cfg.edge { Edge::Right => (dock, 0.0), Edge::Bottom => (0.0, dock), _ => (0.0, 0.0) };
+        let far = |edge: i32, used: f32, all: i32| edge - (used + (16.0 - AIR) * d) as i32 - all;
+        let at = POINT { x: far(scr.right, x, size.cx), y: far(scr.bottom, y, size.cy) };
+        let liquid = self.behind(at, size);
+        let Some(mut pane) = Pane::new(w!("DockitoNovedades"), size.cx as f32, size.cy as f32) else { return };
+        pane.alpha = 0.0;
+        self.bulletin = Some(Bulletin { pane, liquid, texts: Texts::new(), at, list, shown: 0.0 });
+    }
+
+    pub fn step_bulletin(&mut self, dt: f32) -> bool {
+        let Some(b) = self.bulletin.as_mut().filter(|b| b.shown < 1.0) else { return false };
+        b.shown = (b.shown + dt / 0.25).min(1.0);
+        b.pane.alpha = b.shown;
+        if !b.pane.dirty {
+            b.pane.show(b.at, b.pane.size.cy);
+        }
+        true
+    }
+
+    pub fn draw_bulletin(&mut self) {
+        let Some(mut b) = self.bulletin.take_if(|b| b.pane.dirty) else { return };
+        let d = self.dpi;
+        let h = HEAD + b.list.len() as f32 * ROW + FOOT;
+        let card = Rect { x: (AIR * d).round(), y: (AIR * d).round(), w: (W * d).round(), h: (h * d).round() };
+        let l = self.crystal();
+        // ponytail: la foto de atrás es la del momento en que sale; más opaca, no se nota si cambia.
+        let lens = Lens { opacity: l.opacity.max(0.8), ..l };
+        let (blur, at, list, liquid) = (self.cfg.glass[0] * d, b.at, &b.list, &mut b.liquid);
+        b.pane.paint(&self.cfg, d, &mut b.texts, ink(self.background()), at, i32::MAX, |ui| {
+            liquid.draw(&mut ui.c, at, vec![card], blur, lens);
+            ui.bulletin(list, h);
+        });
+        self.bulletin = Some(b);
+    }
+
+    pub fn bulletin_event(&mut self, msg: u32, lp: LPARAM) {
+        let Some(b) = &mut self.bulletin else { return };
+        b.pane.dirty = true;
+        b.pane.mouse = if msg == WM_MOUSELEAVE { (-1.0, -1.0) } else { ((lp.0 as i16) as f32, ((lp.0 >> 16) as i16) as f32) };
+        if msg != WM_LBUTTONUP {
+            return;
+        }
+        match b.pane.hit() {
+            // Sigue ahí: se pueden probar las demás.
+            Some((_, Do::Tab(tab))) => self.open_settings(Some(tab)),
+            Some(_) => {
+                self.bulletin = None;
+                self.cfg.news = update::VERSION.into();
+                self.save_config();
+            }
+            None => {}
+        }
+    }
+}
+
+impl Ui<'_> {
+    fn bulletin(&mut self, list: &[&Item], h: f32) {
+        let en = lang::en() as usize;
+        let (x, y) = (AIR, AIR);
+        self.text(tr("Novedades", "What's New"), x + 22.0, y + 26.0, 0.0, 18.0, 600, self.fg);
+        self.text(&format!("Dockito {}", update::VERSION), x + 22.0, y + 47.0, 0.0, 12.0, 400, self.dim());
+        let hot = self.zone(x + W - 42.0, y + 14.0, 26.0, 26.0, Do::Close);
+        self.fill(x + W - 42.0, y + 14.0, 26.0, 26.0, 13.0, self.fg, if hot { 0.22 } else { 0.1 });
+        self.text("\u{e8bb}", x + W - 29.0, y + 27.0, 0.5, 9.0, 400, self.fg);
+        for (i, (glyph, rgb, title, text, tab)) in list.iter().enumerate() {
+            let top = y + HEAD + i as f32 * ROW;
+            let cy = top + ROW / 2.0;
+            if self.zone(x + 10.0, top, W - 20.0, ROW, Do::Tab(*tab)) {
+                self.fill(x + 10.0, top, W - 20.0, ROW, 12.0, self.fg, 0.1);
+            }
+            self.fill(x + 22.0, cy - 16.0, 32.0, 32.0, 9.0, *rgb, 1.0);
+            self.text(glyph, x + 38.0, cy, 0.5, 15.0, 400, 0xffffff);
+            self.fit(title[en], x + 66.0, cy - 9.0, 0.0, 14.0, 600, self.fg, W - 100.0);
+            self.fit(text[en], x + 66.0, cy + 10.0, 0.0, 12.0, 400, self.dim(), W - 100.0);
+            self.text("\u{e76c}", x + W - 24.0, cy, 0.5, 9.0, 400, self.dim());
+        }
+        let cy = y + h - FOOT / 2.0;
+        self.text(tr("Toca una para probarla.", "Click one to try it."), x + 22.0, cy, 0.0, 12.0, 400, self.dim());
+        let hot = self.zone(x + W - 132.0, cy - 15.0, 112.0, 30.0, Do::Close);
+        self.fill(x + W - 132.0, cy - 15.0, 112.0, 30.0, 15.0, accent(), if hot { 0.85 } else { 1.0 });
+        self.text(tr("Entendido", "Got It"), x + W - 76.0, cy, 0.5, 13.0, 600, 0xffffff);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_version_has_its_news() {
+        assert_eq!(NEWS[0].0, update::VERSION, "faltan las novedades de esta versión en bulletin.rs");
+        assert!(NEWS.windows(2).all(|n| newer(n[0].0, n[1].0)));
+        assert_eq!(since(NEWS[1].0).len(), NEWS[0].1.len());
+        assert_eq!(since(update::VERSION).len(), NEWS[0].1.len());
+        assert_eq!(since("0.1.0").len(), NEWS.iter().map(|n| n.1.len()).sum::<usize>().min(MOST));
+        assert_eq!((from(""), from("0.15.0"), from(update::VERSION)), (NEWS[1].0, "0.15.0", NEWS[1].0));
+    }
+}
