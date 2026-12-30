@@ -131,29 +131,24 @@ public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
 & $conf "novedades = 0.25.0"
+Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
+& $conf "novedades = 0.26.0"
+$video = { param($f) $q = Start-Process ./target/release/dockito.exe "--video `"$((Resolve-Path $f).Path)`"" -PassThru; Start-Sleep 3; $q }
+$dv = { param($n) $v = & $win 'DockitoVideo'; $t = New-Object T+R; [void][T]::GetWindowRect($v, [ref]$t); $q.Refresh(); & $log "$n | ventana $($v -ne $z) $($t.L),$($t.T),$($t.Rr),$($t.B) | vivo $(-not $q.HasExited) RAM $([int]($q.PrivateMemorySize64/1MB)) MB cpu $([int]$q.TotalProcessorTime.TotalMilliseconds) | $([X.K]::Fg())" }
+$q = & $video muestras/fractal.mp4; [T]::Move(960, 540); Start-Sleep -m 400; [T]::Save('v-1'); & $dv 'abre'
+Start-Sleep 4; [T]::Save('v-2'); & $dv 'quieto'
+[T]::Move(970, 545); Start-Sleep -m 600; [T]::Save('v-3')
+[T]::Click(); Start-Sleep 1; [T]::Save('v-4'); Start-Sleep 1; [T]::Save('v-4b')
+[X.K]::Tap(39); Start-Sleep -m 600; [T]::Save('v-5'); [X.K]::Tap(0x4D); Start-Sleep -m 500; [T]::Save('v-6'); [X.K]::Tap(0x4D); [X.K]::Tap(32); Start-Sleep -m 500
+[X.K]::Tap(0x46); Start-Sleep 1; [T]::Move(900, 500); Start-Sleep -m 600; [T]::Save('v-7'); & $dv 'pantalla completa'; [T]::Move(900, 501); Start-Sleep 4; [T]::Save('v-8')
+[X.K]::Tap(27); Start-Sleep 1; [T]::Move(905, 505); Start-Sleep -m 600; [T]::Save('v-9'); & $dv 'de vuelta'
+[T]::Move(900, 480); Start-Sleep -m 200; [X.V]::B(2); foreach ($s in 1..20) { [T]::Move(900 - 8 * $s, 480 - 5 * $s); Start-Sleep -m 25 }; [X.V]::B(4); Start-Sleep -m 600; [T]::Save('v-10'); & $dv 'movida'
+[X.K]::Tap(27); Start-Sleep 2; $q.Refresh(); & $log "cerro $($q.HasExited) codigo $($q.ExitCode)"
+$q = & $video muestras/vertical.mp4; [T]::Move(960, 540); Start-Sleep -m 500; [T]::Save('v-11'); & $dv 'vertical'; [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 2; $q.Refresh(); & $log "cerro $($q.HasExited)"
+'no es un video' > "$env:TEMP\malo.mp4"; $q = & $video "$env:TEMP\malo.mp4"; Start-Sleep 2; [T]::Save('v-12'); & $dv 'malo'; [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 1
 
-& $conf "novedades = 0.25.0`npanel = no"; [X.K]::Down(0x5B); [X.K]::Tap(0x4E); [X.K]::Up(0x5B); Start-Sleep 3
-foreach ($h in [X.N]::Core()) { if ([X.N]::One($h) -match 'ShellExperience.*cloak 0') { foreach ($i in [System.Windows.Automation.AutomationElement]::FromHandle($h).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)) { if ($i.Current.AutomationId -eq 'DoNotDisturbButton') { $pt = $i.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern); if ($pt.Current.ToggleState -eq 'On') { $pt.Toggle() }; Start-Sleep 1; & $log "no molestar $($pt.Current.ToggleState)"; break } } } }
-[X.K]::Tap(27); Start-Sleep 1
-Set-ItemProperty $ns NOC_GLOBAL_SETTING_TOASTS_ENABLED 1 -Type DWord
-$nt = { [X.N]::Core() | ? { [X.N]::One($_) -match 'ShellExperience.*cloak 0' } | % { [X.N]::One($_) } }
-$card = { if (& $hay 'DockitoAviso') { $r = & $rect 'DockitoAviso'; "tarjeta $($r.L),$($r.T) $($r.Rr-$r.L)x$($r.B-$r.T)" } else { 'sin tarjeta' } }
-$dice = { param($a,$b,$extra='') & $xml "<toast launch=`"hola`"><visual><binding template=`"ToastGeneric`"><text>$a</text><text>$b</text></binding></visual>$extra</toast>" }
-
-$foco = { "frente $([X.N]::One([T]::GetForegroundWindow()))" }
-$en = { param($dx, $dy, $ms = 700) if (& $hay 'DockitoAviso') { $r = & $rect 'DockitoAviso'; & $clic ($r.Rr - $dx) ($r.B - $dy) $ms } else { & $log 'NO HAY TARJETA' } }
-$verb = '<actions><input id="r" type="text" placeHolderContent="Escribe tu respuesta"/><action content="Enviar" arguments="a" hint-inputId="r"/></actions>'
-& $conf "novedades = 0.25.0"
-& $dice 'Primero' 'Para despertar al que muestra avisos'; Start-Sleep 8
-& $dice 'Ana Torres' 'Y siii' $verb; Start-Sleep -m 1800; & $log "responder | $(& $card) | $(& $nt)"; [T]::Save('b-1')
-[X.N]::Core() | ? { [X.N]::One($_) -match 'ShellExperience.*cloak 0' } | % { & $arbol $_ }
-& $en 250 47 900; & $log "tras clic | $(& $card) | $(& $nt) | $(& $foco)"; [T]::Save('b-2')
-& $k 'hola, ya voy' 600; [T]::Save('b-3'); & $k ' para allá' 600; [T]::Save('b-4')
-foreach ($t in 1..5) { Start-Sleep 2; & $log "  escribiendo $($t*2) s | $(& $card) | $(& $nt)" }
-[X.N]::Core() | ? { [X.N]::One($_) -match 'ShellExperience.*cloak 0' } | % { & $arbol $_ }
-& $en 74 47 1500; & $log "enviado | $(& $card) | $(& $nt)"; [T]::Save('b-5'); Start-Sleep 4
-& $dice 'Reunion' 'Empieza en diez minutos' '<actions><action content="Unirse" arguments="a"/><action content="Aplazar" arguments="b"/><action content="Descartar" arguments="c"/></actions>'; Start-Sleep -m 1800; & $log "tres botones | $(& $card) | $(& $nt)"; [T]::Save('b-6')
-& $en 80 47 1500; & $log "descartado | $(& $card) | $(& $nt)"; Start-Sleep 4
-& $dice 'Luis' 'Responde o luego' '<actions><input id="r" type="text" placeHolderContent="Responder"/><action content="Enviar" arguments="a"/><action content="Luego" arguments="b"/></actions>'; Start-Sleep -m 1800; & $log "dos y campo | $(& $card) | $(& $nt)"; [T]::Save('b-7'); Start-Sleep 7; & $log "se fue | $(& $card) | $(& $nt)"
-& $dice 'Lista' 'con opciones' '<actions><input id="t" type="selection" defaultInput="1"><selection id="1" content="Uno"/><selection id="2" content="Dos"/></input><action content="Ok" arguments="a"/></actions>'; Start-Sleep -m 1800; & $log "lista, de Windows | $(& $card) | $(& $nt)"; [T]::Save('b-8'); Start-Sleep 7
-& $dice 'Corto' 'Una linea'; Start-Sleep -m 1800; & $log "simple | $(& $card) | $(& $nt)"; [T]::Save('b-9'); & $mem 'fin'
+# Registro: ofrecido en Abrir con y en las predeterminadas
+foreach ($r in 'Software\Classes\Dockito.Video\shell\open\command','Software\Dockito\Capabilities\FileAssociations','Software\RegisteredApplications','Software\Classes\.mp4\OpenWithProgids') { & $log "reg $r | $((Get-Item "HKCU:\$r" -ea 0 | % { $i = $_; $i.GetValueNames() | % { "$_=$($i.GetValue($_))" } }) -join ' ; ')" }
+# La lista sin Dockito de por medio: cuanto dura la de Windows
+& $conf "novedades = 0.26.0`navisos = windows"; & $xml '<toast><visual><binding template="ToastGeneric"><text>Elige</text><text>x</text></binding></visual><actions><input id="s" type="selection" defaultInput="1"><selection id="1" content="Uno"/><selection id="2" content="Dos"/></input><action content="Ok" arguments="a"/></actions></toast>'
+foreach ($i in 1..7) { Start-Sleep 2; & $log "lista sola $($i*2) s | $([bool](& $nt))" }
