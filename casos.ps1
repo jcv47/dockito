@@ -155,7 +155,7 @@ Stop-Process -Name Rojo; Start-Sleep 2; & $est 'se cerro Rojo'; [T]::Save('e-9')
 (Get-Content "$cfg\config.ini") -replace '^organizador = .*','organizador = si' | Set-Content "$cfg\config.ini"; Start-Sleep 3; & $est 'encendido otra vez'; & $mem 'fin'
 [void][T]::PostMessage([T]::FindWindow('Dockito', [NullString]::Value), 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 3; & $est 'sin Dockito'; $p.Refresh(); & $log "salio $($p.HasExited)"
 # Carpetas: elegir el color pide el permiso ahi mismo.
-$p = Start-Process $p.Path -PassThru -ea 0; Start-Sleep 5
+$p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 if (-not [T]::FindWindow('Dockito', [NullString]::Value)) { & $log 'no reabrio' }
 & $clic 1570 13 1500; & $log "ajustes: $(& $win)"; & $at 55 57 800; & $at 100 565 1200; [T]::Save('c-1')
 $ic = { (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons' -ea 0).'3' }
