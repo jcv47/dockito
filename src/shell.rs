@@ -524,7 +524,19 @@ fn bmi(w: i32, h: i32) -> BITMAPINFO {
     }
 }
 
-pub fn from_bitmap(bmp: HBITMAP, n: i32) -> Option<Img> {
+/// Un cuadro de un video, el mismo que muestra el Explorador.
+pub fn still(path: &str, w: i32, h: i32) -> Option<crate::draw::Photo> {
+    unsafe {
+        let f: IShellItemImageFactory = item(path)?.cast().ok()?;
+        let bmp = f.GetImage(SIZE { cx: w, cy: h }, SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK).ok()?;
+        let raw = pixels(bmp);
+        let _ = DeleteObject(bmp.into());
+        raw.map(|(px, w, h)| crate::draw::Photo::new(&px, w, h, (0.0, 0.0), 1))
+    }
+}
+
+/// De arriba abajo.
+fn pixels(bmp: HBITMAP) -> Option<(Vec<u32>, i32, i32)> {
     unsafe {
         let mut b = BITMAP::default();
         GetObjectW(bmp.into(), size_of::<BITMAP>() as i32, Some((&raw mut b).cast()));
@@ -536,18 +548,20 @@ pub fn from_bitmap(bmp: HBITMAP, n: i32) -> Option<Img> {
         let dc = CreateCompatibleDC(None);
         let got = GetDIBits(dc, bmp, 0, h as u32, Some(raw.as_mut_ptr().cast()), &mut bmi(w, h), DIB_RGB_COLORS);
         let _ = DeleteDC(dc);
-        if got == 0 {
-            return None;
-        }
-        // Centrar en un cuadrado (una foto como icono puede no ser cuadrada).
-        let n = n.max(w).max(h);
-        let mut px = vec![0u32; (n * n) as usize];
-        for y in 0..h {
-            let to = ((y + (n - h) / 2) * n + (n - w) / 2) as usize;
-            px[to..to + w as usize].copy_from_slice(&raw[(y * w) as usize..((y + 1) * w) as usize]);
-        }
-        finish(n, px)
+        (got != 0).then_some((raw, w, h))
     }
+}
+
+pub fn from_bitmap(bmp: HBITMAP, n: i32) -> Option<Img> {
+    let (raw, w, h) = pixels(bmp)?;
+    // Centrar en un cuadrado (una foto como icono puede no ser cuadrada).
+    let n = n.max(w).max(h);
+    let mut px = vec![0u32; (n * n) as usize];
+    for y in 0..h {
+        let to = ((y + (n - h) / 2) * n + (n - w) / 2) as usize;
+        px[to..to + w as usize].copy_from_slice(&raw[(y * w) as usize..((y + 1) * w) as usize]);
+    }
+    finish(n, px)
 }
 
 /// Windows entrega alpha premultiplicado, sin premultiplicar o ausente según
@@ -647,6 +661,7 @@ pub enum Pick {
     App,
     Icon,
     Photo,
+    Video,
     Folder,
 }
 
@@ -660,6 +675,9 @@ pub fn pick_file(owner: Option<HWND>, what: Pick) -> Option<String> {
             let _ = d.SetTitle(&HSTRING::from(tr("Elige una foto", "Choose a photo")));
             let kinds = wide(tr("Imágenes", "Images"));
             let _ = d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(kinds.as_ptr()), pszSpec: w!("*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.webp;*.heic;*.tif;*.tiff") }]);
+        } else if what == Pick::Video {
+            let _ = d.SetTitle(&HSTRING::from(tr("Elige un video", "Choose a video")));
+            let _ = d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Video"), pszSpec: w!("*.mp4;*.m4v;*.mov;*.wmv;*.avi;*.mkv;*.webm") }]);
         } else if what == Pick::Icon {
             let _ = d.SetTitle(&HSTRING::from(tr("Elige un icono", "Choose an icon")));
             let kinds = wide(tr("Imágenes e iconos", "Images and icons"));

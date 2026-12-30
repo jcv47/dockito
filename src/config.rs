@@ -27,6 +27,22 @@ pub const MESHES: [&str; 15] = [
     "#1e1e2e", "#0b2545", "#8e9aaf",
 ];
 
+/// Fondos en movimiento: nombre en español y en inglés, y la escena con sus colores.
+pub const LIVE: [(&str, &str, &str); 12] = [
+    ("Seda", "Silk", "seda #1b2a6b-#6a3de8-#12a6c9-#f03e8a"), ("Atardecer", "Sunset", "seda #7b2ff7-#ff4d8d-#ff9a5a-#ffd36e"),
+    ("Aurora", "Aurora", "seda #0b1026-#0f4c81-#2c9c74-#8a4be0"), ("Humo", "Smoke", "seda #101012-#26262b-#4a4a52-#1c1c1e"),
+    ("Océano", "Ocean", "olas #7cc6f2-#1f6fb8-#2a8fd0-#0a2f5c"), ("Dunas", "Dunes", "olas #ffd9a0-#ff8a5c-#e0607a-#4a1f5c"),
+    ("Estrellas", "Stars", "estrellas #050814-#141a3c-#5a4bd0-#ffffff"), ("Galaxia", "Galaxy", "estrellas #0a0414-#2b0a3d-#e0457b-#ffe3c4"),
+    ("Lluvia", "Rain", "lluvia #0b132b-#1f3a5f-#ffb45a-#a8d0ff"), ("Burbujas", "Bubbles", "burbujas #0f3a6b-#0a8f9c-#7fe0ff-#ffffff"),
+    ("Neón", "Neon", "neon #08060f-#160a2a-#ff2d92-#2de2ff"), ("Láser", "Laser", "neon #04100c-#0a1f1a-#30d158-#ffd60a"),
+];
+
+/// `escena #rrggbb-…` -> escena y colores. Si no, es la ruta de un video.
+pub fn live(v: &str) -> Option<(&str, Vec<u32>)> {
+    let (name, colors) = v.split_once(' ')?;
+    Some((LIVE.iter().find_map(|l| l.2.split(' ').next().filter(|n| *n == name))?, mesh(colors)?))
+}
+
 /// `#rrggbb`.
 pub fn color(v: &str) -> Option<u32> {
     v.strip_prefix('#').filter(|h| h.len() == 6).and_then(|h| u32::from_str_radix(h, 16).ok())
@@ -103,6 +119,12 @@ pub struct Config {
     /// Carpeta de donde salen, y cada cuántos minutos cambia solo; 0 = nunca.
     pub wall_dir: String,
     pub wall_every: f32,
+    /// Fondo en movimiento: una escena o un video. Vacío = quieto.
+    pub live: String,
+    pub live_speed: f32,
+    pub live_fps: f32,
+    /// Quieto mientras el portátil use la batería.
+    pub live_battery: bool,
     /// El cristal de los paneles: desenfoque, color, refracción y brillo.
     pub glass: [f32; 4],
     pub glass_radius: f32,
@@ -179,6 +201,10 @@ impl Default for Config {
             wall_fit: "rellenar".into(),
             wall_dir: String::new(),
             wall_every: 0.0,
+            live: String::new(),
+            live_speed: 1.0,
+            live_fps: 30.0,
+            live_battery: true,
             glass: STYLES[0].1,
             glass_radius: 26.0,
             glass_settings: true,
@@ -299,6 +325,10 @@ impl Config {
             "fondo_ajuste" if ["rellenar", "ajustar", "centrar", "mosaico"].contains(&v) => self.wall_fit = v.into(),
             "fondo_carpeta" => self.wall_dir = v.into(),
             "fondo_cada" => num(&mut self.wall_every, v, 0.0, 1440.0),
+            "vivo" => self.live = v.into(),
+            "vivo_velocidad" => num(&mut self.live_speed, v, 0.25, 2.0),
+            "vivo_cuadros" => num(&mut self.live_fps, v, 15.0, 60.0),
+            "vivo_bateria" => flag(&mut self.live_battery, v),
             "cristal" => self.glass = STYLES.iter().find(|s| s.0 == v).map_or(self.glass, |s| s.1),
             "cristal_desenfoque" => num(&mut self.glass[0], v, 0.0, 60.0),
             "cristal_color" => num(&mut self.glass[1], v, 0.0, 1.0),
@@ -388,7 +418,9 @@ impl Config {
              # Fondo de pantalla: la imagen original y sus efectos\n\
              fondo = {}\nfondo_desenfoque = {}\nfondo_luz = {}\nfondo_color = {}\nfondo_tinte = {}\n\
              # rellenar | ajustar | centrar | mosaico. fondo_cada: minutos para cambiarlo solo; 0 = nunca\n\
-             fondo_ajuste = {}\nfondo_carpeta = {}\nfondo_cada = {}\n\n\
+             fondo_ajuste = {}\nfondo_carpeta = {}\nfondo_cada = {}\n\
+             # En movimiento: una escena con sus colores, o la ruta de un video. Vacío = quieto\n\
+             vivo = {}\nvivo_velocidad = {}\nvivo_cuadros = {}\nvivo_bateria = {}\n\n\
              # Cristal de los paneles: desenfoque (0-60), color (0-1), refracción del borde (0-60),\n\
              # brillo (0-1) y esquinas (0-40)\n\
              cristal_desenfoque = {}\ncristal_color = {}\ncristal_refraccion = {}\ncristal_brillo = {}\n\
@@ -408,6 +440,7 @@ impl Config {
             self.accent, self.skin, self.skin_tint, b(self.plate),
             self.widgets.join(","), b(self.widgets_small), self.weather_place, self.weather_unit, self.remind,
             self.wall, self.wall_blur, self.wall_light, self.wall_color, self.wall_tint, self.wall_fit, self.wall_dir, self.wall_every,
+            self.live, self.live_speed, self.live_fps, b(self.live_battery),
             self.glass[0], self.glass[1], self.glass[2], self.glass[3], self.glass_radius, b(self.glass_settings),
             b(self.menu), b(self.menu_key), self.menu_design, self.menu_place, self.menu_cols, self.menu_rows, self.menu_icon, b(self.menu_plates), b(self.menu_recent),
             b(self.panel), self.panel_cols, b(self.panel_music), b(self.panel_quick), b(self.panel_notes), b(self.panel_calendar), self.tiles.join(","),

@@ -1266,7 +1266,7 @@ impl Ui<'_> {
                     self.fill(x, TOP, line, TABS, 0.0, self.fg, 0.12);
                 }
                 let cy = TOP + TABS / 2.0;
-                self.fit(if on { &m.title } else { &t.title }, x + each / 2.0, cy, 0.5, 12.0, if on { 600 } else { 400 }, if on { self.fg } else { self.dim() }, each - 52.0);
+                self.fit(if on { &m.title } else { &t.title }, x + each / 2.0, cy, 0.5, 12.0, if on { 600 } else { 400 }, if on { self.fg } else { self.dim() }, if hot { each - 52.0 } else { each - 12.0 });
                 if hot {
                     if self.zone(x + 6.0, cy - 9.0, 18.0, 18.0, Do::Finder(Cmd::Shut(i))) {
                         self.fill(x + 6.0, cy - 9.0, 18.0, 18.0, 5.0, self.fg, 0.12);

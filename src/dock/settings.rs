@@ -107,6 +107,9 @@ pub enum Do {
     Wall(String),
     WallColor,
     WallDir,
+    /// Uno en movimiento, o un video por elegir.
+    Live(String),
+    LiveVideo,
     /// Quita los retoques.
     WallPlain,
     /// Botones de la ventana de archivos.
@@ -890,7 +893,7 @@ impl App {
             PC.. => s.pc.iter().for_each(|p| ui.control(s.tab, s.scroll, p, &s.text, &s.liquid.raw, lens)),
             0 => ui.appearance(),
             ICONS => ui.icons(&s.samples, ["normal", "oscuro", "transparente", "tenido"].map(|k| self.skin_like(k))),
-            WALL => s.wall.iter().for_each(|w| ui.wallpapers(s.page.unwrap_or(0), s.scroll, w, { let r = Self::screen(); (r.right - r.left, r.bottom - r.top) })),
+            WALL => s.wall.iter().for_each(|w| ui.wallpapers(s.page.unwrap_or(0), s.scroll, w, { let r = Self::screen(); (r.right - r.left, r.bottom - r.top) }, !self.live.bad.is_empty())),
             GADGETS => ui.gadgets(&s.text, self.gadgets.city),
             GLASS => ui.glass(&s.liquid.raw, lens),
             START => ui.start(),
@@ -1044,6 +1047,7 @@ impl App {
             if key.starts_with("fondo") {
                 self.put_wall();
             }
+            self.keep_live();
         }
     }
 
@@ -1090,7 +1094,7 @@ impl App {
                 let quick = self.settings.as_ref().and_then(|s| Some(&s.pc.as_ref()?.quick));
                 quick.iter().for_each(|q| q.pick(i));
             }
-            Do::Wallpaper | Do::Wall(_) | Do::WallColor | Do::WallDir | Do::WallPlain => self.run_wall(act, owner),
+            Do::Wallpaper | Do::Wall(_) | Do::Live(_) | Do::LiveVideo | Do::WallColor | Do::WallDir | Do::WallPlain => self.run_wall(act, owner),
             Do::Flip(key) => {
                 let v = if self.cfg.get(key) == "si" { "no" } else { "si" };
                 self.act(Act::Set(key, v.into()));
@@ -1153,7 +1157,7 @@ impl App {
                     // El fondo, los calendarios y la ciudad son del usuario, no ajustes de aspecto.
                     self.cfg = Config {
                         pins: old.pins, menu_apps: old.menu_apps, lang: old.lang, feeds: old.feeds, weather_place: old.weather_place, wall: old.wall, wall_blur: old.wall_blur, wall_light: old.wall_light,
-                        wall_color: old.wall_color, wall_tint: old.wall_tint, wall_fit: old.wall_fit, wall_dir: old.wall_dir, wall_every: old.wall_every, ..Default::default()
+                        wall_color: old.wall_color, wall_tint: old.wall_tint, wall_fit: old.wall_fit, wall_dir: old.wall_dir, wall_every: old.wall_every, live: old.live, live_speed: old.live_speed, live_fps: old.live_fps, live_battery: old.live_battery, ..Default::default()
                     };
                     self.save_config();
                     self.apply();

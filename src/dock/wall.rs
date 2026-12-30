@@ -12,9 +12,10 @@ const ROWS: usize = 4;
 pub const COLS: usize = 4;
 const PREVIEW: (f32, f32) = (272.0, 160.0);
 /// Páginas de la pestaña.
-const WINDOWS: usize = 1;
-const MINE: usize = 2;
-const EDIT: usize = 3;
+const LIVE: usize = 1;
+const WINDOWS: usize = 2;
+const MINE: usize = 3;
+const EDIT: usize = 4;
 
 type Thumbs = Arc<Mutex<Vec<(String, Option<Photo>)>>>;
 
@@ -38,6 +39,33 @@ impl Drop for Wall {
     }
 }
 
+/// El proceso que mueve el fondo. Al soltarlo se cierra.
+#[derive(Default)]
+pub struct Live {
+    child: Option<std::process::Child>,
+    /// Con qué se abrió, cuándo, y cuántas veces seguidas se cayó.
+    of: String,
+    since: Option<Instant>,
+    falls: u32,
+    /// El video que Windows no supo leer.
+    pub bad: String,
+}
+
+impl Live {
+    fn stop(&mut self) {
+        if let Some(mut c) = self.child.take() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
 fn file() -> String {
     shell::dir().join("fondo.bmp").to_string_lossy().into_owned()
 }
@@ -58,17 +86,22 @@ fn present() -> String {
     fs::copy(&now, &copy).map_or(now, |_| copy.to_string_lossy().into_owned())
 }
 
-/// Las imágenes de una carpeta y de las que tiene dentro.
-fn images(dir: &Path, deep: usize, out: &mut Vec<(std::time::SystemTime, String)>) {
+/// Las que Windows sabe reproducir sin instalar nada, y otras que a veces también.
+fn film(path: &str) -> bool {
+    path.rsplit('.').next().is_some_and(|e| ["mp4", "m4v", "mov", "wmv", "avi", "mkv", "webm"].contains(&&*e.to_lowercase()))
+}
+
+/// Las imágenes (o los videos) de una carpeta y de las que tiene dentro.
+fn images(dir: &Path, deep: usize, kind: fn(&str) -> bool, out: &mut Vec<(std::time::SystemTime, String)>) {
     for e in fs::read_dir(dir).into_iter().flatten().flatten() {
         let (Ok(m), path) = (e.metadata(), e.path()) else { continue };
         let name = path.to_string_lossy().into_owned();
         if m.is_dir() {
             if deep > 0 && out.len() < 2000 {
-                images(&path, deep - 1, out);
+                images(&path, deep - 1, kind, out);
             }
         // Las que solo están en la nube se descargarían al leerlas.
-        } else if m.file_attributes() & 0x40_1000 == 0 && find::picture(&name) {
+        } else if m.file_attributes() & 0x40_1000 == 0 && kind(&name) {
             out.push((m.modified().unwrap_or(std::time::UNIX_EPOCH), name));
         }
     }
@@ -79,11 +112,14 @@ fn gallery(page: usize, dir: &str) -> Vec<String> {
     let mut all = vec![];
     if page == WINDOWS {
         let web = Path::new(&std::env::var("SystemRoot").unwrap_or(r"C:\Windows".into())).join("Web");
-        images(&web.join("Wallpaper"), 2, &mut all);
-        images(&web.join("Screen"), 1, &mut all);
+        images(&web.join("Wallpaper"), 2, find::picture, &mut all);
+        images(&web.join("Screen"), 1, find::picture, &mut all);
         all.sort_by(|a, b| a.1.cmp(&b.1));
     } else {
-        images(Path::new(dir), 2, &mut all);
+        if page == LIVE && let Some(films) = find::folder(5) {
+            images(&films, 1, film, &mut all);
+        }
+        images(Path::new(dir), 2, if page == LIVE { film } else { find::picture }, &mut all);
         all.sort_by_key(|a| std::cmp::Reverse(a.0));
     }
     all.truncate(160);
@@ -96,7 +132,7 @@ fn next(now: &str) -> Option<String> {
         config::MESHES.iter().map(|m| m.to_string()).collect()
     } else {
         let mut all = vec![];
-        images(Path::new(now).parent()?, 0, &mut all);
+        images(Path::new(now).parent()?, 0, find::picture, &mut all);
         all.sort_by(|a, b| a.1.cmp(&b.1));
         all.into_iter().map(|a| a.1).collect()
     };
@@ -181,10 +217,62 @@ impl App {
         });
     }
 
+    /// Abre, cambia o cierra el fondo en movimiento. En un juego no hay: su memoria
+    /// y la tarjeta gráfica son para él.
+    pub fn keep_live(&mut self) {
+        let c = &self.cfg;
+        let want = if c.live.is_empty() || self.game.is_some() { String::new() } else { format!("{}|{}|{}|{}", c.live, c.live_speed, c.live_fps, c.live_battery) };
+        let l = &mut self.live;
+        if l.of != want {
+            l.stop();
+            (l.falls, l.since, l.of) = (0, None, want);
+            l.bad.clear();
+        }
+        if let Some(Ok(Some(end))) = l.child.as_mut().map(|c| c.try_wait()) {
+            l.child = None;
+            if end.code() == Some(crate::live::UNREADABLE) {
+                l.bad = c.live.clone();
+            }
+            // Se va solo si cambia la pantalla; si no aguanta ni diez segundos, algo anda mal.
+            l.falls = if l.since.is_some_and(|s| s.elapsed().as_secs() < 10) { l.falls + 1 } else { 0 };
+        }
+        // Mientras se mueve un control, se espera a que lo suelten.
+        if l.child.is_some() || l.of.is_empty() || l.falls > 3 || !l.bad.is_empty() || self.sliding.is_some() {
+            return;
+        }
+        let Ok(exe) = std::env::current_exe() else { return };
+        l.child = std::process::Command::new(exe).args(["--fondo", &(self.hwnd.0 as isize).to_string()]).spawn().ok();
+        l.since = Some(Instant::now());
+    }
+
+    /// El quieto combina con el que se mueve: es lo que se ve en el cristal de los
+    /// paneles, en un juego y mientras arranca.
+    fn put_live(&mut self, v: String) {
+        let d = Config::default();
+        self.cfg.wall = match config::live(&v) {
+            Some(_) => v.split_once(' ').map_or(String::new(), |p| p.1.into()),
+            None => {
+                // Con el nombre del video: así se nota que es otra imagen.
+                let to = shell::dir().join("fondo-video").join(Path::new(&v).file_stem().unwrap_or_default()).with_extension("bmp");
+                let _ = fs::remove_dir_all(shell::dir().join("fondo-video"));
+                let _ = fs::create_dir_all(shell::dir().join("fondo-video"));
+                match shell::still(&v, 1920, 1080).map(|p| fs::write(&to, p.bmp())) {
+                    Some(Ok(())) => to.to_string_lossy().into_owned(),
+                    _ => "#101012".into(),
+                }
+            }
+        };
+        (self.cfg.wall_blur, self.cfg.wall_light, self.cfg.wall_color, self.cfg.wall_tint, self.cfg.wall_fit) = (d.wall_blur, d.wall_light, d.wall_color, d.wall_tint, d.wall_fit);
+        self.live.bad.clear();
+        self.live.falls = 0;
+        self.act(Act::Set("vivo", v));
+        self.put_wall();
+    }
+
     /// Cambia solo cuando pasó el tiempo elegido. En un juego, espera.
     pub fn turn_wall(&mut self) {
         let every = self.cfg.wall_every as u64 * 60;
-        if every == 0 || self.game.is_some() || fs::metadata(mark()).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().map_or(0, |e| e.as_secs()) < every) {
+        if every == 0 || !self.cfg.live.is_empty() || self.game.is_some() || fs::metadata(mark()).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().map_or(0, |e| e.as_secs()) < every) {
             return;
         }
         let _ = fs::write(mark(), "");
@@ -205,6 +293,7 @@ impl App {
             if !ours && !self.cfg.wall.is_empty() && BUSY.try_lock().is_ok() {
                 let d = Config::default();
                 self.cfg.wall = present();
+                self.cfg.live.clear();
                 (self.cfg.wall_blur, self.cfg.wall_light, self.cfg.wall_color, self.cfg.wall_tint) = (d.wall_blur, d.wall_light, d.wall_color, d.wall_tint);
                 self.save_config();
             }
@@ -240,7 +329,7 @@ impl App {
         }
         let page = s.page.unwrap_or(0);
         let dir = if self.cfg.wall_dir.is_empty() { find::folder(3).map_or(String::new(), |p| p.to_string_lossy().into_owned()) } else { self.cfg.wall_dir.clone() };
-        if (page == WINDOWS || page == MINE) && w.listed != (page, dir.clone()) {
+        if [LIVE, WINDOWS, MINE].contains(&page) && w.listed != (page, dir.clone()) {
             w.stop.store(true, Relaxed);
             (w.listed, w.thumbs, w.stop) = ((page, dir.clone()), Default::default(), Default::default());
             let (out, stop, to, k) = (w.thumbs.clone(), w.stop.clone(), s.hwnd.0 as isize, s.s);
@@ -258,8 +347,9 @@ impl App {
                     if stop.load(Relaxed) {
                         return;
                     }
-                    let img = read(p, size, true);
-                    if img.is_none() {
+                    let img = if page == LIVE { shell::still(p, size.0 as i32, size.1 as i32) } else { read(p, size, true) };
+                    // Un video sin miniatura todavía se puede poner.
+                    if img.is_none() && page != LIVE {
                         bad.push(p.clone());
                     } else if let Ok(mut o) = out.lock() {
                         o[i].1 = img;
@@ -280,6 +370,13 @@ impl App {
     pub fn run_wall(&mut self, act: Do, owner: Option<HWND>) {
         let pick = match act {
             Do::Wallpaper => shell::pick_file(owner, shell::Pick::Photo),
+            Do::Live(v) => return self.put_live(v),
+            Do::LiveVideo => {
+                if let Some(v) = shell::pick_file(owner, shell::Pick::Video) {
+                    self.put_live(v);
+                }
+                return;
+            }
             Do::Wall(v) => Some(v),
             Do::WallColor => shell::pick_color(owner, config::color(&self.cfg.wall).unwrap_or(self.cfg.accent)).map(|c| format!("#{c:06x}")),
             Do::WallDir => {
@@ -296,6 +393,7 @@ impl App {
             }
         };
         if let Some(v) = pick {
+            self.cfg.live.clear();
             self.act(Act::Set("fondo", v));
         }
     }
@@ -305,6 +403,7 @@ impl App {
 pub fn rows(s: &Settings) -> usize {
     let n = match (s.page.unwrap_or(0), &s.wall) {
         (WINDOWS | MINE, Some(w)) => w.thumbs.lock().map_or(0, |t| t.len()),
+        (LIVE, Some(w)) => config::LIVE.len() + w.thumbs.lock().map_or(0, |t| t.len()),
         (EDIT, _) => 0,
         _ => config::MESHES.len(),
     };
@@ -312,7 +411,7 @@ pub fn rows(s: &Settings) -> usize {
 }
 
 impl Ui<'_> {
-    pub fn wallpapers(&mut self, page: usize, first: usize, w: &Wall, scr: (i32, i32)) {
+    pub fn wallpapers(&mut self, page: usize, first: usize, w: &Wall, scr: (i32, i32), bad: bool) {
         self.title(tr("Fondo de pantalla", "Wallpaper"));
         let edited = !plain(self.cfg);
         self.sheet(PREVIEW.1 + 16.0);
@@ -321,9 +420,20 @@ impl Ui<'_> {
         let x = x + PREVIEW.0 + 20.0;
         let name = if config::mesh(&w.of).is_some() { tr("Colores de Dockito", "Dockito colors").into() } else { Path::new(&w.of).file_stem().map_or(String::new(), |n| n.to_string_lossy().into_owned()) };
         let name = if name.contains("fondo-original") { tr("Imagen actual", "Current picture").into() } else { name };
+        let live = self.cfg.live.clone();
+        let name = match config::LIVE.iter().find(|l| l.2 == live) {
+            Some(l) => tr(l.0, l.1).into(),
+            None if !live.is_empty() => Path::new(&live).file_stem().map_or(String::new(), |n| n.to_string_lossy().into_owned()),
+            None => name,
+        };
         self.fit(&name, x, y + 22.0, 0.0, 15.0, 600, self.fg, 180.0);
         let hint = if edited { tr("Con retoques", "Edited") } else { tr("Sin retoques", "Not edited") };
-        self.text(hint, x, y + 42.0, 0.0, 12.0, 400, self.dim());
+        let (hint, color) = match () {
+            _ if bad => (tr("Windows no puede leer ese video", "Windows cannot play that video"), 0xff453a),
+            _ if !live.is_empty() => (tr("En movimiento", "Live"), self.dim()),
+            _ => (hint, self.dim()),
+        };
+        self.fit(hint, x, y + 42.0, 0.0, 12.0, 400, color, 180.0);
         self.button(tr("Elegir foto…", "Choose Photo…"), x, y + 84.0, 180.0, self.fg, Do::Wallpaper);
         if edited {
             self.button(tr("Quitar retoques", "Remove Edits"), x, y + 120.0, 180.0, self.fg, Do::WallPlain);
@@ -332,12 +442,13 @@ impl Ui<'_> {
 
         let extra = match page {
             0 => Some((tr("Otro color…", "Other Color…"), Do::WallColor)),
+            LIVE => Some((tr("Video…", "Video…"), Do::LiveVideo)),
             MINE => Some((tr("Carpeta…", "Folder…"), Do::WallDir)),
             _ => None,
         };
-        let (cy, tw) = (self.y, 96.0);
-        self.fill(SIDE + 24.0, cy - 14.0, 4.0 * tw, 28.0, 14.0, self.fg, 0.1);
-        for (i, t) in [tr("Colores", "Colors"), "Windows", tr("Mis fotos", "My Photos"), tr("Retoques", "Edit")].into_iter().enumerate() {
+        let (cy, tw) = (self.y, 78.0);
+        self.fill(SIDE + 24.0, cy - 14.0, 5.0 * tw, 28.0, 14.0, self.fg, 0.1);
+        for (i, t) in [tr("Colores", "Colors"), tr("Animados", "Live"), "Windows", tr("Mis fotos", "My Photos"), tr("Retoques", "Edit")].into_iter().enumerate() {
             let x = SIDE + 24.0 + i as f32 * tw;
             self.zone(x, cy - 14.0, tw, 28.0, Do::Guide(Some(i)));
             if i == page {
@@ -350,7 +461,34 @@ impl Ui<'_> {
         }
         self.y += 26.0;
         match page {
+            EDIT if !live.is_empty() => {
+                self.card(3);
+                self.slider(tr("Velocidad", "Speed"), "vivo_velocidad", (0.25, 2.0, 0.05), percent);
+                self.segments(tr("Fluidez", "Smoothness"), "vivo_cuadros", &[(tr("Ahorra", "Saver"), "15"), ("30 fps", "30"), ("60 fps", "60")]);
+                self.flag(tr("Quieto con batería", "Still on battery"), tr("Vuelve a moverse al conectar el cargador.", "It moves again when you plug in the charger."), "vivo_bateria");
+                self.text(tr("También se detiene con una ventana maximizada, y en los juegos se cierra del todo.", "It also stops behind a maximized window, and closes completely during games."), SIDE + 24.0, self.y + 22.0, 0.0, 11.5, 400, self.dim());
+            }
             EDIT => self.edits(),
+            LIVE => {
+                let (tw, th) = ((CELL.0 * self.s) as i32, (CELL.1 * self.s) as i32);
+                let Ok(list) = w.thumbs.lock() else { return };
+                let n = config::LIVE.len();
+                for i in (0..n + list.len()).skip(first * COLS).take(ROWS * COLS) {
+                    let at = i - first * COLS;
+                    match config::LIVE.get(i) {
+                        Some((es, en, spec)) => {
+                            let p = config::live(spec).map(|l| Photo::mesh(&l.1, tw / 3, th / 3));
+                            self.square(at, Do::Live((*spec).into()), p.as_ref(), live == *spec, tr(es, en));
+                        }
+                        None => {
+                            let (p, img) = &list[i - n];
+                            let name = Path::new(p).file_stem().map_or(String::new(), |n| n.to_string_lossy().into_owned());
+                            self.square(at, Do::Live(p.clone()), img.as_ref(), live == *p, &name);
+                        }
+                    }
+                }
+                self.gallery_bar(first, n + list.len());
+            }
             0 => {
                 let (tw, th) = ((CELL.0 * self.s) as i32, (CELL.1 * self.s) as i32);
                 for (i, m) in config::MESHES.iter().enumerate().skip(first * COLS).take(ROWS * COLS) {
@@ -382,13 +520,24 @@ impl Ui<'_> {
     }
 
     fn thumb(&mut self, i: usize, value: &str, img: Option<&Photo>) {
+        let on = self.cfg.live.is_empty() && self.cfg.wall.eq_ignore_ascii_case(value);
+        self.square(i, Do::Wall(value.into()), img, on, "");
+    }
+
+    fn square(&mut self, i: usize, act: Do, img: Option<&Photo>, on: bool, name: &str) {
         let (x, y) = (SIDE + 24.0 + (i % COLS) as f32 * (CELL.0 + 10.0), self.y + (i / COLS) as f32 * STEP);
-        let hot = self.zone(x, y, CELL.0, CELL.1, Do::Wall(value.into()));
+        let hot = self.zone(x, y, CELL.0, CELL.1, act);
         match img {
             Some(p) => self.c.photo(self.px(x, y, CELL.0, CELL.1), p, 10.0 * self.s),
             None => self.fill(x, y, CELL.0, CELL.1, 10.0, self.fg, 0.1),
         }
-        if self.cfg.wall.eq_ignore_ascii_case(value) {
+        if !name.is_empty() {
+            // Una sombra detrás del nombre: se lee sobre cualquier color.
+            self.fill(x + 4.0, y + CELL.1 - 20.0, CELL.0 - 8.0, 16.0, 7.0, 0x000000, 0.38);
+            self.text("\u{e768}", x + 13.0, y + CELL.1 - 12.0, 0.5, 8.0, 400, 0xffffff);
+            self.fit(name, x + 22.0, y + CELL.1 - 12.0, 0.0, 11.0, 600, 0xffffff, CELL.0 - 32.0);
+        }
+        if on {
             self.ring(x - 3.0, y - 3.0, CELL.0 + 6.0, CELL.1 + 6.0, 13.0, accent(), 1.0, 2.5);
         } else if hot {
             self.ring(x, y, CELL.0, CELL.1, 10.0, 0xffffff, 0.8, 2.0);
