@@ -62,6 +62,9 @@ pub enum Do {
     Tile(usize),
     Volume,
     Mute,
+    /// Abre la tarjeta de sonido, y elige una de sus salidas.
+    Sound,
+    Output(usize),
     Light,
     Month(i64),
     Note(usize),

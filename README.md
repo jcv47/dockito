@@ -12,6 +12,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   cambia el volumen. Al abrir un juego la barra se quita sola y vuelve al cerrarlo.
 - **Menú Inicio** propio, de cristal: se abre con la tecla Windows o desde el dock. Apps
   fijadas o todas, archivos recientes, búsqueda al escribir y apagado. Tres diseños.
+- **Sonido**: el altavoz de la barra superior trae el volumen y las salidas de audio, para pasar
+  de los altavoces a los audífonos con un clic.
 - **Panel de notificaciones**: clic en la hora. Música, accesos rápidos, volumen, brillo,
   avisos y calendario; cada parte se puede quitar.
 - **Liquid glass**: desenfoque, color, refracción, brillo, esquinas y color de acento se
