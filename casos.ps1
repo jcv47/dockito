@@ -140,7 +140,6 @@ $abre = { param($a) Start-Process "$($exe[$a])" "-NoProfile -ExecutionPolicy Byp
 $est = { param($t) $o = foreach ($a in 'Rojo','Verde','Azul') { $h = [T]::FindWindow([NullString]::Value, $a); if ($h -eq [IntPtr]::Zero) { "${a}: no"; continue }; $r = New-Object T+R; [T]::GetWindowRect($h, [ref]$r) | Out-Null; "${a}: $(if ([X.Z]::IsIconic($h)) {'aparte'} else {'a la vista'})$(if ([X.Z]::IsZoomed($h)) {' max'}) $($r.L),$($r.T) $($r.Rr-$r.L)x$($r.B-$r.T)$(if ([T]::GetForegroundWindow() -eq $h) {' DELANTE'})" }; & $log "$t | $($o -join ' | ')" }
 & $conf "novedades = 0.24.0`norganizador = no"
 foreach ($a in 'Rojo','Verde','Azul') { & $abre $a; Start-Sleep 5 }; & $est 'sin organizador'; [T]::Save('e-0'); & $mem 'antes'
-$v = [T]::FindWindow([NullString]::Value, 'Verde'); $x = 30; foreach ($q in @(0x20,$false),@(0x20,$true),@(0x80020,$false),@(0x80020,$true),@(0x200020,$true),@(0x280020,$true),@(0x80000,$true)) { & $log "sonda $x ex $('{0:x}' -f $q[0]) vidrio $($q[1]): $([X.G]::Go($x,$q[0],$q[1],$v))"; $x += 240 }; Start-Sleep 1; [T]::Save('p-sonda'); Get-Process -Id $PID | Out-Null
 $orig = foreach ($a in 'Rojo','Verde','Azul') { $h = [T]::FindWindow([NullString]::Value, $a); $r = New-Object T+R; [T]::GetWindowRect($h, [ref]$r) | Out-Null; "$($r.L),$($r.T)" }
 (Get-Content "$cfg\config.ini") -replace '^organizador = .*','organizador = si' | Set-Content "$cfg\config.ini"
 [T]::Rec('e-entra', 1600, 5, 0.3, [Action]{ }); & $est 'encendido'; [T]::Save('e-1'); & $mem 'encendido'
@@ -153,4 +152,5 @@ $h = [T]::GetForegroundWindow(); [T]::ShowWindow($h, 3) | Out-Null; Start-Sleep 
 Stop-Process -Name Rojo; Start-Sleep 2; & $est 'se cerro Rojo'; [T]::Save('e-9')
 (Get-Content "$cfg\config.ini") -replace '^organizador = .*','organizador = no' | Set-Content "$cfg\config.ini"; Start-Sleep 3; & $est 'apagado'; [T]::Save('e-10'); & $log "al principio $($orig -join ' / ')"
 (Get-Content "$cfg\config.ini") -replace '^organizador = .*','organizador = si' | Set-Content "$cfg\config.ini"; Start-Sleep 3; & $est 'encendido otra vez'; & $mem 'fin'
-& $cierra; & $est 'sin Dockito'; Start-Sleep 3; & $est 'sin Dockito, 3 s'; $p.Refresh(); & $log "salio $($p.HasExited)"
+Get-Content "$cfg\escena.txt" -ea 0 | select -First 60 | % { & $log "  $_" }
+[void][T]::PostMessage([T]::FindWindow('Dockito', [NullString]::Value), 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 3; & $est 'sin Dockito'; $p.Refresh(); & $log "salio $($p.HasExited)"
