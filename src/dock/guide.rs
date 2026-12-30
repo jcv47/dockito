@@ -147,7 +147,7 @@ const TOPICS: [Topic; 11] = [
             (["Abrir los ajustes", "Open settings"], ["Con el engranaje de la barra de arriba, o clic derecho en el dock.", "With the gear in the top bar, or right-click the dock."], Do::Nothing),
             (["Configurar Windows", "Set up Windows"], ["En Mi PC: Wi-Fi, sonido, fondo, mouse… También con Win + I.", "In My PC: Wi-Fi, sound, background, mouse… Also with Win + I."], Do::Tab(super::control::PC)),
             (["Mejorar el sonido", "Improve the sound"], ["Más graves y volumen parejo, si tu salida usa las mejoras de Windows.", "Bass boost and even volume, if your output uses the Windows enhancements."], Do::Tab(super::control::SOUND)),
-            (["Cambiar colores, tamaño y zoom", "Change colors, size and zoom"], ["En Apariencia.", "In Appearance."], Do::Tab(0)),
+            (["Cambiar colores, tamaño y zoom", "Change colors, size and zoom"], ["En Apariencia y en Iconos.", "In Appearance and in Icons."], Do::Tab(0)),
             (["Mover u ocultar el dock", "Move or hide the dock"], ["En Comportamiento.", "In Behavior."], Do::Tab(BEHAVIOR)),
             (["Quitar lo que no uses", "Turn off what you don't use"], ["En Elementos.", "In Items."], Do::Tab(ITEMS)),
             (["Cambiar el icono de una app", "Change an app's icon"], ["En Apps fijadas.", "In Pinned Apps."], Do::Tab(APPS)),
