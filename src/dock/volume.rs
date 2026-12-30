@@ -83,7 +83,7 @@ impl App {
             v.pane.paint(&self.cfg, d, &mut v.texts, ink(self.background()), at, i32::MAX, |ui| {
                 liquid.draw(&mut ui.c, at, vec![card], blur, lens);
                 let cy = AIR + H / 2.0;
-                let glyph = match much { _ if quiet => "\u{e74f}", v if v < 0.01 => "\u{e992}", v if v < 0.34 => "\u{e993}", v if v < 0.67 => "\u{e994}", _ => "\u{e995}" };
+                let glyph = super::top::loud(much, quiet);
                 ui.text(glyph, AIR + 28.0, cy, 0.5, 18.0, 400, ui.fg);
                 let (x, w) = (AIR + 50.0, W - 104.0);
                 ui.fill(x, cy - 3.0, w, 6.0, 3.0, ui.fg, 0.2);

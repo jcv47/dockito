@@ -88,6 +88,19 @@ fn host() -> Option<HWND> {
     (!h.is_invalid()).then_some(h)
 }
 
+/// La hora sin "a. m.", como en el iPhone: con él no cabe.
+fn digits(time: &str) -> String {
+    let t: String = time.chars().filter(|c| c.is_ascii_digit() || ":.".contains(*c)).collect();
+    t.trim_matches('.').into()
+}
+
+/// Cómo es, en promedio, la parte de arriba de la foto: ahí va la fecha.
+fn top_shade(p: &Photo) -> u32 {
+    let (px, w, h) = p.grid();
+    let px = &px[..w * (h / 4).max(1).min(h)];
+    [16, 8, 0].iter().fold(0, |out, s| out << 8 | (px.iter().map(|p| (p >> s & 255) as u64).sum::<u64>() / px.len().max(1) as u64) as u32)
+}
+
 /// Lo más cerca posible, pero siempre dentro de la pantalla.
 fn fit((x, y): (f32, f32), (w, h): (f32, f32), room: (f32, f32)) -> (f32, f32) {
     let snap = |v: f32, most: f32| ((v / GRID).round() * GRID).clamp(0.0, most.max(0.0));
@@ -310,7 +323,7 @@ impl App {
         for b in desk.list.iter_mut().filter(|b| b.pane.dirty && !b.base.is_empty()) {
             let (base, kind, behind) = (&b.base, b.kind, b.behind.as_ref());
             let deep = BOARDS[kind] == "profundidad";
-            b.pane.paint(&self.cfg, d, &mut desk.texts, if deep { ink(wall) } else { ink(tint) }, b.at, i32::MAX, |ui| {
+            b.pane.paint(&self.cfg, d, &mut desk.texts, if deep { ink(behind.map_or(wall, top_shade)) } else { ink(tint) }, b.at, i32::MAX, |ui| {
                 if deep {
                     ui.board(kind, &show);
                     ui.glass_clock(behind, glass);
@@ -510,10 +523,9 @@ impl Ui<'_> {
     /// La hora en números de cristal, que doblan la foto de atrás.
     fn glass_clock(&mut self, photo: Option<&Photo>, tint: u32) {
         let mid = ((AIR + SIZES[1].0 / 2.0) * self.s) as i32;
-        // Sin "a. m.", como en el iPhone.
-        let time: String = shell::clock().0.chars().filter(|c| c.is_ascii_digit() || *c == ':' || *c == '.').collect();
+        let time = digits(&shell::clock().0);
         let plain = Photo::plain(tint);
-        self.c.clock(time.trim_matches('.'), &self.cfg.clock_style, self.s, mid, AIR * self.s, photo.unwrap_or(&plain), tint, |c, size, weight| shell::text(&[(c, size, weight)]));
+        self.c.clock(&time, &self.cfg.clock_style, self.s, mid, AIR * self.s, photo.unwrap_or(&plain), tint, |c, size, weight| shell::text(&[(c, size, weight)]));
     }
 
     /// Un vinilo con la carátula en el centro.
@@ -633,6 +645,8 @@ mod tests {
             assert!(!taken.iter().any(|t: &Rect| x < t.x + t.w && t.x < x + w && y < t.y + t.h && t.y < y + h), "{x} {y}");
             taken.push(r);
         }
+        let hours = ["02:26 a. m.", "7:29 AM", "19:05", "9.45", "오후 2:26", "2:26 p.m."].map(digits);
+        assert_eq!(hours, ["02:26", "7:29", "19:05", "9.45", "2:26", "2:26"]);
         // Una pantalla más pequeña que el widget.
         assert_eq!(fit((50.0, 50.0), (900.0, 700.0), (800.0, 600.0)), (0.0, 0.0));
     }

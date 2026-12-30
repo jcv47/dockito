@@ -1,14 +1,15 @@
 //! Barra superior: menú Inicio y app activa a la izquierda, sistema a la
 //! derecha, y en el centro un notch que crece para controlar la música.
 
+use crate::quick::{Cmd as Loud, Quick};
 use super::{settings::*, *};
 use crate::media::{Cmd, Media, Song};
 use std::sync::Arc;
 
 pub const BAR: f32 = 28.0;
 /// Lienzo del notch: lo transparente deja pasar los clics.
-const AREA: (f32, f32) = (460.0, 190.0);
-const OPEN: (f32, f32) = (400.0, 172.0);
+const AREA: (f32, f32) = (460.0, 222.0);
+const OPEN: (f32, f32) = (400.0, 204.0);
 /// Alto del lienzo mientras está recogido: animar algo tan pequeño no cuesta nada.
 const REST: f32 = BAR + 1.0;
 const BLACK: u32 = 0x000000;
@@ -35,6 +36,10 @@ pub struct Top {
     glass: Option<Glass>,
     media: Media,
     texts: Texts,
+    /// El volumen, solo mientras el notch está abierto.
+    quick: Option<Quick>,
+    /// Dónde está la barrita que se arrastra.
+    drag: Option<Rect>,
     hover: bool,
     /// 0 recogido, 1 abierto; lo mueve un resorte.
     open: f32,
@@ -63,6 +68,18 @@ struct Look {
     level: f32,
     fresh: f32,
     secs: f64,
+    volume: Option<(f32, bool)>,
+}
+
+/// El dibujo del altavoz para ese volumen.
+pub fn loud(v: f32, quiet: bool) -> &'static str {
+    match v {
+        _ if quiet => "\u{e74f}",
+        v if v < 0.01 => "\u{e992}",
+        v if v < 0.34 => "\u{e993}",
+        v if v < 0.67 => "\u{e994}",
+        _ => "\u{e995}",
+    }
 }
 
 impl Pane {
@@ -135,7 +152,7 @@ impl Ui<'_> {
     fn notch(&mut self, song: Option<&Song>, old: Option<&Song>, t: &Look) {
         let e = t.open;
         let mix = |a: f32, b: f32| a + (b - a) * e;
-        let (w, h) = (mix(t.width, OPEN.0), mix(BAR, if song.is_some() { OPEN.1 } else { 64.0 }));
+        let (w, h) = (mix(t.width, OPEN.0), mix(BAR, if song.is_some() { OPEN.1 } else { 96.0 }));
         let mid = AREA.0 / 2.0;
         let x = mid - w / 2.0;
         let shape = self.exact(x, 0.0, w, h);
@@ -146,7 +163,8 @@ impl Ui<'_> {
         let (small, large) = ((1.0 - e * 3.0).clamp(0.0, 1.0), ((e - 0.45) / 0.55).clamp(0.0, 1.0));
         let Some(song) = song else {
             self.a = large;
-            return self.text(tr("No hay nada reproduciéndose", "Nothing is playing"), mid, 42.0, 0.5, 13.0, 400, GRAY);
+            self.text(tr("No hay nada reproduciéndose", "Nothing is playing"), mid, 42.0, 0.5, 13.0, 400, GRAY);
+            return self.loudness(x + 24.0, x + w - 24.0, 72.0, t.volume, e > 0.8);
         };
         let tint = song.art.as_ref().map_or(WHITE, |a| a.tint);
         // La canción anterior se funde con la nueva.
@@ -219,11 +237,32 @@ impl Ui<'_> {
         }
         cy += dy;
         self.controls(mid, cy, song.playing, ready);
+        self.loudness(left, right, 180.0 + dy, t.volume, ready);
         if e < 0.999 {
             // Aún no caben: que no asomen por fuera mientras se abre.
             let r = self.exact(x - 12.0, 0.0, w + 24.0, h);
             self.c.crop(r);
         }
+    }
+
+    /// La barrita del volumen del notch; el altavoz silencia.
+    fn loudness(&mut self, left: f32, right: f32, cy: f32, volume: Option<(f32, bool)>, ready: bool) {
+        let Some((v, quiet)) = volume else { return };
+        let v = if quiet { 0.0 } else { v };
+        let (x, w) = (left + 30.0, right - left - 64.0);
+        if ready {
+            self.zone(left - 6.0, cy - 13.0, 30.0, 26.0, Do::Flip("pc_silencio"));
+        }
+        let hot = ready && self.zone(x, cy - 12.0, w, 24.0, Do::Slide("pc_volumen", 0.0, 1.0, 0.01));
+        self.text(loud(v, quiet), left + 8.0, cy, 0.5, 14.0, 400, 0xc8c8ce);
+        let t = if hot { 7.0 } else { 5.0 };
+        let (all, part) = (self.exact(x, cy - t / 2.0, w, t), self.exact(x, cy - t / 2.0, (w * v).max(t), t));
+        let a = self.a;
+        self.c.rrect(all, all.h, 0xffffff, 0.22 * a, 0.0);
+        if v > 0.0 {
+            self.c.rrect(part, part.h, 0xffffff, 0.95 * a, 0.0);
+        }
+        self.text(&format!("{:.0}", v * 100.0), right, cy, 1.0, 11.0, 400, 0xc8c8ce);
     }
 
     /// Anterior, pausa y siguiente.
@@ -335,7 +374,7 @@ impl App {
         let glass = if bar.is_some() && self.cfg.blur { Glass::new().ok() } else { None };
         // Múltiplo de 4: la versión pequeña es un cuarto.
         let media = Media::new(island.hwnd, WM_MEDIA, (24.0 * s).ceil() as u32 * 4);
-        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), hover: false, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, shown: None, old: None, fresh: 1.0, born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
+        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), quick: None, drag: None, hover: false, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, shown: None, old: None, fresh: 1.0, born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
         self.draw_top();
     }
 
@@ -372,7 +411,7 @@ impl App {
             b.dirty = true;
         }
         t.said = said;
-        if t.hover && !shell::under_mouse(t.island.hwnd) {
+        if t.hover && t.drag.is_none() && !shell::under_mouse(t.island.hwnd) {
             t.hover = false;
         }
     }
@@ -409,6 +448,11 @@ impl App {
             None => 150.0,
         };
         let goal = if t.hover { 1.0 } else { 0.0 };
+        if t.hover && t.quick.is_none() {
+            t.quick = Some(Quick::new(t.island.hwnd, WM_QUICK, None, false));
+        } else if !t.hover && t.open == 0.0 {
+            t.quick = None;
+        }
         let moving = |v: f32, goal: f32| (v - goal).abs() > 0.001;
         let busy = moving(t.open, goal) || t.speed.abs() > 0.01 || moving(t.width / 300.0, wide / 300.0) || t.fresh < 1.0 || (!playing && t.level > 0.0);
         if busy {
@@ -452,7 +496,7 @@ impl App {
             if t.island.dirty {
                 t.drawn = Instant::now();
                 let at = POINT { x: (scr.left + scr.right - t.island.size.cx) / 2, y: scr.top };
-                let look = Look { open: t.open, width: t.width, level: t.level, fresh: t.fresh, secs: t.born.elapsed().as_secs_f64() };
+                let look = Look { open: t.open, width: t.width, level: t.level, fresh: t.fresh, secs: t.born.elapsed().as_secs_f64(), volume: t.quick.as_ref().and_then(|q| q.state().volume) };
                 let rows = if t.open == 0.0 { REST } else { AREA.1 };
                 t.island.paint(&self.cfg, self.dpi, &mut t.texts, WHITE, at, (rows * self.dpi) as i32, |ui| ui.notch(t.shown.as_deref(), t.old.as_deref(), &look));
             }
@@ -469,13 +513,37 @@ impl App {
             WM_MOUSEMOVE => {
                 p.mouse = ((lp.0 as i16) as f32, ((lp.0 >> 16) as i16) as f32);
                 t.hover |= island;
+                if let (true, Some(r), Some(q)) = (island, t.drag, &t.quick) {
+                    q.send(Loud::Volume(((p.mouse.0 - r.x) / r.w).clamp(0.0, 1.0)));
+                }
             }
             WM_MOUSELEAVE => {
                 p.mouse = (-1.0, -1.0);
-                t.hover &= !island;
+                t.hover &= !island || t.drag.is_some();
+            }
+            WM_LBUTTONDOWN if island => {
+                if let (Some((r, Do::Slide(..))), Some(q)) = (p.hit(), &t.quick) {
+                    t.drag = Some(r);
+                    unsafe { SetCapture(p.hwnd) };
+                    q.send(Loud::Volume(((p.mouse.0 - r.x) / r.w).clamp(0.0, 1.0)));
+                }
+            }
+            WM_CAPTURECHANGED => t.drag = None,
+            WM_LBUTTONUP if island && t.drag.take().is_some() => unsafe { _ = ReleaseCapture() },
+            // Con el notch abierto se ve en su barrita: no hace falta la píldora.
+            WM_MOUSEWHEEL if island && t.quick.as_ref().is_some_and(|q| q.state().volume.is_some()) => {
+                if let Some((v, q)) = t.quick.as_ref().and_then(|q| { let v = q.state().volume?.0; Some((v, q)) }) {
+                    q.send(Loud::Volume((v + if (wp.0 >> 16) as i16 > 0 { 0.02 } else { -0.02 }).clamp(0.0, 1.0)));
+                }
             }
             WM_MOUSEWHEEL if island || matches!(p.hit(), Some((_, Do::Sound))) => shell::keys(&[if (wp.0 >> 16) as i16 > 0 { VK_VOLUME_UP } else { VK_VOLUME_DOWN }]),
             WM_LBUTTONUP => match p.hit() {
+                Some((_, Do::Flip(_))) if island => {
+                    if let Some(q) = &t.quick {
+                        let quiet = q.state().volume.is_some_and(|v| v.1);
+                        q.send(Loud::Mute(!quiet));
+                    }
+                }
                 Some((_, Do::Media(cmd))) => t.media.send(cmd),
                 Some((r, Do::Seek)) => t.media.send(Cmd::Seek(((p.mouse.0 - r.x) / r.w).clamp(0.0, 1.0))),
                 Some((_, Do::Start)) => self.toggle_start(true),
