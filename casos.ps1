@@ -144,7 +144,7 @@ $b = { param([int]$x, [int]$y, [int]$ms = 500) $r = & $rect 'DockitoVideo'; $an 
 $arr = { param($x1, $x2) $r = & $rect 'DockitoVideo'; $x0 = ($r.L + $r.Rr) / 2 - 310; $y = $r.B - 100 + 63; [T]::Move([int]($x0+$x1), $y); Start-Sleep -m 200; [X.V]::B(2); foreach ($s in 1..10) { [T]::Move([int]($x0 + $x1 + ($x2-$x1)*$s/10), $y); Start-Sleep -m 40 }; [X.V]::B(4); Start-Sleep -m 500 }
 & $todo 'antes'
 $q = & $video "$dir\Mi video.mp4"; [T]::Move(960, 540); Start-Sleep -m 400; & $dv 'abre'
-& $b -34 28 900; [T]::Save('e-1'); [T]::Move($bx + 40, $by - 190); [X.K]::Tap(40); Start-Sleep -m 300; [T]::Save('e-1b'); [X.K]::Tap(13); Start-Sleep 1; [T]::Save('e-2')
+& $b -34 28 900; [T]::Save('e-1'); [X.K]::Tap(40); Start-Sleep -m 300; [T]::Save('e-1b'); [X.K]::Tap(13); Start-Sleep 1; [T]::Save('e-2')
 & $arr 72 191; [T]::Save('e-3'); & $arr 548 310; [T]::Save('e-4')
 & $b 81 27; & $b 125 27; [T]::Save('e-5')
 & $b -60 27 700; [T]::Save('e-6'); foreach ($i in 1..60) { Start-Sleep 1; if ((Get-ChildItem $dir).Count -gt 2 -and -not (Get-Process -Id $q.Id).HasExited) { $f = Get-ChildItem $dir | ? Name -match 'editado'; $n = $f.Length; Start-Sleep 2; if ((Get-Item $f.FullName).Length -eq $n -and $n -gt 0) { break } } }; Start-Sleep 3; [T]::Move(961, 541); Start-Sleep -m 400; [T]::Save('e-7'); & $todo "guardado en ~$i s"; & $dv 'tras guardar'
@@ -155,28 +155,3 @@ $q = & $video "$dir\Mi video.mp4"; [T]::Move(960, 540); Start-Sleep -m 400; & $d
 & $b -60 27 250; [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 4; $q.Refresh(); & $log "cerro $($q.HasExited)"; & $todo 'cerrado a la mitad'
 $q = & $video "$dir\parado.mp4"; [T]::Move(960, 540); Start-Sleep -m 400; [T]::Save('e-10'); & $dv 'vertical'; [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 1
 Copy-Item "$dir\*editado*" out\editado.mp4 -ea 0; Copy-Item "$dir\*cuadro*" out\ -ea 0
-New-Item "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System" -ea 0 | Out-Null; Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System" AllowClipboardHistory 1
-Set-ItemProperty 'HKCU:\Software\Microsoft\Clipboard' EnableClipboardHistory 1 -ea 0; New-Item 'HKCU:\Software\Microsoft\Clipboard' -ea 0 | Out-Null; Set-ItemProperty 'HKCU:\Software\Microsoft\Clipboard' EnableClipboardHistory 1; Get-Service cbdhsvc_* | Restart-Service -Force -ea 0; Start-Sleep 3
-# Windows + V
-$cb = 'HKCU:\Software\Microsoft\Clipboard'; & $log "historial antes: $((Get-ItemProperty $cb -ea 0).EnableClipboardHistory)"
-$notch = { [T]::Move(960, 4); Start-Sleep -m 900 }
-
-Set-Content "$env:TEMP\hist.ps1" @"
-[void][Windows.ApplicationModel.DataTransfer.Clipboard,Windows.ApplicationModel.DataTransfer,ContentType=WindowsRuntime]
-Add-Type -AssemblyName System.Runtime.WindowsRuntime
-`$as=([System.WindowsRuntimeSystemExtensions].GetMethods()|?{`$_.Name -eq 'AsTask' -and `$_.GetParameters().Count -eq 1 -and `$_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation``1'})[0]
-function esp(`$o,`$t){ `$k=`$as.MakeGenericMethod(`$t).Invoke(`$null,@(`$o)); [void]`$k.Wait(4000); `$k.Result }
-`$r=esp ([Windows.ApplicationModel.DataTransfer.Clipboard]::GetHistoryItemsAsync()) ([Windows.ApplicationModel.DataTransfer.ClipboardHistoryItemsResult])
-"encendido `$([Windows.ApplicationModel.DataTransfer.Clipboard]::IsHistoryEnabled()) estado `$(`$r.Status) :: " + ((`$r.Items | % { esp (`$_.Content.GetTextAsync()) ([string]) }) -join ' ; ')
-"@
-$hist = { param($n) & $log "historial $n | $((powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\hist.ps1" 2>&1) -join ' ')" }
-Set-Clipboard 'antes de unir'; Start-Sleep -m 600; & $hist 'sin unir'
-$script:ty = 112; [T]::Move(960, 10); Start-Sleep 1; & $tab2 1; $script:ty = 258; Start-Sleep -m 900; [T]::Move(960, 200); Start-Sleep -m 400; [T]::Save('h-1')
-& $clic 1000 31 1500; & $log "historial tras unir: $((Get-ItemProperty $cb -ea 0).EnableClipboardHistory)"; [T]::Save('h-2')
-[T]::Move(300, 900); Start-Sleep 1; foreach ($x in 'uno','dos','tres') { Set-Clipboard $x; Start-Sleep -m 900 }; & $hist 'tres copias'
-[T]::Move(960, 10); Start-Sleep 1; [T]::Move(960, 200); Start-Sleep -m 500; [T]::Save('h-3')
-[X.K]::Down(0x5B); [X.K]::Tap(0x56); [X.K]::Up(0x5B); Start-Sleep 3; [T]::Save('h-4'); [X.K]::Tap(27); Start-Sleep 1
-[T]::Move(960, 10); Start-Sleep 1; [T]::Move(900, 71); Start-Sleep -m 500; [T]::Save('h-5'); & $clic 1122 71 1500; [T]::Save('h-6'); & $hist 'borrado el primero en el notch'
-& $clic 1110 31 1500; & $hist 'vaciado en el notch'; [T]::Save('h-7'); & $mem 'fin'
-
-& $log "depura: $((Get-Content "$cfg\depura.txt" -ea 0 | Select-String clips) -join ' ## ')"; & $log "ajustes de Windows: $((Get-Process SystemSettings -ea 0).Count)"
