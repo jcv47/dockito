@@ -19,7 +19,7 @@ pub const TILES: [&str; 13] = ["wifi", "bluetooth", "oscuro", "nocturna", "avion
 /// Widgets que puede llevar el dock.
 /// Las mascotas del dock.
 /// Los que van sueltos en el escritorio.
-pub const BOARDS: [&str; 8] = ["reloj", "profundidad", "musica", "disco", "clima", "sistema", "calendario", "tus_apps"];
+pub const BOARDS: [&str; 9] = ["reloj", "profundidad", "musica", "disco", "clima", "sistema", "calendario", "tus_apps", "pilas"];
 pub const PETS: [&str; 6] = ["gato", "perro", "conejo", "pato", "dino", "fantasma"];
 /// Lo que puede hacer una esquina o un gesto.
 pub const MOVES: [&str; 14] = ["no", "escritorio", "ventanas", "inicio", "lupa", "avisos", "calendario", "captura", "escritorio_siguiente", "escritorio_anterior", "pausa", "siguiente", "anterior", "bloquear"];

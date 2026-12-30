@@ -125,6 +125,8 @@ pub enum Do {
     /// Guarda el orden de los iconos del escritorio, o vuelve al guardado.
     Keep,
     PutBack,
+    /// Una pila del escritorio (ver `piles`).
+    Pile(usize),
     /// Elegir qué hace una esquina o un gesto.
     Corner(usize),
     /// Pone este fondo: una imagen o unos colores.

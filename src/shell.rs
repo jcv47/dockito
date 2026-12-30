@@ -1058,6 +1058,29 @@ pub fn hide_taskbar() {
     }
 }
 
+/// Muestra los iconos del escritorio, o los esconde sin moverlos: lo mismo que "Mostrar iconos del
+/// escritorio" en Windows. Solo devuelve los que escondimos nosotros.
+pub fn desktop_icons(show: bool) {
+    let file = dir().join("escritorio-escondido");
+    if show && !file.exists() {
+        return;
+    }
+    let list = crate::dock::desktop::host().and_then(|h| unsafe {
+        let view = FindWindowExW(Some(h), None, w!("SHELLDLL_DefView"), None).ok()?;
+        FindWindowExW(Some(view), None, w!("SysListView32"), None).ok()
+    });
+    // Sin Explorador no hay nada que devolver: al volver los muestra él.
+    let Some(list) = list else { return };
+    unsafe {
+        if show {
+            let _ = ShowWindowAsync(list, SW_SHOWNA);
+            let _ = fs::remove_file(file);
+        } else if IsWindowVisible(list).as_bool() && fs::write(file, "").is_ok() {
+            let _ = ShowWindowAsync(list, SW_HIDE);
+        }
+    }
+}
+
 /// Devuelve la barra de Windows como estaba. No hace nada si no la ocultamos.
 pub fn restore_taskbar() {
     let file = dir().join("taskbar-original");
