@@ -1,6 +1,6 @@
 //! Instalación para el usuario actual, sin permisos de administrador.
 
-use crate::{lang::tr, shell::{self, wide}};
+use crate::{config::newer, find, lang::tr, shell::{self, wide}};
 use std::{env, fs, io, path::{Path, PathBuf}};
 use windows::{
     Win32::{Foundation::*, System::{Com::*, Registry::*, Threading::*}, UI::{Shell::*, WindowsAndMessaging::*}},
@@ -34,6 +34,12 @@ pub fn offer() -> bool {
         return false;
     }
     let update = exe.exists();
+    // La que se descargó el primer día se queda vieja mientras la instalada se
+    // actualiza sola: abrirla no debe volver atrás.
+    if update && !newer(env!("CARGO_PKG_VERSION"), &installed_version()) {
+        shell::open(&exe.to_string_lossy(), "");
+        return true;
+    }
     let text = if update {
         tr("¿Actualizar Dockito a esta versión?\n\nTus ajustes y apps fijadas se conservan.", "Update Dockito to this version?\n\nYour settings and pinned apps are kept.")
     } else {
@@ -54,6 +60,34 @@ pub fn offer() -> bool {
         Err(e) => {
             ask(&say!("No se pudo instalar: {e}\n\nDockito se abrirá sin instalarse.", "Could not install: {e}\n\nDockito will open without installing."), MB_ICONWARNING);
             false
+        }
+    }
+}
+
+fn installed_version() -> String {
+    let mut b = [0u16; 32];
+    let mut n = size_of_val(&b) as u32;
+    let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, UNINSTALL, w!("DisplayVersion"), RRF_RT_REG_SZ, None, Some(b.as_mut_ptr().cast()), Some(&mut n)) };
+    if r == ERROR_SUCCESS { String::from_utf16_lossy(&b).trim_end_matches('\0').into() } else { String::new() }
+}
+
+/// Pone al día las copias que quedaron en el escritorio y en Descargas: las de
+/// antes de la 0.14.1 instalarían su propia versión encima de la nueva.
+fn refresh_copies() {
+    let exe = exe();
+    let Ok(new) = fs::read(&exe) else { return };
+    // Un nombre interno que ha tenido siempre: así no se toca nada ajeno.
+    let mark: Vec<u8> = r"Local\Dockito".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    for dir in [find::folder(0), find::folder(2)].into_iter().flatten() {
+        for f in fs::read_dir(dir).into_iter().flatten().flatten().map(|f| f.path()) {
+            let name = f.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+            if !name.starts_with("dockito") || !name.ends_with(".exe") || f == exe {
+                continue;
+            }
+            let old = fs::read(&f).unwrap_or_default();
+            if old != new && old.windows(mark.len()).any(|w| w == mark) {
+                let _ = fs::copy(&exe, &f);
+            }
         }
     }
 }
@@ -104,6 +138,7 @@ pub fn finish_update() {
     close_running();
     let _ = fs::remove_file(exe().with_extension("old"));
     let _ = register(&exe());
+    refresh_copies();
 }
 
 pub fn uninstall() {

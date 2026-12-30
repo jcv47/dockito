@@ -49,22 +49,22 @@ $tab = { param($i) & $at 100 (101 + 40 * $i) }
 $shot = { param($n) [T]::Move(5, 500); Start-Sleep -Milliseconds 350; [T]::Save($n) }
 $mem = { param($n) $p.Refresh(); & $log "$n : vivo $(-not $p.HasExited), privada $([int]($p.PrivateMemorySize64/1MB)) MB, $([X.K]::Fg())" }
 $cierra = { [void][T]::PostMessage((& $win), 0x10, $z, $z); Start-Sleep -Milliseconds 600 }
-$p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
-& $mem 'inicio'
 
-$dlg = [T]::FindWindow('#32770', 'System Properties'); if ($dlg -ne $z) { [void][T]::PostMessage($dlg, 0x10, $z, $z); Start-Sleep 1 }
-
-$own = { [T]::Move(1187, 14); Start-Sleep -m 300; [T]::Click(); Start-Sleep 2 }
-$sim = { param($n) Set-Content "$cfg\simula.txt" $n }
-
-
-$sec = { param($i, $ms = 450) & $at 100 ([int](131 + 35.5 * $i)) $ms }
-$wini = { [X.K]::Down(0x5B); [X.K]::Tap(0x49); [X.K]::Up(0x5B); Start-Sleep 2 }
-$reg = { param($n) $q = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'; & $log "$n | oscuro $(1-$q.AppsUseLightTheme) transp $($q.EnableTransparency) juego $((Get-ItemProperty 'HKCU:\Software\Microsoft\GameBar' -ErrorAction SilentlyContinue).AutoGameModeEnabled) mouse $((Get-ItemProperty 'HKCU:\Control Panel\Mouse').MouseSensitivity) rueda $((Get-ItemProperty 'HKCU:\Control Panel\Desktop').WheelScrollLines) fondo $((Get-ItemProperty 'HKCU:\Control Panel\Desktop').WallPaper)" }
-foreach ($t in 'Performance Options','System Properties') { $q = [T]::FindWindow('#32770', $t); if ($q -ne $z) { [void][T]::PostMessage($q, 0x10, $z, $z); Start-Sleep 1 } }
-& $sim 3
-[X.K]::Down(0x12); [X.K]::Tap(0x20); [X.K]::Up(0x12); Start-Sleep 2; & $k 'settings' 2500; [T]::Save('d-busca'); & $k '{ENTER}' 3000; & $mem 'desde la busqueda'; [T]::Save('d-abre'); & $cierra
-[X.K]::Tap(0x5B); Start-Sleep 2; & $k 'settings' 2500; & $k '{ENTER}' 3000; & $mem 'desde el menu Inicio'
-& $sec 3; & $at 460 286 800; $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + 520, $r.T + 92); [T]::Drag(80, 0); Start-Sleep 1; [T]::Save('d-sonido'); & $at 600 140 800; [T]::Save('d-mudo')
-& $sec 0; & $at 34 166 10; [X.K]::Tap(0x1B); Start-Sleep 1; & $log "Esc la cierra: $((& $win) -eq $z)"
-& $wini; & $sec 0; & $at 252 166 800; [T]::Save('d-wifi'); & $cierra; & $mem 'final'
+$inst = "$env:LOCALAPPDATA\Programs\Dockito\dockito.exe"; $esc = [Environment]::GetFolderPath('Desktop'); $baj = "$env:USERPROFILE\Downloads"
+mkdir (Split-Path $inst),$baj -Force | Out-Null
+$vieja = "$esc\dockito.exe"
+Invoke-WebRequest https://github.com/jcv47/dockito/releases/download/v0.13.0/dockito.exe -OutFile "$env:TEMP\v.exe"; Unblock-File "$env:TEMP\v.exe"
+Copy-Item "$env:TEMP\v.exe" $vieja; Copy-Item "$env:TEMP\v.exe" "$baj\dockito (1).exe"; Copy-Item C:\Windows\System32\curl.exe "$baj\dockito-ajeno.exe"
+$h = { param($f) (Get-FileHash $f).Hash.Substring(0,8) }
+$quien = { param($n) Start-Sleep 4; & $log "$n | $((Get-Process dockito* | % { "$($_.Path) v=$(& $h $_.Path)" }) -join ' ; ') | frente $([X.K]::Fg()) | registro $((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Dockito -ErrorAction SilentlyContinue).DisplayVersion)" }
+$fin = { Get-Process dockito* | % { [void][T]::PostMessage([T]::FindWindow('Dockito', $null_), 0x10, $z, $z) }; Start-Sleep 3; & $log "cerrado: $(-not (Get-Process dockito* -ErrorAction SilentlyContinue))" }
+& $log "nueva $(& $h ./target/release/dockito.exe) vieja $(& $h $vieja) ajena $(& $h "$baj\dockito-ajeno.exe")"
+# Como llega la actualizacion automatica
+Copy-Item ./target/release/dockito.exe $inst; Start-Process $inst '--actualizado'; & $quien 'actualizado'
+& $log "escritorio $(& $h $vieja) descargas $(& $h "$baj\dockito (1).exe") ajena $(& $h "$baj\dockito-ajeno.exe")"
+& $fin
+Start-Process $vieja; & $quien 'abierto desde el escritorio'; [T]::Save('v-escritorio')
+Start-Process $vieja; & $quien 'otra vez, ya abierto'; [T]::Save('v-otra'); & $cierra; & $fin
+# Una mas nueva que la instalada si pregunta
+Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Dockito DisplayVersion 0.1.0
+Start-Process $vieja; & $quien 'instalada mas vieja: pregunta'; [T]::Save('v-pregunta')

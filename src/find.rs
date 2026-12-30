@@ -227,7 +227,7 @@ impl Now {
 }
 
 /// Carpeta número `i` de `PLACES`.
-fn folder(i: usize) -> Option<PathBuf> {
+pub fn folder(i: usize) -> Option<PathBuf> {
     let id = [FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Pictures, FOLDERID_Music, FOLDERID_Videos][i];
     owned(unsafe { SHGetKnownFolderPath(&id, KF_FLAG_DEFAULT, None) }).map(PathBuf::from)
 }
