@@ -163,6 +163,8 @@ pub enum Do {
     Update,
     /// Tema del manual; `None` es la lista.
     Guide(Option<usize>),
+    /// El video de una función: cómo se llama y su título.
+    Watch(String, String),
     Files,
     /// Cierra una app de fondo: ruta y nombre.
     Quit(String, String),
@@ -491,12 +493,13 @@ impl Ui<'_> {
 
     fn appearance(&mut self) {
         self.title(tr("Apariencia", "Appearance"));
-        self.card(5);
+        self.card(6);
         self.segments(tr("Tema", "Theme"), "tema", &[(tr("Automático", "Automatic"), "auto"), (tr("Claro", "Light"), "claro"), (tr("Oscuro", "Dark"), "oscuro")]);
 
         self.colors("Color", "color", COLORS, self.cfg.color, true);
         self.slider(tr("Opacidad", "Opacity"), "opacidad", (0.05, 1.0, 0.05), percent);
         self.slider(tr("Esquinas redondeadas", "Rounded corners"), "redondeo", (0.0, 40.0, 1.0), |v| format!("{v:.0} px"));
+        self.slider(tr("Distancia al borde", "Distance from the edge"), "margen", (0.0, 60.0, 1.0), |v| format!("{v:.0} px"));
         self.flag(tr("Efecto vidrio", "Glass effect"), tr("Desenfoca el fondo. Se nota más con poca opacidad.", "Blurs what is behind. Easier to see with low opacity."), "desenfoque");
         self.y += 16.0;
         self.card(1);
@@ -690,11 +693,10 @@ impl Ui<'_> {
             self.text(t, x + w / 2.0, y + h + 14.0, 0.5, 12.5, 400, self.fg);
         }
         self.y += 146.0;
-        self.card(9);
+        self.card(8);
         self.segments(tr("Animación al minimizar", "Minimize animation"), "animacion", &[("Genie", "genie"), (tr("Escala", "Scale"), "escala"), (tr("Ninguna", "None"), "no")]);
         self.flag(tr("Deslizar al cambiar de app", "Slide when switching apps"), tr("Con Alt + Tab, la pantalla se corre como en el Mac.", "With Alt + Tab, the screen slides like on a Mac."), "deslizar_apps");
         self.flag(tr("Organizador de apps", "Stage Manager"), tr("La que usas, sola; las demás esperan en pequeño a un lado.", "The one you use, alone; the rest wait small at the side."), "organizador");
-        self.slider(tr("Distancia al borde", "Distance from the edge"), "margen", (0.0, 60.0, 1.0), |v| format!("{v:.0} px"));
         self.flag(tr("Ocultar automáticamente", "Hide automatically"), tr("Aparece al llevar el mouse al borde de la pantalla.", "It shows up when the mouse reaches the edge of the screen."), "auto_ocultar");
         self.flag(tr("Reservar espacio", "Reserve space"), tr("Las ventanas maximizadas no quedan debajo del dock.", "Maximized windows do not go under the dock."), "reservar_espacio");
         self.flag(tr("Ocultar la barra de Windows", "Hide the Windows taskbar"), tr("Vuelve sola al salir de Dockito.", "It comes back when you quit Dockito."), "ocultar_barra_windows");
@@ -1178,6 +1180,7 @@ impl App {
             Do::Board(i) => self.toggle_board(i),
             Do::Touch | Do::Side(_) | Do::Uncut => self.fix_cut(act),
             Do::Guide(page) => self.settings.iter_mut().for_each(|s| (s.page, s.scroll) = (page, 0)),
+            Do::Watch(name, title) => _ = std::env::current_exe().and_then(|me| std::process::Command::new(me).args(["--manual", &name, &title]).spawn()),
             Do::Quit(path, name) => {
                 let text = say!("¿Cerrar {name}?\n\nDejará de avisarte, sincronizar o sonar hasta que la vuelvas a abrir. Lo que no hayas guardado en ella se pierde.", "Close {name}?\n\nIt will stop notifying you, syncing or playing until you open it again. Anything you have not saved in it is lost.");
                 let ok = unsafe { MessageBoxW(owner, PCWSTR(wide(&text).as_ptr()), w!("Dockito"), MB_OKCANCEL | MB_ICONQUESTION) };

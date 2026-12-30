@@ -93,7 +93,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 Toda la app está **en español y en inglés** (Ajustes > Apariencia > Idioma).
 
 El **manual de uso** está en la app: clic derecho en el dock >
-Manual de uso. Se abre solo la primera vez.
+Manual de uso. Se abre solo la primera vez. Cada función tiene un ▶ con un video
+corto; se baja la primera vez que lo ves.
 
 Los ajustes también se abren desde el menú Inicio con Dockito ya abierto. Se guardan en
 `%APPDATA%\Dockito\config.ini`.
