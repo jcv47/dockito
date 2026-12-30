@@ -27,6 +27,10 @@ pub fn look(c: &Config) -> (&'static str, Option<u32>) {
     (l.0, (c.mode != MODES[0]).then_some(l.1))
 }
 
+pub fn names(i: usize) -> [&'static str; 2] {
+    LOOKS[i].2
+}
+
 pub fn name(i: usize) -> &'static str {
     LOOKS[i].2[crate::lang::en() as usize]
 }

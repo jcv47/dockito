@@ -103,7 +103,10 @@ impl App {
         let Some(s) = &mut self.settings else { return };
         let Some(shelf) = &s.shelf else { return };
         let typed = s.text.trim().to_string();
-        let name = if typed.is_empty() { tr("Mi estilo", "My style").to_string() } else { typed };
+        // Sin escribir uno, el del estilo puesto.
+        let worn = Style::of(&self.cfg, "");
+        let worn = shelf.all.iter().find(|a| a.0.same(&worn)).map_or(tr("Mi estilo", "My style"), |a| &a.0.name);
+        let name = if typed.is_empty() { worn.to_string() } else { typed };
         let now = Style::of(&self.cfg, &name);
         let bad = tr("Ahí no hay un estilo de Dockito.", "There is no Dockito style there.").to_string();
         let said = match act {

@@ -17,6 +17,7 @@ solo en tus carpetas de Imágenes y Videos, y el micrófono se usa únicamente s
 | github.com y raw.githubusercontent.com | Buscar y bajar versiones, y los videos del manual | Cada 6 horas si las actualizaciones están encendidas; los videos, al abrirlos |
 | open-meteo.com | El clima. Recibe la ciudad que escribiste y sus coordenadas | Si pones el widget del clima |
 | La dirección de tu enlace iCal | Leer ese calendario | Si agregas un enlace |
+| cdn.jsdelivr.net o currency-api.pages.dev | La lista con el cambio del día. No reciben cuánto ni qué moneda conviertes | Si conviertes monedas en la lupa, una vez cada 12 horas |
 | google.com | Buscar en internet, en tu navegador | Si eliges esa opción en la lupa |
 
 Todas reciben tu dirección IP, como cualquier página que visitas.
@@ -41,7 +42,8 @@ with another design; they are not stored or sent.
 
 **Connections:** GitHub (updates every 6 hours if turned on, and the manual videos when you open them),
 open-meteo.com (weather widget only; it receives the city you typed and its coordinates), the address of
-any iCal link you add, and google.com in your own browser if you choose to search the web. Each of them
+any iCal link you add, cdn.jsdelivr.net or currency-api.pages.dev (the daily exchange rate list, at most
+every 12 hours and only if you convert currencies in the search; they do not receive what you convert), and google.com in your own browser if you choose to search the web. Each of them
 sees your IP address, like any page you visit.
 
 **Dockito Drop** moves files between the PC and the phone over your home network, encrypted with a key that

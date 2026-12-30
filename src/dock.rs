@@ -9,6 +9,7 @@ mod liquid;
 mod look;
 mod modes;
 mod motion;
+pub mod orders;
 mod panel;
 pub mod pop;
 mod calendar;

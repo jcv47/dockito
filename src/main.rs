@@ -45,6 +45,8 @@ mod saver;
 mod media;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod query;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod units;
 #[cfg(windows)]
 mod pc;
 #[cfg(windows)]

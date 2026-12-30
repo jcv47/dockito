@@ -20,7 +20,7 @@ pub struct Volume {
 }
 
 impl App {
-    /// `by`: 1 sube, -1 baja, 0 silencia.
+    /// `by`: 1 sube, -1 baja, 0 silencia, y de 100 a 200 lo pone entre 0 y 100 %.
     pub fn volume_key(&mut self, by: i32) {
         if self.volume.is_none() {
             let (scr, d) = (Self::screen(), self.dpi);
@@ -50,6 +50,7 @@ impl App {
             let Some((now, quiet)) = v.quick.state().volume else { return };
             v.quick.send(match by {
                 0 => Cmd::Mute(!quiet),
+                100.. => Cmd::Volume((by - 100) as f32 / 100.0),
                 _ => Cmd::Volume((now + by as f32 * STEP).clamp(0.0, 1.0)),
             });
         }

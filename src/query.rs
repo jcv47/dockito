@@ -2,7 +2,7 @@
 //! parece un nombre a lo escrito, y las cuentas. Se prueba en cualquier sistema.
 
 /// Minúsculas y sin tildes: "Música" se encuentra escribiendo "musica".
-fn fold(s: &str) -> String {
+pub fn fold(s: &str) -> String {
     let plain = |c| match c {
         'á' | 'à' | 'â' | 'ä' | 'ã' => 'a',
         'é' | 'è' | 'ê' | 'ë' => 'e',
@@ -63,6 +63,26 @@ pub fn calc(text: &str, en: bool) -> Option<String> {
         out = "0".into();
     }
     Some(if en || text.contains('.') { out } else { out.replace('.', ",") })
+}
+
+/// Un número como se lee: `1.234,5` o, en inglés, `1,234.5`. Sin ceros de sobra.
+pub fn written(v: f64, decimals: usize, en: bool) -> String {
+    let t = format!("{:.decimals$}", v.abs());
+    let (whole, rest) = t.split_once('.').unwrap_or((&t, ""));
+    let (rest, n) = (rest.trim_end_matches('0'), whole.len());
+    let (comma, point) = if en { (',', '.') } else { ('.', ',') };
+    let mut out = String::from(if v < 0.0 && t.contains(|c| ('1'..='9').contains(&c)) { "-" } else { "" });
+    for (i, c) in whole.chars().enumerate() {
+        if i > 0 && (n - i) % 3 == 0 {
+            out.push(comma);
+        }
+        out.push(c);
+    }
+    if !rest.is_empty() {
+        out.push(point);
+        out += rest;
+    }
+    out
 }
 
 struct Parser<'a> {
