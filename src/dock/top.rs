@@ -292,6 +292,9 @@ impl Ui<'_> {
         // Sin conexión queda apagado, como en el Mac.
         self.text(net.0, x + 18.0, cy, 0.5, 14.0, 400, if net.1 { self.fg } else { self.dim() });
         x -= 40.0;
+        hover(self, x, 36.0, Do::Sound);
+        self.text("\u{e767}", x + 18.0, cy, 0.5, 14.0, 400, self.fg);
+        x -= 40.0;
         hover(self, x, 36.0, Do::Search);
         self.text("\u{e721}", x + 18.0, cy, 0.5, 13.5, 400, self.fg);
         x -= 40.0;
@@ -336,6 +339,12 @@ impl App {
 
     pub fn media(&self) -> Option<&Media> {
         self.top.as_ref().map(|t| &t.media)
+    }
+
+    /// Dónde cae el icono de sonido, en píxeles desde la izquierda.
+    pub fn sound_icon(&self) -> Option<f32> {
+        let zones = self.top.as_ref()?.bar.as_ref()?.zones();
+        zones.iter().find(|z| matches!(z.1, Do::Sound)).map(|(r, _)| r.x + r.w / 2.0)
     }
 
     pub fn top_windows(&self) -> impl Iterator<Item = HWND> {
@@ -463,7 +472,7 @@ impl App {
                 p.mouse = (-1.0, -1.0);
                 t.hover &= !island;
             }
-            WM_MOUSEWHEEL if island => shell::keys(&[if (wp.0 >> 16) as i16 > 0 { VK_VOLUME_UP } else { VK_VOLUME_DOWN }]),
+            WM_MOUSEWHEEL if island || matches!(p.hit(), Some((_, Do::Sound))) => shell::keys(&[if (wp.0 >> 16) as i16 > 0 { VK_VOLUME_UP } else { VK_VOLUME_DOWN }]),
             WM_LBUTTONUP => match p.hit() {
                 Some((_, Do::Media(cmd))) => t.media.send(cmd),
                 Some((r, Do::Seek)) => t.media.send(Cmd::Seek(((p.mouse.0 - r.x) / r.w).clamp(0.0, 1.0))),
@@ -474,6 +483,7 @@ impl App {
                     self.open_settings();
                     self.show_tab(tab);
                 }
+                Some((_, Do::Sound)) => self.open_panel(true),
                 Some((_, Do::Search)) => self.toggle_search(),
                 Some((_, Do::Network)) => shell::open("ms-availablenetworks:", ""),
                 _ => {}

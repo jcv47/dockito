@@ -10,6 +10,9 @@ const TILE: f32 = 78.0;
 const NOTE: f32 = 70.0;
 const CALENDAR: f32 = 318.0;
 const LINE: f32 = 42.0;
+const OUTPUT: f32 = 42.0;
+/// Salidas de audio a la vez; con más, la rueda las recorre.
+const OUTPUTS: usize = 6;
 
 /// En el orden de `config::TILES`.
 pub const INFO: [([&str; 2], &str); TILES.len()] = [
@@ -34,10 +37,13 @@ enum Part {
     Quick,
     Notes,
     Calendar,
+    Sound,
 }
 
 pub struct Panel {
     pub pane: Pane,
+    /// Solo la tarjeta de sonido.
+    sound: bool,
     liquid: Liquid,
     texts: Texts,
     quick: Quick,
@@ -80,6 +86,12 @@ fn layout(c: &Config, song: bool, lit: bool, room: f32) -> (f32, f32, Vec<(Part,
     (columns.len() as f32 * (COL + GAP) - GAP, h, out)
 }
 
+/// La tarjeta de sonido sola, con `n` salidas.
+fn sound_card(n: usize) -> (f32, f32, Vec<(Part, Rect)>) {
+    let h = 146.0 + n.clamp(1, OUTPUTS) as f32 * OUTPUT;
+    (COL, h, vec![(Part::Sound, Rect { x: 0.0, y: 0.0, w: COL, h })])
+}
+
 struct Look<'a> {
     parts: &'a [(Part, Rect)],
     state: &'a State,
@@ -91,7 +103,12 @@ struct Look<'a> {
 
 impl App {
     pub fn toggle_panel(&mut self) {
-        if self.panel.take().is_some() {
+        self.open_panel(false);
+    }
+
+    /// El panel entero, o solo el sonido debajo de su icono. Otra vez, lo cierra.
+    pub fn open_panel(&mut self, sound: bool) {
+        if self.panel.take_if(|p| p.sound == sound).is_some() {
             return;
         }
         self.close_panels();
@@ -102,11 +119,12 @@ impl App {
         let sh = (scr.bottom - scr.top) as f32 / d;
         let room = sh - bar - below - 2.0 * GAP;
         // Con todo lo que podría llegar a mostrar.
-        let (w, h, parts) = layout(&self.cfg, true, shell::battery().is_some(), room);
+        let (w, h, parts) = if sound { sound_card(OUTPUTS) } else { layout(&self.cfg, true, shell::battery().is_some(), room) };
         if parts.is_empty() {
             return shell::notifications();
         }
-        let x = (scr.right - scr.left) as f32 / d - w - GAP - if self.cfg.edge == Edge::Right { dock } else { 0.0 };
+        let end = (scr.right - scr.left) as f32 / d - w - GAP - if self.cfg.edge == Edge::Right { dock } else { 0.0 };
+        let x = self.sound_icon().filter(|_| sound).map_or(end, |x| (x / d - w / 2.0).clamp(GAP, end));
         let y = if bar > 0.0 { bar + GAP } else { (sh - below - GAP - h).max(GAP) };
         let at = POINT { x: scr.left + ((x - AIR) * d) as i32, y: scr.top + ((y - AIR) * d) as i32 };
         let size = SIZE { cx: ((w + 2.0 * AIR) * d) as i32, cy: ((h + 2.0 * AIR) * d) as i32 };
@@ -118,9 +136,9 @@ impl App {
             let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & !(WS_EX_NOACTIVATE.0 as isize);
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style);
         }
-        let media = if self.media().is_none() && self.cfg.panel_music { Some(Media::new(hwnd, WM_MEDIA, (24.0 * d).ceil() as u32 * 4)) } else { None };
+        let media = if !sound && self.media().is_none() && self.cfg.panel_music { Some(Media::new(hwnd, WM_MEDIA, (24.0 * d).ceil() as u32 * 4)) } else { None };
         self.panel = Some(Panel {
-            quick: Quick::new(hwnd, WM_QUICK, (30.0 * d) as i32), pane, liquid, texts: Texts::new(), media, at, room, shown: 0.0, month: 0, first: 0, drag: None, focus: None,
+            quick: Quick::new(hwnd, WM_QUICK, (!sound).then_some((30.0 * d) as i32)), pane, sound, liquid, texts: Texts::new(), media, at, room, shown: 0.0, month: 0, first: 0, drag: None, focus: None,
         });
         self.draw_panel();
         shell::focus(hwnd);
@@ -156,7 +174,7 @@ impl App {
         let d = self.dpi;
         let song = self.song(&p);
         let state = p.quick.state();
-        let (_, _, parts) = layout(&self.cfg, song.is_some(), state.light.is_some(), p.room);
+        let (_, _, parts) = if p.sound { sound_card(state.outputs.as_ref().map_or(1, Vec::len)) } else { layout(&self.cfg, song.is_some(), state.light.is_some(), p.room) };
         let cards = parts.iter().map(|(_, r)| Rect { x: ((r.x + AIR) * d).round(), y: ((r.y + AIR) * d).round(), w: (r.w * d).round(), h: (r.h * d).round() }).collect();
         let look = Look { parts: &parts, state: &state, song: song.as_deref(), month: p.month, first: p.first, focus: p.focus };
         let (blur, lens, at, rows) = (self.cfg.glass[0] * d, self.crystal(), p.place(d), p.pane.size.cy);
@@ -188,6 +206,7 @@ impl App {
                         let step = if k == VK_LEFT { -0.05 } else { 0.05 };
                         match p.focus.and_then(|f| p.pane.zones().get(f)).map(|z| &z.1) {
                             Some(Do::Volume) => p.nudge(step),
+                            None if p.sound => p.nudge(step),
                             Some(Do::Light) => {
                                 let v = p.quick.state().light;
                                 v.iter().for_each(|v| p.quick.send(Cmd::Light((v + step).clamp(0.0, 1.0))));
@@ -238,7 +257,9 @@ impl App {
                     Some((_, Do::Volume)) => p.nudge(if up { 0.02 } else { -0.02 }),
                     Some((_, Do::Month(_))) => p.month += if up { -1 } else { 1 },
                     _ => {
-                        let last = p.quick.state().notes.len().saturating_sub(1);
+                        let s = p.quick.state();
+                        let last = if p.sound { s.outputs.as_ref().map_or(0, Vec::len).saturating_sub(OUTPUTS) } else { s.notes.len().saturating_sub(1) };
+                        drop(s);
                         p.first = if up { p.first.saturating_sub(1) } else { (p.first + 1).min(last) };
                     }
                 }
@@ -262,6 +283,11 @@ impl App {
             Do::Mute => {
                 let v = p.quick.state().volume;
                 v.iter().for_each(|v| p.quick.send(Cmd::Mute(!v.1)));
+            }
+            Do::Sound => self.open_panel(true),
+            Do::Output(i) => {
+                let id = p.quick.state().outputs.as_ref().and_then(|o| Some(o.get(i)?.id.clone()));
+                id.into_iter().for_each(|id| p.quick.send(Cmd::Output(id)));
             }
             Do::Dismiss(id) => p.quick.send(Cmd::Dismiss(id)),
             Do::Clear => p.quick.send(Cmd::Clear),
@@ -354,6 +380,7 @@ impl Ui<'_> {
                 Part::Quick => self.quick(r, l.state),
                 Part::Notes => self.notes(r, l.state, l.first),
                 Part::Calendar => self.calendar(r, l.month),
+                Part::Sound => self.sound(r, l.state, l.first),
             }
         }
         if let Some((r, _)) = l.focus.and_then(|f| self.zones.get(f)).cloned() {
@@ -419,13 +446,15 @@ impl Ui<'_> {
             let name = if *id == "wifi" && on && !s.network.is_empty() { &s.network } else { INFO[i].0[lang::en() as usize] };
             self.fit(name, x + w / 2.0, y + 58.0, 0.5, 11.5, 400, self.fg, w - 4.0);
         }
+        // A la derecha del volumen va el botón de las salidas.
+        let line = Rect { w: r.w - 32.0, ..r };
         let mut y = r.y + 16.0 + self.cfg.tiles.len().div_ceil(3) as f32 * TILE;
         if let Some(v) = s.light {
-            self.level("\u{e706}", r, y, Some(v), Do::Nothing, Do::Light);
+            self.level("\u{e706}", line, y, Some(v), Do::Nothing, Do::Light);
             y += LINE;
         }
-        let quiet = s.volume.is_none_or(|v| v.1 || v.0 == 0.0);
-        self.level(if quiet { "\u{e74f}" } else { "\u{e767}" }, r, y, s.volume.map(|v| if v.1 { 0.0 } else { v.0 }), Do::Mute, Do::Volume);
+        self.volume(line, y, s);
+        self.round("\u{e76c}", r.x + r.w - 44.0, y + LINE / 2.0, Do::Sound);
         let cy = r.y + r.h - 25.0;
         if let Some((level, plugged)) = shell::battery() {
             let t = if plugged { say!("Batería: {level} %, cargando", "Battery: {level}%, charging") } else { say!("Batería: {level} %", "Battery: {level}%") };
@@ -433,6 +462,41 @@ impl Ui<'_> {
         }
         self.round("\u{e771}", r.x + r.w - 82.0, cy, Do::Tab(PANEL));
         self.round("\u{e713}", r.x + r.w - 44.0, cy, Do::Open("ms-settings:"));
+    }
+
+    fn volume(&mut self, r: Rect, y: f32, s: &State) {
+        let quiet = s.volume.is_none_or(|v| v.1 || v.0 == 0.0);
+        if s.volume.is_some() || s.outputs.is_some() {
+            self.level(if quiet { "\u{e74f}" } else { "\u{e767}" }, r, y, s.volume.map(|v| if v.1 { 0.0 } else { v.0 }), Do::Mute, Do::Volume);
+        }
+    }
+
+    fn sound(&mut self, r: Rect, s: &State, first: usize) {
+        self.text(tr("Sonido", "Sound"), r.x + 20.0, r.y + 27.0, 0.0, 15.0, 600, self.fg);
+        if let Some((v, mute)) = s.volume {
+            let t = if mute { tr("En silencio", "Muted").into() } else { let v = (v * 100.0).round(); say!("{v} %", "{v}%") };
+            self.text(&t, r.x + r.w - 20.0, r.y + 27.0, 1.0, 13.0, 400, self.dim());
+        }
+        self.volume(r, r.y + 44.0, s);
+        self.text(tr("Salida", "Output"), r.x + 20.0, r.y + 102.0, 0.0, 12.5, 600, self.dim());
+        self.round("\u{e713}", r.x + r.w - 44.0, r.y + 102.0, Do::Open("ms-settings:sound"));
+        let list = s.outputs.as_deref().unwrap_or_default();
+        let top = r.y + 122.0;
+        if s.outputs.is_some() && list.is_empty() {
+            self.text(tr("Conecta unos audífonos o altavoces.", "Connect headphones or speakers."), r.x + 20.0, top + OUTPUT / 2.0, 0.0, 12.5, 400, self.fg);
+        }
+        let first = first.min(list.len().saturating_sub(OUTPUTS));
+        for (i, o) in list.iter().enumerate().skip(first).take(OUTPUTS) {
+            let (x, y, w) = (r.x + 10.0, top + (i - first) as f32 * OUTPUT, r.w - 20.0);
+            if self.zone(x, y, w, OUTPUT, Do::Output(i)) {
+                self.fill(x, y, w, OUTPUT, 12.0, self.fg, 0.12);
+            }
+            let (rgb, a, ink) = if o.on { (accent(), 1.0, 0xffffff) } else { (self.fg, 0.14, self.fg) };
+            self.fill(x + 8.0, y + 6.0, 30.0, 30.0, 15.0, rgb, a);
+            self.text(o.glyph, x + 23.0, y + OUTPUT / 2.0, 0.5, 14.0, 400, ink);
+            self.fit(&o.name, x + 50.0, y + OUTPUT / 2.0, 0.0, 13.0, if o.on { 600 } else { 400 }, self.fg, w - 64.0);
+        }
+        self.bar(Rect { x: r.x, y: top, w: r.w, h: OUTPUTS as f32 * OUTPUT }, first as f32, OUTPUTS as f32, list.len() as f32);
     }
 
     /// Botón redondo solo con un símbolo.
