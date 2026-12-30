@@ -46,6 +46,8 @@ pub struct Config {
     pub look: bool,
     pub switch: bool,
     pub finder: bool,
+    /// Configuración propia, o la de Windows.
+    pub control: bool,
     pub accent: u32,
     /// El cristal de los paneles: desenfoque, color, refracción y brillo.
     pub glass: [f32; 4],
@@ -104,6 +106,7 @@ impl Default for Config {
             look: true,
             switch: true,
             finder: true,
+            control: true,
             accent: 0x0a84ff,
             glass: STYLES[0].1,
             glass_radius: 26.0,
@@ -194,6 +197,7 @@ impl Config {
             "atajo_buscar" => flag(&mut self.search_key, v),
             "cambiar_apps" => flag(&mut self.switch, v),
             "finder" => flag(&mut self.finder, v),
+            "configuracion" => flag(&mut self.control, v),
             "acento" => self.accent = color(v).unwrap_or(self.accent),
             "cristal" => self.glass = STYLES.iter().find(|s| s.0 == v).map_or(self.glass, |s| s.1),
             "cristal_desenfoque" => num(&mut self.glass[0], v, 0.0, 60.0),
@@ -274,6 +278,7 @@ impl Config {
              # Espacio muestra el archivo elegido sin abrirlo\nvista_previa = {}\n\
              # Alt + Tab con una fila de iconos, como en macOS\ncambiar_apps = {}\n\
              # Las carpetas se abren en una ventana estilo Finder\nfinder = {}\n\
+             # La Configuración de Windows, en la ventana de ajustes\nconfiguracion = {}\n\
              # Color de lo que está elegido o encendido\nacento = #{:06x}\n\n\
              # Cristal de los paneles: desenfoque (0-60), color (0-1), refracción del borde (0-60),\n\
              # brillo (0-1) y esquinas (0-40)\n\
@@ -290,7 +295,7 @@ impl Config {
             self.size, self.zoom, self.spacing, self.theme, self.opacity, self.radius, self.margin,
             b(self.blur), b(self.auto_hide), b(self.reserve), b(self.hide_taskbar),
             b(self.labels), b(self.start), b(self.trash), b(self.clock), b(self.desktop),
-            self.effect, self.top, b(self.search_key), b(self.look), b(self.switch), b(self.finder),
+            self.effect, self.top, b(self.search_key), b(self.look), b(self.switch), b(self.finder), b(self.control),
             self.accent, self.glass[0], self.glass[1], self.glass[2], self.glass[3], self.glass_radius, b(self.glass_settings),
             b(self.menu), b(self.menu_key), self.menu_design, self.menu_place, self.menu_cols, self.menu_rows, self.menu_icon, b(self.menu_plates), b(self.menu_recent),
             b(self.panel), self.panel_cols, b(self.panel_music), b(self.panel_quick), b(self.panel_notes), b(self.panel_calendar), self.tiles.join(","),

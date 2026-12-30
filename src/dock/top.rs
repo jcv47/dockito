@@ -480,8 +480,7 @@ impl App {
                 Some((_, Do::Notices)) => self.act(Act::Notices),
                 Some((_, Do::Quick)) => self.act(Act::Quick),
                 Some((_, Do::Tab(tab))) => {
-                    self.open_settings();
-                    self.show_tab(tab);
+                    self.open_settings(Some(tab));
                 }
                 Some((_, Do::Sound)) => self.open_panel(true),
                 Some((_, Do::Search)) => self.toggle_search(),

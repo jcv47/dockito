@@ -14,6 +14,9 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   fijadas o todas, archivos recientes, búsqueda al escribir y apagado. Tres diseños.
 - **Sonido**: el altavoz de la barra superior trae el volumen y las salidas de audio, para pasar
   de los altavoces a los audífonos con un clic.
+- **Configuración**: con Win + I, la de Windows en la ventana de Dockito: Wi-Fi, Bluetooth,
+  sonido, brillo, fondo, modo oscuro, mouse… Escribe para buscar. Lo que Windows no deja
+  cambiar desde fuera abre su página. Se apaga en Ajustes > Elementos.
 - **Panel de notificaciones**: clic en la hora. Música, accesos rápidos, volumen, brillo,
   avisos y calendario; cada parte se puede quitar.
 - **Liquid glass**: desenfoque, color, refracción, brillo, esquinas y color de acento se
