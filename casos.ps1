@@ -139,7 +139,7 @@ $exe = @{}; foreach ($a in 'Rojo','Verde','Azul') { $d = "$env:TEMP\w$a"; mkdir 
 $abre = { param($a) Start-Process "$($exe[$a])" "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$env:TEMP\$a.ps1`"" }
 $est = { param($t) $o = foreach ($a in 'Rojo','Verde','Azul') { $h = [T]::FindWindow([NullString]::Value, $a); if ($h -eq [IntPtr]::Zero) { "${a}: no"; continue }; $r = New-Object T+R; [T]::GetWindowRect($h, [ref]$r) | Out-Null; "${a}: $(if ([X.Z]::IsIconic($h)) {'aparte'} else {'a la vista'})$(if ([X.Z]::IsZoomed($h)) {' max'}) $($r.L),$($r.T) $($r.Rr-$r.L)x$($r.B-$r.T)$(if ([T]::GetForegroundWindow() -eq $h) {' DELANTE'})" }; & $log "$t | $($o -join ' | ')" }
 & $conf "novedades = 0.24.0`norganizador = no"
-foreach ($a in 'Rojo','Verde','Azul') { & $abre $a; Start-Sleep 5 }; & $est 'sin organizador'; [T]::Save('e-0'); & $mem 'antes'
+foreach ($a in 'Rojo','Verde','Azul') { & $abre $a; Start-Sleep 3 }; & $est 'sin organizador'; [T]::Save('e-0'); & $mem 'antes'
 $orig = foreach ($a in 'Rojo','Verde','Azul') { $h = [T]::FindWindow([NullString]::Value, $a); $r = New-Object T+R; [T]::GetWindowRect($h, [ref]$r) | Out-Null; "$($r.L),$($r.T)" }
 (Get-Content "$cfg\config.ini") -replace '^organizador = .*','organizador = si' | Set-Content "$cfg\config.ini"
 [T]::Rec('e-entra', 1600, 5, 0.3, [Action]{ }); & $est 'encendido'; [T]::Save('e-1'); & $mem 'encendido'
@@ -155,8 +155,10 @@ Stop-Process -Name Rojo; Start-Sleep 2; & $est 'se cerro Rojo'; [T]::Save('e-9')
 (Get-Content "$cfg\config.ini") -replace '^organizador = .*','organizador = si' | Set-Content "$cfg\config.ini"; Start-Sleep 3; & $est 'encendido otra vez'; & $mem 'fin'
 [void][T]::PostMessage([T]::FindWindow('Dockito', [NullString]::Value), 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 3; & $est 'sin Dockito'; $p.Refresh(); & $log "salio $($p.HasExited)"
 # Carpetas: elegir el color pide el permiso ahi mismo.
-$p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
-if (-not [T]::FindWindow('Dockito', [NullString]::Value)) { & $log 'no reabrio' }
+$vive = { param($t) $p.Refresh(); & $log "$t | salio $($p.HasExited) codigo $($p.ExitCode) ventana $([T]::FindWindow('Dockito',[NullString]::Value)) barra $([T]::FindWindow('DockitoBarra',[NullString]::Value)) procesos $((Get-CimInstance Win32_Process -Filter "Name='dockito.exe'" | % { "$($_.ProcessId) $($_.CommandLine)" }) -join ' ; ') error $(Get-Content "$cfg\error.txt" -ea 0)" }
+& $vive 'recien cerrado'
+foreach ($n in 1..3) { $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 3; & $vive "abierto $n"; if ($n -lt 3) { [void][T]::PostMessage([T]::FindWindow('Dockito', [NullString]::Value), 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 3; & $vive "cerrado $n" } }
+[T]::Save('c-0')
 & $clic 1570 13 1500; & $log "ajustes: $(& $win)"; & $at 55 57 800; & $at 100 565 1200; [T]::Save('c-1')
 $ic = { (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons' -ea 0).'3' }
 & $log "antes: $(& $ic)"
