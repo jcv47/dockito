@@ -142,22 +142,50 @@ public class Pila { delegate bool E(IntPtr h, IntPtr l); [DllImport("user32.dll"
   public static string Ver() { string o = ""; EnumWindows((h,l) => { if (IsWindowVisible(h)) { var s = new StringBuilder(200); GetClassName(h, s, 200); o += s + ((GetWindowLong(h,-20)&8)!=0?"*":"") + " > "; } return true; }, IntPtr.Zero); return o; } }
 "@
 $pila = { param($n) & $log "$n | $([Pila]::Ver())" }
-$todo = 'reloj 1544 48, musica 1544 176, clima 1544 344, calendario 1544 608, disco 1312 48, sistema 1184 272, tus_apps 1288 424'
-& $fuera; & $cf ''; & $abre $nuevo; & $ico 'antes'; & $dcpu 'sin widgets'
-# desde los ajustes
-& $cf ''; Start-Sleep 3; & $log "quitados : widgets $(& $hay 'DockitoEscritorio')"; Start-Process $nuevo '--inicio'; Start-Sleep 3; & $tab 3; & $at 700 38 1000; [T]::Save('s-0')
-foreach ($i in 0..7) { & $at 699 ([int](90 + 44 * $i)) 700 }; Start-Sleep 2; [T]::Save('s-1'); & $log "$(Get-Content "$cfg\config.ini" | Select-String '^escritorio_')"; & $cierra; & $shot 's-2'
-& $cf "escritorio_widgets = disco 100 300, reloj 400 300, sistema 100 550`nescritorio_tamano = 1.4`nidioma = en"; Start-Sleep 4; & $shot 's-3'
 
-# reloj con profundidad
-$fotos = Get-ChildItem C:\Windows\Web\Wallpaper -Recurse -Include *.jpg; $fotos | % { & $log "hay $($_.FullName)" }
-$foto = @($fotos | sort Length -Descending)[0].FullName; $vert = (Resolve-Path muestras/vertical.jpg).Path; $flor = @($fotos | ? { $_.Name -match 'img1[0-9]?\.jpg$|img2\.jpg|img4\.jpg' })
-$pon = { param($f, $e = '') [void][X.W]::SystemParametersInfo(20,0,$f,3); & $cf "fondo = $f`nescritorio_widgets = profundidad 680 100$e" }
-& $pon $vert; Start-Sleep 6; & $shot 'd-1'; & $dcpu 'reloj con profundidad'
-$q = 2; foreach ($f in @($foto) + @($flor | select -First 3 | % FullName)) { & $pon $f; Start-Sleep 5; & $shot "d-$q"; $q++ }
-& $pon $vert "`nescritorio_color = fondo"; Start-Sleep 4; Start-Process $nuevo '--inicio'; Start-Sleep 3; & $tab 3; & $at 700 38 900; [T]::Save('d-aj'); & $at 616 134 1500; [T]::Save('d-rec')
-& $at 480 111 2500; [T]::Save('d-rec2'); & $at 389 386 600; & $at 275 298 2500; [T]::Save('d-rec3'); & $log "$(Get-Content "$cfg\config.ini" -Encoding utf8 | Select-String '^recorte')"; & $at 576 386 2500; [T]::Save('d-rec4'); & $log "$(Get-Content "$cfg\config.ini" -Encoding utf8 | Select-String '^recorte')"; & $cierra; & $shot 'd-9'
-[Arr]::Lleva(960, 230, 960, 420); Start-Sleep 3; & $shot 'd-10'; & $log "$(Get-Content "$cfg\config.ini" | Select-String '^escritorio_widgets')"
-& $ico 'despues'
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"
+using System; using System.Drawing; using System.Runtime.InteropServices; using System.Collections.Generic;
+public class Raton {
+  [StructLayout(LayoutKind.Sequential)] public struct CI { public int size, flags; public IntPtr cur; public int x, y; }
+  [StructLayout(LayoutKind.Sequential)] public struct II { public bool icon; public int hx, hy; public IntPtr mask, color; }
+  [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CI c);
+  [DllImport("user32.dll")] static extern bool GetIconInfo(IntPtr h, out II i);
+  [DllImport("user32.dll")] static extern bool DrawIconEx(IntPtr dc,int x,int y,IntPtr i,int w,int h,int s,IntPtr b,int f);
+  [DllImport("user32.dll")] static extern IntPtr LoadCursor(IntPtr h, int id);
+  [DllImport("user32.dll")] public static extern uint GetSysColor(int i);
+  public static string Ver() { var c = new CI(); c.size = Marshal.SizeOf(typeof(CI)); GetCursorInfo(ref c); II i; GetIconInfo(c.cur, out i); var b = i.color != IntPtr.Zero ? Image.FromHbitmap(i.color) : Image.FromHbitmap(i.mask); return "puntero " + b.Width + "x" + b.Height + " toca " + i.hx + "," + i.hy; }
+  public static void Foto(string f) { var b = new Bitmap(1300, 110); using (var g = Graphics.FromImage(b)) { g.Clear(Color.SteelBlue); var dc = g.GetHdc(); int k = 0; foreach (var id in new[]{32512,32649,32513,32514,32650,32515,32648,32651,32516,32644,32645,32642,32643,32646}) DrawIconEx(dc, 4 + 92 * k++, 4, LoadCursor(IntPtr.Zero, id), 0, 0, 0, IntPtr.Zero, 3); g.ReleaseHdc(dc); } b.Save(f); }
+}
+"@
+$raton = { param($n) [T]::Move(1500, 760); Start-Sleep -m 500; & $log "$n | $([Raton]::Ver())"; [Raton]::Foto((Join-Path $PWD "salida\$n.png")) }
+$claves = 'HKCU:\Control Panel\Cursors','HKCU:\Software\Microsoft\Windows\DWM','HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent','HKCU:\Control Panel\Colors','HKCU:\AppEvents\Schemes\Apps\.Default'
+$copia = { $o = @(); foreach ($c in $claves) { foreach ($i in @(Get-Item $c -ea 0) + @(Get-ChildItem $c -Recurse -ea 0)) { foreach ($v in $i.GetValueNames()) { $o += "$($i.Name)|$v|$($i.GetValueKind($v))|$(@($i.GetValue($v, '', 'DoNotExpandEnvironmentNames')) -join ',')" } } }; $q = Get-Item 'HKCU:\Control Panel\Desktop'; $o += "auto|$($q.GetValue('AutoColorization'))"; $o += "sys|$([Raton]::GetSysColor(13))|$([Raton]::GetSysColor(26))"; $o | sort }
+$dif = { param($n, $a) $x = @(Compare-Object $a (& $copia)); & $log "$n | $($x.Count) valores distintos"; $x | select -First 6 | % { & $log "     $($_.SideIndicator) $($_.InputObject)" } }
+$bloq = { try { [void][Windows.System.UserProfile.LockScreen,Windows.System.UserProfile,ContentType=WindowsRuntime]; "$([Windows.System.UserProfile.LockScreen]::OriginalImageFile)" } catch { "error $_" } }
+mkdir salida -Force | Out-Null
+& $fuera; $antes = & $copia; $lb = powershell -NoProfile -Command $bloq; & $log "bloqueo antes $lb"; & $raton 'p-0'
+& $cf ''; & $abre $nuevo; & $dif 'recien abierto' $antes; & $dcpu 'reposo'
+& $cf "punteros = negro"; Start-Sleep 4; & $raton 'p-negro'
+& $cf "punteros = blanco`npunteros_tamano = 64"; Start-Sleep 4; & $raton 'p-blanco64'
+& $cf "punteros = acento`nacento = #ff2d92`npunteros_tamano = 48`nacento_windows = si`nbordes_windows = si`nsonidos = suave`nbloqueo = si"; Start-Sleep 7; & $raton 'p-acento48'
+$sys = [Raton]::GetSysColor(13); & $log ("resaltado {0:x6}" -f $sys); & $log "bloqueo con dockito $(powershell -NoProfile -Command $bloq)"
+$np = Start-Process notepad -PassThru; Start-Sleep 3; [X.V]::ShowWindow($np.MainWindowHandle, 9) | Out-Null; & $k 'hola{HOME}+{END}' 500; & $shot 'v-bordes'; Stop-Process -Id $np.Id -Force
+$snd = (Get-Item 'HKCU:\AppEvents\Schemes\Apps\.Default\SystemHand\.Current' -ea 0).GetValue(''); & $log "sonido de error $snd"; try { (New-Object Media.SoundPlayer $snd).Load(); & $log 'el wav se lee bien' } catch { & $log "ERROR wav $_" }
+Get-ChildItem "$cfg\punteros","$cfg\sonidos" -Recurse -File -ea 0 | Measure-Object Length -Sum | % { & $log "archivos $($_.Count), $([int]($_.Sum/1KB)) KB" }
+& $dif 'con todo puesto' $antes
+# cerrar y volver a abrir no pierde el original
+& $fuera; & $abre $nuevo; & $cf ''; Start-Sleep 7; & $raton 'p-vuelta'; & $dif 'todo apagado' $antes; & $log "bloqueo al volver $(powershell -NoProfile -Command $bloq)"; & $log "guardado: $((Get-Content "$cfg\windows-original.txt" -Raw -ea 0).Length) letras"
+# volumen
+& $sim 2; & $cf ''; Start-Sleep 2; [X.K]::Tap(0xAF); Start-Sleep -m 900; [T]::Save('v-1'); 1..5 | % { [X.K]::Tap(0xAF) }; Start-Sleep -m 700; [T]::Save('v-2'); [X.K]::Tap(0xAD); Start-Sleep -m 700; [T]::Save('v-3')
+& $log "pildora $(& $hay 'DockitoVolumen')"; Start-Sleep 4; & $log "pildora despues $(& $hay 'DockitoVolumen')"; Get-Content "$cfg\depura.txt" -ea 0 | select -Last 8 | % { & $log "   $_" }
+Start-Process "$jd\juego.exe" '0 0 7'; Start-Sleep 5; [X.K]::Tap(0xAF); Start-Sleep -m 700; & $log "en un juego : pildora $(& $hay 'DockitoVolumen')"; Start-Sleep 6
+# noche: segun la hora de la maquina
+& $cf "noche = si"; Start-Sleep 5; & $log "a las $(Get-Date -Format HH:mm) oscuro $(1 - (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize').AppsUseLightTheme)"
+# la pagina
+& $cf "punteros = acento"; Start-Sleep 2; Start-Process $nuevo '--inicio'; Start-Sleep 3; & $at 56 56 900; [T]::Save('s-0'); & $at 100 598 900; [T]::Save('s-1'); & $at 100 (111 + 168 + 17) 900; [T]::Save('s-2'); & $cierra
+& $cf "idioma = en`npunteros = blanco"; Start-Sleep 3; Start-Process $nuevo '--inicio'; Start-Sleep 3; & $at 56 56 900; & $at 100 598 900; [T]::Save('s-3'); & $cierra
+Add-Content "$cfg\config.ini" 'novedades = 0.19.0'; & $fuera; & $cf ''; & $abre $nuevo; [T]::Save('s-4')
+& $ico 'despues'; & $dif 'al final' $antes
+Copy-Item salida\*.png (Split-Path (Get-ChildItem -Recurse -Filter 's-4.png' | select -First 1).FullName) -ea 0
 Get-Process dockito -ea 0 | % { & $log "   dockito $([int]($_.PrivateMemorySize64/1MB)) MB" }
 Get-Content "$cfg\error.txt" -ea 0 | % { & $log "ERROR $_" }
