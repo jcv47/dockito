@@ -1,4 +1,4 @@
-Set-DisplayResolution -Width 1440 -Height 900 -Force; Start-Sleep 2
+﻿Set-DisplayResolution -Width 1440 -Height 900 -Force; Start-Sleep 2
 Add-Type -ReferencedAssemblies System.Windows.Forms -MemberDefinition @'
 [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, IntPtr e);
 [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h,System.Text.StringBuilder s,int n);
@@ -71,55 +71,38 @@ $clic = { param($x, $y, $ms = 900) [T]::Move($x, $y); Start-Sleep -m 300; [T]::C
 $cal = { param($x, $y, $ms = 700) $r = & $rect 'DockitoCalendario'; & $clic ($r.L + $x) ($r.T + $y) $ms }
 $hay = { param($c) (& $win $c) -ne $z }
 
+
 $url = 'https://raw.githubusercontent.com/jcv47/dockito/prueba/prueba.ics'
-$h = Get-Date; $pron = $h.AddMinutes(12).ToString('HH:mm')
-# --- calendario
-& $conf ''; & $shot 'w-0'
-& $der 640 864; [T]::Save('w-menu'); & $k '{ESC}'
-# el primer widget: justo después de los iconos (se busca con el menú)
 $xs = 715,740,690,765,665
-$tar = { param($clase, $n) foreach ($x in $xs) { & $clic $x 864 700; if (& $hay $clase) { & $log "$n abre desde x=$x"; return $x } ; & $k '{ESC}' 200 }; & $log "$n NO abre"; 0 }
-$cx = & $tar 'DockitoCalendario' 'calendario'
-[T]::Save('c-vacio'); $r = & $rect 'DockitoCalendario'; & $log "calendario $($r.L),$($r.T) $($r.Rr),$($r.B)"
-& $k "$pron Dentista" 500; [T]::Save('c-escribe'); & $k '{ENTER}' 600
-& $k 'Comprar tiquetes{ENTER}' 500; & $k 'Gym a las 7 pm cada semana{ENTER}' 500; & $k '9:00-10:30 Clase de inglés{ENTER}' 700; & $shot 'c-propios'
-Get-Content "$cfg\eventos.txt" -Encoding utf8 | % { & $log "  $_" }
-& $k '{PGDN}' 500; & $shot 'c-mes'; & $k '{PGUP}' 400
-# calendarios de internet
-$r = & $rect 'DockitoCalendario'; $q = $r.Rr - $r.L
-& $cal ($q - 30 - 38 - 38 - 68 - 60 - 20) 52 900; [T]::Save('c-enlaces')
-& $k 'hola{ENTER}' 500; [T]::Save('c-malo'); & $k '^a' 200; & $k "$url{ENTER}" 4000; [T]::Save('c-agregado'); & $k '{ESC}' 700; & $shot 'c-todos'
-[T]::Move($r.Rr - 160, $r.T + 160); Start-Sleep -m 500; [T]::Save('c-encima')
-& $mem 'con calendario'
-& $k '{RIGHT}' 500; & $shot 'c-otro'; & $k '{ESC}' 500; & $log "Esc cierra: $(-not (& $hay 'DockitoCalendario'))"
-Start-Sleep 2; & $shot 'w-1'
-& $log "archivos: $((Get-ChildItem $cfg | % Name) -join ' ')"
-# --- los demas widgets
-Set-Content "$cfg\simula.txt" 2; Set-Content "$cfg\cancion.txt" 1
-& $conf "widgets = calendario,clima,sistema,tiempo,musica,bateria`nclima_lugar = 4.610,-74.082 Bogotá`ncalendario = #30b158 | Trabajo | $url"
-Start-Sleep 6; & $shot 'w-todos'; [T]::Move($cx, 864); Start-Sleep 1; [T]::Save('w-encima')
-$xs = 8..26 | % { $_ * 45 }
-$i = 0; foreach ($x in $xs) { & $clic $x 864 900; if (& $hay 'DockitoPanel') { $i++; [T]::Save("t-$i"); & $log "tarjeta $i en x=$x"; & $k '{ESC}' 300 } elseif (& $hay 'DockitoCalendario') { & $k '{ESC}' 300 } }
-& $mem 'con todos'
-& $der 700 864; [T]::Save('w-menu2'); & $k '{ESC}'
-& $conf "widgets = calendario,clima,sistema,tiempo,musica,bateria`nwidgets_compactos = si`nclima_lugar = 4.610,-74.082 Bogotá"; Start-Sleep 5; & $shot 'w-compactos'
-& $conf "widgets = calendario,clima,sistema,tiempo,bateria`nposicion = izquierda`nclima_lugar = 4.610,-74.082 Bogotá"; Start-Sleep 3; [T]::Move(900, 500); Start-Sleep -m 500; [T]::Save('w-lado')
-& $conf "widgets = calendario,clima,sistema,tiempo,musica,bateria`ntema = claro`nclima_unidad = f`nclima_lugar = 4.610,-74.082 Bogotá"; Start-Sleep 4; & $shot 'w-claro'
-# --- ajustes: widgets
-& $conf ''; Remove-Item "$cfg\cancion.txt"
-& $der 5 5 100; & $k '{ESC}'; & $der 715 864; & $k '{UP}{UP}{UP}{ENTER}' 2500; & $log "ajustes $(& $hay 'DockitoAjustes')"; & $tab 3; & $shot 'a-widgets'
-$r = & $rect 'DockitoAjustes'; & $k 'bogota' 300; [T]::Save('a-ciudad'); & $k '{ENTER}' 4000; [T]::Save('a-ciudad2')
-& $at 700 (68 + 48 * 3 + 24) 900; [T]::Save('a-tiempo')
-Get-Content "$cfg\config.ini" -Encoding utf8 | Select-String '^(widgets|clima)' | % { & $log "  $_" }
-# --- fondo
-& $tab 2; Start-Sleep 2; & $shot 'g-0'
-foreach ($n in 1,2) { & $at (272 + 96 * $n) 270 3500; [T]::Save("g-p$n") }
-& $at (272 + 96) 270 2500; & $at 284 330 3500; [T]::Save('g-puesto')
-& $at (272 + 288) 270 900; & $at 560 368 2500; & $at 520 416 2500; [T]::Save('g-retoques'); & $log "fondo: $((Get-ItemProperty 'HKCU:\Control Panel\Desktop').WallPaper)"
-& $at 272 270 900; & $at 420 330 3000; [T]::Save('g-colores'); & $mem 'con fondo'; & $cierra; [T]::Save('g-final')
-Get-Content "$cfg\config.ini" -Encoding utf8 | Select-String '^fondo' | % { & $log "  $_" }
-# --- fondo de una carpeta en el Finder
-$q = Start-Process ./target/release/dockito.exe "--finder `"$d`"" -PassThru; Start-Sleep 4; $r = & $rect 'DockitoFinder'
-& $der ($r.Rr - 90) ($r.B - 90) 1500; & $log "menu en el fondo: $(& $menu)"; [T]::Save('f-fondo'); & $k '{DOWN}{RIGHT}' 1200; [T]::Save('f-sub'); & $k '{ESC}' 300; & $k '{ESC}' 500; & $log "cerrado: $(-not (& $menu))"
-& $der ($r.L + 270) ($r.T + 110) 1500; [T]::Save('f-archivo'); & $k '{ESC}' 400; [void][T]::PostMessage((& $win 'DockitoFinder'), 0x10, $z, $z); Start-Sleep 1
-& $mem 'fin'
+$h = Get-Date; $pron = $h.AddMinutes(2).ToString('HH:mm')
+& $conf ''
+$tar = { foreach ($x in $xs) { & $clic $x 864 700; if (& $hay 'DockitoCalendario') { return $x } ; & $k '{ESC}' 200 }; & $log 'NO abre'; 0 }
+$cx = & $tar
+& $k "$pron Reunión con Ñoño{ENTER}" 500; & $k 'Comprar tiquetes{ENTER}' 500; & $k 'Gym a las 7 pm cada semana{ENTER}' 500
+& $cal 662 62 900; [T]::Save('d-enlaces')
+& $k 'hola{ENTER}' 500; [T]::Save('d-malo'); & $k '^a' 200; & $k 'https://example.com/no.ics{ENTER}' 4000; & $k "$url{ENTER}" 4000; [T]::Save('d-agregado')
+& $cal 48 224 700; [T]::Save('d-color'); & $k '{ESC}' 700; & $shot 'd-todos'
+# encima de un evento propio, cambiarlo y borrarlo
+$r = & $rect 'DockitoCalendario'; $n = (Get-Content "$cfg\eventos.txt").Count
+[T]::Move($r.L + 740, $r.T + 197); Start-Sleep -m 500; [T]::Save('d-encima')
+& $cal 740 197 600; [T]::Save('d-cambia'); & $k '{ESC}' 400
+& $cal 876 197 600; [T]::Save('d-borra1'); & $log "antes $n, tras un clic $((Get-Content "$cfg\eventos.txt").Count)"; & $cal 850 197 700; [T]::Save('d-borra2'); & $log "tras confirmar $((Get-Content "$cfg\eventos.txt").Count)"
+& $k '{LEFT}' 500; & $shot 'd-ayer'; & $k '{ESC}' 500
+Get-Content "$cfg\eventos.txt" -Encoding utf8 | % { & $log "  $_" }; Get-Content "$cfg\config.ini" -Encoding utf8 | Select-String '^calendario' | % { & $log "  $_" }
+& $mem 'con calendarios'
+[T]::Save('d-aviso1'); Start-Sleep 5
+# panel de notificaciones con los dias marcados: clic en uno abre el calendario
+[T]::Move(1330, 14); Start-Sleep -m 300; [T]::Click(); Start-Sleep 2; [T]::Save('d-panel'); & $k '{ESC}' 500
+# manual
+& $der $cx 864; & $k '{UP}{UP}{ENTER}' 2500; [T]::Save('m-lista'); & $at 480 (68 + 48 * 7 + 24) 700; [T]::Save('m-wid'); & $at 480 (68 + 48 * 8 + 24) 200
+& $tab 12; & $at 480 (68 + 48 * 8 + 24) 700; [T]::Save('m-fondo'); & $cierra
+# en ingles
+& $conf "idioma = en`nwidgets = calendario,clima,sistema,tiempo`nclima_lugar = 4.610,-74.082 Bogotá`ncalendario = #30b158 | Work | $url"; Start-Sleep 5; & $shot 'e-dock'
+$xs = 400,450,500,350; [void](& $tar); [T]::Save('e-cal'); & $cal 662 62 900; [T]::Save('e-feeds'); & $k '{ESC}' 300; & $k '{ESC}' 500
+& $der 400 864; [T]::Save('e-menu'); & $k '{ESC}'
+& $der 400 864; & $k '{UP}{UP}{UP}{ENTER}' 2500; & $tab 3; [T]::Save('e-wid'); & $tab 2; Start-Sleep 1; [T]::Save('e-fondo'); & $tab 1; [T]::Save('e-iconos'); & $cierra
+# se oculta solo, con widgets
+& $conf "auto_ocultar = si"; [T]::Move(700, 400); Start-Sleep 2; [T]::Save('o-1'); [T]::Move(715, 899); Start-Sleep 1; [T]::Save('o-2'); [T]::Move(700, 400); Start-Sleep 2; [T]::Save('o-3')
+Start-Sleep 20; $c0 = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 10; $p.Refresh(); & $log "CPU en reposo: $([int](($p.TotalProcessorTime.TotalMilliseconds - $c0) / 100)) por mil"
+& $conf ''; [T]::Move(700, 400); Start-Sleep 3; $p.Refresh(); $c0 = $p.TotalProcessorTime.TotalMilliseconds; Start-Sleep 10; $p.Refresh(); & $log "CPU con widgets a la vista: $([int](($p.TotalProcessorTime.TotalMilliseconds - $c0) / 100)) por mil"
+[T]::Save('d-aviso2'); & $mem 'fin'
