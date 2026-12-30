@@ -109,7 +109,6 @@ const TOPICS: [Topic; 10] = [
         name: ["Widgets y calendario", "Widgets and calendar"], hint: ["El clima, tus eventos y más, en el dock.", "Weather, your events and more, on the dock."], glyph: "\u{e787}", rgb: 0xffb340, try_it: Some((["Abrir el calendario", "Open the calendar"], Do::Day(0))),
         rows: &[
             (["Elegir los widgets", "Choose your widgets"], ["Calendario, clima, sistema, tiempo en pantalla, música y más.", "Calendar, weather, system, screen time, music and more."], Do::Tab(GADGETS)),
-            (["Límites de IA", "AI limits"], ["Tu uso de ChatGPT, Claude y Gemini, en su página oficial.", "Your ChatGPT, Claude and Gemini usage, on their official page."], Do::Tab(GADGETS)),
             (["En el escritorio", "On the desktop"], ["Reloj, música, vinilo y más, sueltos. Arrástralos a donde quieras.", "Clock, music, record and more. Drag them anywhere."], Do::Tab(GADGETS)),
             (["Reloj con profundidad", "Depth clock"], ["Queda detrás de lo que hay en tu foto. En “Recorte…” lo corriges.", "Sits behind the subject of your photo. Fix it in “Cutout…”."], Do::Tab(GADGETS)),
             (["Clic en un widget", "Click a widget"], ["Abre su tarjeta. Clic derecho para quitarlo.", "Opens its card. Right-click to remove it."], Do::Nothing),

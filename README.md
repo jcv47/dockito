@@ -19,9 +19,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   cambiar desde fuera abre su página. Se apaga en Ajustes > Elementos.
 - **Panel de notificaciones**: clic en la hora. Música, accesos rápidos, volumen, brillo,
   avisos y calendario; cada parte se puede quitar.
-- **Widgets** en el dock: calendario, clima, sistema, tiempo en pantalla, música, batería y
-  límites de IA (abre la página oficial de uso de ChatGPT, Claude o Gemini). Se
-  eligen y ordenan en Ajustes > Widgets, y cada uno abre su tarjeta. El clima viene de
+- **Widgets** en el dock: calendario, clima, sistema, tiempo en pantalla, música y
+  batería. Se eligen y ordenan en Ajustes > Widgets, y cada uno abre su tarjeta. El clima viene de
   [Open-Meteo](https://open-meteo.com), que solo recibe las coordenadas de la ciudad; el tiempo en pantalla no
   sale del PC.
 - **Widgets en el escritorio**: reloj, música, un vinilo que gira con la carátula, clima, gráfica del

@@ -21,7 +21,7 @@ pub const TILES: [&str; 13] = ["wifi", "bluetooth", "oscuro", "nocturna", "avion
 /// Los que van sueltos en el escritorio.
 pub const BOARDS: [&str; 8] = ["reloj", "profundidad", "musica", "disco", "clima", "sistema", "calendario", "tus_apps"];
 pub const PETS: [&str; 6] = ["gato", "perro", "conejo", "pato", "dino", "fantasma"];
-pub const WIDGETS: [&str; 7] = ["calendario", "clima", "sistema", "tiempo", "musica", "bateria", "ia"];
+pub const WIDGETS: [&str; 6] = ["calendario", "clima", "sistema", "tiempo", "musica", "bateria"];
 
 /// Fondos de pantalla que se dibujan solos, por sus colores.
 pub const MESHES: [&str; 15] = [
