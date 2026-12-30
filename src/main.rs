@@ -22,6 +22,8 @@ mod glass;
 #[cfg(windows)]
 mod install;
 #[cfg(windows)]
+mod live;
+#[cfg(windows)]
 mod media;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod query;

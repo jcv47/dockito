@@ -204,6 +204,8 @@ struct App {
     sliding: Option<&'static str>,
     /// Lo último que se le pidió a Windows como barra (ver `appbar`).
     docked: Option<(Edge, bool, bool, i32)>,
+    /// El fondo en movimiento.
+    live: wall::Live,
 }
 
 impl App {
@@ -837,6 +839,7 @@ impl App {
                     shell::hide_taskbar();
                 }
                 self.turn_wall();
+                self.keep_live();
                 self.each_minute();
                 self.tick_gadgets();
                 let time = fs::metadata(&self.cfg_file).and_then(|m| m.modified()).ok();
@@ -922,6 +925,7 @@ impl App {
         if self.game != before {
             self.hotkeys();
             self.apply_top();
+            self.keep_live();
         }
         let on = self.told_full || shell::covers(fg, Self::screen());
         if on != self.fullscreen {
@@ -1079,6 +1083,7 @@ impl App {
                 if key.starts_with("fondo") && key != "fondo_carpeta" {
                     self.put_wall();
                 }
+                self.keep_live();
             }
             Act::EmptyTrash => {
                 // Windows pide confirmación.
@@ -1426,6 +1431,7 @@ pub fn run() {
         shell::speak(&shell::config());
         match std::env::args().nth(1).as_deref() {
             Some("--finder") => return finder::run(),
+            Some("--fondo") => return crate::live::run(std::env::args().nth(2).as_deref()),
             Some("--restaurar") => return shell::restore_taskbar(),
             Some("--desinstalar") => return install::uninstall(),
             Some("--inicio") => {}
@@ -1474,7 +1480,7 @@ pub fn run() {
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
             dpi: 1.0, icon: 48.0, pad: 8.0, room: 0.0, win: App::screen(), pos: POINT::default(), size: SIZE::default(), surface: None,
             mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, fullscreen: false, told_full: false, game: None, probe: (HWND::default(), 0), bounce: vec![],
-            press: None, dragging: false, dirty: true, light: false, settings: None, sliding: None, docked: None,
+            live: Default::default(), press: None, dragging: false, dirty: true, light: false, settings: None, sliding: None, docked: None,
         };
         // Quien lo estrena empieza por el manual.
         let new = !app.cfg_file.exists();
@@ -1538,6 +1544,7 @@ pub fn run() {
 
         app.uncalm();
         app.gadgets.save();
+        app.live = Default::default();
         shell::untoast(hwnd);
         desk::hold();
         app.top = None;
