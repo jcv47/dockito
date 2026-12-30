@@ -131,30 +131,46 @@ public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
 & $conf "novedades = 0.25.0"
-$nt = { [X.N]::Core() | ? { [X.N]::One($_) -match 'ShellExperience.*cloak 0' } | % { [X.N]::One($_) } }
-Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
-& $conf "novedades = 0.26.0"
-$video = { param($f) $q = Start-Process ./target/release/dockito.exe "--video `"$((Resolve-Path $f).Path)`"" -PassThru; Start-Sleep 3; $q }
-$dv = { param($n) $v = & $win 'DockitoVideo'; $t = New-Object T+R; [void][T]::GetWindowRect($v, [ref]$t); $q.Refresh(); & $log "$n | ventana $($v -ne $z) $($t.L),$($t.T),$($t.Rr),$($t.B) | vivo $(-not $q.HasExited) RAM $([int]($q.PrivateMemorySize64/1MB)) MB cpu $([int]$q.TotalProcessorTime.TotalMilliseconds) | $([X.K]::Fg())" }
-$q = & $video muestras/fractal.mp4; [T]::Move(960, 540); Start-Sleep -m 400; [T]::Save('v-1'); & $dv 'abre'
-Start-Sleep 4; [T]::Save('v-2'); & $dv 'quieto'
-[T]::Move(970, 545); Start-Sleep -m 600; [T]::Save('v-3')
-[T]::Click(); Start-Sleep 1; [T]::Save('v-4'); Start-Sleep 1; [T]::Save('v-4b')
-[X.K]::Tap(39); Start-Sleep -m 600; [T]::Save('v-5'); [X.K]::Tap(0x4D); Start-Sleep -m 500; [T]::Save('v-6'); [X.K]::Tap(0x4D); [X.K]::Tap(32); Start-Sleep -m 500
-[X.K]::Tap(0x46); Start-Sleep 1; [T]::Move(900, 500); Start-Sleep -m 600; [T]::Save('v-7'); & $dv 'pantalla completa'; [T]::Move(900, 501); Start-Sleep 4; [T]::Save('v-8')
-[X.K]::Tap(27); Start-Sleep 1; [T]::Move(905, 505); Start-Sleep -m 600; [T]::Save('v-9'); & $dv 'de vuelta'
-[T]::Move(900, 480); Start-Sleep -m 200; [X.V]::B(2); foreach ($s in 1..20) { [T]::Move(900 - 8 * $s, 480 - 5 * $s); Start-Sleep -m 25 }; [X.V]::B(4); Start-Sleep -m 600; [T]::Save('v-10'); & $dv 'movida'
-[X.K]::Tap(27); Start-Sleep 2; $q.Refresh(); & $log "cerro $($q.HasExited) codigo $($q.ExitCode)"
-$q = & $video muestras/vertical.mp4; [T]::Move(960, 540); Start-Sleep -m 500; [T]::Save('v-11'); & $dv 'vertical'; [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 2; $q.Refresh(); & $log "cerro $($q.HasExited)"
-'no es un video' > "$env:TEMP\malo.mp4"; $q = & $video "$env:TEMP\malo.mp4"; Start-Sleep 2; [T]::Save('v-12'); & $dv 'malo'; [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 1
 
+& $conf "novedades = 0.27.0"
+$doc = [Environment]::GetFolderPath('MyDocuments'); $des = "$env:USERPROFILE\Downloads"; New-Item $doc,$des,"$doc\Juego" -ItemType Directory -Force | Out-Null
+$rnd = New-Object Random 7; $haz = { param($p, $mb) $b = New-Object byte[] ([int]($mb*1MB)); $rnd.NextBytes($b); [IO.File]::WriteAllBytes($p, $b) }
+& $haz "$doc\Vacaciones.mp4" 60; Copy-Item "$doc\Vacaciones.mp4" "$des\Vacaciones (1).mp4"; Copy-Item "$doc\Vacaciones.mp4" "$des\Vacaciones - copia.mp4"
+& $haz "$doc\Informe.pdf" 2; Copy-Item "$doc\Informe.pdf" "$des\Informe (1).pdf"; & $haz "$des\Presupuesto.xlsx" 1; & $haz "$doc\Presupuesto (2).xlsx" 1.2; & $haz "$des\Instalador.exe" 45
+& $haz "$doc\Juego\motor.dll" 1; & $haz "$doc\Juego\juego.exe" 1; Copy-Item "$doc\Informe.pdf" "$doc\Juego\Informe.pdf"
+$hay2 = { ("Vacaciones.mp4|$doc","Vacaciones (1).mp4|$des","Vacaciones - copia.mp4|$des","Informe.pdf|$doc","Informe (1).pdf|$des","Informe.pdf|$doc\Juego","Instalador.exe|$des" | % { $a = $_ -split '\|'; "$($a[0])=$([int](Test-Path "$($a[1])\$($a[0])"))" }) -join ' ' }
+& $clic 1539 13 1800; [T]::Save('s-0'); & $log "engranaje | ajustes $((& $win) -ne $z)"
+& $at 56 56; Start-Sleep -m 400; & $at 100 602; $t0 = Get-Date; Start-Sleep -m 900; [T]::Save('s-1')
+foreach ($i in 1..40) { Start-Sleep 1; if ((Get-Process dockito).CPU -eq $c0) { break }; $c0 = (Get-Process dockito).CPU }; & $log "escaneo ~$([int]((Get-Date)-$t0).TotalSeconds) s"; & $mem 'tras escanear'; [T]::Save('s-2')
+$vista = { param($i, $n) & $at (288 + 128 * $i) 84; Start-Sleep -m 700; [T]::Save($n) }
+& $vista 1 's-3'; & $vista 2 's-4'; & $vista 3 's-5'; & $vista 1 's-6'
+$okis = { Start-Sleep 1; $m = & $win '#32770'; [T]::Save($args[0]); & $log "cuadro $($m -ne $z)"; [void][T]::PostMessage($m, 0x111, [IntPtr]1, $z); Start-Sleep 4 }
+& $log "antes: $(& $hay2)"
+& $at 670 136; & $okis 's-7'; & $log "dejar uno: $(& $hay2)"; [T]::Save('s-8')
+# cambio despues del escaneo: no debe irse
+[IO.File]::WriteAllBytes("$des\Informe (1).pdf", (New-Object byte[] 2MB)); & $at 645 596; & $okis 's-9'; & $log "todas, con una cambiada: $(& $hay2)"; [T]::Save('s-10')
+& $vista 2 's-11'; & $at 680 136; & $okis 's-12'; & $log "borrar uno: $(& $hay2)"; [T]::Save('s-13')
+$sh = New-Object -ComObject Shell.Application; & $log "papelera: $(($sh.NameSpace(10).Items() | % Name) -join ' ; ')"
+& $cierra
+# Windows + V
+$cb = 'HKCU:\Software\Microsoft\Clipboard'; & $log "historial antes: $((Get-ItemProperty $cb -ea 0).EnableClipboardHistory)"
+$notch = { [T]::Move(960, 4); Start-Sleep -m 900 }
 
-# Se esconden al reproducir: otra vez desde el principio, con el mouse quieto
-$q = & $video muestras/fractal.mp4; Start-Sleep 3; [X.K]::Tap(32); Start-Sleep -m 3300; [T]::Save('v-13'); [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 1
-# Instalado de verdad, como tras una actualizacion
-$inst = "$env:LOCALAPPDATA\Programs\Dockito\dockito.exe"; New-Item (Split-Path $inst) -ItemType Directory -Force | Out-Null; Copy-Item ./target/release/dockito.exe $inst -Force
-$regs = { param($n) foreach ($r in 'Software\Classes\Dockito.Video\shell\open\command','Software\Dockito\Capabilities\FileAssociations','Software\RegisteredApplications','Software\Classes\.mp4\OpenWithProgids') { & $log "reg $n $r | $((Get-Item "HKCU:\$r" -ea 0 | % { $i = $_; $i.GetValueNames() | ? { $_ -notmatch '^App' } | % { "$_=$($i.GetValue($_))" } }) -join ' ; ')" } }
-Start-Process $inst '--actualizado'; Start-Sleep 5; & $regs 'puesto'
-$c = (Get-Item 'HKCU:\Software\Classes\Dockito.Video\shell\open\command' -ea 0); if ($c) { $c = $c.GetValue('') -replace '%1', (Resolve-Path muestras/vertical.mp4).Path; & $log "orden $c"; Start-Process cmd "/c start `"`" $c" -WindowStyle Hidden; Start-Sleep 4; $q = Get-Process dockito | sort StartTime | select -Last 1; & $dv 'desde Abrir con'; [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 1 }
-Start-Process 'ms-settings:defaultapps?registeredAppUser=Dockito'; Start-Sleep 6; [T]::Save('v-14'); Get-Process SystemSettings -ea 0 | Stop-Process -Force; Start-Sleep 1
-Start-Process $inst '--desinstalar'; foreach ($i in 1..2) { Start-Sleep 3; $m = & $win '#32770'; & $log "cuadro $($m -ne $z)"; [void][T]::PostMessage($m, 0x111, [IntPtr]1, $z) }; Start-Sleep 3; & $regs 'quitado'; & $log "exe queda $(Test-Path $inst)"
+Set-Content "$env:TEMP\hist.ps1" @"
+[void][Windows.ApplicationModel.DataTransfer.Clipboard,Windows.ApplicationModel.DataTransfer,ContentType=WindowsRuntime]
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+`$as=([System.WindowsRuntimeSystemExtensions].GetMethods()|?{`$_.Name -eq 'AsTask' -and `$_.GetParameters().Count -eq 1 -and `$_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation``1'})[0]
+function esp(`$o,`$t){ `$k=`$as.MakeGenericMethod(`$t).Invoke(`$null,@(`$o)); [void]`$k.Wait(4000); `$k.Result }
+`$r=esp ([Windows.ApplicationModel.DataTransfer.Clipboard]::GetHistoryItemsAsync()) ([Windows.ApplicationModel.DataTransfer.ClipboardHistoryItemsResult])
+"encendido `$([Windows.ApplicationModel.DataTransfer.Clipboard]::IsHistoryEnabled()) estado `$(`$r.Status) :: " + ((`$r.Items | % { esp (`$_.Content.GetTextAsync()) ([string]) }) -join ' ; ')
+"@
+$hist = { param($n) & $log "historial $n | $((powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\hist.ps1" 2>&1) -join ' ')" }
+Set-Clipboard 'antes de unir'; Start-Sleep -m 600; & $hist 'sin unir'
+$script:ty = 112; [T]::Move(960, 10); Start-Sleep 1; & $tab2 1; $script:ty = 258; Start-Sleep -m 900; [T]::Move(960, 200); Start-Sleep -m 400; [T]::Save('h-1')
+& $clic 1000 31 1500; & $log "historial tras unir: $((Get-ItemProperty $cb -ea 0).EnableClipboardHistory)"; [T]::Save('h-2')
+[T]::Move(300, 900); Start-Sleep 1; foreach ($x in 'uno','dos','tres') { Set-Clipboard $x; Start-Sleep -m 900 }; & $hist 'tres copias'
+[T]::Move(960, 10); Start-Sleep 1; [T]::Move(960, 200); Start-Sleep -m 500; [T]::Save('h-3')
+[X.K]::Down(0x5B); [X.K]::Tap(0x56); [X.K]::Up(0x5B); Start-Sleep 3; [T]::Save('h-4'); [X.K]::Tap(27); Start-Sleep 1
+[T]::Move(960, 10); Start-Sleep 1; [T]::Move(900, 71); Start-Sleep -m 500; [T]::Save('h-5'); & $clic 1122 71 1500; [T]::Save('h-6'); & $hist 'borrado el primero en el notch'
+& $clic 1110 31 1500; & $hist 'vaciado en el notch'; [T]::Save('h-7'); & $mem 'fin'
+& $conf "novedades = 0.27.0"; & $clic 1539 13 1500; & $at 100 (80+34.5*13+17); [T]::Save('g-1'); & $at 400 (68+48*10+24); [T]::Save('g-2')
