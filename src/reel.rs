@@ -92,7 +92,7 @@ pub enum Kind {
 /// Dónde se guarda, con la fecha y la hora por nombre.
 pub fn place(kind: Kind) -> PathBuf {
     let (id, ext) = match kind { Kind::Photo => (&FOLDERID_Screenshots, "png"), Kind::Gif => (&FOLDERID_Screenshots, "gif"), Kind::Film => (&FOLDERID_Videos, "mp4") };
-    let mut dir = known_folder(id).unwrap_or_else(|| shell::dir().to_path_buf());
+    let mut dir = known_folder(id).or_else(|| known_folder(&windows::Win32::UI::Shell::FOLDERID_Pictures).map(|p| p.join("Screenshots"))).unwrap_or_else(|| shell::dir().to_path_buf());
     if kind == Kind::Film {
         dir = dir.join(tr("Grabaciones de pantalla", "Screen Recordings"));
     }
@@ -126,6 +126,8 @@ impl Film {
             let how = how.ok_or(E_FAIL)?;
             // Si la tarjeta gráfica sabe comprimir, que lo haga ella.
             how.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, 1)?;
+            // Sin guardar cuadros para mirar adelante: cada uno son 8 MB en Full HD.
+            how.SetUINT32(&MF_LOW_LATENCY, 1)?;
             let out = MFCreateSinkWriterFromURL(&HSTRING::from(to), None, &how)?;
             let kind = |sub: &GUID| -> Result<IMFMediaType> {
                 let t = MFCreateMediaType()?;

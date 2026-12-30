@@ -619,8 +619,13 @@ impl App {
     pub fn fold_top(&mut self) {
         if let Some(t) = &mut self.top {
             (t.hover, t.open, t.speed, t.island.dirty) = (false, 0.0, 0.0, true);
+            // Sin fundido: medio notch viejo saldría en la foto.
+            (t.island.mouse, t.island.fades, t.island.fade.from) = ((-1.0, -1.0), false, None);
         }
         self.draw_top();
+        if let Some(t) = &mut self.top {
+            t.island.fades = true;
+        }
     }
 
     /// Todo se vuelve a dibujar en el próximo cuadro.
