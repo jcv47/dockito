@@ -118,14 +118,6 @@ impl Quick {
     }
 }
 
-static RAD: Mutex<[Option<bool>; 2]> = Mutex::new([Some(true), Some(false)]);
-static LIT: Mutex<Option<f32>> = Mutex::new(Some(0.7));
-static NOW: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-static VOL: Mutex<(f32, bool)> = Mutex::new((0.4, false));
-fn dir() -> std::path::PathBuf { std::path::PathBuf::from(std::env::var("APPDATA").unwrap()).join("Dockito") }
-fn note(t: String) { use std::io::Write; if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir().join("depura.txt")) { let _ = writeln!(f, "{t}"); } }
-fn fake() -> Option<usize> { std::fs::read_to_string(dir().join("simula.txt")).ok()?.trim().parse().ok() }
-
 fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: Option<i32>, wifi: bool, tell: impl Fn()) {
     let devices: Option<IMMDeviceEnumerator> = unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }.ok();
     // El brillo solo se puede cambiar en la pantalla de un portátil.
@@ -157,8 +149,6 @@ fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: Option<i32>, wifi: bool, tell
             wlan = wlan.or_else(Wlan::open);
         }
         let nets = wlan.as_mut().map_or(Wifi { ready: true, ..Default::default() }, Wlan::look);
-        let volume = if fake().is_some_and(|n| n > 0) { Some(*VOL.lock().unwrap()) } else { volume };
-        let (on, lit, network) = if fake().is_some_and(|n| n > 0) { (*RAD.lock().unwrap(), LIT.lock().unwrap().map(|v| (v * 100.0) as i32), "Casa 5G".to_string()) } else { (on, lit, network) };
         if let Ok(mut s) = out.lock() {
             s.wifi = nets;
             (s.volume, s.radios, s.network, s.outputs) = (volume, on, network, Some(outputs));
@@ -207,20 +197,7 @@ fn busy(w: &Option<Wlan>) -> bool {
     w.as_ref().is_some_and(Wlan::busy)
 }
 
-fn obey(c: &Cmd, a: Option<&IAudioEndpointVolume>, b: Option<&IDispatch>, d: &[Option<Radio>; 2], e: Option<&Listener>) {
-    match c {
-        Cmd::Volume(v) => *VOL.lock().unwrap() = (*v, false),
-        Cmd::Radio(i, on) => { RAD.lock().unwrap()[*i] = Some(*on); note(format!("radio {i} {on}")); }
-        Cmd::Light(v) => *LIT.lock().unwrap() = Some(*v),
-        Cmd::Mute(m) => VOL.lock().unwrap().1 = *m,
-        Cmd::Output(id) => { NOW.store(id.parse().unwrap_or(0), std::sync::atomic::Ordering::Relaxed); note(format!("salida {id}: Windows responde {:?}", sound_through(id))); }
-        _ => {}
-    }
-    if matches!(c, Cmd::Volume(_) | Cmd::Mute(_)) { note(format!("volumen {:?}", *VOL.lock().unwrap())); }
-    obey2(c, a, b, d, e)
-}
-
-fn obey2(c: &Cmd, sound: Option<&IAudioEndpointVolume>, screen: Option<&IDispatch>, radios: &[Option<Radio>; 2], listener: Option<&Listener>) {
+fn obey(c: &Cmd, sound: Option<&IAudioEndpointVolume>, screen: Option<&IDispatch>, radios: &[Option<Radio>; 2], listener: Option<&Listener>) {
     unsafe {
         match *c {
             Cmd::Volume(v) => {
