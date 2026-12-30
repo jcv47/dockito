@@ -104,8 +104,11 @@ impl Old {
         if now == want {
             return false;
         }
+        let first: Vec<_> = self.lines.iter().filter(|l| l[0] == part && !l[1].is_empty()).cloned().collect();
         self.back(part);
         if !want.is_empty() {
+            // De un cambio a otro, el original sigue siendo el primero que se vio.
+            self.lines.extend(first);
             put(self);
             self.lines.push([part.into(), String::new(), String::new(), String::new(), want.into()]);
         }
