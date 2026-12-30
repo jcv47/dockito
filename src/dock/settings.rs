@@ -10,16 +10,23 @@ pub const H: f32 = 620.0;
 pub const SIDE: f32 = 200.0;
 pub const ROW: f32 = 48.0;
 /// Pestañas que se abren desde otras partes.
-pub const START: usize = 2;
-pub const PANEL: usize = 3;
-pub const BEHAVIOR: usize = 4;
-pub const ITEMS: usize = 5;
-pub const APPS: usize = 6;
-pub const BACK: usize = 7;
-pub const UPDATES: usize = 8;
-pub const GUIDE: usize = 9;
-pub const TABS: [([&str; 2], &str, u32); 10] = [
+pub const ICONS: usize = 1;
+pub const WALL: usize = 2;
+pub const GADGETS: usize = 3;
+pub const GLASS: usize = 4;
+pub const START: usize = 5;
+pub const PANEL: usize = 6;
+pub const BEHAVIOR: usize = 7;
+pub const ITEMS: usize = 8;
+pub const APPS: usize = 9;
+pub const BACK: usize = 10;
+pub const UPDATES: usize = 11;
+pub const GUIDE: usize = 12;
+pub const TABS: [([&str; 2], &str, u32); 13] = [
     (["Apariencia", "Appearance"], "\u{e790}", 0x0a84ff),
+    (["Iconos", "Icons"], "\u{ecaa}", 0xff2d92),
+    (["Fondo de pantalla", "Wallpaper"], "\u{e91b}", 0x30b0c7),
+    (["Widgets", "Widgets"], "\u{f246}", 0xffb340),
     (["Liquid glass", "Liquid Glass"], "\u{eb42}", 0x64d2ff),
     (["Menú Inicio", "Start Menu"], "\u{e71d}", 0x5e5ce6),
     (["Notificaciones", "Notifications"], "\u{e7e7}", 0xff453a),
@@ -127,6 +134,8 @@ pub struct Settings {
     pub pc: Option<Pc>,
     pub page: Option<usize>,
     back: Vec<Back>,
+    /// Iconos sin vestir, para la muestra de estilos.
+    samples: Vec<Img>,
     /// Cuándo se miraron por última vez las apps de fondo.
     looked: Option<Instant>,
     zones: Vec<(Rect, Do)>,
@@ -353,7 +362,7 @@ impl Ui<'_> {
             let n = t.chars().count();
             self.text(&t.chars().skip(n.saturating_sub(20)).collect::<String>(), 40.0, 92.0, 0.0, 12.5, 400, rgb);
         }
-        let (list, first, top, step) = if mine { (&SECTIONS[..], PC, 114.0, 35.5) } else { (&TABS[..], 0, 84.0, 40.0) };
+        let (list, first, top, step) = if mine { (&SECTIONS[..], PC, 114.0, 35.5) } else { (&TABS[..], 0, 82.0, 38.0) };
         let tab = if mine && !text.trim().is_empty() { usize::MAX } else { tab };
         for (i, &(name, glyph, rgb)) in list.iter().enumerate() {
             let (i, y) = (i + first, top + i as f32 * step);
@@ -406,13 +415,52 @@ impl Ui<'_> {
         self.slider(tr("Esquinas redondeadas", "Rounded corners"), "redondeo", (0.0, 40.0, 1.0), |v| format!("{v:.0} px"));
         self.flag(tr("Efecto vidrio", "Glass effect"), tr("Desenfoca el fondo. Se nota más con poca opacidad.", "Blurs what is behind. Easier to see with low opacity."), "desenfoque");
         self.y += 16.0;
+        self.card(1);
+        self.segments(tr("Idioma", "Language"), "idioma", &[(tr("Automático", "Automatic"), "auto"), ("Español", "es"), ("English", "en")]);
+    }
+
+    /// `skins`: cómo queda cada estilo, para elegir viéndolo.
+    fn icons(&mut self, raw: &[Img], skins: [Skin; 4]) {
+        self.title(tr("Iconos", "Icons"));
+        self.sheet(158.0);
+        self.text(tr("Estilo", "Style"), SIDE + 40.0, self.y + 22.0, 0.0, 14.0, 400, self.fg);
+        let w = (W - SIDE - 48.0 - 32.0) / 4.0;
+        let names = [(tr("Normal", "Default"), "normal"), (tr("Oscuro", "Dark"), "oscuro"), (tr("Transparente", "Clear"), "transparente"), (tr("Teñido", "Tinted"), "tenido")];
+        for (i, (name, key)) in names.into_iter().enumerate() {
+            let (x, y) = (SIDE + 40.0 + i as f32 * w, self.y + 40.0);
+            let on = self.cfg.skin == key;
+            let hot = self.zone(x + 4.0, y, w - 8.0, 106.0, Do::Pick("iconos", key.into()));
+            self.fill(x + 4.0, y, w - 8.0, 80.0, 14.0, self.fg, if hot { 0.16 } else { 0.08 });
+            if on {
+                self.ring(x + 4.0, y, w - 8.0, 80.0, 14.0, accent(), 1.0, 2.5);
+            }
+            let step = 46.0;
+            let from = x + w / 2.0 - raw.len() as f32 * step / 2.0;
+            for (k, img) in raw.iter().enumerate() {
+                let r = self.px(from + k as f32 * step + 3.0, y + 20.0, 40.0, 40.0);
+                self.c.image(&img.dressed(skins[i], self.cfg.plate), r, 1.0);
+            }
+            self.text(name, x + w / 2.0, y + 94.0, 0.5, 12.5, if on { 600 } else { 400 }, self.fg);
+        }
+        self.y += 174.0;
+        self.card(2);
+        let own = crate::config::color(&self.cfg.skin_tint);
+        let cy = self.row(tr("Color al teñir", "Tint color"));
+        for (i, (t, v, on)) in [(tr("Acento", "Accent"), "acento", self.cfg.skin_tint == "acento"), (tr("Del fondo", "Wallpaper"), "fondo", self.cfg.skin_tint == "fondo"), (tr("Otro…", "Other…"), "", own.is_some())].into_iter().enumerate() {
+            let (x, w) = (W - 40.0 - 264.0 + i as f32 * 88.0, 88.0);
+            let act = if v.is_empty() { Do::MoreColors("iconos_tinte") } else { Do::Pick("iconos_tinte", v.into()) };
+            let hot = self.zone(x, cy - 14.0, w, 28.0, act);
+            let rgb = own.filter(|_| i == 2).unwrap_or(accent());
+            self.fill(x + 2.0, cy - 12.0, w - 4.0, 24.0, 12.0, if on { rgb } else { self.fg }, if on { 1.0 } else if hot { 0.18 } else { 0.1 });
+            self.text(t, x + w / 2.0, cy, 0.5, 12.5, 400, if on { ink(rgb) } else { self.fg });
+        }
+        self.flag(tr("Todos sobre una placa", "All on a plate"), tr("Un cuadrado redondeado detrás de los que no lo traen.", "A rounded square behind the ones that have none."), "iconos_placa");
+        self.y += 16.0;
         self.card(3);
         self.slider(tr("Tamaño de los iconos", "Icon size"), "tamano", (24.0, 96.0, 2.0), |v| format!("{v:.0} px"));
         self.slider(tr("Zoom al pasar el mouse", "Zoom on hover"), "zoom", (1.0, 2.0, 0.05), |v| if v <= 1.0 { tr("No", "Off").into() } else { percent(v) });
         self.slider(tr("Espacio entre iconos", "Space between icons"), "espaciado", (0.0, 40.0, 1.0), |v| format!("{v:.0} px"));
-        self.y += 16.0;
-        self.card(1);
-        self.segments(tr("Idioma", "Language"), "idioma", &[(tr("Automático", "Automatic"), "auto"), ("Español", "es"), ("English", "en")]);
+        self.text(tr("También cambia los del menú Inicio y los de Alt + Tab.", "It also changes the ones in the Start menu and in Alt + Tab."), SIDE + 24.0, H - 34.0, 0.0, 11.5, 400, self.dim());
     }
 
     /// El fondo de escritorio en pequeño.
@@ -701,7 +749,7 @@ impl App {
             // Que Windows vuelva a medir el marco, ahora sin título.
             SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)?;
             let mut s = Settings {
-                hwnd, dirty: true, s, dc, bmp, px, size: (w, h), tab, scroll: 0, text: String::new(), pc: None, page: None, back: vec![], looked: None, zones: vec![], mouse: (-1.0, -1.0),
+                hwnd, dirty: true, s, dc, bmp, px, size: (w, h), tab, scroll: 0, text: String::new(), pc: None, page: None, back: vec![], samples: vec![], looked: None, zones: vec![], mouse: (-1.0, -1.0),
                 press: None, focus: None, texts: HashMap::new(), liquid: self.wallpaper(), grab: None,
             };
             // Pintada antes de mostrarse: nunca aparece vacía.
@@ -730,6 +778,10 @@ impl App {
             self.look_back(&mut s);
         }
         self.stock(&mut s);
+        if s.tab == ICONS && s.samples.is_empty() {
+            let n = (44.0 * s.s) as i32;
+            s.samples = std::iter::once(launchpad(n)).chain(self.cfg.pins.iter().rev().find_map(|p| shell::icon(&p.path, n, false))).collect();
+        }
         let total = match (&s.pc, s.tab) {
             (Some(p), _) => p.quick.state().outputs.as_ref().map_or(0, Vec::len),
             (_, BACK) => s.back.len(),
@@ -791,7 +843,8 @@ impl App {
         match s.tab {
             PC.. => s.pc.iter().for_each(|p| ui.control(s.tab, s.scroll, p, &s.text, &s.liquid.raw, lens)),
             0 => ui.appearance(),
-            1 => ui.glass(&s.liquid.raw, lens),
+            ICONS => ui.icons(&s.samples, ["normal", "oscuro", "transparente", "tenido"].map(|k| self.skin_like(k))),
+            GLASS => ui.glass(&s.liquid.raw, lens),
             START => ui.start(),
             PANEL => ui.notices(),
             BEHAVIOR => ui.behavior(),
@@ -995,7 +1048,11 @@ impl App {
             }
             Do::Pick(key, v) => self.act(Act::Set(key, v)),
             Do::MoreColors(key) => {
-                let now = if key == "color" { self.cfg.color.unwrap_or(0x1e1e2e) } else { self.cfg.accent };
+                let now = match key {
+                    "color" => self.cfg.color.unwrap_or(0x1e1e2e),
+                    "iconos_tinte" => crate::config::color(&self.cfg.skin_tint).unwrap_or(self.cfg.accent),
+                    _ => self.cfg.accent,
+                };
                 if let Some(c) = shell::pick_color(owner, now) {
                     self.act(Act::Set(key, format!("#{c:06x}")));
                 }
@@ -1036,7 +1093,7 @@ impl App {
                     MessageBoxW(owner, &HSTRING::from(tr("¿Volver a los ajustes originales? Tus apps fijadas se conservan.", "Go back to the original settings? Your pinned apps are kept.")), w!("Dockito"), MB_OKCANCEL | MB_ICONQUESTION)
                 };
                 if ok == IDOK {
-                    self.cfg = Config { pins: std::mem::take(&mut self.cfg.pins), menu_apps: std::mem::take(&mut self.cfg.menu_apps), lang: self.cfg.lang.clone(), ..Default::default() };
+                    self.cfg = Config { pins: std::mem::take(&mut self.cfg.pins), menu_apps: std::mem::take(&mut self.cfg.menu_apps), lang: self.cfg.lang.clone(), feeds: std::mem::take(&mut self.cfg.feeds), weather_place: std::mem::take(&mut self.cfg.weather_place), ..Default::default() };
                     self.save_config();
                     self.apply();
                 }

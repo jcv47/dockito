@@ -9,6 +9,7 @@ mod liquid;
 mod look;
 mod motion;
 mod panel;
+pub mod pop;
 mod settings;
 mod spot;
 mod start;
@@ -121,6 +122,9 @@ struct App {
     cfg_time: Option<SystemTime>,
     items: Vec<Item>,
     icons: HashMap<String, Option<Rc<Img>>>,
+    /// Con qué estilo se cargaron, y el color del fondo de escritorio.
+    dressed: (Skin, bool),
+    wall_tint: std::cell::Cell<Option<u32>>,
     icon_px: i32,
     names: HashMap<String, String>,
     targets: HashMap<String, String>,
@@ -282,6 +286,10 @@ impl App {
             "oscuro" => false,
             _ => shell::light_theme(),
         };
+        let now = (self.skin_like(&self.cfg.skin), self.cfg.plate);
+        if std::mem::replace(&mut self.dressed, now) != now {
+            self.icons.clear();
+        }
         if self.docked.is_none_or(|d| d.2 != self.cfg.hide_taskbar) {
             desk::hold();
         }
@@ -405,6 +413,25 @@ impl App {
         self.clock_mask.w != w
     }
 
+    /// El estilo de iconos con ese nombre, con los colores de ahora.
+    fn skin_like(&self, name: &str) -> Skin {
+        let wall = || {
+            let c = self.wall_tint.get().or_else(|| Some(shell::wallpaper(Self::screen(), 16)?.tint())).unwrap_or(self.cfg.accent);
+            self.wall_tint.set(Some(c));
+            c
+        };
+        match name {
+            "oscuro" => Skin::Dark,
+            "transparente" => Skin::Clear(ink(self.background())),
+            "tenido" => Skin::Tinted(match &*self.cfg.skin_tint {
+                "acento" => self.cfg.accent,
+                "fondo" => wall(),
+                c => crate::config::color(c).unwrap_or(self.cfg.accent),
+            }),
+            _ => Skin::Plain,
+        }
+    }
+
     fn icon_of(&mut self, i: usize) -> Option<Rc<Img>> {
         let it = &self.items[i];
         let key = it.path.to_lowercase();
@@ -424,7 +451,7 @@ impl App {
                 .or_else(|| shell::exe_icon(&shell::target(&it.path), n))
                 .or_else(|| shell::window_icon(*it.wins.first()?, n))
         };
-        let img = img.map(Rc::new);
+        let img = img.map(|i| Rc::new(if self.dressed == (Skin::Plain, false) { i } else { i.dressed(self.dressed.0, self.dressed.1) }));
         self.icons.insert(key, img.clone());
         img
     }
@@ -789,11 +816,13 @@ impl App {
                 self.check_full();
             }
             Ev::Theme => {
+                self.wall_tint.set(None);
                 self.apply();
                 self.settings_photo();
                 self.touch_top();
             }
             Ev::Relayout => {
+                self.wall_tint.set(None);
                 self.docked = None;
                 self.top_made = None;
                 self.apply();
@@ -1057,19 +1086,23 @@ impl App {
         m.add(root, tr("Manual de uso", "User Guide"), false, Act::Guide);
         m.add(root, tr("Salir de Dockito", "Quit Dockito"), false, Act::Quit);
 
-        self.choose(m, root, self.hwnd);
+        // Encima del dock y no sobre él, como en el Mac.
+        let mut p = POINT::default();
+        let _ = unsafe { GetCursorPos(&mut p) };
+        let (w, out) = (self.win, (self.margin() + self.thick() + 10.0 * self.dpi) as i32);
+        let spot = match self.cfg.edge {
+            Edge::Bottom => (POINT { y: w.bottom - out, ..p }, 0.5, 1.0),
+            Edge::Left => (POINT { x: w.left + out, ..p }, 0.0, 0.5),
+            Edge::Right => (POINT { x: w.right - out, ..p }, 1.0, 0.5),
+        };
+        self.choose(m, root, self.hwnd, Some(spot));
     }
 
     /// Muestra el menú junto al mouse y hace lo que se elija.
-    fn choose(&mut self, mut m: Menu, root: HMENU, owner: HWND) {
+    fn choose(&mut self, mut m: Menu, root: HMENU, owner: HWND, spot: Option<pop::Spot>) {
         let chosen = unsafe {
-            let mut p = POINT::default();
-            let _ = GetCursorPos(&mut p);
             let previous = GetForegroundWindow();
-            // Sin foco, el menú no se cierra al hacer clic fuera.
-            let _ = SetForegroundWindow(owner);
-            let flags = TPM_RETURNCMD | TPM_NONOTIFY | TPM_BOTTOMALIGN;
-            let id = TrackPopupMenu(root, flags, p.x, p.y, None, owner, None).0;
+            let id = pop::track(root, owner, spot);
             let _ = SetForegroundWindow(previous);
             let _ = DestroyMenu(root);
             id
@@ -1185,6 +1218,10 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             push(Ev::Settings(msg, wp, lp));
             return LRESULT(0);
         }
+        if class[..n] == *w!("DockitoMenu").as_wide() {
+            // Sus mensajes los atiende `pop` antes de que lleguen aquí.
+            return if msg == WM_MOUSEACTIVATE { LRESULT(MA_NOACTIVATE as isize) } else { DefWindowProcW(h, msg, wp, lp) };
+        }
         if class[..n] == *w!("DockitoEsquina").as_wide() {
             match msg {
                 WM_MOUSEMOVE => track_leave(h),
@@ -1256,6 +1293,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             }
             WM_TIMER => push(Ev::Tick),
             WM_DISPLAYCHANGE | WM_DPICHANGED => push(Ev::Relayout),
+            WM_SETTINGCHANGE if wp.0 as u32 == SPI_SETDESKWALLPAPER.0 => push(Ev::Theme),
             // Solo el cambio de tema: reservar espacio también dispara este mensaje.
             WM_SETTINGCHANGE if lp.0 != 0 && PCWSTR(lp.0 as *const u16).as_wide() == w!("ImmersiveColorSet").as_wide() => push(Ev::Theme),
             WM_SETTINGS => push(Ev::OpenSettings(wp.0 == 1)),
@@ -1324,7 +1362,7 @@ pub fn run() {
         let mut app = App {
             hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, switch: None, keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
-            items: vec![], icons: HashMap::new(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
+            items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
             dpi: 1.0, icon: 48.0, pad: 8.0, room: 0.0, win: App::screen(), pos: POINT::default(), size: SIZE::default(), surface: None,
             mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, fullscreen: false, told_full: false, game: None, probe: (HWND::default(), 0), bounce: vec![],

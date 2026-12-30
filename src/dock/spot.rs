@@ -194,7 +194,7 @@ impl App {
         s.pane.alpha = s.shown;
         let (at, liquid) = (s.place(dpi), &mut s.liquid);
         let home = s.home.as_ref();
-        s.pane.paint(self, &mut s.texts, ink(self.background()), at, rows, |ui| {
+        s.pane.paint(&self.cfg, self.dpi, &mut s.texts, ink(self.background()), at, rows, |ui| {
             liquid.draw(&mut ui.c, s.at, cards, blur, lens);
             match home {
                 Some(h) => ui.home(self, h, &typed, &list, &liquid.base),

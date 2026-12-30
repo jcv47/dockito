@@ -254,7 +254,7 @@ impl App {
         let at = POINT { x: (scr.left + scr.right - size.cx) / 2, y: (scr.top + scr.bottom - size.cy) / 2 };
         let alpha = if s.glass.is_some() { self.cfg.opacity.min(0.75) } else { 0.94 };
         let look = Look { bg, alpha, shown: s.shown, at: s.at, sel: s.sel, icon: s.icon, w: size.cx as f32 / dpi, h: size.cy as f32 / dpi };
-        s.pane.paint(self, &mut s.texts, ink(bg), at, size.cy, |ui| ui.switcher(&s.apps, &look));
+        s.pane.paint(&self.cfg, self.dpi, &mut s.texts, ink(bg), at, size.cy, |ui| ui.switcher(&s.apps, &look));
         if s.leaving {
             s.glass = None; // El vidrio no sabe desvanecerse.
         } else if let Some(g) = &s.glass {

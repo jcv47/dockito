@@ -246,7 +246,7 @@ impl App {
         let look = Look { parts: &parts, state: &state, song: song.as_deref(), month: p.month, first: p.first, focus: p.focus, pick, seen: nets_seen(p.room) };
         let (blur, lens, at, rows) = (self.cfg.glass[0] * d, self.crystal(), p.place(d), p.pane.size.cy);
         let (liquid, home) = (&mut p.liquid, p.at);
-        p.pane.paint(self, &mut p.texts, ink(self.background()), at, rows, |ui| {
+        p.pane.paint(&self.cfg, self.dpi, &mut p.texts, ink(self.background()), at, rows, |ui| {
             liquid.draw(&mut ui.c, home, cards, blur, lens);
             ui.panel(&look);
         });

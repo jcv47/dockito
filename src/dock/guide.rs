@@ -63,7 +63,7 @@ const TOPICS: [Topic; 8] = [
             (["Cambiar el diseño del menú", "Change the menu layout"], ["Panel, tarjetas o apps; columnas, filas e iconos.", "Panel, cards or apps; columns, rows and icons."], Do::Tab(START)),
             (["Panel de notificaciones", "Notification panel"], ["Haz clic en la hora. Trae música, botones y calendario.", "Click the clock. It has music, buttons and a calendar."], Do::Notices),
             (["Elegir qué lleva el panel", "Choose what the panel has"], ["Quita partes o cambia sus botones.", "Remove parts or change its buttons."], Do::Tab(PANEL)),
-            (["Cambiar el cristal", "Change the glass"], ["Desenfoque, color, refracción y brillo.", "Blur, color, refraction and shine."], Do::Tab(1)),
+            (["Cambiar el cristal", "Change the glass"], ["Desenfoque, color, refracción y brillo.", "Blur, color, refraction and shine."], Do::Tab(GLASS)),
         ],
     },
     Topic {
