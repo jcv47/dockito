@@ -75,6 +75,8 @@ pub struct Tray {
     drop: Option<Drop>,
     watch: Option<Watch>,
     pub jobs: Vec<Job>,
+    /// Desde cuándo hay algo en curso: los turnos empiezan por eso.
+    pub since: Option<Instant>,
 }
 
 struct Drop {
@@ -341,7 +343,7 @@ impl App {
         }
         let Some(ip) = shell::home_address() else { return t.say(tr("Conéctate primero a tu Wi-Fi", "Connect to your Wi-Fi first")) };
         let to = crate::find::known_folder(&windows::Win32::UI::Shell::FOLDERID_Downloads);
-        let beam = google::random().ok().zip(to).and_then(|(key, to)| Beam::new(ip, key[..22].into(), files, to).ok());
+        let beam = google::random().ok().zip(google::chance().ok()).zip(to).and_then(|((key, secret), to)| Beam::new(ip, key[..10].into(), secret, files, to).ok());
         let Some(beam) = beam else { return t.say(tr("No se pudo abrir la conexión", "The connection could not be opened")) };
         t.drop = Some(Drop { code: beam::code(&beam.url), beam, got: 0, born: Instant::now() });
         if folders {
@@ -384,6 +386,9 @@ impl App {
         let now = self.tray.watch.as_ref().map(Watch::list).unwrap_or_default();
         // Con varias se turnan: hay que volver a dibujar aunque nada cambie.
         if now != self.tray.jobs || !now.is_empty() {
+            if now.len() > self.tray.jobs.len() {
+                self.tray.since = Some(Instant::now());
+            }
             self.tray.jobs = now;
             self.tray.first = if self.tray.page == LIVE { self.tray.first.min(self.tray.jobs.len().saturating_sub(DEEDS)) } else { self.tray.first };
             self.touch_top();
@@ -531,7 +536,7 @@ impl Ui<'_> {
     /// La fila de pestañas.
     pub fn tray_tabs(&mut self, mid: f32, cy: f32, t: &Tray, ready: bool) {
         let (page, n) = (t.page, if t.jobs.is_empty() && t.page != LIVE { 6 } else { 7 });
-        for (i, glyph) in ["\u{e8d6}", "\u{e77f}", "\u{e7b8}", "\u{e70b}", "\u{e916}", "\u{ea8f}", "\u{e9f5}"].into_iter().enumerate().take(n) {
+        for (i, glyph) in ["\u{e8d6}", "\u{e77f}", "\u{e7b8}", "\u{e70b}", "\u{e916}", "\u{ea8f}", "\u{e895}"].into_iter().enumerate().take(n) {
             let x = mid + (i as f32 - (n - 1) as f32 / 2.0) * 46.0;
             let hot = ready && self.zone(x - 23.0, cy - 15.0, 46.0, 30.0, Do::Page(i));
             if hot || i == page {

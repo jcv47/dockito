@@ -64,7 +64,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   salvapantallas con tu fondo y el reloj de cristal, nombres con su terminación, Explorador compacto y accesos directos sin flecha.
 - **Dockito Drop**: en la bandeja del notch, **Al celular** muestra un código QR. Se escanea con la cámara y los archivos pasan
   en los dos sentidos desde el navegador del celular, sin instalar nada ni salir de la red de la casa. El PC solo escucha mientras se
-  ve el código, que es distinto cada vez y se queda con el primer celular que lo abre. Va sin cifrar: úsalo en una red de confianza.
+  ve el código, que es distinto cada vez y se queda con el primer celular que lo abre. Todo va cifrado (XChaCha20-Poly1305) con una
+  clave nueva cada vez que solo está en el código QR y nunca viaja por la red.
 - **Orden del escritorio**: cada icono vuelve a su lugar después de un juego, un cambio de
   resolución o una actualización. También se puede guardar y restaurar a mano.
 - **Wi-Fi**: las redes, la contraseña y la conexión, en una tarjeta de cristal.

@@ -174,7 +174,7 @@ impl Ui<'_> {
             self.a = large;
             self.tray_tabs(mid, h - tray::TABS / 2.0 - 4.0, tray, ready);
         }
-        let peek = tray::peek(tray, song.is_some(), t.secs);
+        let peek = tray::peek(tray, song.is_some(), tray.since.map_or(0.0, |s| s.elapsed().as_secs_f64()));
         if let Some(p) = peek.as_ref().and_then(|p| p.part.filter(|v| small > 0.0 && *v < 1.0).map(|v| (v, p.rgb))) {
             // Un hilo de luz abajo, con lo que lleva.
             let r = self.exact(x + 14.0, BAR - 3.5, ((w - 28.0) * p.0).max(2.0), 2.0);
