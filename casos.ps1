@@ -54,7 +54,7 @@ $hd = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons
 foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c5-5595fe6b30ee}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}') { Set-ItemProperty $hd $g 0 -Type DWord }
 mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
 Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.32.0'
+Add-Content "$cfg\config.ini" 'novedades = 0.33.0'
 $in = 'HKCU:\Control Panel\International'; Set-ItemProperty $in sShortTime 'hh:mm tt'; Set-ItemProperty $in s1159 'a. m.'; Set-ItemProperty $in s2359 'p. m.'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
@@ -130,7 +130,7 @@ Add-Type -Namespace X -Name Sh -MemberDefinition '[DllImport("shell32.dll")] pub
 public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"DockitoBarra",null))!=IntPtr.Zero){ R r; GetWindowRect(h,out r); if(r.Ri-r.L<900) return h; } return h; }
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
-& $conf "novedades = 0.32.0"
+& $conf "novedades = 0.33.0"
 
 
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
@@ -156,7 +156,7 @@ $calc = "$env:WINDIR\System32\win32calc.exe"; $paint = "$env:WINDIR\System32\msp
 $apps = @("$env:WINDIR\explorer.exe","$env:WINDIR\System32\notepad.exe",$calc,$paint,$wp,"$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:ProgramFiles\Mozilla Firefox\firefox.exe") | ? { Test-Path $_ }
 & $log "apps $($apps -join ' | ')"
 $base = ($apps | % { "app = $_" }) -join "`n"
-$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.32.0`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.33.0`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
 & $sim 3; & $conf
 
 # ---------- grabar ----------
@@ -232,20 +232,19 @@ $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPositio
 
 # ---------- modos ----------
 Remove-Item $cfg\cancion.txt -ea 0; W8 1500
-$modo = { param($n) & $log "$n | $(((Get-Content "$cfg\config.ini") -match '^modo' | % { $_ -replace '\\Users\\[^\\]+','' }) -join ' ; ') | fondo $((Get-ItemProperty 'HKCU:\Control Panel\Desktop').WallPaper) sonido $((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings' -ea 0).NOC_GLOBAL_SETTING_ALLOW_NOTIFICATION_SOUND)" }
+$modo = { param($n) & $log "$n | $(((Get-Content "$cfg\config.ini") -match '^modo' | % { $_ -replace '\\Users\\[^\\]+','' } | ? { $_ -notmatch 'guarda' -or $_ -match 'fondo = |app = .*(regedit|notepad)' }) -join ' ; ') | fondo $((Get-ItemProperty 'HKCU:\Control Panel\Desktop').WallPaper) sonido $((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings' -ea 0).NOC_GLOBAL_SETTING_ALLOW_NOTIFICATION_SOUND)" }
 $va = { param([int]$i, [int]$ms = 2500) Go 1497 13; Cl 700; foreach ($k in 0..$i) { [X.K]::Tap(0x28); W8 90 }; [X.K]::Tap(0x0D); W8 $ms }
 if ([int]$env:PARTE -eq 0) {
   Go 1497 13; Cl 700; [T]::Save('mo-1'); [X.K]::Tap(0x1B); W8 400
   Go 640 1044; Rc 700; [T]::Save('mo-2'); [X.K]::Tap(0x1B); W8 400
   & $va 1; & $modo 'estudio'; [T]::Save('mo-3')
-  Add-Content "$cfg\config.ini" "app = C:\Windows\regedit.exe"; W8 2500; Go 1577 13; Cl 1500; Aj 2; Go 1300 700; [T]::Save('mo-4'); & $cierraV 'DockitoAjustes'
-  $t = (Get-Content "$cfg\config.ini") -replace '^fondo = .*', "fondo = $fotos\$($nf[1]).jpg"; Set-Content "$cfg\config.ini" $t -Encoding utf8; W8 2500
+  Add-Content "$cfg\config.ini" "app = C:\Windows\regedit.exe"; W8 2500; Go 1577 13; Cl 1500; Aj 2; $r = & $rect 'DockitoAjustes'; Go ($r.L + 400) ($r.T + 310); Cl 4000; [T]::Save('mo-4'); & $cierraV 'DockitoAjustes'; W8 800
   & $va 0 4000; & $modo 'normal'; [T]::Save('mo-5'); & $va 1 5000; & $modo 'estudio otra vez'; [T]::Save('mo-6'); & $va 3 5000; & $modo 'juego'; & $va 0 5000; & $modo 'normal final'; [T]::Save('mo-7')
 }
 if ([int]$env:PARTE -eq 1) {
   & $va 4; & $modo 'stream'; & $aviso 'Ana' 'Hola en silencio'; foreach ($n in 1..12) { W8 400; $v = & $hay 'DockitoAviso'; if ($n -in 3,8) { [T]::Save("mo-a$n") }; & $log "en stream, aviso de cristal: $v" }
   Go 1890 13; Cl 1300; [T]::Save('mo-b'); [X.K]::Tap(0x1B); W8 500
-  & $va 0; & $modo 'normal'; & $aviso 'Ana' 'Hola con aviso'; W8 2500; [T]::Save('mo-c'); & $log "en normal, aviso de cristal: $(& $hay 'DockitoAviso')"
+  & $va 0; & $modo 'normal'; & $aviso 'Ana' 'Hola con aviso'; foreach ($n in 1..14) { W8 500; if (& $hay 'DockitoAviso') { break } }; [T]::Save('mo-c'); & $log "en normal, aviso de cristal: $(& $hay 'DockitoAviso') a los $n"; W8 9000; & $aviso 'Ana' 'Otro aviso'; foreach ($n in 1..14) { W8 500; if (& $hay 'DockitoAviso') { break } }; [T]::Save('mo-d'); & $log "segundo en normal, aviso de cristal: $(& $hay 'DockitoAviso') a los $n"; Get-Content "$cfg\avisos.txt" -ea 0 | select -Last 5 | % { & $log "avisos.txt $_" }
 }
 if ([int]$env:PARTE -eq 2) {
   $dir = "$env:LOCALAPPDATA\Programs\Fantasma"; mkdir $dir -Force | Out-Null
@@ -257,6 +256,17 @@ if ([int]$env:PARTE -eq 2) {
   & $va 3 1500; [X.K]::Tap(0x0D); W8 5000; & $modo 'aceptado'; & $log "vive: $(!$p.HasExited)"; [T]::Save('mo-s')
 }
 & $log "vivo: $((Get-Process dockito -ea 0).Count)"
+
+if ([int]$env:PARTE -eq 0) {
+  & $cierra; W8 1500; Get-Process dockito -ea 0 | Stop-Process -Force; W8 800
+  $t = Get-Content Cargo.toml -Raw; Set-Content Cargo.toml ($t -replace '(?m)^version = "[\d.]+"', 'version = "0.31.9"') -NoNewline
+  $sw = [Diagnostics.Stopwatch]::StartNew(); cargo build --release 2>&1 | select -Last 2 | % { & $log "cargo $_" }; & $log "vieja compilada en $([int]$sw.Elapsed.TotalSeconds) s, repo $env:GITHUB_REPOSITORY"; Set-Content Cargo.toml $t -NoNewline
+  $d = "$env:LOCALAPPDATA\Programs\Dockito"; mkdir $d -Force | Out-Null; Copy-Item target\release\dockito.exe "$d\dockito.exe" -Force
+  & $conf 'actualizar = si'; $h0 = (Get-FileHash "$d\dockito.exe").Hash; Start-Process "$d\dockito.exe"
+  foreach ($n in 1..45) { W8 2000; $h1 = (Get-FileHash "$d\dockito.exe" -ea 0).Hash; if ($h1 -and $h1 -ne $h0) { break } }
+  W8 8000; $u = (Invoke-RestMethod "https://github.com/$env:GITHUB_REPOSITORY/releases/latest/download/dockito.exe.sha256"); if ($u -is [byte[]]) { $u = [Text.Encoding]::ASCII.GetString($u) }
+  & $log "se actualizo: $($h1 -ne $h0) ; es la publicada: $($h1 -eq $u.Split(' ')[0]) ; version $((Get-Item "$d\dockito.exe").VersionInfo.FileVersion) ; corre $((Get-Process dockito -ea 0 | % { "$($_.Path) $($_.StartTime.ToString('HH:mm:ss'))" }) -join ' ; ')"; [T]::Save('upd')
+}
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
 [IO.File]::WriteAllText("$pwd\out\pasos.txt", [G]::L.ToString()); & $log "clips $($script:hechos)"
