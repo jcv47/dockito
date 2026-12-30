@@ -10,7 +10,7 @@ use windows::{
         Graphics::{Dwm::*, Gdi::*},
         Storage::{EnhancedStorage::*, FileSystem::WIN32_FIND_DATAW, Packaging::Appx::GetApplicationUserModelId},
         Security::Authentication::Identity::{GetUserNameExW, NameDisplay},
-        System::{Com::*, Diagnostics::ToolHelp::*, Power::*, Shutdown::LockWorkStation, ProcessStatus::*, RemoteDesktop::ProcessIdToSessionId, Registry::*, SystemInformation::{GetLocalTime, GetSystemTimeAsFileTime}, Threading::*},
+        System::{Com::*, Diagnostics::ToolHelp::*, Power::*, Shutdown::LockWorkStation, ProcessStatus::*, RemoteDesktop::ProcessIdToSessionId, Time::SystemTimeToTzSpecificLocalTime, LibraryLoader::GetModuleHandleW, Registry::*, SystemInformation::{GetLocalTime, GetSystemTimeAsFileTime}, Threading::*},
         UI::{Controls::Dialogs::*, Input::KeyboardAndMouse::*, Shell::{Common::COMDLG_FILTERSPEC, PropertiesSystem::*, *}, WindowsAndMessaging::*},
     },
     core::*,
@@ -635,10 +635,26 @@ pub fn text(lines: &[(&str, f32, i32)]) -> Mask {
 
 /// Selector de archivos de Windows: una imagen para icono, o una app (abre en
 /// el menú Inicio, que es donde están los accesos directos).
-pub fn pick_file(owner: Option<HWND>, image: bool) -> Option<String> {
+/// Lo que se puede elegir en la ventana de abrir.
+#[derive(PartialEq)]
+pub enum Pick {
+    App,
+    Icon,
+    Photo,
+    Folder,
+}
+
+pub fn pick_file(owner: Option<HWND>, what: Pick) -> Option<String> {
     unsafe {
         let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
-        if image {
+        if what == Pick::Folder {
+            let _ = d.SetTitle(&HSTRING::from(tr("Elige una carpeta", "Choose a folder")));
+            let _ = d.SetOptions(d.GetOptions().ok()? | FOS_PICKFOLDERS);
+        } else if what == Pick::Photo {
+            let _ = d.SetTitle(&HSTRING::from(tr("Elige una foto", "Choose a photo")));
+            let kinds = wide(tr("Imágenes", "Images"));
+            let _ = d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(kinds.as_ptr()), pszSpec: w!("*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.webp;*.heic;*.tif;*.tiff") }]);
+        } else if what == Pick::Icon {
             let _ = d.SetTitle(&HSTRING::from(tr("Elige un icono", "Choose an icon")));
             let kinds = wide(tr("Imágenes e iconos", "Images and icons"));
             let _ = d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(kinds.as_ptr()), pszSpec: w!("*.png;*.ico;*.jpg;*.jpeg;*.bmp") }]);
@@ -695,6 +711,57 @@ pub fn day((y, m, d): (i64, i64, i64), format: PCWSTR) -> String {
 pub fn today() -> (i64, i64, i64) {
     let t = unsafe { GetLocalTime() };
     (t.wYear as i64, t.wMonth as i64, t.wDay as i64)
+}
+
+/// Minutos desde 1970, en la hora de aquí.
+pub fn minute() -> i64 {
+    let t = unsafe { GetLocalTime() };
+    crate::query::days(t.wYear as i64, t.wMonth as i64, t.wDay as i64) * 1440 + t.wHour as i64 * 60 + t.wMinute as i64
+}
+
+/// De UTC a la hora de aquí, con el horario de verano que tocaba ese día.
+pub fn here(utc: i64) -> i64 {
+    let (y, m, d) = crate::query::date(utc.div_euclid(1440));
+    let min = utc.rem_euclid(1440);
+    let from = SYSTEMTIME { wYear: y as u16, wMonth: m as u16, wDay: d as u16, wHour: (min / 60) as u16, wMinute: (min % 60) as u16, ..Default::default() };
+    let mut t = SYSTEMTIME::default();
+    if unsafe { SystemTimeToTzSpecificLocalTime(None, &from, &mut t) }.is_err() {
+        return utc;
+    }
+    crate::query::days(t.wYear as i64, t.wMonth as i64, t.wDay as i64) * 1440 + t.wHour as i64 * 60 + t.wMinute as i64
+}
+
+/// Una hora del día, en minutos, con el formato del usuario.
+pub fn hour(min: i64) -> String {
+    let t = SYSTEMTIME { wYear: 2000, wMonth: 1, wDay: 1, wHour: (min / 60) as u16, wMinute: (min % 60) as u16, ..Default::default() };
+    let mut b = [0u16; 40];
+    unsafe { GetTimeFormatEx(PCWSTR::null(), TIME_NOSECONDS, Some(&t), None, Some(&mut b)) };
+    text_of(&b)
+}
+
+/// Un aviso de Windows. Al pulsarlo llega `msg` a esa ventana.
+pub fn toast(hwnd: HWND, msg: u32, title: &str, text: &str) {
+    let put = |to: &mut [u16], t: &str| {
+        let end = to.len() - 1;
+        t.encode_utf16().take(end).enumerate().for_each(|(i, c)| to[i] = c);
+    };
+    let mut n = NOTIFYICONDATAW { cbSize: size_of::<NOTIFYICONDATAW>() as u32, hWnd: hwnd, uID: 1, uFlags: NIF_ICON | NIF_MESSAGE | NIF_INFO | NIF_TIP, uCallbackMessage: msg, dwInfoFlags: NIIF_USER, ..Default::default() };
+    put(&mut n.szInfoTitle, title);
+    put(&mut n.szInfo, text);
+    put(&mut n.szTip, "Dockito");
+    unsafe {
+        let inst = GetModuleHandleW(None).unwrap_or_default();
+        n.hIcon = LoadIconW(Some(inst.into()), PCWSTR(std::ptr::without_provenance(1))).unwrap_or_default();
+        // Si queda el de un aviso anterior, no suena el nuevo.
+        let _ = Shell_NotifyIconW(NIM_DELETE, &n);
+        let _ = Shell_NotifyIconW(NIM_ADD, &n);
+    }
+}
+
+/// Quita el icono que deja un aviso.
+pub fn untoast(hwnd: HWND) {
+    let n = NOTIFYICONDATAW { cbSize: size_of::<NOTIFYICONDATAW>() as u32, hWnd: hwnd, uID: 1, ..Default::default() };
+    let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &n) };
 }
 
 /// Con qué día empieza la semana en este país, 0 = lunes.
@@ -757,6 +824,11 @@ pub fn dword(key: PCWSTR, name: PCWSTR) -> Option<u32> {
 
 pub fn set_dword(key: PCWSTR, name: PCWSTR, v: u32) {
     let _ = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, key, name, REG_DWORD.0, Some((&raw const v).cast()), 4) };
+}
+
+pub fn set_text(key: PCWSTR, name: PCWSTR, v: &str) {
+    let v = wide(v);
+    let _ = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, key, name, REG_SZ.0, Some(v.as_ptr().cast()), v.len() as u32 * 2) };
 }
 
 fn personalize(name: PCWSTR, default: bool) -> bool {
@@ -970,7 +1042,7 @@ pub fn user(n: i32) -> (String, Option<Img>) {
         type Get = unsafe extern "system" fn(PCWSTR, u32, *mut u16, u32) -> HRESULT;
         let mut path = [0u16; 260];
         std::mem::transmute::<unsafe extern "system" fn() -> isize, Get>(f)(PCWSTR::null(), 0x80000000, path.as_mut_ptr(), 260).ok().ok()?;
-        let mut s = crate::media::picture(&PCWSTR(path.as_ptr()).to_string().ok()?, (n as u32, n as u32)).ok().filter(|s| s.w == s.h)?;
+        let mut s = crate::media::picture(&PCWSTR(path.as_ptr()).to_string().ok()?, (n as u32, n as u32), false).ok().filter(|s| s.w == s.h)?;
         s.round(s.w as f32 / 2.0);
         Some(Img { n: s.w, px: s.px })
     });

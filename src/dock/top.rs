@@ -338,7 +338,7 @@ impl App {
     }
 
     pub fn media(&self) -> Option<&Media> {
-        self.top.as_ref().map(|t| &t.media)
+        self.top.as_ref().map(|t| &t.media).or(self.gadgets.media.as_ref())
     }
 
     /// Dónde cae el icono que abre esa tarjeta, en píxeles desde la izquierda.

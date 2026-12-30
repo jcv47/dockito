@@ -291,6 +291,14 @@ impl Photo {
         Self { at: (0.0, 0.0), k: 1.0, w, h, px }
     }
 
+    pub fn wide(&self) -> f32 {
+        self.w as f32
+    }
+
+    pub fn tall(&self) -> f32 {
+        self.h as f32
+    }
+
     /// Retoques: luz y color (1 = igual), y cuánto se tiñe de `rgb`.
     pub fn graded(mut self, light_: f32, color: f32, tint: f32, rgb: u32) -> Self {
         let to = [16, 8, 0].map(|s| (rgb >> s & 255) as f32 / 255.0);
@@ -466,7 +474,11 @@ impl Canvas<'_> {
 
     /// La foto tal cual, llenando `r`, con las esquinas redondeadas.
     pub fn photo(&mut self, r: Rect, photo: &Photo, radius: f32) {
-        let photo = photo.fit(r);
+        self.placed(r, &photo.fit(r), radius);
+    }
+
+    /// La parte de la foto que cae en `r`, sin moverla.
+    pub fn placed(&mut self, r: Rect, photo: &Photo, radius: f32) {
         let (x0, y0, x1, y1) = self.clip(r);
         let mut shape = vec![0; ((x1 - x0).max(0) * (y1 - y0).max(0)) as usize];
         let w = x1 - x0;

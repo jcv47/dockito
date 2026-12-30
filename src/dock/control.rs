@@ -378,6 +378,7 @@ impl Ui<'_> {
                 self.view(raw, lens, SIDE + 38.0, self.y + 14.0, 160.0, 90.0);
                 self.text(tr("Fondo de pantalla", "Background"), SIDE + 216.0, self.y + 42.0, 0.0, 14.0, 600, self.fg);
                 self.button(tr("Elegir imagen…", "Choose Image…"), SIDE + 216.0, self.y + 76.0, 130.0, self.fg, Do::Wallpaper);
+                self.button(tr("Personalizar…", "Customize…"), SIDE + 354.0, self.y + 76.0, 120.0, self.fg, Do::Tab(WALL));
                 self.y += 132.0;
                 self.card(2);
                 self.own(tr("Modo oscuro", "Dark mode"), tr("En Windows y en tus apps.", "In Windows and in your apps."), "pc_oscuro");

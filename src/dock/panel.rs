@@ -44,6 +44,11 @@ pub enum Part {
     Calendar,
     Sound,
     Wifi,
+    /// Las de los widgets del dock (ver `gadget`).
+    Song,
+    Weather,
+    System,
+    Usage,
 }
 
 /// La red elegida en la lista.
@@ -139,7 +144,23 @@ fn wifi_card(w: &Wifi, pick: Option<&str>, room: f32) -> (f32, f32, Vec<(Part, R
     (COL, h, vec![(Part::Wifi, Rect { x: 0.0, y: 0.0, w: COL, h })])
 }
 
+/// Una sola tarjeta de ese alto.
+fn solo(part: Part) -> Option<(f32, f32, Vec<(Part, Rect)>)> {
+    let h = match part { Part::Song => 152.0, Part::Weather => 250.0, Part::System => 248.0, Part::Usage => 336.0, _ => return None };
+    Some((COL, h, vec![(part, Rect { x: 0.0, y: 0.0, w: COL, h })]))
+}
+
+/// Lo que muestran las tarjetas de los widgets.
+#[derive(Default)]
+struct Facts {
+    weather: Option<crate::widget::Weather>,
+    cpu: f32,
+    days: Vec<u32>,
+    apps: Vec<(String, u32)>,
+}
+
 struct Look<'a> {
+    facts: &'a Facts,
     parts: &'a [(Part, Rect)],
     state: &'a State,
     song: Option<&'a Song>,
@@ -148,6 +169,8 @@ struct Look<'a> {
     focus: Option<usize>,
     /// La red elegida, lo escrito y si se ve.
     pick: Option<(&'a str, Option<Typed<'a>>, bool)>,
+    /// Días con algún evento.
+    busy: &'a [i64],
     seen: usize,
 }
 
@@ -171,7 +194,7 @@ impl App {
         // Con todo lo que podría llegar a mostrar.
         let (w, h, parts) = match card {
             Some(Part::Wifi) => (COL, 114.0 + NET + LINKED + PICK + nets_seen(room) as f32 * NET, vec![(Part::Wifi, Rect::default())]),
-            Some(_) => sound_card(OUTPUTS),
+            Some(p) => solo(p).unwrap_or_else(|| sound_card(OUTPUTS)),
             None => layout(&self.cfg, true, shell::battery().is_some(), room),
         };
         if parts.is_empty() {
@@ -180,6 +203,12 @@ impl App {
         let end = (scr.right - scr.left) as f32 / d - w - GAP - if self.cfg.edge == Edge::Right { dock } else { 0.0 };
         let x = card.and_then(|c| self.top_icon(c)).map_or(end, |x| (x / d - w / 2.0).clamp(GAP, end));
         let y = if bar > 0.0 { bar + GAP } else { (sh - below - GAP - h).max(GAP) };
+        // La de un widget sale junto a él.
+        let (x, y) = match (card.and_then(|c| self.gadget_at(c)), self.cfg.edge) {
+            (Some(mid), Edge::Bottom) => (((mid - scr.left as f32) / d - w / 2.0).clamp(GAP, end.max(GAP)), (sh - below - GAP - h).max(GAP)),
+            (Some(mid), edge) => (if edge == Edge::Left { dock + GAP } else { end }, ((mid - scr.top as f32) / d - h / 2.0).clamp(bar + GAP, (sh - GAP - h).max(bar + GAP))),
+            _ => (x, y),
+        };
         let at = POINT { x: scr.left + ((x - AIR) * d) as i32, y: scr.top + ((y - AIR) * d) as i32 };
         let size = SIZE { cx: ((w + 2.0 * AIR) * d) as i32, cy: ((h + 2.0 * AIR) * d) as i32 };
         let liquid = self.behind(at, size);
@@ -201,7 +230,7 @@ impl App {
 
     /// Cierra los paneles abiertos: el nuevo no debe fotografiarlos.
     pub fn close_panels(&mut self) {
-        let any = self.panel.take().is_some() | self.spot.take().is_some();
+        let any = self.panel.take().is_some() | self.spot.take().is_some() | self.cal.take().is_some();
         if any {
             let _ = unsafe { DwmFlush() };
         }
@@ -218,7 +247,7 @@ impl App {
     }
 
     fn song(&self, p: &Panel) -> Option<std::sync::Arc<Song>> {
-        p.media.as_ref().or(self.media()).filter(|_| self.cfg.panel_music)?.song()
+        p.media.as_ref().or(self.media()).filter(|_| self.cfg.panel_music || p.is(Part::Song))?.song()
     }
 
     pub fn draw_panel(&mut self) {
@@ -232,6 +261,9 @@ impl App {
         let net = p.pick.as_ref().map(|k| &*k.net);
         let (_, _, parts) = match p.card {
             Some(Part::Wifi) => wifi_card(&state.wifi, net, p.room),
+            // Ya no hay nada sonando.
+            Some(Part::Song) if song.is_none() => return,
+            Some(c) if solo(c).is_some() => solo(c).unwrap_or_default(),
             Some(_) => sound_card(state.outputs.as_ref().map_or(1, Vec::len)),
             None => layout(&self.cfg, song.is_some(), state.light.is_some(), p.room),
         };
@@ -243,7 +275,20 @@ impl App {
         }
         let pick = p.pick.as_ref().map(|k| (&*k.net, k.edit.map(|_| Typed { text: &text, from: &from, to: &to, caret: k.caret, note: "" }), k.show));
         let cards = parts.iter().map(|(_, r)| Rect { x: ((r.x + AIR) * d).round(), y: ((r.y + AIR) * d).round(), w: (r.w * d).round(), h: (r.h * d).round() }).collect();
-        let look = Look { parts: &parts, state: &state, song: song.as_deref(), month: p.month, first: p.first, focus: p.focus, pick, seen: nets_seen(p.room) };
+        let mut busy = vec![];
+        if parts.iter().any(|p| p.0 == Part::Calendar) {
+            let (y, m, _) = shell::today();
+            let from = days(y, m + p.month, 1) - 7;
+            busy = (from..from + 50).filter({ let all = self.book.between(from, from + 49); move |d| all.iter().any(|e| e.at.on(*d)) }).collect();
+        }
+        let mut facts = Facts { weather: self.gadgets.weather(), cpu: self.gadgets.cpu, ..Default::default() };
+        if let (Some(Part::Usage), Some(u)) = (p.card, &self.gadgets.usage) {
+            let now = shell::minute().div_euclid(crate::agenda::DAY);
+            facts.days = (now - 6..=now).map(|d| u.total(d)).collect();
+            let top: Vec<_> = u.top(now, 5).into_iter().map(|(a, n)| (a.to_string(), n)).collect();
+            facts.apps = top.into_iter().map(|(a, n)| (self.name_at(&a), n)).collect();
+        }
+        let look = Look { facts: &facts, parts: &parts, state: &state, song: song.as_deref(), month: p.month, first: p.first, focus: p.focus, pick, seen: nets_seen(p.room), busy: &busy };
         let (blur, lens, at, rows) = (self.cfg.glass[0] * d, self.crystal(), p.place(d), p.pane.size.cy);
         let (liquid, home) = (&mut p.liquid, p.at);
         p.pane.paint(&self.cfg, self.dpi, &mut p.texts, ink(self.background()), at, rows, |ui| {
@@ -330,7 +375,7 @@ impl App {
                 let up = (wp.0 >> 16) as i16 > 0;
                 match p.pane.hit() {
                     Some((_, Do::Volume)) => p.nudge(if up { 0.02 } else { -0.02 }),
-                    Some((_, Do::Month(_))) => p.month += if up { -1 } else { 1 },
+                    Some((_, Do::Month(_) | Do::Day(_))) => p.month += if up { -1 } else { 1 },
                     _ => {
                         let s = p.quick.state();
                         let last = match p.card {
@@ -417,6 +462,16 @@ impl App {
                 self.panel = None;
                 self.open_settings(Some(tab));
             }
+            Do::Day(d) => self.toggle_calendar(Some(d)),
+            Do::Forget => {
+                self.gadgets.usage = Some(Default::default());
+                self.gadgets.save();
+                self.refresh();
+            }
+            Do::Tasks => {
+                self.panel = None;
+                shell::open("taskmgr.exe", "");
+            }
             Do::Tile(i) => self.tile(i),
             _ => {}
         }
@@ -457,6 +512,10 @@ impl App {
 }
 
 impl Panel {
+    pub fn is(&self, card: Part) -> bool {
+        self.card == Some(card)
+    }
+
     /// Si lo que se escribe en esa ventana es la contraseña de esta tarjeta.
     pub fn typing(&self, h: HWND) -> bool {
         self.pick.as_ref().is_some_and(|k| k.edit == Some(h))
@@ -498,10 +557,13 @@ impl Ui<'_> {
         for &(part, r) in l.parts {
             let r = Rect { x: r.x + AIR, y: r.y + AIR, ..r };
             match part {
-                Part::Music => self.music(r, l.song),
+                Part::Music | Part::Song => self.music(r, l.song),
+                Part::Weather => self.weather_card(r, l.facts.weather.as_ref()),
+                Part::System => self.system_card(r, l.facts.cpu),
+                Part::Usage => self.usage_card(r, &l.facts.days, &l.facts.apps),
                 Part::Quick => self.quick(r, l.state),
                 Part::Notes => self.notes(r, l.state, l.first),
-                Part::Calendar => self.calendar(r, l.month),
+                Part::Calendar => self.calendar(r, l.month, l.busy),
                 Part::Sound => self.sound(r, l.state, l.first),
                 Part::Wifi => self.wifi(r, l),
             }
@@ -727,7 +789,7 @@ impl Ui<'_> {
     }
 
     /// Botón redondo solo con un símbolo.
-    fn round(&mut self, glyph: &str, x: f32, cy: f32, act: Do) {
+    pub fn round(&mut self, glyph: &str, x: f32, cy: f32, act: Do) {
         if self.zone(x, cy - 16.0, 32.0, 32.0, act) {
             self.fill(x, cy - 16.0, 32.0, 32.0, 16.0, self.fg, 0.15);
         }
@@ -791,7 +853,7 @@ impl Ui<'_> {
         self.bar(Rect { x: r.x, y: r.y + 48.0, w: r.w, h: seen as f32 * NOTE }, first as f32, seen as f32, s.notes.len() as f32);
     }
 
-    fn calendar(&mut self, r: Rect, month: i64) {
+    fn calendar(&mut self, r: Rect, month: i64, busy: &[i64]) {
         let today = shell::today();
         let (y, m, _) = date(days(today.0, today.1 + month, 1));
         self.zone(r.x, r.y, r.w, r.h, Do::Month(0));
@@ -814,7 +876,13 @@ impl Ui<'_> {
                 self.fill(x - 15.0, cy - 15.0, 30.0, 30.0, 15.0, accent(), 1.0);
             }
             let other = d.1 != m;
+            if self.zone(x - w / 2.0, cy - 17.0, w, 34.0, Do::Day(n)) && n != now {
+                self.fill(x - 15.0, cy - 15.0, 30.0, 30.0, 15.0, self.fg, 0.14);
+            }
             self.a = if other && n != now { 0.4 } else { 1.0 };
+            if busy.contains(&n) {
+                self.fill(x - 2.0, cy + 8.0, 4.0, 4.0, 2.0, if n == now { 0xffffff } else { accent() }, 1.0);
+            }
             self.text(&d.2.to_string(), x, cy, 0.5, 13.0, if n == now { 600 } else { 400 }, if n == now { 0xffffff } else { self.fg });
             self.a = 1.0;
         }
