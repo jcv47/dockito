@@ -20,7 +20,8 @@ const NEWS: [(&str, &[Item]); 7] = [
     ("0.22.0", &[
         ("\u{ea8f}", 0xff375f, ["Avisos de cristal", "Glass notifications"], ["Los que llegan, con el estilo de Dockito.", "Incoming ones, in the Dockito style."], PANEL),
         ("\u{e81e}", 0xff9f0a, ["Cuatro relojes de cristal", "Four glass clocks"], ["Relleno, plantilla, rieles y alto.", "Filled, stencil, rails and tall."], GADGETS),
-        ("\u{e782}", 0x0a84ff, ["Tu botón de Inicio", "Your Start button"], ["Logo, color, efectos y tamaño.", "Logo, color, effects and size."], START),
+        ("\u{e71d}", 0x0a84ff, ["Tu botón de Inicio", "Your Start button"], ["Logo, color, efectos y tamaño.", "Logo, color, effects and size."], START),
+        ("\u{e994}", 0x30b158, ["Volumen en el notch", "Volume in the notch"], ["Pasa el mouse por el notch y arrastra la barrita.", "Hover over the notch and drag the bar."], ITEMS),
         ("\u{e767}", 0x5e5ce6, ["Mejor sonido", "Better sound"], ["Más graves y volumen parejo, si tu PC los trae.", "Bass boost and even volume, if your PC has them."], SOUND),
     ]),
     ("0.21.0", &[
