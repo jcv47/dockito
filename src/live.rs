@@ -333,7 +333,8 @@ struct Ears(isize);
 impl IMFMediaEngineNotify_Impl for Ears_Impl {
     fn EventNotify(&self, event: u32, _: usize, _: u32) -> Result<()> {
         let msg = match MF_MEDIA_ENGINE_EVENT(event as i32) {
-            MF_MEDIA_ENGINE_EVENT_LOADEDMETADATA => WM_READY,
+            // Con el primer cuadro otra vez: antes de él, a veces no hace caso de la medida.
+            MF_MEDIA_ENGINE_EVENT_LOADEDMETADATA | MF_MEDIA_ENGINE_EVENT_FIRSTFRAMEREADY => WM_READY,
             MF_MEDIA_ENGINE_EVENT_ERROR => WM_BAD,
             _ => return Ok(()),
         };
