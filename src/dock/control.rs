@@ -18,7 +18,8 @@ const TIME: usize = PC + 9;
 const GAMES: usize = PC + 10;
 const ACCESS: usize = PC + 11;
 const WINDOWS: usize = PC + 13;
-pub const SECTIONS: [([&str; 2], &str, u32); 14] = [
+pub const STYLE: usize = PC + 14;
+pub const SECTIONS: [([&str; 2], &str, u32); 15] = [
     (["Inicio", "Home"], "\u{e80f}", 0x0a84ff),
     (["Red e Internet", "Network"], "\u{e774}", 0x32ade6),
     (["Dispositivos", "Devices"], "\u{e702}", 0x0a84ff),
@@ -33,6 +34,7 @@ pub const SECTIONS: [([&str; 2], &str, u32); 14] = [
     (["Accesibilidad", "Accessibility"], "\u{e776}", 0x0a84ff),
     (["Privacidad", "Privacy"], "\u{e72e}", 0x5e5ce6),
     (["Windows Update", "Windows Update"], "\u{e895}", 0xff9f0a),
+    (["Estilo Dockito", "Dockito Style"], "\u{e790}", 0xff2d92),
 ];
 
 /// Páginas de la Configuración de Windows: sección, nombre y dirección. Si una
@@ -200,6 +202,36 @@ impl Ui<'_> {
     /// Un interruptor de Windows.
     fn own(&mut self, label: &str, hint: &str, key: &'static str) {
         self.switch(label, hint, pc::get(key) > 0.5, Do::Flip(key));
+    }
+
+    /// Windows vestido de Dockito; lo pone `theme`.
+    fn style(&mut self) {
+        let c = self.cfg;
+        self.sheet(56.0);
+        let (fill, edge) = match &*c.cursors { "blanco" => (0xffffff, 0x202024), "acento" => (c.accent, 0xffffff), _ => (0x101012, 0xffffff) };
+        let all = crate::cursor::pointers();
+        let step = (IN - 32.0) / all.len() as f32;
+        for (i, p) in all.iter().enumerate() {
+            let r = self.px(SIDE + 40.0 + i as f32 * step, self.y + 14.0, 28.0, 28.0);
+            let n = r.w.round() as usize;
+            let px = p.draw(n, fill, edge, 0).iter().map(|c| { let a = c >> 24; a << 24 | [16, 8, 0].iter().map(|s| (c >> s & 255) * a / 255 << s).sum::<u32>() }).collect();
+            self.c.image(&Img { n: n as i32, px }, r, if c.cursors == "windows" { 0.35 } else { 1.0 });
+        }
+        self.y += 66.0;
+        self.card(2);
+        self.segments(tr("Puntero", "Pointer"), "punteros", &[("Windows", "windows"), (tr("Negro", "Black"), "negro"), (tr("Blanco", "White"), "blanco"), (tr("Acento", "Accent"), "acento")]);
+        self.slider(tr("Tamaño", "Size"), "punteros_tamano", (32.0, 96.0, 16.0), |v| format!("{v:.0} px"));
+        self.y += 10.0;
+        self.card(2);
+        self.flag(tr("Windows con tu color de acento", "Windows in your accent color"), tr("Botones, selección y menús, con el color de Dockito.", "Buttons, selection and menus, in Dockito's color."), "acento_windows");
+        self.flag(tr("También en los bordes de las ventanas", "On window borders too"), tr("Necesita la opción de arriba.", "Needs the option above."), "bordes_windows");
+        self.y += 10.0;
+        self.card(4);
+        self.segments(tr("Sonidos", "Sounds"), "sonidos", &[("Windows", "windows"), (tr("Suaves", "Soft"), "suave"), (tr("Ninguno", "None"), "nada")]);
+        self.flag(tr("Tu fondo en la pantalla de bloqueo", "Your wallpaper on the lock screen"), tr("Cambia cuando cambies el fondo.", "Changes when you change the wallpaper."), "bloqueo");
+        self.flag(tr("Oscuro de noche", "Dark at night"), tr("De 7 p. m. a 7 a. m., en Windows y en tus apps.", "From 7 pm to 7 am, in Windows and your apps."), "noche");
+        self.flag(tr("Volumen de cristal", "Glass volume"), tr("Con las teclas de volumen, en vez del cuadro de Windows.", "With the volume keys, instead of the Windows box."), "volumen");
+        self.text(tr("Al apagar algo, Windows vuelve a como estaba.", "Turn something off and Windows goes back to how it was."), SIDE + 24.0, H - 26.0, 0.0, 11.5, 400, self.dim());
     }
 
     /// Las páginas de Windows de esa sección, en dos columnas.
@@ -380,6 +412,10 @@ impl Ui<'_> {
                 self.button(tr("Elegir imagen…", "Choose Image…"), SIDE + 216.0, self.y + 76.0, 130.0, self.fg, Do::Wallpaper);
                 self.button(tr("Personalizar…", "Customize…"), SIDE + 354.0, self.y + 76.0, 120.0, self.fg, Do::Tab(WALL));
                 self.y += 132.0;
+                self.card(1);
+                let cy = self.info(tr("Punteros, color, sonidos y bloqueo", "Pointers, color, sounds and lock screen"), "", 0.0);
+                self.button(tr("Estilo Dockito", "Dockito Style"), W - 40.0 - 120.0, cy, 120.0, self.fg, Do::Tab(STYLE));
+                self.y += 14.0;
                 self.card(2);
                 self.own(tr("Modo oscuro", "Dark mode"), tr("En Windows y en tus apps.", "In Windows and in your apps."), "pc_oscuro");
                 self.own(tr("Transparencia de Windows", "Windows transparency"), tr("En sus menús y ventanas. No cambia el cristal de Dockito.", "In its menus and windows. Does not change Dockito's glass."), "pc_transparencia");
@@ -423,6 +459,7 @@ impl Ui<'_> {
                 let cy = self.info(&p.facts.windows, "", 0.0);
                 self.button(tr("Buscar actualizaciones", "Check for Updates"), W - 40.0 - 160.0, cy, 160.0, self.fg, Do::Open("ms-settings:windowsupdate-action"));
             }
+            STYLE => return self.style(),
             _ => self.y -= 14.0,
         }
         self.pages(tab - PC);

@@ -129,6 +129,7 @@ const TOPICS: [Topic; 10] = [
             (["Animar una foto tuya", "Animate your own photo"], ["“Animar esta foto”, y elige el efecto: 3D, agua, lluvia…", "“Animate This Photo”, then pick an effect: 3D, water, rain…"], Do::Tab(WALL)),
             (["Que gaste menos", "Make it use less"], ["En Retoques: velocidad, fluidez y batería. En los juegos se cierra.", "In Edit: speed, smoothness and battery. It closes during games."], Do::Tab(WALL)),
             (["Que cambie solo", "Change it automatically"], ["En Retoques: cada 30 minutos, cada hora o cada día.", "In Edit: every 30 minutes, every hour or every day."], Do::Tab(WALL)),
+            (["Darle tu estilo a Windows", "Give Windows your style"], ["Punteros, color, sonidos, bloqueo y noche. Todo se puede deshacer.", "Pointers, color, sounds, lock screen, night. All reversible."], Do::Tab(super::control::STYLE)),
         ],
     },
     Topic {
