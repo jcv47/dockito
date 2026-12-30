@@ -132,26 +132,23 @@ public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
 & $conf "novedades = 0.25.0"
 
-& $conf "novedades = 0.27.0"
-$doc = [Environment]::GetFolderPath('MyDocuments'); $des = "$env:USERPROFILE\Downloads"; New-Item $doc,$des,"$doc\Juego" -ItemType Directory -Force | Out-Null
-$rnd = New-Object Random 7; $haz = { param($p, $mb) $b = New-Object byte[] ([int]($mb*1MB)); $rnd.NextBytes($b); [IO.File]::WriteAllBytes($p, $b) }
-& $haz "$doc\Vacaciones.mp4" 60; Copy-Item "$doc\Vacaciones.mp4" "$des\Vacaciones (1).mp4"; Copy-Item "$doc\Vacaciones.mp4" "$des\Vacaciones - copia.mp4"
-& $haz "$doc\Informe.pdf" 2; Copy-Item "$doc\Informe.pdf" "$des\Informe (1).pdf"; & $haz "$des\Presupuesto.xlsx" 1; & $haz "$doc\Presupuesto (2).xlsx" 1.2; & $haz "$des\Instalador.exe" 45
-& $haz "$doc\Juego\motor.dll" 1; & $haz "$doc\Juego\juego.exe" 1; Copy-Item "$doc\Informe.pdf" "$doc\Juego\Informe.pdf"
-$hay2 = { ("Vacaciones.mp4|$doc","Vacaciones (1).mp4|$des","Vacaciones - copia.mp4|$des","Informe.pdf|$doc","Informe (1).pdf|$des","Informe.pdf|$doc\Juego","Instalador.exe|$des" | % { $a = $_ -split '\|'; "$($a[0])=$([int](Test-Path "$($a[1])\$($a[0])"))" }) -join ' ' }
-& $clic 1539 13 1800; [T]::Save('s-0'); & $log "engranaje | ajustes $((& $win) -ne $z)"
-& $at 56 56; Start-Sleep -m 400; & $at 100 602; $t0 = Get-Date; Start-Sleep -m 900; [T]::Save('s-1')
-Start-Sleep 12; & $log 'listas listas'; & $mem 'tras escanear'; [T]::Save('s-2')
-$vista = { param($i, $n) & $at (288 + 128 * $i) 84; Start-Sleep -m 700; [T]::Save($n) }
-& $vista 1 's-3'; & $vista 2 's-4'; & $vista 3 's-5'; & $vista 1 's-6'
-$okis = { Start-Sleep 1; $m = & $win '#32770'; [T]::Save($args[0]); & $log "cuadro $($m -ne $z)"; [void][T]::PostMessage($m, 0x111, [IntPtr]1, $z); Start-Sleep 4 }
-& $log "antes: $(& $hay2)"
-& $at 670 136; & $okis 's-7'; & $log "dejar uno: $(& $hay2)"; [T]::Save('s-8')
-# cambio despues del escaneo: no debe irse
-[IO.File]::WriteAllBytes("$des\Informe (1).pdf", (New-Object byte[] 2MB)); & $at 645 596; & $okis 's-9'; & $log "todas, con una cambiada: $(& $hay2)"; [T]::Save('s-10')
-& $vista 2 's-11'; & $at 680 136; & $okis 's-12'; & $log "borrar uno: $(& $hay2)"; [T]::Save('s-13')
-$sh = New-Object -ComObject Shell.Application; & $log "papelera: $(($sh.NameSpace(10).Items() | % Name) -join ' ; ')"
+
+& $log "servicio: $((Get-Service cbdhsvc* | % { "$($_.Name) $($_.Status) $($_.StartType)" }) -join ' ; ') | politica $((Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System' -ea 0).AllowClipboardHistory) | base $((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\cbdhsvc' -ea 0).Start)"
+# Fondos sin cargador, desde el arranque
+$foto = { param($n) $v = @(Get-Process | ? { $_.MainWindowHandle -ne 0 -and $_.ProcessName -notmatch 'dockito|explorer' }); [T]::Save($n) }
+Set-Content "$cfg\bateria.txt" 'si'
+$casos = @(@('neon','fondo = #08060f-#160a2a-#ff2d92-#2de2ff','vivo = neon #08060f-#160a2a-#ff2d92-#2de2ff'), @('estrellas','fondo = #050814-#141a3c-#5a4bd0-#ffffff','vivo = estrellas #050814-#141a3c-#5a4bd0-#ffffff'))
+foreach ($c in $casos) { Stop-Process -Name dockito -Force -ea 0; Start-Sleep 1; Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`ntema = oscuro`nnovedades = 0.27.0`n$($c[1])`n$($c[2])" -Encoding utf8; Start-Process $nuevo '--inicio'; Start-Sleep 7; & $foto "w-$($c[0])" }
+$p = Get-Process dockito | sort StartTime | select -First 1
+& $clic 1539 13 1500; & $at 100 (80+34.5*2+17); & $at 372 283 6000; [T]::Save('w-galeria')
+& $log "escenas: $((Get-ChildItem "$cfg\escenas-1-*" -Recurse -File -ea 0 | % { "$($_.Name)=$([int]($_.Length/1KB))" }) -join ' ')"
+& $at 300 520 5000; [T]::Save('w-elegido'); & $log "quieta: $((Get-ChildItem "$cfg\escena" -ea 0 | % { "$($_.Name)=$([int]($_.Length/1KB))" }) -join ' ') | $((Get-ItemProperty 'HKCU:\Control Panel\Desktop').WallPaper)"
+& $mem 'fondos'; Get-Process dockito | % { & $log "proceso $([int]($_.PrivateMemorySize64/1MB)) MB" }
+Remove-Item "$cfg\bateria.txt"; Start-Sleep 3; [T]::Save('w-a'); Start-Sleep 3; [T]::Save('w-b')
 & $cierra
+& $conf "novedades = 0.27.0"; Start-Sleep 3
+Get-Service cbdhsvc* | % { try { Set-Service $_.Name -StartupType Manual -ea Stop } catch {}; try { Start-Service $_.Name -ea Stop } catch { & $log "servicio no: $_" } }
+Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\cbdhsvc' Start 3 -ea 0
 # Windows + V
 $cb = 'HKCU:\Software\Microsoft\Clipboard'; & $log "historial antes: $((Get-ItemProperty $cb -ea 0).EnableClipboardHistory)"
 $notch = { [T]::Move(960, 4); Start-Sleep -m 900 }
@@ -173,7 +170,5 @@ $script:ty = 112; [T]::Move(960, 10); Start-Sleep 1; & $tab2 1; $script:ty = 258
 [X.K]::Down(0x5B); [X.K]::Tap(0x56); [X.K]::Up(0x5B); Start-Sleep 3; [T]::Save('h-4'); [X.K]::Tap(27); Start-Sleep 1
 [T]::Move(960, 10); Start-Sleep 1; [T]::Move(900, 71); Start-Sleep -m 500; [T]::Save('h-5'); & $clic 1122 71 1500; [T]::Save('h-6'); & $hist 'borrado el primero en el notch'
 & $clic 1110 31 1500; & $hist 'vaciado en el notch'; [T]::Save('h-7'); & $mem 'fin'
-& $conf "novedades = 0.27.0"; & $clic 1539 13 1500; & $at 100 (80+34.5*13+17); [T]::Save('g-1'); & $at 400 (68+48*10+24); [T]::Save('g-2')
 
-& $log "depura: $((Get-Content "$cfg\depura.txt" -ea 0 | Select-String clips) -join ' ## ')"
-& $clic 1539 13 1500; & $at 56 56; Start-Sleep -m 400; & $at 100 602; Start-Sleep 60; [T]::Save('s-20'); & $mem 'resumen'
+& $log "depura: $((Get-Content "$cfg\depura.txt" -ea 0 | Select-String clips) -join ' ## ')"; & $log "ajustes de Windows: $((Get-Process SystemSettings -ea 0).Count)"
