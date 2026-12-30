@@ -45,12 +45,12 @@ $z = [IntPtr]::Zero; $null_ = [NullString]::Value
 $win = { param($c = 'DockitoAjustes') [T]::FindWindow($c, $null_) }
 $rect = { param($c) $r = New-Object T+R; [void][T]::GetWindowRect((& $win $c), [ref]$r); $r }
 $at = { param($x, $y, $ms = 450) $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + $x, $r.T + $y); [T]::Click(); Start-Sleep -Milliseconds $ms }
-$tab = { param($i) & $at 100 ([int](97 + 35.5 * $i)) }
+$tab = { param($i) & $at 100 ([int](97 + 34.5 * $i)) }
 $shot = { param($n) [T]::Move(5, 500); Start-Sleep -Milliseconds 350; [T]::Save($n) }
 $mem = { param($n) $p.Refresh(); & $log "$n : vivo $(-not $p.HasExited), privada $([int]($p.PrivateMemorySize64/1MB)) MB, $([X.K]::Fg())" }
 $cierra = { [void][T]::PostMessage((& $win), 0x10, $z, $z); Start-Sleep -Milliseconds 600 }
 1..36 | % { "x" > "$([Environment]::GetFolderPath('Desktop'))\doc$('{0:d2}' -f $_).txt" }; Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.18.0'
+Add-Content "$cfg\config.ini" 'novedades = 0.19.0'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
 
@@ -114,7 +114,7 @@ public class Esc {
 '@
 $ref = { ./target/release/examples/iconos.exe ref $env:TEMP\ref.txt | Out-Null }
 $mv = { param($n, $c, $f) [void](./target/release/examples/iconos.exe mover $n $c $f) }
-$cf = { param($t) Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`ntema = oscuro`nnovedades = 0.18.0`n$t" -Encoding utf8 }
+$cf = { param($t) Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`ntema = oscuro`nnovedades = 0.19.0`n$t" -Encoding utf8 }
 $res = { param($w, $h) Set-DisplayResolution -Width $w -Height $h -Force }
 
 Add-Type @'
@@ -135,28 +135,33 @@ $cpu = { param($n) $a = & $fv; if (-not $a) { & $log "$n : sin proceso"; return 
 
 $dcpu = { param($n, $s = 5) $a = Get-CimInstance Win32_Process -Filter "name='dockito.exe'" | ? { $_.CommandLine -notmatch '--fondo' } | % { Get-Process -Id $_.ProcessId -ea 0 } | select -First 1; if (-not $a) { & $log "$n : sin proceso"; return }; $t = $a.TotalProcessorTime.TotalMilliseconds; Start-Sleep $s; $a.Refresh(); & $log "$n : cpu $([math]::Round(($a.TotalProcessorTime.TotalMilliseconds - $t) / 10 / $s, 1)) % de un nucleo, privada $([int]($a.PrivateMemorySize64/1MB)) MB, mascotas $(& $hay 'DockitoMascota')" }
 Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h,int n);' -Name V -Namespace X
-& $fuera; & $cf ''; & $abre $nuevo; & $ico 'antes'; & $dcpu 'sin mascotas'
-& $cf 'mascotas = gato,perro,conejo,pato,dino,fantasma'; Start-Sleep 3
-1..6 | % { & $shot "m-$_"; Start-Sleep 2 }; & $dcpu 'seis mascotas'; & $dcpu 'seis, mas tarde' 12
-# acariciar: el mouse encima
-$r = & $rect 'DockitoMascota'; & $log "mascota $($r.L),$($r.T) $($r.Rr),$($r.B)"; [T]::Move([int](($r.L + $r.Rr) / 2), [int](($r.T + $r.B) / 2)); Start-Sleep -m 500; [T]::Save('m-hover'); Start-Sleep 1
-# los clics las atraviesan
-$fg0 = [X.K]::Fg(); & $log "delante $fg0"
-& $cf "mascotas = gato,dino`nmascotas_tamano = 3"; Start-Sleep 4; & $shot 'm-grande'
-$np = Start-Process notepad -PassThru; Start-Sleep 3; & $dcpu 'con una ventana' 2; $np.Refresh(); [void][X.V]::ShowWindow($np.MainWindowHandle, 3); Start-Sleep 3; & $log "app maximizada : mascotas $(& $hay 'DockitoMascota')"; & $shot 'm-max'; Stop-Process -Id $np.Id; Start-Sleep 3; & $log "al cerrarla : mascotas $(& $hay 'DockitoMascota')"
-Start-Process "$jd\juego.exe" '0 0 8'; Start-Sleep 6; & $log "en un juego : mascotas $(& $hay 'DockitoMascota')"; Start-Sleep 9; & $log "despues : mascotas $(& $hay 'DockitoMascota')"
-& $cf "mascotas = gato,dino`nauto_ocultar = si"; Start-Sleep 5; & $log "dock oculto : mascotas $(& $hay 'DockitoMascota')"; & $shot 'm-oculto'; [T]::Move(960, 1079); Start-Sleep 3; & $log "dock a la vista : mascotas $(& $hay 'DockitoMascota')"; [T]::Save('m-visto')
-& $cf "mascotas = gato,dino`nposicion = izquierda"; Start-Sleep 5; & $log "dock a la izquierda : mascotas $(& $hay 'DockitoMascota')"; & $shot 'm-izq'
-& $cf 'mascotas = pato'; Start-Sleep 3
-Start-Process $nuevo '--inicio'; Start-Sleep 3; & $tab 4; Start-Sleep 1; [T]::Save('m-aj'); & $at 330 190 1500; [T]::Save('m-aj2'); & $log "$(Get-Content "$cfg\config.ini" | Select-String '^mascotas')"
-& $tab 3; [T]::Save('w-aj'); & $tab 13; [T]::Save('g-0'); & $tab 12; [T]::Save('g-1'); & $cierra
-& $ico 'con mascotas'
-# limites de IA
-& $cf 'widgets = ia'; Start-Sleep 3; & $shot 'a-0'; & $clic 960 1035 1500; [T]::Save('a-1'); & $log "tarjeta $(& $hay 'DockitoPanel')"
-$r = & $rect 'DockitoPanel'; & $clic ($r.L + 190) ($r.T + 150) 9000; [T]::Save('a-2'); & $log "abre : $((Get-CimInstance Win32_Process -Filter "name='msedge.exe'" | ? { $_.CommandLine -match '--app=' } | select -First 1).CommandLine), delante $([X.K]::Fg()), tarjeta $(& $hay 'DockitoPanel')"
-Get-Process msedge -ea 0 | Stop-Process -Force; Start-Sleep 2
-& $cf "widgets = ia,sistema`nwidgets_compactos = si`ntema = claro`nidioma = en`nmascotas = conejo,fantasma"; Start-Sleep 4; & $shot 'a-3'
-& $fuera; Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`nnovedades = 0.17.0" -Encoding utf8; & $abre $nuevo; [T]::Save('n-1')
+
+Add-Type -TypeDefinition @"
+using System; using System.Text; using System.Runtime.InteropServices;
+public class Pila { delegate bool E(IntPtr h, IntPtr l); [DllImport("user32.dll")] static extern bool EnumWindows(E e, IntPtr l); [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n); [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h); [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h,int i);
+  public static string Ver() { string o = ""; EnumWindows((h,l) => { if (IsWindowVisible(h)) { var s = new StringBuilder(200); GetClassName(h, s, 200); o += s + ((GetWindowLong(h,-20)&8)!=0?"*":"") + " > "; } return true; }, IntPtr.Zero); return o; } }
+"@
+$pila = { param($n) & $log "$n | $([Pila]::Ver())" }
+$todo = 'reloj 1544 48, musica 1544 176, clima 1544 344, calendario 1544 608, disco 1312 48, sistema 1184 272, tus_apps 1288 424'
+& $fuera; & $cf ''; & $abre $nuevo; & $ico 'antes'; & $dcpu 'sin widgets'
+& $cf "escritorio_widgets = $todo`nclima_lugar = 4.61,-74.08 Bogota"; Start-Sleep 9; & $shot 'e-1'; & $pila 'puestos'; & $dcpu 'siete widgets' 8
+& $cf "escritorio_widgets = $todo`nclima_lugar = 4.61,-74.08 Bogota`nescritorio_color = fondo`ntema = claro"; Start-Sleep 5; & $shot 'e-2'
+& $ico 'con widgets'
+# una ventana encima, el escritorio y vuelta
+$np = Start-Process notepad -PassThru; Start-Sleep 3; [X.V]::ShowWindow($np.MainWindowHandle, 9) | Out-Null; & $shot 'e-3'; & $pila 'con bloc de notas'
+[X.K]::Down(0x5B); [X.K]::Tap(0x44); [X.K]::Up(0x5B); Start-Sleep 3; & $shot 'e-4'; & $pila 'win d'
+[X.K]::Down(0x5B); [X.K]::Tap(0x44); [X.K]::Up(0x5B); Start-Sleep 3; & $shot 'e-5'; & $pila 'win d otra vez'; Stop-Process -Id $np.Id
+# arrastrar el reloj y hacer clic en el escritorio
+[Arr]::Lleva(1650, 100, 1000, 300); Start-Sleep 2; & $shot 'e-6'; & $log "$(Get-Content "$cfg\config.ini" | Select-String '^escritorio_widgets')"
+& $clic 700 700 1500; & $pila 'clic en el escritorio'; & $shot 'e-7'
+# una app del widget y el calendario
+& $clic 1324 460 2500; [T]::Save('e-8'); & $log "delante $([X.K]::Fg())"
+Start-Process "$jd\juego.exe" '0 0 8'; Start-Sleep 6; & $log "en un juego : widgets $(& $hay 'DockitoEscritorio')"; Start-Sleep 9; & $log "despues : widgets $(& $hay 'DockitoEscritorio')"
+Stop-Process -Name explorer -Force; Start-Sleep 9; & $pila 'explorer nuevo'; & $shot 'e-9'
+# desde los ajustes
+& $cf ''; Start-Sleep 3; & $log "quitados : widgets $(& $hay 'DockitoEscritorio')"; Start-Process $nuevo '--inicio'; Start-Sleep 3; & $tab 3; & $at 700 38 1000; [T]::Save('s-0')
+foreach ($i in 0..6) { & $at 699 ([int](90 + 44 * $i)) 700 }; Start-Sleep 2; [T]::Save('s-1'); & $log "$(Get-Content "$cfg\config.ini" | Select-String '^escritorio_')"; & $cierra; & $shot 's-2'
+& $cf "escritorio_widgets = disco 100 300, reloj 400 300, sistema 100 550`nescritorio_tamano = 1.4`nidioma = en"; Start-Sleep 4; & $shot 's-3'
 & $ico 'despues'
 Get-Process dockito -ea 0 | % { & $log "   dockito $([int]($_.PrivateMemorySize64/1MB)) MB" }
 Get-Content "$cfg\error.txt" -ea 0 | % { & $log "ERROR $_" }
