@@ -62,6 +62,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   ajustan, y la propia ventana de ajustes los usa.
 - **Vista previa**: Espacio sobre un archivo, en Finder, el escritorio o el Explorador, lo
   muestra sin abrirlo: imágenes, PDF, texto, video, música y lo que tu Office permita.
+- **Reproductor de video** con controles de cristal que se esconden solos: velocidad, siempre
+  visible y pantalla completa. Se elige con clic derecho > Abrir con > Dockito.
 - **Lupa** de la barra superior o **Alt + Espacio**: busca apps y archivos, hace cuentas
   y, si no hay nada, busca en la web. Flechas y Enter para abrir, Esc para cerrar.
 - **Archivos**: en la misma búsqueda, `pdf de ayer`, `videos más grandes en descargas`,

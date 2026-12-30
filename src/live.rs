@@ -17,8 +17,8 @@ use windows::{
 
 /// Con este código se avisa que el video no se puede leer.
 pub const UNREADABLE: i32 = 3;
-const WM_READY: u32 = WM_APP + 1;
-const WM_BAD: u32 = WM_APP + 2;
+pub const WM_READY: u32 = WM_APP + 1;
+pub const WM_BAD: u32 = WM_APP + 2;
 
 const HEAD: &str = "
 cbuffer b : register(b0) { float2 r; float t; float z; float2 m; float2 y; float4 c[4]; }
@@ -330,7 +330,8 @@ fn gpu() -> Result<IMFDXGIDeviceManager> {
     }
 }
 
-fn video(hwnd: HWND, path: &str, speed: f64) -> Result<IMFMediaEngineEx> {
+/// El motor de video de Windows, que dibuja en esa ventana y le avisa con `WM_READY` y `WM_BAD`.
+pub fn engine(hwnd: HWND, mute: bool) -> Result<IMFMediaEngineEx> {
     unsafe {
         api::<unsafe extern "system" fn(u32, u32) -> HRESULT>(w!("mfplat.dll"), s!("MFStartup"))?(MF_VERSION, MFSTARTUP_LITE).ok()?;
         let mut set: Option<IMFAttributes> = None;
@@ -345,7 +346,13 @@ fn video(hwnd: HWND, path: &str, speed: f64) -> Result<IMFMediaEngineEx> {
         }
         set.SetUINT32(&MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM.0 as u32)?;
         let make: IMFMediaEngineClassFactory = CoCreateInstance(&CLSID_MFMediaEngineClassFactory, None, CLSCTX_INPROC_SERVER)?;
-        let e: IMFMediaEngineEx = make.CreateInstance(MF_MEDIA_ENGINE_FORCEMUTE.0 as u32, &set)?.cast()?;
+        make.CreateInstance(if mute { MF_MEDIA_ENGINE_FORCEMUTE.0 as u32 } else { 0 }, &set)?.cast()
+    }
+}
+
+fn video(hwnd: HWND, path: &str, speed: f64) -> Result<IMFMediaEngineEx> {
+    let e = engine(hwnd, true)?;
+    unsafe {
         e.SetMuted(true)?;
         e.SetLoop(true)?;
         e.SetDefaultPlaybackRate(speed)?;
