@@ -10,6 +10,10 @@ fn main() {
 <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
 </requestedPrivileges></security></trustInfo>
 </assembly>"#;
-        winresource::WindowsResource::new().set_manifest(manifest).set_icon("dockito.ico").compile().expect("incrustar el icono");
+        // Sus DLL salen solo de System32: una puesta a su lado, en Descargas, no se carga.
+        if std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|e| e == "msvc") {
+            println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
+        }
+        winresource::WindowsResource::new().set("CompanyName", "Dockito").set("ProductName", "Dockito").set("FileDescription", "Dockito").set_manifest(manifest).set_icon("dockito.ico").compile().expect("incrustar el icono");
     }
 }

@@ -119,7 +119,8 @@ impl App {
         let before = self.spot.as_ref().map(|s| s.before).unwrap_or_else(|| unsafe { GetForegroundWindow() });
         self.close_panels();
         let liquid = self.behind(at, size);
-        let Some(pane) = Pane::new(w!("DockitoBuscar"), size.cx as f32, size.cy as f32) else { return };
+        let Some(mut pane) = Pane::new(w!("DockitoBuscar"), size.cx as f32, size.cy as f32) else { return };
+        (pane.fades, pane.lingers) = (true, true);
         let Some(edit) = field(pane.hwnd, 200) else { return };
         let mut cursor = POINT::default();
         unsafe {

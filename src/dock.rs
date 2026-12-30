@@ -159,6 +159,15 @@ enum Act {
     Quit,
 }
 
+/// Cuánto les falta a la barra y a cada elemento; `None`, los que acaban de llegar.
+struct Glide {
+    from: Instant,
+    bar: (f32, f32),
+    each: Vec<Option<f32>>,
+}
+
+const GLIDE: f32 = 0.28;
+
 struct App {
     hwnd: HWND,
     glass: Option<Glass>,
@@ -205,6 +214,11 @@ struct App {
     /// Ventana en la que se busca un juego, y cuántas veces se miró.
     probe: (HWND, u32),
     bounce: Vec<(String, Instant)>,
+    /// Los iconos que cambiaron de sitio van deslizándose hasta el nuevo.
+    glide: Option<Glide>,
+    /// Icono hundido bajo el clic y cuánto, y cuánto se ve la etiqueta.
+    push: (usize, f32),
+    tag: f32,
     press: Option<(usize, f32)>,
     dragging: bool,
     dirty: bool,
@@ -297,7 +311,38 @@ impl App {
         let amount = (self.cfg.zoom - 1.0) * ease;
         let (s, len, mut v) = layout(&self.lens(), self.pad, self.gap(), self.mouse - self.room, amount);
         v.iter_mut().for_each(|p| p.0 += self.room);
-        (s + self.room, len, v)
+        let (mut s, mut len) = (s + self.room, len);
+        if let Some(g) = self.glide.as_ref().filter(|g| g.each.len() == v.len()) {
+            let left = (1.0 - g.from.elapsed().as_secs_f32() / GLIDE).max(0.0).powi(3);
+            (s, len) = (s + g.bar.0 * left, len + g.bar.1 * left);
+            for (p, off) in v.iter_mut().zip(&g.each) {
+                match off {
+                    Some(o) => p.0 += o * left,
+                    None => *p = (p.0 + p.1 * left / 2.0, p.1 * (1.0 - left)),
+                }
+            }
+        }
+        (s, len, v)
+    }
+
+    /// Dónde está ahora cada cosa, contado desde el centro: al cambiar el largo cambia la ventana.
+    fn stand(&self) -> (f32, f32, Vec<((Kind, String), f32)>) {
+        let mid = if self.vertical() { self.size.cy } else { self.size.cx } as f32 / 2.0;
+        let (s, len, v) = self.place();
+        (s - mid, len, self.items.iter().zip(v).map(|(i, p)| ((i.kind, i.path.clone()), p.0 - mid)).collect())
+    }
+
+    /// Desde donde estaba todo hasta donde quedó.
+    fn glide(&mut self, old: (f32, f32, Vec<((Kind, String), f32)>)) {
+        self.glide = None;
+        // Recién abierto no hay de dónde venir.
+        if old.2.is_empty() || self.surface.is_none() {
+            return;
+        }
+        let new = self.stand();
+        let each = new.2.iter().map(|(k, p)| old.2.iter().find(|o| o.0 == *k).map(|o| o.1 - p)).collect();
+        self.glide = Some(Glide { from: Instant::now(), bar: (old.0 - new.0, old.1 - new.1), each });
+        self.dirty = true;
     }
 
     /// Cuánto se ha escondido la barra hacia el borde.
@@ -459,6 +504,8 @@ impl App {
             let opened = items.iter().any(|i| i.path == b.0 && !i.wins.is_empty());
             !opened && b.1.elapsed() < Duration::from_secs(5)
         });
+        let moved = items.len() != self.items.len() || items.iter().zip(&self.items).any(|(a, b)| a.kind != b.kind || a.path != b.path);
+        let stood = moved.then(|| self.stand());
         self.items = items;
         if !same {
             self.dirty = true;
@@ -469,6 +516,9 @@ impl App {
         }
         if self.lens() != before {
             self.relayout();
+        }
+        if let Some(stood) = stood {
+            self.glide(stood);
         }
         self.check_top();
         self.stage_sync();
@@ -692,6 +742,18 @@ impl App {
             let goal = if self.hidden_goal() { 1.0 } else { 0.0 };
             busy |= toward(&mut self.hide, goal, 0.15);
         }
+        // Se hunde enseguida y vuelve más despacio.
+        let pushed = self.press.filter(|_| !self.dragging).map(|p| p.0);
+        if let Some(i) = pushed {
+            self.push.0 = i;
+        }
+        busy |= toward(&mut self.push.1, if pushed.is_some() { 1.0 } else { 0.0 }, if pushed.is_some() { 0.06 } else { 0.16 });
+        let named = self.hover && self.cfg.labels && !self.dragging && self.hit().is_some();
+        busy |= toward(&mut self.tag, if named { 1.0 } else { 0.0 }, if named { 0.12 } else { 0.001 });
+        if self.glide.as_ref().is_some_and(|g| g.from.elapsed().as_secs_f32() > GLIDE) {
+            (self.glide, busy) = (None, true);
+        }
+        busy |= self.glide.is_some();
         self.dirty |= busy || !self.bounce.is_empty();
         busy || !self.bounce.is_empty() || (waiting && self.hide < 1.0)
     }
@@ -756,8 +818,11 @@ impl App {
                         (b.1.elapsed().as_secs_f32() / 0.6 * std::f32::consts::PI).sin().abs() * self.icon * 0.45
                     });
                     let r = map(p, l, base + jump, l);
+                    let down = if i == self.push.0 { self.push.1 } else { 0.0 };
+                    let in_ = l * 0.045 * down;
+                    let r = Rect { x: r.x + in_, y: r.y + in_, w: r.w - 2.0 * in_, h: r.h - 2.0 * in_ };
                     match &icons[i] {
-                        Some(img) => c.image(img, r, 1.0),
+                        Some(img) => c.image(img, r, 1.0 - 0.28 * down),
                         None => c.rrect(r, l * 0.22, fg, 0.3, 0.0),
                     }
                     if !it.wins.is_empty() {
@@ -775,8 +840,8 @@ impl App {
             let (bw, bh) = (m.w as f32 + 20.0 * dpi, m.h as f32 + 8.0 * dpi);
             let (plen, qlen) = if self.vertical() { (bh, bw) } else { (bw, bh) };
             let r = map(p + (l - plen) / 2.0, plen, base + l + 8.0 * dpi, qlen);
-            c.rrect(r, 8.0 * dpi, bg, 0.95, 0.0);
-            c.text(m, (r.x + 10.0 * dpi) as i32, (r.y + 4.0 * dpi) as i32, fg, 1.0);
+            c.rrect(r, 8.0 * dpi, bg, 0.95 * self.tag, 0.0);
+            c.text(m, (r.x + 10.0 * dpi) as i32, (r.y + 4.0 * dpi) as i32, fg, self.tag);
         }
 
         self.gadgets.texts = texts;
@@ -1106,8 +1171,10 @@ impl App {
         self.dragging = true;
         if let Some(to) = self.hit().filter(|&t| t != from && self.items[t].pinned) {
             let first = self.items.iter().position(|i| i.pinned).unwrap_or(0);
+            let stood = self.stand();
             let item = self.items.remove(from);
             self.items.insert(to, item);
+            self.glide(stood);
             let pin = self.cfg.pins.remove(from - first);
             self.cfg.pins.insert(to - first, pin);
             self.press = Some((to, at));
@@ -1156,6 +1223,7 @@ impl App {
             Act::Close(wins) => {
                 // Solo la de delante se ve entera: es la única que se puede fotografiar.
                 if wins.contains(&self.active) {
+                    top::vanish();
                     let _ = unsafe { DwmFlush() }; // Que el menú ya no salga en la foto.
                     self.arm_close(self.active);
                 }
@@ -1628,7 +1696,7 @@ pub fn run() {
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
             dpi: 1.0, icon: 48.0, pad: 8.0, room: 0.0, win: App::screen(), pos: POINT::default(), size: SIZE::default(), surface: None,
-            mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, fullscreen: false, told_full: None, game: None, probe: (HWND::default(), 0), bounce: vec![],
+            mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, fullscreen: false, told_full: None, game: None, probe: (HWND::default(), 0), bounce: vec![], glide: None, push: (0, 0.0), tag: 0.0,
             live: Default::default(), booster: Default::default(), press: None, dragging: false, dirty: true, light: false, settings: None, sliding: None, docked: None,
         };
         // Quien lo estrena empieza por el manual.
@@ -1665,6 +1733,7 @@ pub fn run() {
                 app.dispatch(&msg);
                 last = Instant::now();
             }
+            let ev0 = Instant::now(); // depura
             while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
                 if msg.message == WM_QUIT {
                     break 'main;
@@ -1674,25 +1743,42 @@ pub fn run() {
             for ev in QUEUE.take() {
                 app.handle(ev);
             }
+            let mut dep = vec![("ini", Instant::now())]; // depura
             let dt = last.elapsed().as_secs_f32().min(0.05);
             last = Instant::now();
             busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_toast(dt) | app.step_volume(dt) | app.step_switch(dt) | app.step_slide() | app.step_stage(dt);
+            dep.push(("step", Instant::now())); // depura
             app.draw_top();
+            dep.push(("draw_top", Instant::now())); // depura
             app.draw_spot();
+            dep.push(("draw_spot", Instant::now())); // depura
             app.draw_panel();
+            dep.push(("draw_panel", Instant::now())); // depura
             app.draw_calendar();
+            dep.push(("draw_calendar", Instant::now())); // depura
             app.draw_bulletin();
+            dep.push(("draw_bulletin", Instant::now())); // depura
             app.draw_toast();
+            dep.push(("draw_toast", Instant::now())); // depura
             app.draw_volume();
+            dep.push(("draw_volume", Instant::now())); // depura
             app.draw_boards();
+            dep.push(("draw_boards", Instant::now())); // depura
             app.draw_switch();
+            dep.push(("draw_switch", Instant::now())); // depura
             app.draw_stage();
+            dep.push(("draw_stage", Instant::now())); // depura
             if app.dirty {
                 app.render();
             }
+            dep.push(("dock", Instant::now())); // depura
             if app.settings.as_ref().is_some_and(|s| s.dirty) {
                 app.draw_settings();
             }
+            dep.push(("ajustes", Instant::now())); // depura
+            busy |= app.step_fades();
+            dep.push(("fades", Instant::now())); // depura
+            depura(&dep, ev0.elapsed()); // depura
             if busy {
                 let t = Instant::now();
                 let _ = DwmFlush(); // Espera al refresco del monitor.
@@ -1719,4 +1805,13 @@ pub fn run() {
             desk::leave();
         }
     }
+}
+
+fn depura(d: &[(&str, Instant)], all: Duration) {
+    use std::io::Write;
+    let Ok(mut f) = fs::OpenOptions::new().append(true).open(shell::dir().join("ritmo.txt")) else { return };
+    let ms = |d: Duration| d.as_secs_f32() * 1000.0;
+    let parts: Vec<String> = d.windows(2).map(|w| (w[1].0, ms(w[1].1 - w[0].1))).filter(|p| p.1 > 0.5).map(|p| format!("{}={:.1}", p.0, p.1)).collect();
+    let inner = ms(d[d.len() - 1].1 - d[0].1);
+    let _ = writeln!(f, "{:.1} ev={:.1} {}", ms(all), ms(all) - inner, parts.join(" "));
 }

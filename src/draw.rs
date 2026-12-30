@@ -938,6 +938,15 @@ pub fn layout(items: &[(f32, bool)], pad: f32, gap: f32, mouse: f32, amount: f32
     (shift, pos - gap + pad, out)
 }
 
+/// De `a` a `b`, canal por canal.
+pub fn melt(out: &mut [u32], a: &[u32], b: &[u32], t: f32) {
+    let t = (t.clamp(0.0, 1.0) * 256.0) as u32;
+    for ((o, a), b) in out.iter_mut().zip(a).zip(b) {
+        let two = |a: u32, b: u32| ((a & 0xff00ff) * (256 - t) + (b & 0xff00ff) * t) >> 8 & 0xff00ff;
+        *o = if a == b { *b } else { two(*a, *b) | two(a >> 8, b >> 8) << 8 };
+    }
+}
+
 /// Cuántos iconos a cada lado del mouse alcanza la magnificación.
 pub const REACH: f32 = 2.5;
 

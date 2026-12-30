@@ -26,7 +26,7 @@ pub const SIZES: [usize; 8] = [16, 20, 24, 32, 48, 64, 128, 256];
 /// Los que hay: carpetas primero, con su dibujo, y después lo demás.
 pub const NAMES: [&str; 14] = ["carpeta", "escritorio", "documentos", "descargas", "imagenes", "musica", "videos", "usuario", "equipo", "red", "papelera", "papelera-llena", "disco", "panel"];
 
-fn mix(a: u32, b: u32, t: f32) -> u32 {
+pub fn mix(a: u32, b: u32, t: f32) -> u32 {
     [16, 8, 0].iter().map(|s| { let (x, y) = ((a >> s & 255) as f32, (b >> s & 255) as f32); ((x + (y - x) * t).round() as u32) << s }).sum()
 }
 
