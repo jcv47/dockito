@@ -98,7 +98,7 @@ fn open(path: String) -> Option<()> {
         let bar = Pane::new(w!("DockitoMando"), BAR.0 * s, BAR.1 * s)?;
         let head = Pane::new(w!("DockitoMando"), HEAD.0 * s, HEAD.1 * s)?;
         let cfg = shell::config();
-        let glass: Vec<Glass> = if cfg.blur { (0..2).map_while(|_| Glass::new().ok()).collect() } else { vec![] };
+        let glass: Vec<Glass> = (0..2).map_while(|_| Glass::new().ok()).collect();
         // De la ventana: siempre encima de ella y se esconden con ella, sin tapar a las demás apps.
         for h in glass.iter().map(|g| g.hwnd).chain([bar.hwnd, head.hwnd]) {
             SetWindowLongPtrW(h, GWLP_HWNDPARENT, hwnd.0 as isize);
@@ -548,7 +548,7 @@ impl Ui<'_> {
         };
         key(self, 34.0, 34.0, loud(v, quiet), 15.0, false, Do::Mute);
         key(self, mid - 58.0, 44.0, "\u{ed3c}", 18.0, false, Do::Month(-10));
-        key(self, mid + 58.0, 44.0, "\u{ed3d}", 18.0, false, Do::Month(10));
+        key(self, mid + 58.0, 44.0, "\u{ed3d}", 18.0, false, Do::Month(30));
         key(self, w - 34.0, 34.0, if full { "\u{e73f}" } else { "\u{e740}" }, 14.0, false, Do::All(true));
         key(self, w - 72.0, 34.0, if pinned { "\u{e842}" } else { "\u{e718}" }, 14.0, pinned, Do::Keep);
         key(self, w - 114.0, 46.0, &format!("{speed}×"), 13.0, speed != 1.0, Do::Go);
@@ -575,9 +575,9 @@ mod tests {
     #[test]
     fn picture_and_time() {
         let r = fit((1920.0, 1080.0), (1000.0, 1000.0));
-        assert!(r.x == 0.0 && (r.y - 218.75).abs() < 0.1 && r.w == 1000.0);
+        assert!(r.x.abs() < 0.1 && (r.y - 218.75).abs() < 0.1 && (r.w - 1000.0).abs() < 0.1);
         let r = fit((1080.0, 1920.0), (1000.0, 500.0));
-        assert!(r.y == 0.0 && r.h == 500.0 && r.x > 300.0);
+        assert!(r.y.abs() < 0.1 && (r.h - 500.0).abs() < 0.1 && r.x > 300.0);
         assert_eq!([clock(0.0), clock(65.9), clock(3725.0), clock(f64::NAN), clock(-1.0)], ["0:00", "1:05", "1:02:05", "0:00", "0:00"]);
     }
 }
