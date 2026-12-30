@@ -230,6 +230,10 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
+# ---------- clip de ventanas ----------
+$solo = @('1.8'); $script:turno = -1
+Clip '1.8' { Cam 760 700 1300; Go 702 1044 900; W8 1700; $r = & $rect 'DockitoVistas'; Mini w1; Go ($r.L + 380) ($r.T + 130); W8 900; Go ($r.L + 608) ($r.T + 130); W8 700; Cl 1700; Mini w2; Go 702 1044 900; W8 1400; $r = & $rect 'DockitoVistas'; Go ($r.L + 380) ($r.T + 130); W8 500; Go ($r.L + 476) ($r.T + 54); W8 600; Cl 1800; Mini w3; Go 1300 560; W8 900 } $null { foreach ($n in (L 'Compras' 'Shopping'),(L 'Viaje' 'Trip'),(L 'Ideas' 'Ideas')) { $script:k = 1 + [int]$k; Set-Content "$env:TEMP\$n.txt" ("$n`r`n" * 9) -Encoding utf8; [void](Abre notepad (160 + 200 * $k) (90 + 50 * $k) 760 440 "$env:TEMP\$n.txt") } }
+
 # ---------- ventanas de una app ----------
 Remove-Item $cfg\cancion.txt -ea 0; & $conf; Get-Process notepad -ea 0 | Stop-Process -Force; W8 1500
 $tres = { $script:qs = foreach ($n in 'Compras','Viaje','Ideas') { Set-Content "$env:TEMP\$n.txt" ("$n`r`n" * 9) -Encoding utf8; $x = 260 + 180 * @('Compras','Viaje','Ideas').IndexOf($n); Abre notepad $x (140 + $x / 4) 760 460 "$env:TEMP\$n.txt" }; W8 700 }
@@ -260,6 +264,53 @@ if ([int]$env:PARTE -eq 2) {
   & $conf 'posicion = izquierda'; W8 1500; [T]::Save('v-13'); foreach ($y in 300..760) { if ($y % 40) { continue }; [T]::Move(40, $y); W8 900; if (& $hay $V) { & $log "a la izquierda en y $y"; break } }; W8 600; [T]::Save('v-14'); [T]::Move(900, 900); W8 900
   & $conf; 1..12 | % { Start-Process notepad; W8 250 }; W8 1500; [T]::Move($ic, 1044); W8 1800; [T]::Save('v-15'); [T]::Move(900, 700); W8 900
   Get-Process notepad | Stop-Process -Force; PonAj 10; W8 500; [T]::Save('v-16')
+}
+
+# ---------- captura ----------
+if (!(Get-Command ffmpeg -ea 0)) { if (!$ff) { mkdir ff -Force | Out-Null; Push-Location ff; npm pack '@ffmpeg-installer/win32-x64' 2>&1 | Out-Null; tar -xf (Get-ChildItem *.tgz)[0].Name; Pop-Location; $ff = (Get-ChildItem ff -Recurse -Filter ffmpeg.exe)[0].FullName }; Set-Alias ffmpeg $ff }
+Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 1500
+$pic = (New-Object -ComObject Shell.Application).NameSpace('shell:My Pictures').Self.Path; $vids = (New-Object -ComObject Shell.Application).NameSpace('shell:My Video').Self.Path
+$ult = { param($ext) Get-ChildItem $pic,$vids -Recurse -Filter "*.$ext" -ea 0 | sort LastWriteTime | select -Last 1 }
+$isla = { [T]::Move(960, 10); W8 1200; Go 1098 112; Cl 900; Go 1098 257; Cl 700 }
+$atajo = { $t = [Diagnostics.Stopwatch]::StartNew(); [X.K]::Down(0x5B); [X.K]::Down(0x10); [X.K]::Tap(0x53); [X.K]::Up(0x10); [X.K]::Up(0x5B); while (!(& $hay 'DockitoCaptura') -and $t.ElapsedMilliseconds -lt 4000) { W8 10 }; & $log "atajo: $($t.ElapsedMilliseconds) ms, hay $(& $hay 'DockitoCaptura')"; W8 700 }
+$ram = { param($n) & $log "$n | $((Get-Process dockito -ea 0 | % { "$([math]::Round($_.PrivateMemorySize64/1MB,1)) MB cpu $([math]::Round($_.CPU,1))" }) -join ' ; ')" }
+$dim = { Add-Type -AssemblyName System.Drawing,System.Windows.Forms; $i = [System.Windows.Forms.Clipboard]::GetImage(); if ($i) { "$($i.Width)x$($i.Height) $(([System.Windows.Forms.Clipboard]::GetDataObject().GetFormats()) -join ',')" } else { 'nada' } }
+if ([int]$env:PARTE -eq 0) {
+  Set-Content "$env:TEMP\nota.txt" "Cuenta: 4417 1234 5678 9113`r`nClave: perro-azul-22`r`nTelefono: 555 0199"; $q = Abre notepad 300 200 900 600 "$env:TEMP\nota.txt"; & $ram 'antes'
+  & $isla; [T]::Save('sh-1'); Go 825 94; Cl 1500; [T]::Save('sh-2'); & $ram 'eligiendo'
+  Go 296 230; Drag 1100 800; [T]::Save('sh-3'); $r0 = 698 - 318; $by = 840
+  Go 660 330; Drag 520 262
+  Go ($r0 + 104) $by; Cl 300; Go ($r0 + 312) $by; Cl 300; Go 700 360; Drag 900 460
+  Go ($r0 + 180) $by; Cl 300; Go 480 600; Cl 300; Typ 'Mira aqui: 1 + 1'; [T]::Save('sh-4')
+  Go ($r0 + 218) $by; Cl 300; Go 340 262; Drag 520 282; Go 405 310; W8 100; Go 760 560; Drag 1000 700; Go ($r0 + 66) $by; Cl 300
+  Go ($r0 + 142) $by; Cl 300; Go 900 520; Drag 1050 540; [T]::Save('sh-5'); & $ram 'marcando'
+  [X.K]::Down(0x11); [X.K]::Tap(0x5A); [X.K]::Up(0x11); W8 400; [T]::Save('sh-6')
+  Go ($r0 + 582) $by; Cl 700; [T]::Save('sh-7'); W8 1200; $f = & $ult png; & $log "guardada $($f.FullName) $($f.Length)"; Copy-Item $f.FullName "$pwd\out\sh-foto.png"; & $log "portapapeles $(& $dim)"
+  W8 4500; [T]::Move(960, 10); W8 1200; [T]::Save('sh-8'); [T]::Move(960, 700); W8 900; & $ram 'despues'
+  & $atajo; Go 600 400; W8 400; [T]::Save('sh-9'); Cl 700; [T]::Save('sh-10'); [X.K]::Down(0x11); [X.K]::Tap(0x43); [X.K]::Up(0x11); W8 1500; & $log "ventana copiada $(& $dim) ; sigue $(& $hay 'DockitoCaptura')"
+  & $atajo; [X.K]::Tap(27); W8 600; & $log "esc: sigue $(& $hay 'DockitoCaptura') ; procesos $(@(Get-Process dockito).Count)"
+  & $conf 'captura = no'; & $atajo; [T]::Save('sh-11'); [X.K]::Tap(27); W8 800; & $conf
+}
+if ([int]$env:PARTE -eq 1) {
+  $q = Abre notepad 300 200 700 500
+  & $isla; Go 1005 94; Cl 1500; [T]::Save('sv-1'); [X.K]::Tap(13); W8 700; [T]::Save('sv-2'); [X.K]::Tap(13); W8 1500; [T]::Save('sv-3'); & $ram 'grabando'
+  foreach ($n in 1..60) { [void][T]::MoveWindow($q.MainWindowHandle, 300 + 8 * $n, 200 + 3 * $n, 700, 500, $true); W8 50 }; & $ram 'grabando 5 s'
+  & $isla; [T]::Save('sv-4'); Go 960 163; Cl 2500; [T]::Save('sv-5'); $f = & $ult mp4; & $log "video $($f.FullName) $($f.Length) ; sigue $(& $hay 'DockitoGrabador')"
+  & $log ((ffmpeg -hide_banner -i $f.FullName 2>&1 | Out-String -Stream | sls 'Duration|Stream') -join ' | '); ffmpeg -v error -y -ss 3 -i $f.FullName -frames:v 1 "$pwd\out\sv-cuadro.png"
+  & $log "cuadros $(((ffmpeg -hide_banner -i $f.FullName -map 0:v -f null - 2>&1 | Out-String) -split "frame=")[-1].Substring(0,8))"
+  W8 3500; & $isla; Go 1095 94; Cl 1500; Go 250 150; Drag 1300 900; [T]::Save('sv-6'); [X.K]::Tap(13); W8 1200
+  $g = [T]::FindWindow('DockitoGrabador', 'Dockito'); $rr = & $rect 'DockitoGrabador'; & $log "marco $($rr.L) $($rr.T) $($rr.Rr) $($rr.B)"
+  foreach ($n in 1..40) { [void][T]::MoveWindow($q.MainWindowHandle, 780 - 8 * $n, 380 - 4 * $n, 700, 500, $true); W8 60 }; & $atajo; W8 2500
+  $f = & $ult gif; & $log "gif $($f.FullName) $($f.Length) ; sigue $(& $hay 'DockitoGrabador') ; $((ffmpeg -hide_banner -i $f.FullName 2>&1 | Out-String -Stream | sls 'Duration|Stream') -join ' | ')"; Copy-Item $f.FullName "$pwd\out\sv.gif"
+  ffmpeg -v error -y -ss 2 -i $f.FullName -frames:v 1 "$pwd\out\sv-gif.png"
+  W8 3000; & $isla; Go 1005 94; Cl 1500; [X.K]::Tap(13); W8 500; [X.K]::Tap(13); W8 2500; $p = Get-Process dockito | sort StartTime | select -Last 1; Stop-Process $p -Force; W8 4000; [T]::Move(960, 700); W8 900; [T]::Save('sv-7')
+  W8 3500; & $isla; Go 1005 94; Cl 1500; [X.K]::Tap(13); W8 500; [X.K]::Tap(13); W8 2500; & $sale 964; W8 4000; [T]::Save("sv-8"); $f = & $ult mp4; & $log "al salir del dock: $($f.Name) $($f.Length) ; $((ffmpeg -hide_banner -i $f.FullName 2>&1 | Out-String -Stream | sls 'Duration') -join ' ') ; quedan $(@(Get-Process dockito -ea 0).Count)"
+}
+if ([int]$env:PARTE -eq 2) {
+  PonAj 10; W8 500; [T]::Save('sa-1'); PonAj 14; W8 500; [T]::Save('sa-2'); $r = & $rect 'DockitoAjustes'; Go 1100 700; [G]::Wheel(-1200); W8 600; [T]::Save('sa-3'); Go 1000 (($r.B) - 60); Cl 900; [T]::Save('sa-4')
+  & $cierraV 'DockitoAjustes'; W8 600; & $conf 'novedades = 0.34.0'; W8 3500; [T]::Save('sa-5'); & $conf
+  Go 1737 13; Cl 1500; [T]::Save('sa-6'); Go 1288 234; Cl 1800; [T]::Save('sa-7'); [X.K]::Tap(27); W8 700
+  & $ram 'reposo'
 }
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
