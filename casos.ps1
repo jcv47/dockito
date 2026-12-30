@@ -231,33 +231,17 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-# ---------- tarjeta de audifonos ----------
-$pod = { param($what, $more = 0) [void][T]::PostMessage([T]::FindWindow('Dockito', $null_), 0x800B, [IntPtr]$what, [IntPtr]$more) }
-if ([int]$env:PARTE -eq 2) {
-  & $conf; Set-Content $cfg\audifonos.txt 'Sony WH-1000XM5|0|80' -Encoding ascii; & $pod 0; W8 250; [T]::Save('h-1'); W8 1700; [T]::Save('h-2'); W8 2500; & $log "sigue: $(& $hay 'DockitoAudifonos')"; W8 5000; & $log "se fue: $(& $hay 'DockitoAudifonos')"
-  & $pod 0; W8 1500; & $log "repetida no: $(& $hay 'DockitoAudifonos')"
-  Set-Content $cfg\audifonos.txt 'AirPods Pro|0|' -Encoding ascii; & $pod 0; W8 900; & $pod 1 (0x20 + 0x8900 + 0x170000); W8 700; [T]::Save('h-3'); $r = & $rect 'DockitoAudifonos'; [T]::Move($r.L + 150, $r.T + 100); W8 8000; & $log "con el mouse encima: $(& $hay 'DockitoAudifonos')"; [T]::Click(); W8 900; & $log "tras tocarla: $(& $hay 'DockitoAudifonos')"
-  Set-Content $cfg\audifonos.txt '|0|' -Encoding ascii; & $pod 0; W8 900; & $log "altavoces, nada: $(& $hay 'DockitoAudifonos')"
-  & $conf 'audifonos = no'; Set-Content $cfg\audifonos.txt 'JBL|1|15' -Encoding ascii; & $pod 0; W8 1200; & $log "apagada: $(& $hay 'DockitoAudifonos')"
-  & $conf 'tema = claro'; Set-Content $cfg\audifonos.txt 'JBL Flip 6|1|15' -Encoding ascii; W8 31000; & $pod 0; W8 2200; [T]::Save('h-4'); Remove-Item $cfg\audifonos.txt
-  Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 1500; PonAj 10; W8 600; [T]::Save('h-5'); $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + 681, $r.T + 38); [T]::Click(); W8 700; [T]::Save('h-6'); & $cierraV 'DockitoAjustes'
-}
-
-# ---------- cuánta CPU gasta ----------
-Get-Process notepad,mspaint,win32calc,chrome,firefox -ea 0 | Stop-Process -Force -ea 0
-$mide = { param($n, $conf_ = '', $s = 12) & $conf $conf_; [T]::SetCursorPos(900, 500) | Out-Null; W8 4000
-  $q = @(Get-Process dockito); $a = ($q | % { $_.TotalProcessorTime.TotalMilliseconds } | Measure -Sum).Sum; $t = [Diagnostics.Stopwatch]::StartNew(); W8 ($s * 1000)
-  $z_ = (@(Get-Process dockito) | % { $_.TotalProcessorTime.TotalMilliseconds } | Measure -Sum).Sum; & $log ("cpu {0}: {1:n2} % de un nucleo ({2} procesos, {3} nucleos)" -f $n, (100 * ($z_ - $a) / $t.ElapsedMilliseconds), $q.Count, [Environment]::ProcessorCount) }
-if ([int]$env:PARTE -eq 0) {
-  Remove-Item $cfg\cancion.txt -ea 0; & $mide 'quieto'; & $mide 'sin widgets' 'widgets = '; & $mide 'sin actividades' 'actividades = no'
-  Set-Content $cfg\cancion.txt x; & $mide 'musica'; & $mide 'musica, solo notch' "barra_superior = notch`nwidgets = "
-}
-if ([int]$env:PARTE -eq 1) {
-  Set-Content $cfg\cancion.txt x; & $mide 'musica'; & $mide 'disco con musica' 'escritorio_widgets = disco 40 190'; Remove-Item $cfg\cancion.txt; & $mide 'mascota' 'mascotas = gato'; & $mide 'organizador' 'organizador = si'
-}
-if ([int]$env:PARTE -eq 2) {
-  Remove-Item $cfg\cancion.txt -ea 0; & $mide 'fondo vivo' 'vivo = aurora'; & $mide 'potenciador' 'potenciador = si'; & $mide 'quieto otra vez'
-}
+# ---------- clips de 0.36.0 ----------
+$solo = @(); $script:turno = -1; Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
+$lupa = { param($t, $w = 1500) Cam 960 420 1100; Key 'Alt + Espacio' 'Alt + Space' @(0x12,0x20) 900; Typ $t; W8 $w }
+$fuera = { [X.K]::Tap(0x1B); W8 250; [X.K]::Tap(0x1B); W8 500 }
+Clip '8.12' { Mira; Ajustes; W8 400; En 681 38 900; Mini g0; En 415 105 2600; Mini g1; En 284 209 2600; En 415 313 2600; Mini g2; En 458 570 2600; & $cierraV 'DockitoAjustes'; W8 500 } $null $null
+Clip '8.13' { Mira; Ajustes; W8 400; En 681 38 700; En 546 105 2400; En 240 522 300; Typ (L 'Mi tema' 'My theme'); W8 300; En 458 522 1200; Mini g3; En 564 522 1500; En 284 209 2400; En 564 570 2600; Mini g4; & $cierraV 'DockitoAjustes'; W8 500 } $null $null
+Clip '4.7' { & $lupa (L '5 km a millas' '5 km to miles') 1700; Mini p0; & $fuera; & $lupa (L '100 usd a cop' '100 usd to eur') 2600; Mini p1; & $fuera } $null { [T]::Move((Bar 2), 13); [T]::Click(); W8 700; Typ '1 usd to eur'; W8 7000; & $fuera }
+Clip '4.8' { & $lupa (L 'temporizador 10' 'timer 10') 1200; Mini p2; Key 'Enter' 'Enter' @(0x0D) 1200; Cam 960 0 760; Go 960 12; W8 1800; Mini p3; Go 960 600; W8 600; & $lupa (L 'apagar' 'shut down') 1200; Mini p4; & $fuera } $null $null
+Clip '4.9' { & $lupa (L 'impresoras' 'printers') 1500; Mini p5; & $fuera; & $lupa (L 'duplicados' 'duplicate') 1300; Key 'Enter' 'Enter' @(0x0D) 2400; Mini p6; & $cierraV 'DockitoAjustes'; W8 500 } $null $null
+Clip '2.9' { Cam 960 760 1100; Set-Content $cfg\audifonos.txt 'AirPods Pro|0|' -Encoding ascii; & $pod 0; W8 1000; & $pod 1 (0x20 + 0x8900 + 0x170000); W8 3000; Mini a0; W8 4200 } $null { $script:pod = { param($what, $more = 0) [void][T]::PostMessage([T]::FindWindow('Dockito', $null_), 0x800B, [IntPtr]$what, [IntPtr]$more) } }
+Clip '10.8' { Mezcla; W8 900; Mini v0; Go 1072 72; W8 300; Drag 1010 72; W8 400; Go 790 140; W8 300; Cl 1100; Go 1000 106; foreach ($n in 1..6) { [G]::Wheel(120); W8 90 }; W8 900; Mini v1; Go 960 700; W8 700 } $null { Set-Content $cfg\cancion.txt x; Set-Content $cfg\voces.txt 5; W8 3000 }
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
 [IO.File]::WriteAllText("$pwd\out\pasos.txt", [G]::L.ToString()); & $log "clips $($script:hechos)"
