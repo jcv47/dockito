@@ -231,7 +231,7 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
 # ---------- fluidez y memoria ----------
-$rit = "$env:LOCALAPPDATA\Dockito\ritmo.txt"; Set-Content $rit ''
+$rit = "$env:APPDATA\Dockito\ritmo.txt"; Set-Content $rit ''
 function Rit($n) { $l = @(Get-Content $rit | ? { $_ }); Set-Content $rit ''; if (!$l.Count) { & $log "ritmo $n : sin cuadros"; return }
   $v = $l | % { [double]($_.Split(' ')[0]) } | sort; & $log ("ritmo {0}: {1} cuadros, medio {2:n1}, p95 {3:n1}, peor {4:n1} ms, mas de 16 ms: {5}" -f $n, $v.Count, $v[[int]($v.Count/2)], $v[[int][math]::Floor(($v.Count-1)*0.95)], $v[-1], @($v | ? { $_ -gt 16 }).Count)
   $l | sort { -[double]($_.Split(' ')[0]) } | select -First 4 | % { & $log "    $_" } }
@@ -240,18 +240,18 @@ Remove-Item $cfg\cancion.txt -ErrorAction SilentlyContinue
 [T]::SetCursorPos(900, 500) | Out-Null; W8 3000; Rit 'inicio'; W8 4000; Rit 'quieto 4 s'; Ram 'quieto'
 if ($env:PARTE -eq '0') {
   $r = & $rect 'Dockito'; & $log "dock $($r.L) $($r.T) $($r.Rr) $($r.B)"
-  Go 700 740; Go 1220 740 900; Go 700 740 900; Rit 'dock lupa'; W8 500; $x=(D 1); Go $x 740; W8 400; [T]::Save('f-1'); [G]::Down(); W8 160; [T]::Save('f-2'); [T]::SetCursorPos(900, 400) | Out-Null; W8 100; [G]::Up(); W8 400; Rit 'dock pulsar'
-  $q = Start-Process write -PassThru -ErrorAction SilentlyContinue; Start-Process charmap; foreach ($i in 1..14) { W8 60; [T]::Save("g-$i") }; W8 1500; Rit 'dock app nueva'
-  Get-Process charmap | Stop-Process; foreach ($i in 1..10) { W8 60; [T]::Save("h-$i") }; W8 1200; Rit 'dock app cerrada'
-  Go 960 12; W8 1200; Rit 'notch abre'; foreach ($i in 1..5) { Go (845 + 46 * $i) 212; Cl 400 }; [T]::SetCursorPos(900, 600) | Out-Null; W8 1200; Rit 'notch pestanas'; Ram 'tras notch' }
+  Go 620 1044; Go 1300 1044 900; Go 620 1044 900; Rit 'dock lupa'; W8 500; $x=(D 1); Go $x 1044; W8 400; [T]::Save('f-1'); [G]::Down(); W8 160; [T]::Save('f-2'); [T]::SetCursorPos(900, 400) | Out-Null; W8 100; [G]::Up(); W8 400; Rit 'dock pulsar'
+  $q = Start-Process write -PassThru -ErrorAction SilentlyContinue; Start-Process charmap; W8 5000; Rit 'dock app nueva'
+  Get-Process charmap | Stop-Process; W8 2500; Rit 'dock app cerrada'
+  Go 960 12; W8 1200; Rit 'notch abre'; foreach ($i in 1..5) { Go (845 + 46 * $i) 212; Cl 400 }; [T]::SetCursorPos(900, 600) | Out-Null; W8 1200; Rit 'notch pestanas'; Ram 'tras notch'; Get-Process notepad,mspaint -ErrorAction SilentlyContinue | Stop-Process }
 if ($env:PARTE -eq '1') {
-  foreach ($n in 1..3) { Go (Bar 5) 13; [G]::Bt(2,4,'c'); W8 900; if ($n -eq 1) { Rit 'panel abre'; Ram 'panel'; $r = & $rect 'DockitoPanel'; Go ($r.L + 100) ($r.T + 80); Go ($r.L + 100) ($r.T + 500) 600; [T]::Save('p-1'); Rit 'panel mouse' }; [X.K]::Tap(0x1B); W8 45; [T]::Save("p-c$n"); W8 700 }
+  foreach ($n in 1..3) { Go 1737 13; [G]::Bt(2,4,'c'); W8 900; if ($n -eq 1) { Rit 'panel abre'; Ram 'panel'; $r = & $rect 'DockitoPanel'; Go ($r.L + 100) ($r.T + 80); Go ($r.L + 100) ($r.T + 500) 600; [T]::Save('p-1'); Rit 'panel mouse' }; [X.K]::Tap(0x1B); W8 45; [T]::Save("p-c$n"); W8 700 }
   Rit 'panel cierra'; & $log "fantasmas: $(& $hay 'DockitoFantasma')"; Ram 'tras panel'
-  Go (Bar 2) 13; Cl 900; Typ 'cal' 900; Rit 'buscar'; [T]::Save('b-1'); [X.K]::Tap(0x1B); W8 600; Ram 'tras buscar'
-  $r = & $rect 'Dockito'; Go 650 760; [G]::Bt(8,16,'r'); W8 700; [T]::Save('m-1'); Rit 'menu'; [X.K]::Tap(0x1B); W8 50; [T]::Save('m-2'); W8 500; & $log "fantasmas: $(& $hay 'DockitoFantasma')"
+  Go 1617 13; Cl 900; Typ 'cal' 900; Rit 'buscar'; [T]::Save('b-1'); [X.K]::Tap(0x1B); W8 600; Ram 'tras buscar'
+  $r = & $rect 'Dockito'; Go 640 1044; [G]::Bt(8,16,'r'); W8 700; [T]::Save('m-1'); Rit 'menu'; [X.K]::Tap(0x1B); W8 50; [T]::Save('m-2'); W8 500; & $log "fantasmas: $(& $hay 'DockitoFantasma')"
   [X.K]::Tap(0x5B); W8 1200; Rit 'inicio abre'; [T]::Save('i-1'); $r = & $rect 'DockitoBuscar'; foreach ($k in 1..4) { Go ($r.L + 100 + 90 * $k) ($r.T + 200) }; Rit 'inicio mouse'; [X.K]::Tap(0x5B); W8 900; Ram 'tras inicio' }
 if ($env:PARTE -eq '2') {
-  Go (Bar 0) 13; Cl 1500; Rit 'ajustes abre'; Ram 'ajustes'; foreach ($i in 0..10) { Sec $i }; Rit 'ajustes pestanas'
+  Go 1537 13; Cl 1500; Rit 'ajustes abre'; Ram 'ajustes'; foreach ($i in 0..10) { Sec $i }; Rit 'ajustes pestanas'
   $r = & $rect 'DockitoAjustes'; Go ($r.L + 400) ($r.T + 120); Go ($r.L + 400) ($r.T + 420) 900; Rit 'ajustes mouse'; Go ($r.L + 100) ($r.T + 153); [G]::Down(); W8 250; [T]::Save('a-1'); [G]::Up(); W8 40; [T]::Save('a-2'); W8 300; [T]::Save('a-3'); Rit 'ajustes clic'
   & $cierra; W8 1500; Ram 'tras ajustes'; W8 6000; Ram 'tras ajustes, 6 s'
   $p = (Get-ChildItem 'C:\Program Files*\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe' -ErrorAction SilentlyContinue | select -First 1).FullName
