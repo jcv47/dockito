@@ -125,21 +125,27 @@ public class Arr { [DllImport("user32.dll")] static extern void mouse_event(uint
 $arr = { param($n, $c, $f) $d = (./target/release/examples/iconos.exe donde $n) -split ' ' | % { [int]$_ }; [Arr]::Lleva($d[0], $d[1], $d[4] + $c * $d[2] + $d[2] / 2, $d[5] + $f * $d[3] + 26) }
 $toca = { [T]::Move(1500, 760); Start-Sleep -m 200; [T]::Click(); Start-Sleep -m 900 }
 $abre = { param($exe, $a = '--inicio', $s = 9) Start-Process $exe $a; Start-Sleep $s }
-$fuera = { Get-Process dockito -ea 0 | Stop-Process -Force; Start-Sleep 2 }
+$fuera = { [void][T]::PostMessage((& $win 'Dockito'), 0x10, $z, $z); Start-Sleep 3; Get-Process dockito -ea 0 | Stop-Process -Force; Start-Sleep 2 }
 $menuSale = { [T]::Move(960, 1079); Start-Sleep -m 500; $r = & $rect 'Dockito'; [T]::Move($r.Rr - 122, 1035); Start-Sleep -m 300; [X.M]::Right(); Start-Sleep -m 900; [T]::Save('i-menu'); & $k '{UP}{ENTER}' 300 }
 $nuevo = (Resolve-Path ./target/release/dockito.exe).Path; Copy-Item "$env:TEMP\ref.txt" "$env:TEMP\ref0.txt"
 # la ciudad del clima, con la version publicada y con la nueva
 Invoke-WebRequest https://github.com/jcv47/dockito/releases/download/v0.15.0/dockito.exe -OutFile "$env:TEMP\dockito.exe" -UseBasicParsing
 $lugar = { "$(Get-Content "$cfg\config.ini" -Encoding utf8 | Select-String '^clima_lugar')" }
 $ciudad = { param($exe, $t)
-  & $fuera; & $cf 'widgets = clima'; & $abre $exe; $x = 0
-  foreach ($q in 840..1100 | ? { $_ % 40 -eq 0 }) { [T]::Move($q, 1035); Start-Sleep -m 200; [T]::Click(); Start-Sleep -m 900; if (& $hay 'DockitoAjustes') { $x = $q; break }; & $k '{ESC}' 200 }
+  & $fuera; & $cf 'widgets = clima'; & $abre $exe; $x = 0; $r = & $rect 'Dockito'; $y = [int](($r.T + $r.B) / 2) + 10; if ($y -lt 1000) { $y = 1035 }
+  foreach ($q in 940..1060 | ? { $_ % 20 -eq 0 }) { [T]::Move($q, $y); Start-Sleep -m 200; [T]::Click(); Start-Sleep -m 900; if (& $hay 'DockitoAjustes') { $x = $q; break }; & $k '{ESC}' 200 }
   & $log "$t : ajustes en x=$x, al frente $([X.K]::Fg())"; & $k 'bogota' 400; & $shot "c-$t-1"; & $k '{ENTER}' 4000; & $shot "c-$t-2"; & $log "$t : $(& $lugar)"
-  & $cierra; [T]::Move($x, 1035); Start-Sleep -m 200; [T]::Click(); Start-Sleep 2; $r = & $rect 'DockitoPanel'; [T]::Save("c-$t-3")
+  & $cierra; [T]::Move($x, $y); Start-Sleep -m 200; [T]::Click(); Start-Sleep 2; $r = & $rect 'DockitoPanel'; [T]::Save("c-$t-3")
   [T]::Move($r.Rr - 58, $r.T + 57); Start-Sleep -m 300; [T]::Click(); Start-Sleep 2; & $log "$t : engranaje, al frente $([X.K]::Fg())"; & $at 400 444 500; [T]::Save("c-$t-4"); & $k 'quito' 400; [T]::Save("c-$t-5"); & $k '{ENTER}' 4000; & $log "$t : $(& $lugar)"
   & $k 'xqzwv{ENTER}' 4000; [T]::Save("c-$t-6"); & $k '{ESC}' 200; [Windows.Forms.Clipboard]::SetText('Cartagena'); & $k '^v' 400; & $k '{ENTER}' 4000; [T]::Save("c-$t-7"); & $log "$t : $(& $lugar)"; & $cierra }
 & $ciudad "$env:TEMP\dockito.exe" 'v0.15'
 & $ciudad $nuevo 'nuevo'
+# dos procesos de fondo que se reviven el uno al otro
+Add-Type -OutputAssembly "$env:TEMP\aaa.exe" -OutputType WindowsApplication -TypeDefinition 'using System; using System.Diagnostics; class V { static void Main(string[] a) { Process o = a.Length > 0 ? Process.GetProcessById(int.Parse(a[0])) : null; string yo = Process.GetCurrentProcess().MainModule.FileName; while (true) { if (o == null || o.HasExited) o = Process.Start(yo, Process.GetCurrentProcess().Id.ToString()); System.Threading.Thread.Sleep(30); } } }'
+$fondo = { param($exe, $t) & $fuera; & $cf ''; & $abre $exe; Start-Process "$env:TEMP\aaa.exe"; Start-Sleep 1; Start-Process $exe '--inicio'; Start-Sleep 3; & $tab 10; Start-Sleep 2
+  & $log "$t : vigias $(@(Get-Process aaa -ea 0).Count)"; & $at 680 92 900; & $k '{ENTER}' 500; [T]::Save("b-$t-1"); Start-Sleep 5; [T]::Save("b-$t-2"); & $log "$t : tras el primer cerrar $(@(Get-Process aaa -ea 0).Count)"; & $cierra; 1..3 | % { Get-Process aaa -ea 0 | Stop-Process -Force -ea 0 } }
+& $fondo "$env:TEMP\dockito.exe" 'v0.15'
+& $fondo $nuevo 'nuevo'
 & $fuera; & $cf ''; & $abre $nuevo
 & $toca; & $ref
 # cerrar por el menu
