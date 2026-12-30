@@ -156,7 +156,7 @@ $calc = "$env:WINDIR\System32\win32calc.exe"; $paint = "$env:WINDIR\System32\msp
 $apps = @("$env:WINDIR\explorer.exe","$env:WINDIR\System32\notepad.exe",$calc,$paint,$wp,"$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:ProgramFiles\Mozilla Firefox\firefox.exe") | ? { Test-Path $_ }
 & $log "apps $($apps -join ' | ')"
 $base = ($apps | % { "app = $_" }) -join "`n"
-$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.35.0`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.36.0`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
 & $sim 3; & $conf
 
 # ---------- grabar ----------
@@ -207,7 +207,8 @@ function MiraDock { Cam 960 640 1560 }
 function Sec([int]$i) { $r = & $rect 'DockitoAjustes'; Go ($r.L + 100) ($r.T + 123 + 30 * $i); Cl 900 }
 function MiPC { En 55 42 900 }
 function Tira([int]$x1, [int]$x2, [int]$y) { $r = & $rect 'DockitoAjustes'; Go ($r.L + $x1) ($r.T + $y); Drag ($r.L + $x2) ($r.T + $y) 900 }
-function Isla([int]$i) { Cam 960 0 760; Go 960 12; W8 900; Go (822 + 46 * $i) 212; Cl 900 }
+function Isla([int]$i) { Cam 960 0 760; Go 960 12; W8 900; Go (799 + 46 * $(if ($i) { $i + 1 } else { 0 })) 212; Cl 900 }
+function Mezcla { Cam 960 0 760; Go 960 12; W8 900; Go 845 212; Cl 900 }
 function Bv([int]$x, [int]$y, [int]$ms = 700) { $r = & $rect 'DockitoVideo'; $an = [math]::Min(620, $r.Rr - $r.L - 32); if ($x -lt 0) { $x = $an + $x }; Go (($r.L + $r.Rr) / 2 - $an / 2 + $x) ($r.B - 100 + $y); if ($ms) { Cl $ms } }
 function Pon($f, [int]$ms = 2500) { Start-Process ./target/release/dockito.exe "--video `"$f`""; W8 $ms }
 function Aj([int]$i) { $r = & $rect 'DockitoAjustes'; Go ($r.L + 100) ($r.T + 94 + [int](32.6 * $i)); Cl 700 }
@@ -261,6 +262,23 @@ if ([int]$env:PARTE -eq 2) {
   PonAj 0; & $aj 681 38; W8 600; & $aj 284 313; W8 2200; & $aj 564 522; & $log "nombre: $((Get-Clipboard).Substring(0,40))"; & $aj 415 313; W8 2500; [T]::Save('l-min')
 }
 & $log "ram $((Get-Process dockito | % { [math]::Round($_.PrivateMemorySize64/1MB,1) }) -join ' ')"
+
+# ---------- volumen por app ----------
+if ([int]$env:PARTE -eq 0) {
+  & $sim 2; Set-Content $cfg\voces.txt 7; Remove-Item $cfg\depura.txt -ea 0; & $conf; W8 1000
+  Mezcla; W8 1500; [T]::Save('m-1'); Go 960 72; W8 300; [T]::Save('m-2')
+  Go 1000 72; Drag 1060 72 700; W8 900; [T]::Save('m-3')
+  Go 1000 106; foreach ($n in 1..5) { [G]::Wheel(1); W8 90 }; W8 700; [T]::Save('m-4')
+  Go 850 140; [T]::Click(); W8 900; [T]::Save('m-5')
+  foreach ($n in 1..3) { [G]::Wheel(-1); W8 150 }; W8 500; [T]::Save('m-6')
+  Go 1000 31; [T]::Click(); W8 700; [T]::Save('m-7'); [T]::Move(200, 600); W8 1500
+  Get-Content $cfg\depura.txt -Encoding utf8 -ea 0 | Select -Last 25 | % { & $log "mez: $_" }
+}
+if ([int]$env:PARTE -eq 1) {
+  Set-Content $cfg\voces.txt 0; & $conf; W8 1000; Mezcla; W8 1500; [T]::Save('m-8'); Set-Content $cfg\voces.txt 2; W8 2500; [T]::Save('m-9'); [T]::Move(200, 600); W8 1200
+  Remove-Item $cfg\voces.txt; Mezcla; W8 1500; [T]::Save('m-10'); & $log "audio real: vivo $((Get-Process dockito).Id)"; [T]::Move(200, 600); W8 1200
+  foreach ($i in 0..6) { Isla $i; [T]::Save("m-t$i"); [T]::Move(200, 600); W8 900 }
+}
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
 [IO.File]::WriteAllText("$pwd\out\pasos.txt", [G]::L.ToString()); & $log "clips $($script:hechos)"
