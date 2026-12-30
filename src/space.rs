@@ -380,11 +380,29 @@ fn plain_ext(name: &str) -> String {
     format!("{}.{ext}", stem.trim())
 }
 
-fn programs() -> Vec<Program> {
-    const LIST: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall";
+/// Donde Windows apunta las apps instaladas.
+const LISTS: [(HKEY, &str); 3] = [
+    (HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall"),
+    (HKEY_LOCAL_MACHINE, r"Software\Microsoft\Windows\CurrentVersion\Uninstall"),
+    (HKEY_LOCAL_MACHINE, r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
+];
+
+/// Cuántas hay apuntadas, sin leerlas: para saber si algo cambió.
+pub fn installed() -> u32 {
+    LISTS.iter().map(|(root, path)| unsafe {
+        let (mut key, mut n, path) = (HKEY::default(), 0, wide(path));
+        if RegOpenKeyExW(*root, PCWSTR(path.as_ptr()), None, KEY_READ, &mut key).is_ok() {
+            let _ = RegQueryInfoKeyW(key, None, None, None, Some(&mut n), None, None, None, None, None, None, None);
+            let _ = RegCloseKey(key);
+        }
+        n
+    }).sum()
+}
+
+pub fn programs() -> Vec<Program> {
     let mut all: Vec<Program> = vec![];
-    for (root, path) in [(HKEY_CURRENT_USER, LIST.to_string()), (HKEY_LOCAL_MACHINE, LIST.into()), (HKEY_LOCAL_MACHINE, LIST.replacen("Software", r"Software\WOW6432Node", 1))] {
-        for key in keys(root, &path) {
+    for (root, path) in LISTS {
+        for key in keys(root, path) {
             let key = wide(&format!(r"{path}\{key}"));
             let key = PCWSTR(key.as_ptr());
             let (name, remove) = (text(root, key, w!("DisplayName")), text(root, key, w!("UninstallString")));

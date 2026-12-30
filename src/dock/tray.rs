@@ -4,7 +4,7 @@
 //! Lo copiado vive solo en memoria, y lo que un gestor de contraseñas marca como privado no entra.
 
 use super::{settings::*, spot::{ends, field, read, Typed}, *};
-use crate::{agenda, beam::{self, Beam}};
+use crate::{agenda, beam::{self, Beam}, jobs::{Job, Kind, Watch}};
 use std::{path::Path, sync::Mutex};
 use windows::ApplicationModel::DataTransfer::{Clipboard, ClipboardHistoryItemsResultStatus};
 use windows::Win32::{
@@ -18,6 +18,11 @@ pub const SHELF: usize = 2;
 pub const NOTES: usize = 3;
 pub const TIMER: usize = 4;
 pub const TODO: usize = 5;
+/// Solo está mientras haya algo en curso.
+pub const LIVE: usize = 6;
+/// Alto de cada actividad, y cuántas caben.
+const DEED: f32 = 54.0;
+const DEEDS: usize = 4;
 /// Alto del notch en estas pestañas, y el de la fila de pestañas que llevan todas.
 pub const TALL: f32 = 282.0;
 pub const TABS: f32 = 40.0;
@@ -68,6 +73,8 @@ pub struct Tray {
     pub press: Option<(f32, f32)>,
     /// Dockito Drop, mientras se ve el código.
     drop: Option<Drop>,
+    watch: Option<Watch>,
+    pub jobs: Vec<Job>,
 }
 
 struct Drop {
@@ -234,11 +241,11 @@ impl Tray {
     }
 
     fn len(&self) -> usize {
-        match self.page { CLIPS => self.clips.len(), SHELF => self.files.len(), NOTES => self.notes.len(), TODO => self.todo.len(), _ => 0 }
+        match self.page { CLIPS => self.clips.len(), SHELF => self.files.len(), NOTES => self.notes.len(), TODO => self.todo.len(), LIVE => self.jobs.len(), _ => 0 }
     }
 
     pub fn scroll(&mut self, up: bool) {
-        let (step, seen) = if self.page == SHELF { (5, 10) } else { (1, ROWS) };
+        let (step, seen) = match self.page { SHELF => (5, 10), LIVE => (1, DEEDS), _ => (1, ROWS) };
         self.first = if up { self.first.saturating_sub(step) } else if self.first + seen < self.len() { self.first + step } else { self.first };
     }
 
@@ -366,9 +373,25 @@ impl App {
         self.tray.files.iter_mut().filter(|f| f.1.is_none()).for_each(|f| f.1 = shell::icon(&f.0, n, true).map(Rc::new));
     }
 
+    /// Lo que se está copiando, bajando o instalando. En los juegos y sin barra no se mira.
+    fn jobs_tick(&mut self) {
+        let want = self.cfg.jobs && self.top.is_some() && !self.fullscreen;
+        if want != self.tray.watch.is_some() {
+            self.tray.watch = want.then(Watch::new);
+        }
+        let now = self.tray.watch.as_ref().map(Watch::list).unwrap_or_default();
+        // Con varias se turnan: hay que volver a dibujar aunque nada cambie.
+        if now != self.tray.jobs || !now.is_empty() {
+            self.tray.jobs = now;
+            self.tray.first = if self.tray.page == LIVE { self.tray.first.min(self.tray.jobs.len().saturating_sub(DEEDS)) } else { self.tray.first };
+            self.touch_top();
+        }
+    }
+
     /// Una vez por segundo: lo que ya toca.
     pub fn tray_tick(&mut self) {
         self.drop_tick();
+        self.jobs_tick();
         let now = shell::minute();
         if self.tray.todo.iter().any(|t| t.0 <= now) {
             let (due, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.tray.todo).into_iter().partition(|t| t.0 <= now);
@@ -410,6 +433,14 @@ impl App {
             Do::BeamOff => t.drop = None,
             Do::Firewall => shell::open("control.exe", "/name Microsoft.WindowsFirewall /page pageConfigureApps"),
             Do::Sync => history(self.hwnd, Ask::Join),
+            Do::Hit(i) if t.page == LIVE => {
+                let Some(j) = t.jobs.get(i).cloned() else { return };
+                if j.window != 0 && !j.done {
+                    shell::focus(HWND(j.window as _));
+                } else if !j.path.is_empty() {
+                    self.reveal(&j.path);
+                }
+            }
             Do::Hit(i) => match t.page {
                 SHELF => t.files.get(i).into_iter().for_each(|f| shell::open(&f.0, "")),
                 NOTES | CLIPS => {
@@ -496,9 +527,10 @@ impl App {
 
 impl Ui<'_> {
     /// La fila de pestañas.
-    pub fn tray_tabs(&mut self, mid: f32, cy: f32, page: usize, ready: bool) {
-        for (i, glyph) in ["\u{e8d6}", "\u{e77f}", "\u{e7b8}", "\u{e70b}", "\u{e916}", "\u{ea8f}"].into_iter().enumerate() {
-            let x = mid + (i as f32 - 2.5) * 46.0;
+    pub fn tray_tabs(&mut self, mid: f32, cy: f32, t: &Tray, ready: bool) {
+        let (page, n) = (t.page, if t.jobs.is_empty() && t.page != LIVE { 6 } else { 7 });
+        for (i, glyph) in ["\u{e8d6}", "\u{e77f}", "\u{e7b8}", "\u{e70b}", "\u{e916}", "\u{ea8f}", "\u{e9f5}"].into_iter().enumerate().take(n) {
+            let x = mid + (i as f32 - (n - 1) as f32 / 2.0) * 46.0;
             let hot = ready && self.zone(x - 23.0, cy - 15.0, 46.0, 30.0, Do::Page(i));
             if hot || i == page {
                 self.fill(x - 18.0, cy - 13.0, 36.0, 26.0, 13.0, 0xffffff, if i == page { 0.2 } else { 0.1 });
@@ -517,6 +549,9 @@ impl Ui<'_> {
         let said = t.said.as_ref().filter(|s| s.1.elapsed() < Duration::from_secs(4)).map(|s| &*s.0);
         if t.page == TIMER {
             return self.tray_clock(left, right, t, ready);
+        }
+        if t.page == LIVE {
+            return self.deeds(left, right, t, ready);
         }
         if let (SHELF, Some(d)) = (t.page, &t.drop) {
             return self.drop_card(left, right, d, said, ready);
@@ -624,6 +659,38 @@ impl Ui<'_> {
         }
     }
 
+    /// Lo que está en curso.
+    fn deeds(&mut self, left: f32, right: f32, t: &Tray, ready: bool) {
+        self.text(tr("En curso", "In progress"), left, 31.0, 0.0, 15.0, 600, WHITE);
+        if t.jobs.is_empty() {
+            return self.text(tr("Nada por ahora", "Nothing right now"), (left + right) / 2.0, 78.0, 0.5, 13.0, 400, GRAY);
+        }
+        for (k, j) in t.jobs.iter().enumerate().skip(t.first).take(DEEDS) {
+            let y = 50.0 + (k - t.first) as f32 * DEED;
+            let (glyph, rgb) = face(j);
+            let goes = j.window != 0 && !j.done || !j.path.is_empty();
+            if ready && self.zone(left - 8.0, y, right - left + 16.0, DEED - 2.0, if goes { Do::Hit(k) } else { Do::Nothing }) && goes {
+                self.fill(left - 8.0, y, right - left + 16.0, DEED - 2.0, 12.0, 0xffffff, 0.12);
+            }
+            self.fill(left, y + 9.0, 34.0, 34.0, 17.0, rgb, 1.0);
+            self.text(glyph, left + 17.0, y + 26.0, 0.5, 15.0, 400, WHITE);
+            let (x, mut w) = (left + 46.0, right - left - 46.0);
+            if let (Some(p), false) = (j.part, j.done) {
+                self.text(&share(p), right, y + 17.0, 1.0, 13.0, 600, WHITE);
+                w -= 48.0;
+            }
+            self.fit(&j.name, x, y + 17.0, 0.0, 13.5, 600, WHITE, w);
+            match j.part.filter(|_| !j.done) {
+                Some(p) => {
+                    let w = right - x;
+                    self.fill(x, y + 33.0, w, 5.0, 2.5, 0xffffff, 0.22);
+                    self.fill(x, y + 33.0, (w * p).max(5.0), 5.0, 2.5, rgb, 1.0);
+                }
+                None => self.fit(if j.note.is_empty() { tr("Listo", "Done") } else { &j.note }, x, y + 35.0, 0.0, 12.0, 400, GRAY, w),
+            }
+        }
+    }
+
     /// El código QR y cómo va.
     fn drop_card(&mut self, left: f32, right: f32, d: &Drop, said: Option<&str>, ready: bool) {
         const BOX: f32 = 184.0;
@@ -697,9 +764,55 @@ impl Ui<'_> {
     }
 }
 
-/// Lo que se ve recogido mientras corre el temporizador.
-pub fn running(t: &Tray) -> Option<String> {
-    t.clock.as_ref().map(Clock::text)
+/// Dibujo y color de una actividad.
+fn face(j: &Job) -> (&'static str, u32) {
+    match j.kind {
+        _ if j.done => ("\u{e73e}", 0x30d158),
+        Kind::Copy => ("\u{e8c8}", 0x0a84ff),
+        Kind::Download => ("\u{e896}", 0x0a84ff),
+        Kind::Install => ("\u{e74c}", 0xbf5af2),
+    }
+}
+
+fn share(p: f32) -> String {
+    say!("{:.0} %", "{:.0}%", p * 100.0)
+}
+
+/// Alto del notch en esa pestaña.
+pub fn deep(t: &Tray) -> f32 {
+    if t.page == LIVE { TABS + 58.0 + t.jobs.len().clamp(1, DEEDS) as f32 * DEED } else { TALL }
+}
+
+/// Lo que se ve recogido: el temporizador y lo que esté en curso, por turnos.
+pub struct Peek {
+    pub glyph: &'static str,
+    pub rgb: u32,
+    pub text: String,
+    /// Lo corto que va a la derecha.
+    pub side: String,
+    pub part: Option<f32>,
+    pub job: bool,
+}
+
+/// `song`: hay una canción, que también tiene su turno.
+pub fn peek(t: &Tray, song: bool, secs: f64) -> Option<Peek> {
+    // Lo que acaba de terminar no espera turno.
+    if t.jobs.iter().all(|j| !j.done) {
+        let turns = t.jobs.len() + (t.clock.is_some() || song && !t.jobs.is_empty()) as usize;
+        let i = (secs / 4.0) as usize % turns.max(1);
+        if i == t.jobs.len() {
+            return t.clock.as_ref().map(|c| Peek { glyph: "\u{e916}", rgb: 0xff9f0a, text: c.text(), side: String::new(), part: None, job: false });
+        }
+        return t.jobs.get(i).map(shown);
+    }
+    t.jobs.iter().find(|j| j.done).map(shown)
+}
+
+fn shown(j: &Job) -> Peek {
+    let (glyph, rgb) = face(j);
+    // De una descarga, cuánto lleva.
+    let side = if j.done { String::new() } else { j.part.map_or(j.note.split(" · ").next().filter(|_| j.kind == Kind::Download).unwrap_or_default().into(), share) };
+    Peek { glyph, rgb, text: j.name.clone(), side, part: j.part, job: true }
 }
 
 #[cfg(test)]
@@ -710,8 +823,18 @@ mod tests {
     fn clock_and_lists() {
         let c = Clock { total: Duration::from_secs(300), left: Duration::from_millis(299_200), end: None };
         assert_eq!(c.text(), "5:00");
-        assert_eq!(Clock { total: c.total, left: Duration::from_secs(3725), end: None }.text(), "1:02:05");
+        assert_eq!(Clock { total: Duration::from_secs(300), left: Duration::from_secs(3725), end: None }.text(), "1:02:05");
         assert_eq!(flat("  uno\n dos\t\ttres ", 8), "uno dos ");
+        let job = |name: &str, done| Job { kind: Kind::Copy, name: name.into(), note: String::new(), part: Some(0.4), done, window: 1, path: String::new() };
+        let mut t = Tray { jobs: vec![job("a", false), job("b", false)], ..Default::default() };
+        let turns = |t: &Tray, song| [0.0, 4.0, 8.0].map(|s| peek(t, song, s).map(|p| p.text).unwrap_or_default());
+        assert_eq!(turns(&t, false), ["a", "b", "a"]);
+        assert_eq!(turns(&t, true), ["a", "b", ""], "la canción también tiene turno");
+        t.jobs.push(job("c", true));
+        assert_eq!(turns(&t, true), ["c", "c", "c"]);
+        t.jobs.clear();
+        t.clock = Some(c);
+        assert_eq!(turns(&t, true), ["5:00", "5:00", "5:00"]);
         let mut t = Tray { page: CLIPS, clips: vec!["x".into(); 7], ..Default::default() };
         (0..9).for_each(|_| t.scroll(false));
         assert_eq!(t.first, 2);
