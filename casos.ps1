@@ -136,7 +136,7 @@ $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
 $video = { param($f) $q = Start-Process ./target/release/dockito.exe "--video `"$((Resolve-Path $f).Path)`"" -PassThru; Start-Sleep 3; $q }
 $dv = { param($n) $v = & $win 'DockitoVideo'; $t = New-Object T+R; [void][T]::GetWindowRect($v, [ref]$t); $q.Refresh(); & $log "$n | ventana $($v -ne $z) $($t.L),$($t.T),$($t.Rr),$($t.B) | vivo $(-not $q.HasExited) RAM $([int]($q.PrivateMemorySize64/1MB)) MB cpu $([int]$q.TotalProcessorTime.TotalMilliseconds) | $([X.K]::Fg())" }
-$dir = "$env:TEMP\peli"; New-Item $dir -ItemType Directory -Force | Out-Null; Copy-Item muestras/fractal.mp4 "$dir\Mi video.mp4"; Copy-Item muestras/vertical.mp4 "$dir\parado.mp4"
+$dir = "$env:TEMP\peli"; New-Item $dir -ItemType Directory -Force | Out-Null; Copy-Item muestras/sonido.mp4 "$dir\Mi video.mp4"; Copy-Item muestras/fractal.mp4 "$dir\mudo.mp4"; Copy-Item muestras/vertical.mp4 "$dir\parado.mp4"
 $sh = New-Object -ComObject Shell.Application
 $dat = { param($f) $i = $sh.NameSpace($dir).ParseName($f); if ($i) { "$f $([math]::Round($i.ExtendedProperty('System.Media.Duration')/1e7,2)) s $($i.ExtendedProperty('System.Video.FrameWidth'))x$($i.ExtendedProperty('System.Video.FrameHeight')) o$($i.ExtendedProperty('System.Video.Orientation')) $([int]($i.Size/1KB)) KB" } else { "$f no esta" } }
 $todo = { param($n) & $log "$n | $((Get-ChildItem $dir | % { & $dat $_.Name }) -join ' ; ') | error $(Get-Content "$cfg\error-video.txt" -ea 0)" }
@@ -147,11 +147,16 @@ $q = & $video "$dir\Mi video.mp4"; [T]::Move(960, 540); Start-Sleep -m 400; & $d
 & $b -34 28 900; [T]::Save('e-1'); [X.K]::Tap(40); Start-Sleep -m 300; [T]::Save('e-1b'); [X.K]::Tap(13); Start-Sleep 1; [T]::Save('e-2')
 & $arr 72 191; [T]::Save('e-3'); & $arr 548 310; [T]::Save('e-4')
 & $b 81 27; & $b 125 27; [T]::Save('e-5')
-& $b -60 27 700; [T]::Save('e-6'); foreach ($i in 1..60) { Start-Sleep 1; if ((Get-ChildItem $dir).Count -gt 2 -and -not (Get-Process -Id $q.Id).HasExited) { $f = Get-ChildItem $dir | ? Name -match 'editado'; $n = $f.Length; Start-Sleep 2; if ((Get-Item $f.FullName).Length -eq $n -and $n -gt 0) { break } } }; Start-Sleep 3; [T]::Move(961, 541); Start-Sleep -m 400; [T]::Save('e-7'); & $todo "guardado en ~$i s"; & $dv 'tras guardar'
+& $b -60 27 700; [T]::Save('e-6'); foreach ($i in 1..60) { Start-Sleep 1; if ((Get-ChildItem $dir).Count -gt 3 -and -not (Get-Process -Id $q.Id).HasExited) { $f = Get-ChildItem $dir | ? Name -match 'editado'; $n = $f.Length; Start-Sleep 2; if ((Get-Item $f.FullName).Length -eq $n -and $n -gt 0) { break } } }; Start-Sleep 3; [T]::Move(961, 541); Start-Sleep -m 400; [T]::Save('e-7'); & $todo "guardado en ~$i s"; & $dv 'tras guardar'
 # un cuadro
-& $b -34 28 900; [X.K]::Tap(40); [X.K]::Tap(40); Start-Sleep -m 200; [X.K]::Tap(13); Start-Sleep 4; [T]::Save('e-8'); & $todo 'cuadro'
+& $b -34 28 900; [X.K]::Tap(40); [X.K]::Tap(40); Start-Sleep -m 200; [X.K]::Tap(13); Start-Sleep 5; [T]::Save('e-8'); & $todo 'cuadro'
 # cancelar a la mitad y cerrar a la mitad
 & $b -34 28 900; [X.K]::Tap(40); [X.K]::Tap(13); Start-Sleep -m 800; & $b 125 27; & $b -60 27 250; & $b -63 27 1500; [T]::Save('e-9'); & $todo 'cancelado'
 & $b -60 27 250; [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 4; $q.Refresh(); & $log "cerro $($q.HasExited)"; & $todo 'cerrado a la mitad'
+
+# uno sin sonido, callado
+$q = & $video "$dir\mudo.mp4"; [T]::Move(960, 540); Start-Sleep -m 400; & $b -34 28 900; [X.K]::Tap(40); Start-Sleep -m 200; [X.K]::Tap(13); Start-Sleep -m 600; & $b 81 27; & $b -60 27 15000; [T]::Save('e-11'); & $todo 'mudo'
+[void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 2
+$q = & $video "$dir\parado.mp4"; [T]::Move(960, 540); Start-Sleep -m 400; & $b -34 28 900; [X.K]::Tap(40); [X.K]::Tap(40); Start-Sleep -m 200; [X.K]::Tap(13); Start-Sleep 5; [T]::Save('e-12'); & $todo 'cuadro vertical'; [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 1
 $q = & $video "$dir\parado.mp4"; [T]::Move(960, 540); Start-Sleep -m 400; [T]::Save('e-10'); & $dv 'vertical'; [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 1
-Copy-Item "$dir\*editado*" out\editado.mp4 -ea 0; Copy-Item "$dir\*cuadro*" out\ -ea 0
+Copy-Item "$dir\Mi video (editado).mp4" out\editado.mp4 -ea 0; Copy-Item "$dir\*cuadro*" out\ -ea 0
