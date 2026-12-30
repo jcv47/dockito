@@ -625,9 +625,10 @@ impl Ui<'_> {
     }
 
     fn notices(&mut self) {
-        self.title(tr("Panel de notificaciones", "Notification Panel"));
+        self.title(tr("Notificaciones", "Notifications"));
         self.try_it(Do::Notices);
-        self.card(6);
+        self.card(7);
+        self.segments(tr("Avisos que llegan", "Incoming notifications"), "avisos", &[(tr("Arriba", "Top"), "arriba"), (tr("Abajo", "Bottom"), "abajo"), ("Windows", "windows")]);
         self.flag(tr("Panel de Dockito", "Dockito panel"), tr("Se abre con la hora. Apagado, se abre el de Windows.", "Opens from the clock. When off, the Windows one opens."), "panel");
         self.segments(tr("Columnas", "Columns"), "panel_columnas", &[(tr("Una", "One"), "1"), (tr("Dos", "Two"), "2")]);
         self.flag(tr("Música", "Music"), tr("Aparece cuando algo está sonando.", "Shows up when something is playing."), "panel_musica");

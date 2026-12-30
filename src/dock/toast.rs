@@ -78,6 +78,20 @@ fn away(h: HWND) {
     }
 }
 
+/// A donde Windows la había puesto; si no se alcanzó a ver, a su esquina de siempre.
+fn back(h: HWND, home: POINT) {
+    let (mut r, mut area) = (RECT::default(), RECT::default());
+    unsafe {
+        let _ = GetWindowRect(h, &mut r);
+        let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some((&raw mut area).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
+        if MonitorFromPoint(home, MONITOR_DEFAULTTONULL).is_invalid() {
+            put(h, area.right - (r.right - r.left), area.bottom - (r.bottom - r.top));
+        } else {
+            put(h, home.x, home.y);
+        }
+    }
+}
+
 fn cloaked(h: HWND) -> bool {
     let mut v = 0u32;
     let ok = unsafe { DwmGetWindowAttribute(h, DWMWA_CLOAKED, (&raw mut v).cast(), 4) };
@@ -87,32 +101,32 @@ fn cloaked(h: HWND) -> bool {
 struct Eyes {
     auto: IUIAutomation,
     all: IUIAutomationCondition,
-    toast: IUIAutomationCondition,
 }
 
 impl Eyes {
     fn open() -> Result<Self> {
         unsafe {
             let auto: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
-            let toast = auto.CreatePropertyCondition(UIA_AutomationIdPropertyId, &"NormalToastView".into())?;
-            Ok(Self { all: auto.CreateTrueCondition()?, toast, auto })
+            Ok(Self { all: auto.CreateTrueCondition()?, auto })
         }
     }
 
-    fn list(&self, from: &IUIAutomationElement, what: &IUIAutomationCondition) -> Result<Vec<IUIAutomationElement>> {
-        let found = unsafe { from.FindAll(TreeScope_Descendants, what) }?;
+    fn list(&self, from: &IUIAutomationElement) -> Result<Vec<IUIAutomationElement>> {
+        let found = unsafe { from.FindAll(TreeScope_Descendants, &self.all) }?;
         Ok((0..unsafe { found.Length() }?).filter_map(|i| unsafe { found.GetElement(i) }.ok()).collect())
     }
 
     fn toasts(&self, h: HWND) -> Result<Vec<IUIAutomationElement>> {
-        self.list(&unsafe { self.auto.ElementFromHandle(h) }?, &self.toast)
+        // Normal, Flexible o Priority: cambia con la versión de Windows y la clase de aviso.
+        let is = |e: &IUIAutomationElement| unsafe { e.CurrentAutomationId() }.is_ok_and(|id| id.to_string().ends_with("ToastView"));
+        Ok(self.list(&unsafe { self.auto.ElementFromHandle(h) }?)?.into_iter().filter(is).collect())
     }
 
     /// Lo que dice; nada si trae algo que la tarjeta no sabe mostrar: botones, dónde responder,
     /// una foto grande o un avance.
     fn read(&self, toast: &IUIAutomationElement, dpi: f32) -> Result<Option<Card>> {
         let mut card = Card { from: String::new(), title: String::new(), text: String::new(), icon: None };
-        for e in self.list(toast, &self.all)? {
+        for e in self.list(toast)? {
             let (kind, id) = unsafe { (e.CurrentControlType()?, e.CurrentAutomationId()?.to_string()) };
             let name = || unsafe { e.CurrentName() }.unwrap_or_default().to_string();
             match &*id {
@@ -131,7 +145,7 @@ impl Eyes {
                 _ => {}
             }
         }
-        Ok(Some(card))
+        Ok((!card.title.is_empty()).then_some(card))
     }
 
     fn press(&self, h: HWND, i: usize, open: bool) -> Result<()> {
@@ -143,13 +157,14 @@ impl Eyes {
     }
 }
 
-/// Acompaña al aviso de Windows mientras está a la vista. `home`: dónde salió.
-fn watch(h: HWND, home: POINT, dpi: f32, rx: &Receiver<(usize, bool)>, out: &Mutex<Vec<Card>>, tell: impl Fn()) {
+/// Acompaña al aviso de Windows mientras está a la vista. `home`: dónde salió. `known`: esa ventana
+/// ya mostró otros, así que se le puede esperar más.
+fn watch(h: HWND, home: POINT, known: bool, dpi: f32, rx: &Receiver<(usize, bool)>, out: &Mutex<Vec<Card>>, tell: impl Fn()) {
     let show = |cards: Vec<Card>| {
         *out.lock().unwrap_or_else(|e| e.into_inner()) = cards;
         tell();
     };
-    let (born, mut now, mut turn) = (Instant::now(), vec![], 0);
+    let (mut seen, mut now, mut turn) = (Instant::now(), vec![], 0);
     let eyes = Eyes::open();
     while !cloaked(h) {
         // Lo escrito cambia poco: con mirarlo dos veces por segundo basta.
@@ -159,6 +174,7 @@ fn watch(h: HWND, home: POINT, dpi: f32, rx: &Receiver<(usize, bool)>, out: &Mut
             match plain {
                 Some(mut cards) if !cards.is_empty() => {
                     away(h);
+                    seen = Instant::now();
                     if cards != now {
                         now = cards.clone();
                         show(cards.clone());
@@ -167,10 +183,11 @@ fn watch(h: HWND, home: POINT, dpi: f32, rx: &Receiver<(usize, bool)>, out: &Mut
                         if cards.iter().any(|c| c.icon.is_some()) { show(cards); }
                     }
                 }
-                Some(_) if born.elapsed() < Duration::from_millis(700) => {}
+                // Entre un aviso y el siguiente pasa un momento sin ninguno.
+                Some(_) if seen.elapsed() < Duration::from_millis(if known || !now.is_empty() { 2500 } else { 700 }) => {}
                 // No es un aviso, o trae más de lo que aquí cabe: se queda el de Windows.
                 _ => {
-                    put(h, home.x, home.y);
+                    back(h, home);
                     break;
                 }
             }
@@ -197,14 +214,15 @@ impl App {
         let mut r = RECT::default();
         let _ = unsafe { GetWindowRect(h, &mut r) };
         // Ya se sabe que es la de los avisos: ni alcanza a verse.
-        if self.toast_window == Some(h) {
+        let known = self.toast_window == Some(h);
+        if known {
             away(h);
         }
         let ((tx, rx), cards) = (channel(), Arc::new(Mutex::new(vec![])));
         let (list, dpi, window, me) = (cards.clone(), self.dpi, h.0 as isize, self.hwnd.0 as isize);
         std::thread::spawn(move || unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-            watch(HWND(window as *mut _), POINT { x: r.left, y: r.top }, dpi, &rx, &list, || {
+            watch(HWND(window as *mut _), POINT { x: r.left, y: r.top }, known, dpi, &rx, &list, || {
                 let _ = PostMessageW(Some(HWND(me as *mut _)), WM_TOAST, WPARAM(0), LPARAM(0));
             });
             CoUninitialize();

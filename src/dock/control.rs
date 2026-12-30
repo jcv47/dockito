@@ -295,12 +295,11 @@ impl Ui<'_> {
         self.flag(tr("Windows con tu color de acento", "Windows in your accent color"), tr("Botones, selección y menús, con el color de Dockito.", "Buttons, selection and menus, in Dockito's color."), "acento_windows");
         self.flag(tr("También en los bordes de las ventanas", "On window borders too"), tr("Necesita la opción de arriba.", "Needs the option above."), "bordes_windows");
         self.y += 10.0;
-        self.card(5);
+        self.card(4);
         self.segments(tr("Sonidos", "Sounds"), "sonidos", &[("Windows", "windows"), (tr("Suaves", "Soft"), "suave"), (tr("Ninguno", "None"), "nada")]);
         self.flag(tr("Tu fondo en la pantalla de bloqueo", "Your wallpaper on the lock screen"), tr("Cambia cuando cambies el fondo.", "Changes when you change the wallpaper."), "bloqueo");
         self.flag(tr("Oscuro de noche", "Dark at night"), tr("De 7 p. m. a 7 a. m., en Windows y en tus apps.", "From 7 pm to 7 am, in Windows and your apps."), "noche");
         self.flag(tr("Volumen de cristal", "Glass volume"), tr("Con las teclas de volumen, en vez del cuadro de Windows.", "With the volume keys, instead of the Windows box."), "volumen");
-        self.segments(tr("Avisos que llegan", "Incoming notifications"), "avisos", &[(tr("Arriba", "Top"), "arriba"), (tr("Abajo", "Bottom"), "abajo"), ("Windows", "windows")]);
         self.text(tr("Al apagar algo, Windows vuelve a como estaba.", "Turn something off and Windows goes back to how it was."), SIDE + 24.0, H - 18.0, 0.0, 11.5, 400, self.dim());
         let (all, on) = (crate::theme::everywhere(), c.win_icons != "windows");
         if all != on {

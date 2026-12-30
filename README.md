@@ -12,8 +12,12 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   cambia el volumen. Al abrir un juego la barra se quita sola y vuelve al cerrarlo.
 - **Menú Inicio** propio, de cristal: se abre con la tecla Windows o desde el dock. Apps
   fijadas o todas, archivos recientes, búsqueda al escribir y apagado. Tres diseños.
+  Su botón cambia de logo, color, tono, brillo, opacidad y tamaño.
 - **Sonido**: el altavoz de la barra superior trae el volumen y las salidas de audio, para pasar
-  de los altavoces a los audífonos con un clic.
+  de los altavoces a los audífonos con un clic. En Ajustes > Mi PC > Sonido, más graves y volumen
+  parejo con las mejoras del propio Windows, si el controlador de la salida las usa.
+- **Avisos de cristal**: los que llegan salen en una tarjeta de Dockito, arriba o abajo. Los que traen
+  botones o dónde responder se quedan como los de Windows. Respetan No molestar.
 - **Configuración**: con Win + I, la de Windows en la ventana de Dockito: Wi-Fi, Bluetooth,
   sonido, brillo, fondo, modo oscuro, mouse… Escribe para buscar. Lo que Windows no deja
   cambiar desde fuera abre su página. Se apaga en Ajustes > Elementos.
@@ -27,7 +31,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   sistema, calendario y tus apps, en cristal o del color del fondo o de la canción. Se arrastran a
   cualquier parte y quedan siempre debajo de las ventanas.
 - **Reloj con profundidad**: grande y detrás de lo que hay en la foto, como en el iPhone. El recorte se
-  hace en el PC, sin internet, y se corrige con un clic en Ajustes > Widgets > En el escritorio.
+  hace en el PC, sin internet, y se corrige con un clic en Ajustes > Widgets > En el escritorio. Los
+  números son de cristal: rellenos, de plantilla, en rieles o altos.
 - **Calendario**: el mes, la agenda del día y tus eventos, que se escriben como se dicen:
   `10:30 Dentista`, `Gym a las 7 pm cada semana`. Los de Google, Outlook e iCloud se leen con
   su enlace iCal, sin dar la cuenta. Avisa antes de cada evento.
