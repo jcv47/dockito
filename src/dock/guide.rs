@@ -64,7 +64,7 @@ const TOPICS: [Topic; 11] = [
             (["Cambiar el diseño del menú", "Change the menu layout"], ["Panel, tarjetas o apps; columnas, filas e iconos.", "Panel, cards or apps; columns, rows and icons."], Do::Tab(START)),
             (["Cambiar el botón de Inicio", "Change the Start button"], ["Logo, color, efectos y tamaño, en la pestaña Botón.", "Logo, color, effects and size, in the Button tab."], Do::Tab(START)),
             (["Avisos que llegan", "Incoming notifications"], ["En una tarjeta de cristal: tócala para abrirlo, o responde ahí mismo.", "On a glass card: click to open it, or reply right there."], Do::Tab(PANEL)),
-            (["Panel de notificaciones", "Notification panel"], ["Haz clic en la hora. Trae música, botones y calendario.", "Click the clock. It has music, buttons and a calendar."], Do::Notices),
+            (["Panel de notificaciones", "Notification panel"], ["Haz clic en la hora o pulsa Windows + N. Trae música, botones y calendario.", "Click the clock or press Windows + N. It has music, buttons and a calendar."], Do::Notices),
             (["Elegir qué lleva el panel", "Choose what the panel has"], ["Quita partes o cambia sus botones.", "Remove parts or change its buttons."], Do::Tab(PANEL)),
             (["Cambiar el cristal", "Change the glass"], ["Desenfoque, color, refracción y brillo.", "Blur, color, refraction and shine."], Do::Tab(GLASS)),
         ],
