@@ -324,6 +324,7 @@ const SAFE: &str = "Connection: close\r\nCache-Control: no-store\r\nX-Content-Ty
 
 /// Los archivos van de a uno, por trozos cifrados.
 // ponytail: lo que baja se junta en el navegador antes de guardarse; un video de varios GB puede no caber en un celular modesto.
+// Los textos van entre `: en inglés llevan apóstrofos.
 const PAGE: &str = r##"<!doctype html><html lang="$LANG"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dockito Drop</title><link rel="icon" href="data:,">
 <style>:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:32px 20px;font:16px/1.4 system-ui,sans-serif;color:#f5f5f7;background:#101014 radial-gradient(120% 60% at 50% 0,#33406e,transparent)}main{max-width:480px;margin:auto}h1{font-size:28px;margin:0 0 24px}h2{font-size:14px;font-weight:600;color:#b9bac6;margin:28px 4px 10px}section{border-radius:20px;overflow:hidden;background:#ffffff1f}a,li{display:flex;justify-content:space-between;gap:16px;padding:16px;color:inherit;text-decoration:none;border-top:1px solid #ffffff1a}a:first-child,li:first-child{border:0}a:active{background:#ffffff26}b{font-weight:500;overflow-wrap:anywhere}span{color:#b9bac6;white-space:nowrap}label{display:block;text-align:center;padding:17px;border-radius:18px;background:#0a84ff;font-weight:600}input{position:absolute;opacity:0;width:1px;height:1px}input:focus-visible+label{outline:3px solid #fff}ul{list-style:none;margin:12px 0 0;padding:0;border-radius:20px;overflow:hidden;background:#ffffff1f}p{margin:14px 4px;color:#b9bac6}</style>
 <main><h1>Dockito Drop</h1><div id="d" hidden><h2>$FROM</h2><section id="s"></section></div><h2>$TITLE</h2><input id="f" type="file" multiple><label for="f">$PICK</label><ul id="l"></ul><p id="p" role="status"></p><p>$SAFE</p></main>
@@ -336,15 +337,15 @@ const row=(to,tag,name,side)=>{const r=to.appendChild(document.createElement(tag
 const part=(n,all)=>Math.floor(n*100/(all||1))+' %';
 const take=(i,size,name,a,s)=>{let busy=false;a.href='#';a.onclick=async e=>{if(a.download)return;e.preventDefault();if(busy)return;busy=true;p.textContent='';
 try{const all=[];let n=0,got=0;do{const b=await get(`pc/${i}/${n++}`);if(!b.length&&got<size)throw 0;all.push(new Blob([b]));got+=b.length;s.textContent=part(got,size)}while(got<size);
-if(got!=size)throw 0;a.href=URL.createObjectURL(new Blob(all,{type:'application/octet-stream'}));a.download=name;s.textContent='✓';p.textContent='$KEPT';a.click()}catch{s.textContent='✕';p.textContent='$FAIL'}busy=false}};
+if(got!=size)throw 0;a.href=URL.createObjectURL(new Blob(all,{type:'application/octet-stream'}));a.download=name;s.textContent='✓';p.textContent=`$KEPT`;a.click()}catch{s.textContent='✕';p.textContent=`$FAIL`}busy=false}};
 f.onchange=async()=>{const all=[...f.files];f.value='';p.textContent='';let ok=all.length>0;
 for(const x of all){const[,s]=row(l,'li',x.name,'0 %');
 try{const id=[...crypto.getRandomValues(new Uint8Array(12))].map(b=>b.toString(16).padStart(2,'0')).join('');let n=0;await put(`cel/${id}/${n++}`,E.encode(x.size+'\n'+x.name));
 for(let at=0;at<x.size;at+=P){await put(`cel/${id}/${n++}`,new Uint8Array(await x.slice(at,at+P).arrayBuffer()));s.textContent=part(Math.min(at+P,x.size),x.size)}s.textContent='✓'}catch{s.textContent='✕';ok=false}}
-if(all.length)p.textContent=ok?'$DONE':'$FAIL'};
+if(all.length)p.textContent=ok?`$DONE`:`$FAIL`};
 (async()=>{try{K=Uint8Array.from(atob(location.hash.slice(1).replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));if(K.length!=32)throw 0;
 const t=D.decode(await get('lista'));if(t){$('d').hidden=false;t.split('\n').forEach((r,i)=>{const[n,w,...x]=r.split('\t'),name=x.join(' '),[a,s]=row($('s'),'a',name,w);take(i,+n,name,a,s)})}}
-catch{p.textContent='$SCAN';f.disabled=true}})()</script></html>"##;
+catch{p.textContent=`$SCAN`;f.disabled=true}})()</script></html>"##;
 
 fn answer(out: &mut TcpStream, code: &str, kind: &str, body: &[u8]) -> io::Result<()> {
     write!(out, "HTTP/1.1 {code}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n{SAFE}\r\n", body.len())?;
