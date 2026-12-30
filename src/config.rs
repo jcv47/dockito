@@ -150,6 +150,8 @@ pub struct Config {
     pub night: bool,
     /// La píldora de volumen en vez del cuadro de Windows.
     pub volume: bool,
+    /// Guardar lo copiado en el notch.
+    pub clips: bool,
     /// Dónde salen los avisos de cristal: arriba o abajo; o `windows`, los suyos.
     pub toasts: String,
     /// Los toques que corrigen el recorte de la foto, y de qué foto son.
@@ -266,6 +268,7 @@ impl Default for Config {
             lock_wall: false,
             night: false,
             volume: true,
+            clips: true,
             toasts: "arriba".into(),
             cut: Default::default(),
             pet_size: 2.0,
@@ -431,6 +434,7 @@ impl Config {
             "noche" => flag(&mut self.night, v),
             "avisos" if ["windows", "arriba", "abajo"].contains(&v) => self.toasts = v.into(),
             "volumen" => flag(&mut self.volume, v),
+            "portapapeles" => flag(&mut self.clips, v),
             "mascotas_tamano" => num(&mut self.pet_size, v, 1.5, 3.0),
             "widgets_compactos" => flag(&mut self.widgets_small, v),
             "clima_lugar" if v.is_empty() || crate::widget::spot(v).is_some() => self.weather_place = v.into(),
@@ -553,7 +557,7 @@ impl Config {
              # gato, perro, conejo, pato, dino, fantasma\nmascotas = {}\nmascotas_tamano = {}\n\
              # Sueltos en el escritorio, con su lugar: reloj 40 60, musica 40 190. Color: cristal | fondo | caratula\n\
              escritorio_widgets = {}\nescritorio_color = {}\nreloj_estilo = {}\nescritorio_tamano = {}\n\
-             punteros = {}\npunteros_tamano = {}\nacento_windows = {}\nbordes_windows = {}\niconos_windows = {}\nsonidos = {}\nbloqueo = {}\nnoche = {}\nvolumen = {}\navisos = {}\nrecorte = {} | {}\n\
+             punteros = {}\npunteros_tamano = {}\nacento_windows = {}\nbordes_windows = {}\niconos_windows = {}\nsonidos = {}\nbloqueo = {}\nnoche = {}\nvolumen = {}\nportapapeles = {}\navisos = {}\nrecorte = {} | {}\n\
              # Minutos antes de cada evento; 0 = sin aviso\naviso_eventos = {}\n\n\
              # Fondo de pantalla: la imagen original y sus efectos\n\
              fondo = {}\nfondo_desenfoque = {}\nfondo_luz = {}\nfondo_color = {}\nfondo_tinte = {}\n\
@@ -583,7 +587,7 @@ impl Config {
             self.accent, self.skin, self.skin_tint, b(self.plate),
             self.widgets.join(","), b(self.widgets_small), self.weather_place, self.weather_unit, self.pets.join(","), self.pet_size,
             self.boards.iter().map(|b| format!("{} {} {}", b.0, b.1, b.2)).collect::<Vec<_>>().join(", "), self.board_tint, self.clock_style, self.board_size,
-            self.cursors, self.cursor_size, b(self.win_accent), b(self.win_borders), self.win_icons, self.sounds, b(self.lock_wall), b(self.night), b(self.volume), self.toasts,
+            self.cursors, self.cursor_size, b(self.win_accent), b(self.win_borders), self.win_icons, self.sounds, b(self.lock_wall), b(self.night), b(self.volume), b(self.clips), self.toasts,
             self.cut.0.iter().map(|t| format!("{:.3} {:.3} {}", t.0, t.1, t.2 as u8)).collect::<Vec<_>>().join(", "), self.cut.1, self.remind,
             self.wall, self.wall_blur, self.wall_light, self.wall_color, self.wall_tint, self.wall_fit, self.wall_dir, self.wall_every,
             self.live, self.live_speed, self.live_force, self.live_fps, b(self.live_battery),

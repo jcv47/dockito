@@ -160,6 +160,12 @@ pub enum Do {
     Files,
     /// Cierra una app de fondo: ruta y nombre.
     Quit(String, String),
+    /// Del notch (ver `tray`): cambiar de pestaña, escribir, y el temporizador: ponerlo, pausarlo y quitarlo.
+    Page(usize),
+    Write,
+    Minutes(u32),
+    Go,
+    Quiet,
 }
 
 /// Una app de fondo ya lista para dibujarse.

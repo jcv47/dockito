@@ -25,6 +25,7 @@ mod start;
 mod stage;
 mod switch;
 mod top;
+mod tray;
 mod volume;
 
 use std::{cell::RefCell, collections::HashMap, fs, mem::size_of, path::PathBuf, rc::Rc, time::{Duration, Instant, SystemTime}};
@@ -62,6 +63,9 @@ enum Ev {
     Windows,
     Opened(HWND),
     Tick,
+    /// Alguien copió algo, o soltó archivos en el notch.
+    Copied,
+    Shelf(Vec<String>),
     Fullscreen(bool),
     Relayout,
     /// Windows cambió de claro a oscuro o de color.
@@ -224,6 +228,7 @@ struct App {
     pets: pets::Pets,
     desktop: desktop::Desktop,
     gadgets: gadget::Gadgets,
+    tray: tray::Tray,
     /// Último minuto en que se miró la agenda.
     minute: i64,
     switch: Option<switch::Switch>,
@@ -436,7 +441,7 @@ impl App {
         let same = items.len() == self.items.len()
             && items.iter().zip(&self.items).all(|(a, b)| a.kind == b.kind && a.path == b.path && a.wins.len() == b.wins.len());
         // `active` = última ventana ajena al dock que tuvo el foco.
-        let ours = self.spot.as_ref().map(|s| s.pane.hwnd).or(self.panel.as_ref().map(|p| p.pane.hwnd)).or(self.cal.as_ref().map(|c| c.pane.hwnd));
+        let ours = self.spot.as_ref().map(|s| s.pane.hwnd).or(self.panel.as_ref().map(|p| p.pane.hwnd)).or(self.cal.as_ref().map(|c| c.pane.hwnd)).or(self.tray.edit.and_then(|e| unsafe { GetParent(e) }.ok()));
         if fg != self.hwnd && fg != self.active && ours != Some(fg) {
             // Quien sale del escritorio pudo mover iconos.
             if shell::class_is(self.active, w!("Progman")) || shell::class_is(self.active, w!("WorkerW")) {
@@ -866,12 +871,15 @@ impl App {
                 }
             }
             Ev::Windows => self.refresh(),
+            Ev::Copied => self.tray_copied(),
+            Ev::Shelf(files) => self.tray_drop(files),
             Ev::Opened(h) if self.cfg.finder => finder::take(h),
             Ev::Opened(_) => {}
             // A mitad de un arrastre no se relee nada: pisaría el valor en curso.
             Ev::Tick if self.sliding.is_some() => {}
             Ev::Tick => {
                 self.check_hover();
+                self.tray_tick();
                 self.settings.iter_mut().filter(|s| s.watching()).for_each(|s| s.dirty = true);
                 self.panel.iter_mut().for_each(|p| p.pane.dirty = true);
                 if self.cfg.update && Instant::now() >= self.next_check {
@@ -879,7 +887,7 @@ impl App {
                     update::check(self.hwnd, WM_UPDATE);
                 }
                 // La versión nueva entra cuando nadie está usando el dock.
-                let idle = !self.hover && self.settings.is_none() && self.spot.is_none() && self.panel.is_none() && self.cal.is_none() && self.flights.is_empty();
+                let idle = !self.hover && self.settings.is_none() && self.spot.is_none() && self.panel.is_none() && self.cal.is_none() && self.flights.is_empty() && !self.tray.busy();
                 if idle && matches!(update::state(), update::State::Ready(_)) {
                     self.restart_updated(false);
                 }
@@ -1022,9 +1030,15 @@ impl App {
     fn dispatch(&self, msg: &MSG) {
         let spot = self.spot.as_ref().is_some_and(|s| s.edit == msg.hwnd);
         let cal = self.cal.as_ref().is_some_and(|c| c.edit == msg.hwnd);
-        if msg.message == WM_KEYDOWN && (spot || cal || self.panel.as_ref().is_some_and(|p| p.typing(msg.hwnd))) {
+        let tray = self.tray.edit == Some(msg.hwnd);
+        if tray && msg.message == WM_KEYDOWN && let Ok(h) = unsafe { GetParent(msg.hwnd) } {
+            QUEUE.with_borrow_mut(|q| q.push(Ev::Top(h, msg.message, msg.wParam, msg.lParam)));
+        }
+        if msg.message == WM_KEYDOWN && (spot || cal || tray || self.panel.as_ref().is_some_and(|p| p.typing(msg.hwnd))) {
             let ev = if spot { Ev::Spot } else if cal { Ev::Calendar } else { Ev::Panel };
-            QUEUE.with_borrow_mut(|q| q.push(ev(msg.message, msg.wParam, msg.lParam)));
+            if !tray {
+                QUEUE.with_borrow_mut(|q| q.push(ev(msg.message, msg.wParam, msg.lParam)));
+            }
             // El campo no trae Ctrl+A.
             if VIRTUAL_KEY(msg.wParam.0 as u16) == VK_A && unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0 {
                 unsafe { SendMessageW(msg.hwnd, windows::Win32::UI::Controls::EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1))) };
@@ -1382,7 +1396,11 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
         if class[..n] == *w!("DockitoBarra").as_wide() {
             match msg {
                 WM_MOUSEMOVE => track_leave(h),
-                WM_MOUSELEAVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_CAPTURECHANGED | WM_MOUSEWHEEL | WM_MEDIA | WM_QUICK => {}
+                WM_MOUSELEAVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_CAPTURECHANGED | WM_MOUSEWHEEL | WM_MEDIA | WM_QUICK | WM_ACTIVATE | WM_TIMER | WM_COMMAND => {}
+                WM_DROPFILES => {
+                    push(Ev::Shelf(dropped(wp)));
+                    return LRESULT(0);
+                }
                 WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
                 _ => return DefWindowProcW(h, msg, wp, lp),
             }
@@ -1499,6 +1517,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             WM_HOTKEY => push(Ev::Hotkey(wp.0)),
             WM_TOAST => push(Ev::ToastNews),
             WM_FOUND => push(Ev::Spot(msg, wp, lp)),
+            WM_CLIPBOARDUPDATE => push(Ev::Copied),
             WM_NEWS => push(Ev::News([NIN_BALLOONUSERCLICK, WM_LBUTTONUP].contains(&(lp.0 as u32 & 0xffff)))),
             WM_APPBAR if wp.0 as u32 == ABN_FULLSCREENAPP => push(Ev::Fullscreen(lp.0 != 0)),
             // Al apagar no hay más bucle de mensajes: se restaura aquí mismo.
@@ -1578,7 +1597,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), minute: 0, switch: None, stage: None, keys: Default::default(), folders: Default::default(), finder: None,
+            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, switch: None, stage: None, keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
@@ -1598,6 +1617,7 @@ pub fn run() {
         app.render();
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         DragAcceptFiles(hwnd, true);
+        let _ = windows::Win32::System::DataExchange::AddClipboardFormatListener(hwnd);
         let _ = RegisterShellHookWindow(hwnd);
         SetTimer(Some(hwnd), 1, 1000, None);
         motion::listen();
