@@ -49,6 +49,12 @@ pub enum Do {
     Search,
     /// Redes Wi-Fi.
     Network,
+    /// Una de ellas: abrirla para escribir la contraseña, y entrar o salir.
+    Net(String),
+    Join,
+    Leave,
+    /// Ver u ocultar la contraseña.
+    Eye,
     /// Resultado de la búsqueda (ver `spot`).
     Hit(usize),
     /// Del menú Inicio (ver `start`): una app, un archivo reciente y cambiar de vista.
@@ -253,6 +259,10 @@ impl Ui<'_> {
         let x = W - 40.0 - 42.0;
         // Toda la fila responde al clic, no solo el interruptor.
         self.zone(SIDE + 24.0, cy - ROW / 2.0, W - SIDE - 48.0, ROW, act);
+        self.toggle(x, cy, on);
+    }
+
+    pub fn toggle(&mut self, x: f32, cy: f32, on: bool) {
         self.fill(x, cy - 12.0, 42.0, 24.0, 12.0, if on { 0x30b158 } else { self.fg }, if on { 1.0 } else { 0.2 });
         self.fill(if on { x + 20.0 } else { x + 2.0 }, cy - 10.0, 20.0, 20.0, 10.0, 0xffffff, 1.0);
     }
@@ -967,6 +977,7 @@ impl App {
             }
             Do::Flip(key) if key.starts_with("pc_") => self.pc_set(key, 1.0 - self.pc_get(key)),
             Do::Open(page) => self.open_place(page),
+            Do::Network => self.open_panel(Some(Part::Wifi)),
             Do::Output(i) => {
                 let quick = self.settings.as_ref().and_then(|s| Some(&s.pc.as_ref()?.quick));
                 quick.iter().for_each(|q| q.pick(i));

@@ -2,7 +2,7 @@
 //! Bluetooth y los avisos de las apps. Vive en su propio hilo y solo mientras
 //! el panel está abierto.
 
-use crate::{draw::Img, find::call, shell};
+use crate::{draw::Img, find::call, shell, wifi::Wifi, wlan::Wlan};
 use std::{collections::HashMap, sync::{Arc, Mutex, MutexGuard, mpsc::{Receiver, RecvTimeoutError, Sender, channel}}, thread, time::Duration};
 use windows::{
     Devices::Radios::{Radio, RadioKind, RadioState},
@@ -26,6 +26,9 @@ pub enum Cmd {
     /// Por dónde suena: el id de la salida.
     Output(String),
     Light(f32),
+    /// Entra en una red, con su contraseña si no es conocida.
+    Join(String, Option<String>),
+    Leave,
     Dismiss(u32),
     Clear,
 }
@@ -56,6 +59,7 @@ pub struct State {
     /// Nada si el PC no lo tiene.
     pub radios: [Option<bool>; 2],
     pub network: String,
+    pub wifi: Wifi,
     pub volume: Option<(f32, bool)>,
     /// Nada mientras no se sabe.
     pub outputs: Option<Vec<Output>>,
@@ -71,14 +75,15 @@ pub struct Quick {
 }
 
 impl Quick {
-    /// `n`: tamaño de los iconos, o cero sin los avisos; sin él, solo interesa el sonido. Con cada cambio envía `msg` a `hwnd`.
-    pub fn new(hwnd: HWND, msg: u32, n: Option<i32>) -> Self {
+    /// `n`: tamaño de los iconos, o cero sin los avisos; sin él, solo interesa el sonido.
+    /// `wifi`: también las redes. Con cada cambio envía `msg` a `hwnd`.
+    pub fn new(hwnd: HWND, msg: u32, n: Option<i32>, wifi: bool) -> Self {
         let (tx, rx) = channel();
         let state = Arc::new(Mutex::new(State::default()));
         let (out, hwnd) = (state.clone(), hwnd.0 as isize);
         thread::spawn(move || {
             let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-            work(&rx, &out, n, || {
+            work(&rx, &out, n, wifi, || {
                 let _ = unsafe { PostMessageW(Some(HWND(hwnd as *mut _)), msg, WPARAM(0), LPARAM(0)) };
             });
         });
@@ -104,6 +109,8 @@ impl Quick {
             Cmd::Mute(on) => s.volume = s.volume.map(|v| (v.0, on)),
             Cmd::Output(ref id) => s.outputs.iter_mut().flatten().for_each(|o| o.on = o.id == *id),
             Cmd::Light(v) => s.light = Some(v),
+            Cmd::Join(ref name, _) => (s.wifi.trying, s.wifi.failed) = (Some(name.clone()), None),
+            Cmd::Leave => s.wifi.nets.iter_mut().for_each(|n| n.on = false),
             Cmd::Dismiss(id) => s.notes.retain(|n| n.id != id),
             Cmd::Clear => s.notes.clear(),
         }
@@ -111,10 +118,10 @@ impl Quick {
     }
 }
 
-fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: Option<i32>, tell: impl Fn()) {
+fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: Option<i32>, wifi: bool, tell: impl Fn()) {
     let devices: Option<IMMDeviceEnumerator> = unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }.ok();
     // El brillo solo se puede cambiar en la pantalla de un portátil.
-    let screen = shell::battery().filter(|_| n.is_some()).and_then(|_| wmi("WmiMonitorBrightnessMethods"));
+    let screen = shell::battery().filter(|_| n.is_some() && !wifi).and_then(|_| wmi("WmiMonitorBrightnessMethods"));
     let radios = n.and_then(|_| radios().ok()).unwrap_or_default();
     let listener = n.filter(|n| *n > 0).and_then(|_| Listener::Current().ok());
     let access = |l: &Listener| -> Result<bool> {
@@ -126,6 +133,7 @@ fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: Option<i32>, tell: impl Fn())
     };
     let mut icons: HashMap<String, Option<Arc<Img>>> = HashMap::new();
     let mut first = true;
+    let mut wlan = None;
     loop {
         // Cada vez: la salida pudo cambiar, o desconectarse.
         let sound = devices.as_ref().and_then(|d| sound(d).ok());
@@ -134,7 +142,12 @@ fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: Option<i32>, tell: impl Fn())
         let lit = screen.as_ref().and_then(|_| wmi("WmiMonitorBrightness")).and_then(|o| unsafe { call(&o, w!("CurrentBrightness"), vec![]) }.ok()).and_then(|v| i32::try_from(&v).ok());
         let on = [0, 1].map(|i| radios[i].as_ref().and_then(|r| Some(r.State().ok()? == RadioState::On)));
         let network = NetworkInformation::GetInternetConnectionProfile().and_then(|p| p.ProfileName()).unwrap_or_default().to_string();
+        if wifi {
+            wlan = wlan.or_else(Wlan::open);
+        }
+        let nets = wlan.as_mut().map_or(Wifi { ready: true, ..Default::default() }, Wlan::look);
         if let Ok(mut s) = out.lock() {
+            s.wifi = nets;
             (s.volume, s.radios, s.network, s.outputs) = (volume, on, network, Some(outputs));
             s.light = lit.map(|v| v as f32 / 100.0);
         }
@@ -147,9 +160,14 @@ fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: Option<i32>, tell: impl Fn())
             (s.allowed, s.notes) = (Some(allowed), notes);
         }
         tell();
-        let mut next = match rx.recv_timeout(Duration::from_millis(1500)) {
+        let mut next = match rx.recv_timeout(Duration::from_millis(if busy(&wlan) { 300 } else { 1500 })) {
             Ok(c) => Some(c),
             Err(RecvTimeoutError::Timeout) => None,
+            // Aunque se cierre la tarjeta, una contraseña mala no debe quedar guardada.
+            Err(RecvTimeoutError::Disconnected) if busy(&wlan) => {
+                thread::sleep(Duration::from_millis(300));
+                None
+            }
             Err(RecvTimeoutError::Disconnected) => return,
         };
         while let Some(mut c) = next.take() {
@@ -161,10 +179,19 @@ fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: Option<i32>, tell: impl Fn())
                 }
                 c = b;
             }
+            match (&c, wlan.as_mut()) {
+                (Cmd::Join(name, key), Some(w)) => w.join(name, key.as_deref()),
+                (Cmd::Leave, Some(w)) => w.leave(),
+                _ => {}
+            }
             obey(&c, sound.as_ref(), screen.as_ref(), &radios, listener.as_ref());
             next = next.or_else(|| rx.recv_timeout(Duration::from_millis(250)).ok());
         }
     }
+}
+
+fn busy(w: &Option<Wlan>) -> bool {
+    w.as_ref().is_some_and(Wlan::busy)
 }
 
 fn obey(c: &Cmd, sound: Option<&IAudioEndpointVolume>, screen: Option<&IDispatch>, radios: &[Option<Radio>; 2], listener: Option<&Listener>) {
@@ -180,6 +207,7 @@ fn obey(c: &Cmd, sound: Option<&IAudioEndpointVolume>, screen: Option<&IDispatch
             Cmd::Output(ref id) => _ = sound_through(id),
             Cmd::Light(v) => _ = screen.map(|s| call(s, w!("WmiSetBrightness"), vec![1i32.into(), ((v * 100.0).round() as i32).into()])),
             Cmd::Radio(i, on) => _ = radios[i].as_ref().map(|r| r.SetStateAsync(if on { RadioState::On } else { RadioState::Off }).and_then(|r| r.join())),
+            Cmd::Join(..) | Cmd::Leave => {}
             Cmd::Dismiss(id) => _ = listener.map(|l| l.RemoveNotification(id)),
             Cmd::Clear => _ = listener.map(|l| l.ClearNotifications()),
         }

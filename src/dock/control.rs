@@ -332,7 +332,7 @@ impl Ui<'_> {
                 }
                 let none = tr("Sin conexión", "Not connected");
                 let cy = self.info(tr("Conectado a", "Connected to"), if s.network.is_empty() { none } else { &s.network }, 110.0);
-                self.button(tr("Ver redes", "Networks"), W - 40.0 - 96.0, cy, 96.0, self.fg, Do::Open("ms-availablenetworks:"));
+                self.button(tr("Ver redes", "Networks"), W - 40.0 - 96.0, cy, 96.0, self.fg, Do::Network);
             }
             DEVICES => {
                 self.card(3 + s.radios[1].is_some() as usize);
@@ -446,7 +446,7 @@ impl App {
         if s.tab < PC {
             s.pc = None;
         } else if s.pc.is_none() {
-            s.pc = Some(Pc { quick: Quick::new(s.hwnd, WM_QUICK, Some(0)), facts: pc::facts(s.hwnd, WM_QUICK, (60.0 * self.dpi) as i32) });
+            s.pc = Some(Pc { quick: Quick::new(s.hwnd, WM_QUICK, Some(0), false), facts: pc::facts(s.hwnd, WM_QUICK, (60.0 * self.dpi) as i32) });
         }
     }
 
