@@ -230,21 +230,25 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
+if ([int]$env:PARTE -eq 0) {
+$mot = { Get-CimInstance Win32_Process -Filter "name='dockito.exe'" | ? CommandLine -match '--sonido' }
+$dm = { $m = @(& $mot); "motores $($m.Count) $(($m | % { "$([math]::Round($_.PrivatePageCount/1MB,1)) MB" }) -join ' ')" }
+$salidas = (Get-CimInstance Win32_SoundDevice -ea 0 | % Name) -join ', '; & $log "tarjetas de sonido: [$salidas] servicio $((Get-Service Audiosrv).Status)"
+& $conf ''; W8 1500; & $log "apagado: $(& $dm)"
+PonAj 13; & $at 55 57 900; & $at 100 213 1200; [T]::Save('p-1'); & $at 674 38 1000; [T]::Save('p-2')
+& $at 640 86 2500; [T]::Save('p-3'); & $log "encendido: $(& $dm)"; $m0 = (& $mot).ProcessId
+W8 6000; $c1 = (Get-Process -Id $m0 -ea 0).TotalProcessorTime.TotalMilliseconds; W8 10000; $c2 = (Get-Process -Id $m0 -ea 0).TotalProcessorTime.TotalMilliseconds; & $log "tras 16 s: $(& $dm) mismo $((& $mot).ProcessId -eq $m0) cpu en 10 s: $($c2-$c1) ms"
+& $at 587 134 900; [T]::Save('p-4'); & $log "gusto: $((Select-String -Path "$cfg\config.ini" -Pattern '^potenciador' | % Line) -join ' | ')"
+& $at 640 86 2500; & $log "apagado otra vez: $(& $dm)"
+& $at 640 86 2500; & $log "encendido: $(& $dm)"; Stop-Process -Id (& $mot).ProcessId -Force; W8 3500; & $log "tras matarlo: $(& $dm)"
+Set-Content "$cfg\volumenes.txt" "0.8 {no}|existe%b" ; & $cierraV 'DockitoAjustes'; Get-Process dockito | ? { $_.Id -ne (& $mot).ProcessId } | Stop-Process -Force; W8 2500; & $log "tras matar el dock: $(& $dm)"
+& $log "libreta: $(Get-Content "$cfg\volumenes.txt" -ea 0)"
+}
+
 $musica = { [T]::Move(960, 12); W8 900; [T]::Move(845, 258); W8 200; [T]::Click(); W8 600; [T]::Move(900, 640); W8 900 }
-$solo = @('8.9','10.6'); $script:turno = 0
+$solo = @('10.6'); $script:turno = 0
 python -m pip install -q opencv-python-headless 2>&1 | Out-Null
 Set-Content $env:TEMP\qr.py "import cv2,sys`nprint(cv2.QRCodeDetector().detectAndDecode(cv2.resize(cv2.imread(sys.argv[1]),None,fx=2,fy=2,interpolation=0))[0])"
-if ([int]$env:PARTE -eq 1) {
-# Flecha: por su botón, con permiso.
-$fl = { (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons' -ea 0).'29' }
-& $log "flecha antes: [$(& $fl)]"; PonAj 0; & $at 55 42 900; & $at 100 543 1200; & $at 680 38 1000; & $at 698 188 900; [X.K]::Tap(13); W8 4000; [T]::Save('f-1'); & $log "sin flecha: [$(& $fl)] ico $((Get-Item "$cfg\vacio.ico" -ea 0).Length)"
-& $at 698 188 900; [X.K]::Tap(13); W8 4000; & $log "con flecha: [$(& $fl)] ico $(Test-Path "$cfg\vacio.ico")"; [T]::Save('f-2'); & $cierraV 'DockitoAjustes'
-Add-Type -Namespace X -Name Sp -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a,uint b,ref int c,uint d);'
-$spi = { param($n) $v = 0; [void][X.Sp]::SystemParametersInfo($n, 0, [ref]$v, 0); $v }
-$reg = { (Get-ItemProperty 'HKCU:\Control Panel\Desktop' | select ScreenSaveActive, ScreenSaveTimeOut, 'SCRNSAVE.EXE' | ConvertTo-Json -Compress) }
-& $log "salva antes: $(& $spi 0x0E) $(& $spi 0x10) $(& $reg)"; & $conf 'salvapantallas = 5'; W8 1500; & $log "salva puesto: $(& $spi 0x0E) $(& $spi 0x10)"
-& $conf ''; W8 1500; & $log "salva quitado: $(& $spi 0x0E) $(& $spi 0x10) $(& $reg)"
-}
 $det = { PonAj; & $at 55 42 900; & $at 100 543 1000; & $at 680 38 700 }
 Clip '8.9' { Mira; En 698 246 900; Tira 440 540 294; Cam 960 540 1920; $script:cn = Start-Process conhost.exe 'powershell.exe -NoLogo -NoExit -Command "Get-ChildItem C:\ | Select -First 6"' -PassThru; W8 3500; Mini term; W8 1500; Stop-Process -Id $script:cn.Id -Force -ea 0 } '' $det
 Clip '8.10' { Mira; Tira 440 505 352; Go 1275 602; W8 400; Cam 960 540 1920; W8 500; Cl 3800; Mini salva; Go 1100 640; W8 1200 } '' $det
@@ -252,12 +256,6 @@ Clip '8.11' { Mira; En 698 92 1000; En 698 140 1200; W8 400; & $cierraV 'Dockito
 Clip '10.6' { Ar 5; Drag 960 10 1500; W8 700; Cam 960 0 1000; Go 960 12; W8 800; Go 937 212; Cl 800; Go 1045 31; W8 500; Cl 1800; Mini qr
   $png = (Get-ChildItem -Recurse -Filter '*s-qr*.png' | select -First 1).FullName; $u = python $env:TEMP\qr.py $png; & $log "qr $([bool]$u)"; curl.exe -s $u -o NUL; W8 1600; Start-Process curl.exe "-s --limit-rate 300k `"${u}0`" -o NUL" -WindowStyle Hidden; W8 1200; Mini pasa; W8 1500; Go 1060 188; Cl 1500 } '' { & $musica; Fin; [void][T]::MoveWindow((& $win 'DockitoFinder'), 440, 330, 1040, 600, $true) }
 
-if ([int]$env:PARTE -eq 0) {
-Add-Type -Namespace X -Name Sq -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a,uint b,ref int c,uint d);'
-New-Item 'HKCU:\Software\Policies\Microsoft\Windows\Control Panel\Desktop' -Force | Out-Null; Set-ItemProperty 'HKCU:\Control Panel\Desktop' ScreenSaverIsSecure '0'
-& $conf 'salvapantallas = 5'; W8 1500; $v = 0; [void][X.Sq]::SystemParametersInfo(0x77, 0, [ref]$v, 0); & $log "seguro $v"; [void][X.Sq]::SystemParametersInfo(0x0F, 3, [ref]$v, 0)
-foreach ($n in 1..8) { W8 2000; & $log "solo a los $(2*$n) s: $((Get-CimInstance Win32_Process -Filter "name='dockito.exe'" | % CommandLine) -join ' | ') ventana $(& $hay 'DockitoSalvapantallas')" }
-}
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
 [IO.File]::WriteAllText("$pwd\out\pasos.txt", [G]::L.ToString()); & $log "clips $($script:hechos)"
