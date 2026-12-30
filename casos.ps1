@@ -165,27 +165,17 @@ $bloq = { try { [void][Windows.System.UserProfile.LockScreen,Windows.System.User
 mkdir salida -Force | Out-Null
 & $fuera; $antes = & $copia; $lb = powershell -NoProfile -Command $bloq; & $log "bloqueo antes $lb"; & $raton 'p-0'
 & $cf ''; & $abre $nuevo; & $dif 'recien abierto' $antes; & $dcpu 'reposo'
-& $cf "punteros = negro"; Start-Sleep 4; & $raton 'p-negro'
-& $cf "punteros = blanco`npunteros_tamano = 64"; Start-Sleep 4; & $raton 'p-blanco64'
-& $cf "punteros = acento`nacento = #ff2d92`npunteros_tamano = 48`nacento_windows = si`nbordes_windows = si`nsonidos = suave`nbloqueo = si"; Start-Sleep 7; & $raton 'p-acento48'
-$sys = [Raton]::GetSysColor(13); & $log ("resaltado {0:x6}" -f $sys); & $log "bloqueo con dockito $(powershell -NoProfile -Command $bloq)"
-$np = Start-Process notepad -PassThru; Start-Sleep 3; [X.V]::ShowWindow($np.MainWindowHandle, 9) | Out-Null; & $k 'hola{HOME}+{END}' 500; & $shot 'v-bordes'; Stop-Process -Id $np.Id -Force
-$snd = (Get-Item 'HKCU:\AppEvents\Schemes\Apps\.Default\SystemHand\.Current' -ea 0).GetValue(''); & $log "sonido de error $snd"; try { (New-Object Media.SoundPlayer $snd).Load(); & $log 'el wav se lee bien' } catch { & $log "ERROR wav $_" }
-Get-ChildItem "$cfg\punteros","$cfg\sonidos" -Recurse -File -ea 0 | Measure-Object Length -Sum | % { & $log "archivos $($_.Count), $([int]($_.Sum/1KB)) KB" }
-& $dif 'con todo puesto' $antes
+Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a,uint b,IntPtr c,uint d);' -Name P2 -Namespace X
+$tam = { param($n) & $log "$n | base $((Get-ItemProperty 'HKCU:\Control Panel\Cursors').CursorBaseSize) $(powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms; [Windows.Forms.SystemInformation]::CursorSize")"; & $raton $n }
+& $cf "punteros = blanco`npunteros_tamano = 64"; Start-Sleep 4; & $tam 'p-blanco64'
+& $cf "punteros = negro`npunteros_tamano = 96`nacento = #ffd60a`nacento_windows = si"; Start-Sleep 4; & $tam 'p-negro96'
+$np = Start-Process notepad -PassThru; Start-Sleep 3; [X.V]::ShowWindow($np.MainWindowHandle, 9) | Out-Null; & $k 'hola{HOME}+{END}' 500; $r = New-Object T+R; [void][T]::GetWindowRect($np.MainWindowHandle, [ref]$r); [T]::Move($r.L + 300, $r.T + 200); Start-Sleep 1; & $log "sobre el bloc: $([Raton]::Ver())"; [T]::Save('v-amarillo'); Stop-Process -Id $np.Id -Force
+& $log ("resaltado {0:x6} texto {1:x6}" -f [Raton]::GetSysColor(13), [Raton]::GetSysColor(14))
+[void][X.P2]::SystemParametersInfo(0x2029, 0, [IntPtr]128, 1); Start-Sleep 2; & $tam 'p-directo128'
+[void][X.P2]::SystemParametersInfo(0x2029, 0, [IntPtr]96, 1)
 # cerrar y volver a abrir no pierde el original
 & $fuera; & $abre $nuevo; & $cf ''; Start-Sleep 7; & $raton 'p-vuelta'; & $dif 'todo apagado' $antes; & $log "bloqueo al volver $(powershell -NoProfile -Command $bloq)"; & $log "guardado: $((Get-Content "$cfg\windows-original.txt" -Raw -ea 0).Length) letras"
-# volumen
-& $sim 2; & $cf ''; Start-Sleep 2; [X.K]::Tap(0xAF); Start-Sleep -m 900; [T]::Save('v-1'); 1..5 | % { [X.K]::Tap(0xAF) }; Start-Sleep -m 700; [T]::Save('v-2'); [X.K]::Tap(0xAD); Start-Sleep -m 700; [T]::Save('v-3')
-& $log "pildora $(& $hay 'DockitoVolumen')"; Start-Sleep 4; & $log "pildora despues $(& $hay 'DockitoVolumen')"; Get-Content "$cfg\depura.txt" -ea 0 | select -Last 8 | % { & $log "   $_" }
-Start-Process "$jd\juego.exe" '0 0 7'; Start-Sleep 5; [X.K]::Tap(0xAF); Start-Sleep -m 700; & $log "en un juego : pildora $(& $hay 'DockitoVolumen')"; Start-Sleep 6
-# noche: segun la hora de la maquina
-& $cf "noche = si"; Start-Sleep 5; & $log "a las $(Get-Date -Format HH:mm) oscuro $(1 - (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize').AppsUseLightTheme)"
-# la pagina
-& $cf "punteros = acento"; Start-Sleep 2; Start-Process $nuevo '--inicio'; Start-Sleep 3; & $at 56 56 900; [T]::Save('s-0'); & $at 100 598 900; [T]::Save('s-1'); & $at 100 (111 + 168 + 17) 900; [T]::Save('s-2'); & $cierra
-& $cf "idioma = en`npunteros = blanco"; Start-Sleep 3; Start-Process $nuevo '--inicio'; Start-Sleep 3; & $at 56 56 900; & $at 100 598 900; [T]::Save('s-3'); & $cierra
-Add-Content "$cfg\config.ini" 'novedades = 0.19.0'; & $fuera; & $cf ''; & $abre $nuevo; [T]::Save('s-4')
-& $ico 'despues'; & $dif 'al final' $antes
-Copy-Item salida\*.png (Split-Path (Get-ChildItem -Recurse -Filter 's-4.png' | select -First 1).FullName) -ea 0
+Add-Content "$cfg\config.ini" 'novedades = 0.19.0'; Start-Sleep 5; [T]::Save('s-4'); & $ico 'despues'
+Copy-Item salida\*.png out -ea 0
 Get-Process dockito -ea 0 | % { & $log "   dockito $([int]($_.PrivateMemorySize64/1MB)) MB" }
 Get-Content "$cfg\error.txt" -ea 0 | % { & $log "ERROR $_" }
