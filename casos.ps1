@@ -240,8 +240,9 @@ $fl = { (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explo
 & $log "flecha antes: [$(& $fl)]"; PonAj 0; & $at 55 42 900; & $at 100 543 1200; & $at 680 38 1000; & $at 698 188 900; [X.K]::Tap(13); W8 4000; [T]::Save('f-1'); & $log "sin flecha: [$(& $fl)] ico $((Get-Item "$cfg\vacio.ico" -ea 0).Length)"
 & $at 698 188 900; [X.K]::Tap(13); W8 4000; & $log "con flecha: [$(& $fl)] ico $(Test-Path "$cfg\vacio.ico")"; [T]::Save('f-2'); & $cierraV 'DockitoAjustes'
 Add-Type -Namespace X -Name Sp -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a,uint b,ref int c,uint d);'
-$spi = { param($n) & $conf 'salvapantallas = 5'; W8 1500; & $log "salva puesto: $(& $spi 0x0E) $(& $spi 0x10) $(& $reg)"
-$v = 0; [void][X.Sp]::SystemParametersInfo(0x0F, 3, [ref]$v, 0); W8 15000; & $log "lo abre Windows solo: $(& $hay 'DockitoSalvapantallas')"; [X.K]::Tap(0x20); W8 900; & $log "tras tecla: $(& $hay 'DockitoSalvapantallas')"
+$spi = { param($n) $v = 0; [void][X.Sp]::SystemParametersInfo($n, 0, [ref]$v, 0); $v }
+$reg = { (Get-ItemProperty 'HKCU:\Control Panel\Desktop' | select ScreenSaveActive, ScreenSaveTimeOut, 'SCRNSAVE.EXE' | ConvertTo-Json -Compress) }
+& $log "salva antes: $(& $spi 0x0E) $(& $spi 0x10) $(& $reg)"; & $conf 'salvapantallas = 5'; W8 1500; & $log "salva puesto: $(& $spi 0x0E) $(& $spi 0x10)"
 & $conf ''; W8 1500; & $log "salva quitado: $(& $spi 0x0E) $(& $spi 0x10) $(& $reg)"
 }
 $det = { PonAj; & $at 55 42 900; & $at 100 543 1000; & $at 680 38 700 }
