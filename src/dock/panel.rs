@@ -230,6 +230,7 @@ impl App {
             pane, card, pick: None, liquid, texts: Texts::new(), media, at, room, shown: 0.0, month: 0, first: 0, drag: None, focus: None,
         });
         self.draw_panel();
+        self.toast_news();
         shell::focus(hwnd);
     }
 
