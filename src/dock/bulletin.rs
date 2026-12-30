@@ -16,7 +16,10 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 8] = [
+const NEWS: [(&str, &[Item]); 9] = [
+    ("0.24.0", &[
+        ("\u{e7c4}", 0xff9f0a, ["Organizador de apps", "Stage Manager"], ["La que usas al centro y las demás en pequeño a un lado. En Comportamiento.", "The one you use in the center, the rest small at the side. In Behavior."], BEHAVIOR),
+    ]),
     ("0.23.0", &[
         ("\u{e8bd}", 0x30d158, ["Responde desde el aviso", "Reply from the notification"], ["Los avisos con botones o respuesta, como WhatsApp, también son de cristal.", "Notifications with buttons or a reply box, like WhatsApp, are glass too."], GADGETS),
     ]),

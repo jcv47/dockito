@@ -92,6 +92,9 @@ impl Slide {
 impl App {
     /// Lleva a esa ventana deslizando la pantalla. Si no se puede, la enfoca sin más.
     pub fn slide_to(&mut self, h: HWND) {
+        if self.stage_bring(h) {
+            return;
+        }
         self.slide = self.slide_over(h);
         if self.slide.is_some() {
             self.stored.retain(|s| s.hwnd != h);
