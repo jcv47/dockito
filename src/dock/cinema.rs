@@ -288,12 +288,15 @@ impl Cinema {
                 (w, h) = (640.0 * self.s, 360.0 * self.s);
             }
             let k = (aw * 0.8 / w).min(ah * 0.8 / h).min(1.0).max(460.0 * self.s / w);
-            let (mut out, mut c) = (RECT::default(), RECT::default());
-            let _ = GetWindowRect(self.hwnd, &mut out);
-            let _ = GetClientRect(self.hwnd, &mut c);
-            // Más los bordes invisibles.
-            let (w, h) = ((w * k) as i32 + (out.right - out.left) - c.right, (h * k) as i32 + (out.bottom - out.top) - c.bottom);
-            let _ = SetWindowPos(self.hwnd, None, a.left + (aw as i32 - w) / 2, a.top + (ah as i32 - h) / 2, w, h, SWP_NOZORDER);
+            // Dos veces: hasta la primera, Windows aún le cuenta la barra de título.
+            for _ in 0..2 {
+                let (mut out, mut c) = (RECT::default(), RECT::default());
+                let _ = GetWindowRect(self.hwnd, &mut out);
+                let _ = GetClientRect(self.hwnd, &mut c);
+                // Más los bordes invisibles.
+                let (w, h) = ((w * k).round() as i32 + (out.right - out.left) - c.right, (h * k).round() as i32 + (out.bottom - out.top) - c.bottom);
+                let _ = SetWindowPos(self.hwnd, None, a.left + (aw as i32 - w) / 2, a.top + (ah as i32 - h) / 2, w, h, SWP_NOZORDER);
+            }
             let _ = ShowWindow(self.hwnd, SW_SHOWNORMAL);
             shell::focus(self.hwnd);
         }
