@@ -215,13 +215,18 @@ fn moves(p: &Photo) -> Photo {
     let high = &p.pixels()[..w * (h / 3).max(1)];
     // Lo blanco de arriba son nubes solo si el resto es cielo; si no, puede ser una pared.
     let sky = (high.iter().map(|c| blue(rgb(*c))).sum::<f32>() / high.len() as f32 * 4.0).min(1.0);
+    // Lo que cambia de golpe es un borde, y al correrlo se vería doble.
+    let calm = |i: usize| {
+        let near = |j: usize| (0..3).map(|k| (rgb(p.pixels()[i])[k] - rgb(p.pixels()[j.min(w * h - 1)])[k]).abs()).fold(0.0, f32::max);
+        1.0 - step(near(if i % w + 1 < w { i + 1 } else { i }).max(near(if i / w + 1 < h { i + w } else { i })), 0.06, 0.14)
+    };
     let of = |(i, c): (usize, &u32)| {
         let c = rgb(*c);
         let [r, g, b] = c;
         let gray = 1.0 - step(r.max(g).max(b) - r.min(g).min(b), 0.08, 0.16);
         let cloud = if i / w * 100 < h * 55 { step((r + g + b) / 3.0, 0.55, 0.75) * gray * sky } else { 0.0 };
         let plant = step((g - r + 0.05).min(g - b), 0.02, 0.07);
-        ((blue(c).max(cloud) * 255.0) as u32) << 16 | ((plant * 255.0) as u32) << 8
+        ((blue(c).max(cloud) * calm(i) * 255.0) as u32) << 16 | ((plant * 255.0) as u32) << 8
     };
     let px: Vec<u32> = p.pixels().iter().enumerate().map(of).collect();
     // Suave, y un poco hacia adentro: el borde de lo que está quieto no se toca.
@@ -383,7 +388,12 @@ fn behind() -> Option<(HWND, Option<HWND>, bool)> {
         if !back.is_invalid() {
             return Some((back, None, false));
         }
-        FindWindowExW(Some(desk), None, w!("WorkerW"), None).ok().map(|w| (w, None, false))
+        if let Ok(w) = FindWindowExW(Some(desk), None, w!("WorkerW"), None) {
+            return Some((w, None, false));
+        }
+        // Con el escritorio a la vista (Win + D) puede no haber otra: el fondo lo pinta
+        // Progman, y los iconos están en una ventana aparte, encima.
+        FindWindowExW(Some(desk), None, w!("SHELLDLL_DefView"), None).is_err().then_some((desk, None, false))
     }
 }
 
