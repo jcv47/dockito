@@ -59,6 +59,9 @@ impl App {
         m.add(root, tr("Cerrarlas y entrar", "Close Them and Start"), false, Act::Enter(i, close));
         m.add(root, tr("Entrar sin cerrar nada", "Start Without Closing"), false, Act::Enter(i, vec![]));
         m.add(root, tr("Cancelar", "Cancel"), false, Act::Enter(index(&self.cfg.mode), vec![]));
+        // El menú de modos acaba de irse: que no salga en la foto de atrás del vidrio.
+        super::top::vanish();
+        let _ = unsafe { windows::Win32::Graphics::Dwm::DwmFlush().and_then(|_| windows::Win32::Graphics::Dwm::DwmFlush()) };
         self.choose(m, root, self.hwnd, None);
     }
 

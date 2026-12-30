@@ -1,0 +1,21 @@
+# A mano, desde la pestaña Actions: arma el paquete que se sube a la Microsoft Store.
+# Va sin firmar; la firma la pone la Store. No publica nada.
+name: Paquete para la Store
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  paquete:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo build --release --locked
+      - run: store/pack.ps1
+        shell: powershell
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Dockito-msix
+          path: store/Dockito.msix
+          if-no-files-found: error
