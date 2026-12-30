@@ -22,7 +22,7 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Actividades en vivo**: mientras se copia, se descarga o se instala algo, el notch lo muestra. Las
   copias llevan su porcentaje; de una descarga se ve cuánto lleva y la velocidad, porque los
   navegadores no comparten el total. Mira la carpeta Descargas. Se apaga en Ajustes > Elementos.
-- **Potenciador de sonido** (experimental, apagado de fábrica): más volumen, graves y claridad en
+- **Potenciador de sonido** (apagado de fábrica): más volumen, graves y claridad en
   todas las apps, con un limitador para que no distorsione y sin instalar controladores. En Ajustes >
   Mi PC > Sonido > Potenciador. Necesita Windows 11 y añade unas centésimas de segundo de retraso.
 - **Avisos de cristal**: los que llegan salen en una tarjeta de Dockito, arriba o abajo, y ahí mismo se
