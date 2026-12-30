@@ -41,7 +41,7 @@ fn scene(name: &str) -> (&'static str, i32) {
         "olas" => ("
   o = lerp(c[0].rgb, c[1].rgb, u.y);
   for (int i = 0; i < 6; i++) { float k = i / 5.;
-    float w = .36 + k * .12 + .05 * sin(q.x * (2.4 - k) + t * (.22 + k * .22) + i * 1.7) + .02 * sin(q.x * (5 + i) - t * .4 + i);
+    float w = .42 + k * .34 + .06 * sin(q.x * (2.4 - k) + t * (.22 + k * .22) + i * 1.7) + .02 * sin(q.x * (5 + i) - t * .4 + i);
     o = lerp(o, lerp(c[2].rgb, c[3].rgb, k), smoothstep(0, .003, u.y - w) * .5); }", 1),
         "estrellas" => ("
   o = lerp(c[0].rgb, c[1].rgb, u.y) + c[2].rgb * pow(f(q * 2 + t * .015), 3) * 1.3;
