@@ -4,11 +4,7 @@ version = 4
 
 [[package]]
 name = "dockito"
-<<<<<<< HEAD
 version = "0.26.0"
-=======
-version = "0.25.0"
->>>>>>> origin/main
 dependencies = [
  "windows",
  "windows-core",
