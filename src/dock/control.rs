@@ -18,6 +18,8 @@ const TIME: usize = PC + 9;
 const GAMES: usize = PC + 10;
 const ACCESS: usize = PC + 11;
 const WINDOWS: usize = PC + 13;
+/// Aplicaciones.
+pub const PROGRAMS: usize = PC + 7;
 pub const STYLE: usize = PC + 14;
 pub const TUNE: usize = PC + 15;
 /// Apps de inicio que caben a la vez.
@@ -43,7 +45,7 @@ pub const SECTIONS: [([&str; 2], &str, u32); 16] = [
 
 /// Páginas de la Configuración de Windows: sección, nombre y dirección. Si una
 /// no existe en esa versión de Windows, se abre su portada.
-const PAGES: [(usize, [&str; 2], &str); 87] = [
+const PAGES: [(usize, [&str; 2], &str); 88] = [
     (1, ["Wi-Fi", "Wi-Fi"], "ms-settings:network-wifi"),
     (1, ["Redes conocidas", "Known networks"], "ms-settings:network-wifisettings"),
     (1, ["Ethernet", "Ethernet"], "ms-settings:network-ethernet"),
@@ -95,6 +97,7 @@ const PAGES: [(usize, [&str; 2], &str); 87] = [
     (6, ["Acerca de este PC", "About this PC"], "ms-settings:about"),
     (7, ["Aplicaciones instaladas", "Installed apps"], "ms-settings:appsfeatures"),
     (7, ["Aplicaciones predeterminadas", "Default apps"], "ms-settings:defaultapps"),
+    (7, ["Abrir videos con Dockito", "Open videos with Dockito"], "ms-settings:defaultapps?registeredAppUser=Dockito"),
     (7, ["Abrir al iniciar Windows", "Startup apps"], "ms-settings:startupapps"),
     (7, ["Características opcionales", "Optional features"], "ms-settings:optionalfeatures"),
     (7, ["Apps para sitios web", "Apps for websites"], "ms-settings:appsforwebsites"),

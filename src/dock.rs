@@ -11,6 +11,8 @@ mod motion;
 mod panel;
 pub mod pop;
 mod calendar;
+mod cinema;
+pub use cinema::TYPES as VIDEOS;
 mod gadget;
 mod google;
 pub mod wall;
@@ -1555,6 +1557,7 @@ pub fn run() {
         let before = install::installed_version();
         match std::env::args().nth(1).as_deref() {
             Some("--finder") => return finder::run(),
+            Some("--video") => return cinema::run(std::env::args().nth(2)),
             Some("--fondo") => return crate::live::run(std::env::args().nth(2).as_deref()),
             Some("--restaurar") => return shell::restore_taskbar(),
             Some("--desinstalar") => return install::uninstall(),

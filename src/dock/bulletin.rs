@@ -2,7 +2,7 @@
 //! Sale una vez por versión, no quita el foco y nunca aparece sobre un juego.
 
 use super::{liquid::{AIR, Liquid}, settings::*, top::Pane, *};
-use super::control::{SOUND, STYLE, TUNE};
+use super::control::{PROGRAMS, SOUND, STYLE, TUNE};
 use crate::config::newer;
 
 const W: f32 = 384.0;
@@ -16,7 +16,14 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
+<<<<<<< HEAD
+const NEWS: [(&str, &[Item]); 11] = [
+    ("0.26.0", &[
+        ("\u{e714}", 0xbf5af2, ["Reproductor de video", "Video player"], ["Con controles de cristal. Clic derecho en un video, Abrir con, Dockito.", "With glass controls. Right-click a video, Open with, Dockito."], PROGRAMS),
+    ]),
+=======
 const NEWS: [(&str, &[Item]); 10] = [
+>>>>>>> origin/main
     ("0.25.0", &[
         ("\u{e77f}", 0xffd60a, ["Un notch para todo", "A notch for everything"], ["Portapapeles, archivos, notas, temporizador y recordatorios. Pasa el mouse.", "Clipboard, files, notes, timer and reminders. Hover over it."], ITEMS),
         ("\u{ea8f}", 0xff375f, ["Avisos de cristal en Windows 11", "Glass notifications on Windows 11"], ["Ahora sí: también con foto o para responder.", "Now they do show up: with photos or replies too."], PANEL),
