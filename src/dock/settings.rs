@@ -283,7 +283,8 @@ impl Ui<'_> {
     pub fn button(&mut self, t: &str, x: f32, cy: f32, w: f32, rgb: u32, act: Do) {
         let hot = self.zone(x, cy - 14.0, w, 28.0, act);
         self.fill(x, cy - 14.0, w, 28.0, 14.0, self.fg, if hot { 0.2 } else { 0.1 });
-        self.text(t, x + w / 2.0, cy, 0.5, 12.5, 400, rgb);
+        // Sobre cristal, un texto de color se pierde.
+        self.text(t, x + w / 2.0, cy, 0.5, 12.5, 400, if self.veil < 1.0 { self.fg } else { rgb });
     }
 
     pub fn dim(&self) -> u32 {
@@ -453,6 +454,7 @@ impl Ui<'_> {
             self.text(glyph, x + 16.0, y + 15.0, 0.5, 11.5, 400, rgb);
             self.fit(name[lang::en() as usize], x + 27.0, y + 15.0, 0.0, 11.0, 400, rgb, w - 33.0);
         }
+        self.text(tr("Si en una columna no cabe todo en tu pantalla, se reparte en dos.", "If one column does not fit your screen, it is split in two."), SIDE + 24.0, H - 34.0, 0.0, 11.5, 400, self.dim());
     }
 
     fn behavior(&mut self) {
@@ -722,7 +724,7 @@ impl App {
             let mut r = RECT::default();
             let _ = unsafe { GetWindowRect(s.hwnd, &mut r) };
             // El mismo redondeo que Windows 11 le da a la ventana.
-            let edge = Lens { radius: 8.0 * s.s, air: 0.0, ..lens };
+            let edge = Lens { radius: 0.0, air: 0.0, ..lens };
             s.liquid.draw(&mut ui.c, POINT { x: r.left, y: r.top }, vec![Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 }], self.cfg.glass[0].max(12.0) * s.s, edge);
         }
         ui.sidebar(s.tab);

@@ -596,7 +596,10 @@ impl Finder {
             }
             let cmd = match key {
                 VK_SPACE if self.cfg.look && !naming && !ctrl && !shift && !alt && msg.time.wrapping_sub(WROTE.get()) > 900 => {
-                    look::toggle(self.hwnd, || this()?.view());
+                    // Dejarla pulsada no la abre y cierra sin parar.
+                    if msg.lParam.0 & 1 << 30 == 0 {
+                        look::toggle(self.hwnd, || this()?.view());
+                    }
                     return true;
                 }
                 VK_ESCAPE if !naming && look::close() => return true,
@@ -889,15 +892,14 @@ pub fn run() {
     while unsafe { GetMessageW(&mut msg, None, 0, 0) }.as_bool() {
         let Some(f) = this() else { break };
         let key = (WM_KEYFIRST..=WM_KEYLAST).contains(&msg.message);
-        if key && (look::key(&msg) || !look::owns(msg.hwnd) && f.key(&msg)) {
-            continue;
-        }
-        unsafe {
-            let _ = TranslateMessage(&msg);
-            DispatchMessageW(&msg);
+        if !(key && (look::key(&msg) || !look::owns(msg.hwnd) && f.key(&msg))) {
+            unsafe {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
         }
         // Lo elegido solo cambia con el mouse o el teclado.
-        if [WM_LBUTTONUP, WM_KEYUP, WM_RBUTTONUP].contains(&msg.message) {
+        if [WM_LBUTTONUP, WM_KEYDOWN, WM_KEYUP, WM_RBUTTONUP].contains(&msg.message) {
             f.count();
             look::follow();
         }

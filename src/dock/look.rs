@@ -137,6 +137,7 @@ pub fn follow() {
 pub fn key(msg: &MSG) -> bool {
     let Some(l) = this().filter(|_| msg.message == WM_KEYDOWN && owns(msg.hwnd)) else { return false };
     match VIRTUAL_KEY(msg.wParam.0 as u16) {
+        VK_SPACE if msg.lParam.0 & 1 << 30 != 0 => {}
         VK_SPACE | VK_ESCAPE => _ = close(),
         VK_RETURN => l.run(Cmd::Open),
         VK_LEFT | VK_UP if msg.hwnd == l.hwnd => l.step(-1),
@@ -229,7 +230,7 @@ fn registered(ext: &str, what: ASSOCSTR, extra: PCWSTR) -> Option<String> {
     let mut buf = [0u16; 260];
     let mut n = buf.len() as u32;
     let ext = wide(&format!(".{ext}"));
-    unsafe { AssocQueryStringW(ASSOCF_NOTRUNCATE, what, PCWSTR(ext.as_ptr()), extra, Some(PWSTR(buf.as_mut_ptr())), &mut n) }.ok().ok()?;
+    unsafe { AssocQueryStringW(ASSOCF_NOTRUNCATE | ASSOCF_INIT_IGNOREUNKNOWN, what, PCWSTR(ext.as_ptr()), extra, Some(PWSTR(buf.as_mut_ptr())), &mut n) }.ok().ok()?;
     Some(String::from_utf16_lossy(&buf[..n.saturating_sub(1) as usize])).filter(|s| !s.is_empty())
 }
 
