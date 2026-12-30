@@ -15,6 +15,8 @@ pub const TYPES: [&str; 10] = ["mp4", "m4v", "mov", "mkv", "webm", "avi", "wmv",
 const BAR: (f32, f32) = (620.0, 84.0);
 const HEAD: (f32, f32) = (460.0, 38.0);
 const EDGE: f32 = 16.0;
+/// De qué tan lejos se agarra una punta.
+const GRIP: f32 = 14.0;
 /// Sin mover el mouse este rato, los controles se van.
 const REST: Duration = Duration::from_millis(2400);
 const SPEEDS: [f64; 6] = [1.0, 1.25, 1.5, 2.0, 0.5, 0.75];
@@ -490,7 +492,7 @@ impl Cinema {
     fn nearest(&self, x: f32, r: Rect) -> Grip {
         let (Some(e), all) = (self.edit, self.time().1.max(0.01)) else { return Grip::Time };
         let [a, b] = [e.from, e.to].map(|t| (x - r.x - r.w * (t / all) as f32).abs());
-        if a.min(b) > 14.0 * self.s { Grip::Time } else if a < b { Grip::From } else { Grip::To }
+        if a.min(b) > GRIP * self.s { Grip::Time } else if a < b { Grip::From } else { Grip::To }
     }
 
     fn handle(&mut self, h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) {
@@ -541,7 +543,10 @@ impl Cinema {
             }
             WM_LBUTTONDBLCLK => self.fill_screen(),
             WM_LBUTTONDOWN if h == self.bar.hwnd => {
-                let grab = match self.bar.hit() { Some((r, Do::Seek)) => Some((Grip::Time, r)), Some((r, Do::Volume)) => Some((Grip::Volume, r)), Some((r, Do::Cut(Cut::Ends))) if self.job.is_none() => Some((self.nearest(self.bar.mouse.0, r), r)), _ => None };
+                let grab = match self.bar.hit() { Some((r, Do::Seek)) => Some((Grip::Time, r)), Some((r, Do::Volume)) => Some((Grip::Volume, r)), Some((r, Do::Cut(Cut::Ends))) if self.job.is_none() => {
+                        let r = Rect { x: r.x + GRIP * self.s, w: r.w - 2.0 * GRIP * self.s, ..r };
+                        Some((self.nearest(self.bar.mouse.0, r), r))
+                    } _ => None };
                 if grab.is_some() {
                     self.slide = grab;
                     unsafe { SetCapture(h) };
@@ -714,7 +719,8 @@ impl Ui<'_> {
             return;
         }
         let at = |t: f64| x0 + long * (t / all).clamp(0.0, 1.0) as f32;
-        self.zone(x0, y - 14.0, long, 28.0, Do::Cut(Cut::Ends));
+        // Más ancha que la barrita: las puntas sobresalen.
+        self.zone(x0 - GRIP, y - 14.0, long + 2.0 * GRIP, 28.0, Do::Cut(Cut::Ends));
         self.fill(x0, y - 9.0, long, 18.0, 5.0, 0xffffff, 0.16);
         let (a, b) = (at(e.from), at(e.to));
         self.fill(a, y - 9.0, b - a, 18.0, 5.0, 0xffd60a, 0.35);
