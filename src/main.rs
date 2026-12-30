@@ -36,6 +36,8 @@ mod install;
 #[cfg(windows)]
 mod live;
 #[cfg(windows)]
+mod reel;
+#[cfg(windows)]
 mod saver;
 #[cfg(windows)]
 mod media;

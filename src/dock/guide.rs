@@ -22,7 +22,7 @@ struct Topic {
     try_it: Option<(Both, Do)>,
 }
 
-const TOPICS: [Topic; 11] = [
+const TOPICS: [Topic; 12] = [
     Topic {
         name: ["Primeros pasos", "Getting started"], hint: ["Qué es cada cosa en tu pantalla.", "What everything on your screen is."], glyph: "\u{e80f}", rgb: 0x0a84ff, try_it: None,
         rows: &[
@@ -176,6 +176,16 @@ const TOPICS: [Topic; 11] = [
             (["Recordatorios", "Reminders"], ["Como lo dirías: “llamar a mamá mañana a las 9” o “en 20 minutos sacar la ropa”.", "As you would say it: “call mom tomorrow at 9” or “in 20 minutes take out the laundry”."], Do::Nothing),
             (["Dockito Drop", "Dockito Drop"], ["En la bandeja, “Al celular”: escanea el código QR y pasa archivos en los dos sentidos por tu Wi-Fi. Todo viaja cifrado.", "On the shelf, “To phone”: scan the QR code and move files both ways over your Wi-Fi. It all travels encrypted."], Do::Nothing),
             (["Actividades en vivo", "Live activities"], ["Copias, descargas e instalaciones salen solas en el notch. Tócalas para ver el archivo o la ventana.", "Copies, downloads and installs show up on the notch by themselves. Click one to see its file or window."], Do::Nothing),
+        ],
+    },
+    Topic {
+        name: ["Captura y grabación", "Capture and recording"], hint: ["Fotos de la pantalla con flechas y texto, videos y GIF.", "Screenshots with arrows and text, videos and GIFs."], glyph: "\u{e722}", rgb: 0xff453a, try_it: None,
+        rows: &[
+            (["Capturar", "Take a screenshot"], ["En el notch, la pestaña de captura, o Windows + Mayús + S. Arrastra una zona o toca una ventana.", "The capture tab on the notch, or Windows + Shift + S. Drag an area or click a window."], Do::Nothing),
+            (["Señalar y escribir", "Point and write"], ["Flechas, cuadros, lápiz y texto de varios colores. Ctrl + Z deshace.", "Arrows, boxes, pencil and text in several colors. Ctrl + Z undoes."], Do::Nothing),
+            (["Tapar datos", "Hide details"], ["Los cuadritos cubren lo privado, y en la foto guardada ya no se puede recuperar.", "The squares cover private details, and they cannot be recovered from the saved picture."], Do::Nothing),
+            (["Grabar la pantalla", "Record the screen"], ["Con el sonido del PC, el micrófono o ninguno. Para parar, abre el notch o repite el atajo.", "With PC sound, microphone or neither. To stop, open the notch or repeat the shortcut."], Do::Nothing),
+            (["Hacer un GIF", "Make a GIF"], ["Hasta un minuto y sin sonido, listo para un chat.", "Up to a minute, with no sound, ready for a chat."], Do::Nothing),
         ],
     },
 ];

@@ -98,6 +98,9 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   (Ctrl + Shift + N) y pestañas (Ctrl + T, Ctrl + W, Ctrl + Tab, o la rueda del mouse
   sobre una carpeta). La lista de archivos es la de Windows. Corre en su propio proceso,
   que se va al cerrarla, y no cambia nada del sistema: sin Dockito, vuelve el Explorador.
+- **Captura y grabación**: en el notch o con Windows + Mayús + S. Se elige una zona o una ventana, y ahí mismo
+  se ponen flechas, cuadros, lápiz y texto, o se tapa lo privado. También graba video (con el sonido del PC y el
+  micrófono, si se quiere) y GIF. Nada sale del PC, y solo gasta memoria mientras se usa.
 - **Modos**: con la luna de la barra superior (o clic derecho en el dock) se pasa a Estudio, Trabajo, Juego o
   Stream. Cada uno recuerda su dock y su fondo, puede callar los avisos y cerrar apps que corren detrás; siempre
   muestra cuáles antes de cerrarlas. Al volver a Normal vuelve todo lo de antes, menos las apps cerradas.

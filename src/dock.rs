@@ -21,6 +21,7 @@ mod toast;
 mod pets;
 mod desktop;
 mod settings;
+pub mod shot;
 mod slide;
 mod spot;
 mod start;
@@ -70,6 +71,8 @@ enum Ev {
     /// Alguien copió algo, o soltó archivos en el notch.
     Copied,
     Clips,
+    /// Algo de la captura de pantalla (ver `shot`).
+    Shot(String),
     Shelf(Vec<String>),
     Fullscreen(bool),
     Relayout,
@@ -948,6 +951,7 @@ impl App {
             Ev::Windows => self.refresh(),
             Ev::Copied => self.tray_copied(),
             Ev::Clips => self.tray_history(),
+            Ev::Shot(t) => self.shot_news(&t),
             Ev::Shelf(files) => self.tray_drop(files),
             Ev::Opened(h) if self.cfg.finder => finder::take(h),
             Ev::Opened(_) => {}
@@ -1031,6 +1035,7 @@ impl App {
             Ev::Hotkey(1) if self.fullscreen => {}
             Ev::Hotkey(1) => self.toggle_search(),
             Ev::Hotkey(switch::LOOK) => _ = finder::spawn(&["--vista", &(unsafe { GetForegroundWindow() }.0 as isize).to_string()]),
+            Ev::Hotkey(switch::SNAP) => self.shoot(crate::reel::Kind::Photo, false),
             Ev::Hotkey(switch::START) => self.toggle_start(false),
             Ev::Hotkey(id) => self.hotkey(id),
             Ev::Switch(msg, lp) => self.switch_event(msg, lp),
@@ -1614,6 +1619,13 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             WM_FOUND => push(Ev::Spot(msg, wp, lp)),
             WM_CLIPBOARDUPDATE => push(Ev::Copied),
             WM_CLIPS => push(Ev::Clips),
+            WM_COPYDATA => match shot::heard(lp) {
+                Some(t) => {
+                    push(Ev::Shot(t));
+                    return LRESULT(1);
+                }
+                None => return DefWindowProcW(h, msg, wp, lp),
+            },
             WM_NEWS => push(Ev::News([NIN_BALLOONUSERCLICK, WM_LBUTTONUP].contains(&(lp.0 as u32 & 0xffff)))),
             WM_APPBAR if wp.0 as u32 == ABN_FULLSCREENAPP => push(Ev::Fullscreen(lp.0 != 0)),
             // Al apagar no hay más bucle de mensajes: se restaura aquí mismo.
@@ -1657,6 +1669,7 @@ pub fn run() {
         match std::env::args().nth(1).as_deref() {
             Some("--finder") => return finder::run(),
             Some("--video") => return cinema::run(std::env::args().nth(2)),
+            Some("--captura") => return shot::run(std::env::args().nth(2), std::env::args().nth(3).as_deref() == Some("todo")),
             Some("--manual") => {
                 if let (Some(name), Some(title)) = (std::env::args().nth(2), std::env::args().nth(3)) {
                     guide::watch(&name, &title);
@@ -1791,6 +1804,7 @@ pub fn run() {
             }
         }
 
+        shot::stop();
         app.stage_end();
         app.uncalm();
         app.gadgets.save();

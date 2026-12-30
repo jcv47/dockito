@@ -611,6 +611,18 @@ impl App {
         busy | self.settings.as_mut().is_some_and(|s| s.ease())
     }
 
+    pub fn top_open(&self) -> bool {
+        self.top.as_ref().is_some_and(|t| t.hover || t.open > 0.0)
+    }
+
+    /// Recoge el notch de golpe.
+    pub fn fold_top(&mut self) {
+        if let Some(t) = &mut self.top {
+            (t.hover, t.open, t.speed, t.island.dirty) = (false, 0.0, 0.0, true);
+        }
+        self.draw_top();
+    }
+
     /// Todo se vuelve a dibujar en el próximo cuadro.
     pub fn touch_top(&mut self) {
         if let Some(t) = &mut self.top {
@@ -640,6 +652,7 @@ impl App {
         let wide = match &song {
             // La carátula, el ecualizador y, entre medias, lo que quepa del título.
             Some(s) => (shell_width(&mut t.texts, &s.title, dpi) + 82.0).clamp(150.0, 300.0),
+            None if self.tray.news.is_some() && self.tray.rec.is_none() => 200.0,
             None if !self.tray.jobs.is_empty() => 250.0,
             None => 150.0,
         };
@@ -763,7 +776,7 @@ impl App {
             }
             WM_MOUSEWHEEL if island || matches!(p.hit(), Some((_, Do::Sound))) => shell::keys(&[if (wp.0 >> 16) as i16 > 0 { VK_VOLUME_UP } else { VK_VOLUME_DOWN }]),
             WM_LBUTTONUP => match p.hit() {
-                Some((_, act @ (Do::Page(_) | Do::Write | Do::Hit(_) | Do::Erase(_) | Do::Clear | Do::Minutes(_) | Do::Go | Do::Quiet | Do::Sync | Do::Beam(_) | Do::BeamOff | Do::Firewall | Do::Flip("portapapeles")))) => return self.tray_click(h, act),
+                Some((_, act @ (Do::Page(_) | Do::Write | Do::Hit(_) | Do::Erase(_) | Do::Clear | Do::Minutes(_) | Do::Go | Do::Quiet | Do::Sync | Do::Beam(_) | Do::BeamOff | Do::Firewall | Do::Shot(_) | Do::Flip("portapapeles")))) => return self.tray_click(h, act),
                 Some((_, Do::Flip(_))) if island => {
                     if let Some(q) = &t.quick {
                         let quiet = q.state().volume.is_some_and(|v| v.1);

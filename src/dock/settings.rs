@@ -186,6 +186,8 @@ pub enum Do {
     Quit(String, String),
     /// Del notch (ver `tray`): cambiar de pestaña, escribir, y el temporizador: ponerlo, pausarlo y quitarlo.
     Page(usize),
+    /// De la captura (ver `shot`).
+    Shot(super::shot::Key),
     Write,
     Minutes(u32),
     Go,
@@ -757,9 +759,10 @@ impl Ui<'_> {
 
     fn elements(&mut self) {
         self.title(tr("Elementos", "Items"));
-        self.card(12);
+        self.card(13);
         self.top_bar();
         self.flag(tr("Actividades en vivo", "Live activities"), tr("Copias, descargas e instalaciones, en el notch.", "Copies, downloads and installs, on the notch."), "actividades");
+        self.flag(tr("Capturar con Windows + Mayús + S", "Capture with Windows + Shift + S"), tr("Abre la captura de Dockito. Apagado, la de Windows.", "Opens the Dockito capture. When off, the Windows one."), "captura");
         self.flag(tr("Buscar con Alt + Espacio", "Search with Alt + Space"), tr("Abre la búsqueda desde cualquier app, sin usar la lupa.", "Opens the search from any app, without the magnifying glass."), "atajo_buscar");
         self.flag(tr("Cambiar de app como en Mac", "Switch apps like on a Mac"), tr("Alt + Tab muestra una fila con el icono de cada app.", "Alt + Tab shows a row with the icon of each app."), "cambiar_apps");
         self.flag(tr("Configuración propia", "Own Settings"), tr("Mi PC, en esta ventana, se abre en vez de la de Windows.", "My PC, in this window, opens instead of the Windows one."), "configuracion");
