@@ -19,8 +19,10 @@ pub const TILES: [&str; 13] = ["wifi", "bluetooth", "oscuro", "nocturna", "avion
 /// Widgets que puede llevar el dock.
 /// Las mascotas del dock.
 /// Los que van sueltos en el escritorio.
-pub const BOARDS: [&str; 8] = ["reloj", "profundidad", "musica", "disco", "clima", "sistema", "calendario", "tus_apps"];
+pub const BOARDS: [&str; 9] = ["reloj", "profundidad", "musica", "disco", "clima", "sistema", "calendario", "tus_apps", "pilas"];
 pub const PETS: [&str; 6] = ["gato", "perro", "conejo", "pato", "dino", "fantasma"];
+/// Lo que puede hacer una esquina o un gesto.
+pub const MOVES: [&str; 14] = ["no", "escritorio", "ventanas", "inicio", "lupa", "avisos", "calendario", "captura", "escritorio_siguiente", "escritorio_anterior", "pausa", "siguiente", "anterior", "bloquear"];
 pub const WIDGETS: [&str; 6] = ["calendario", "clima", "sistema", "tiempo", "musica", "bateria"];
 
 /// Fondos de pantalla que se dibujan solos, por sus colores.
@@ -86,6 +88,10 @@ pub struct Config {
     /// El modo de ahora (ver `MODES`), y en cuáles no salen avisos.
     pub mode: String,
     pub calm: Vec<String>,
+    /// Qué hace cada esquina: arriba izquierda, arriba derecha, abajo izquierda, abajo derecha.
+    pub corners: [String; 4],
+    /// Y cada gesto de tres dedos: arriba, abajo, izquierda, derecha, toque.
+    pub swipes: [String; 5],
     /// Lo que cada modo cierra al entrar: modo y app.
     pub shut: Vec<(String, String)>,
     /// El dock y el fondo de los demás modos: modo, clave y valor, como en el archivo.
@@ -318,6 +324,8 @@ impl Default for Config {
             boost_clear: 3.0,
             toasts: "arriba".into(),
             mode: MODES[0].into(),
+            corners: std::array::from_fn(|_| "no".into()),
+            swipes: std::array::from_fn(|_| "no".into()),
             calm: ["estudio", "juego", "stream"].map(String::from).into(),
             shut: vec![],
             kept: vec![],
@@ -530,6 +538,8 @@ impl Config {
             "vivo_velocidad" => num(&mut self.live_speed, v, 0.25, 2.0),
             "novedades" => self.news = v.into(),
             "modo" if MODES.contains(&v) => self.mode = v.into(),
+            "esquinas" => moves(&mut self.corners, v),
+            "gestos" => moves(&mut self.swipes, v),
             "modo_sin_avisos" => self.calm = MODES.iter().filter(|m| v.split(',').any(|v| v.trim() == **m)).map(|m| m.to_string()).collect(),
             "modo_cierra" => {
                 if let Some((m, app)) = v.split_once('|').filter(|p| MODES.contains(&p.0.trim())) {
@@ -709,6 +719,7 @@ impl Config {
             self.lang, b(self.update), self.news,
         );
         s += &format!("# Modos: normal | estudio | trabajo | juego | stream. Cada uno recuerda su dock y su fondo\nmodo = {}\nmodo_sin_avisos = {}\n", self.mode, self.calm.join(","));
+        s += &format!("# Esquinas: arriba izquierda, arriba derecha, abajo izquierda, abajo derecha. Gestos de tres dedos: arriba, abajo, izquierda, derecha, toque\n# {}\nesquinas = {}\ngestos = {}\n", MOVES.join(" | "), self.corners.join(","), self.swipes.join(","));
         for (m, app) in &self.shut {
             s += &format!("modo_cierra = {m} | {app}\n");
         }
@@ -739,6 +750,12 @@ pub fn newer(new: &str, current: &str) -> bool {
         (n.len() == 3 && v.bytes().all(|b| b.is_ascii_digit() || b == b'.')).then_some(n)
     };
     parse(new).is_some_and(|n| Some(n) > parse(current))
+}
+
+/// Una acción por cada puesto; lo que no se conoce es no hacer nada.
+fn moves(all: &mut [String], v: &str) {
+    let mut said = v.split(',').map(str::trim);
+    all.iter_mut().for_each(|m| *m = said.next().filter(|s| MOVES.contains(s)).unwrap_or("no").into());
 }
 
 #[cfg(test)]

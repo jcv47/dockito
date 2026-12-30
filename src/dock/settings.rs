@@ -125,6 +125,10 @@ pub enum Do {
     /// Guarda el orden de los iconos del escritorio, o vuelve al guardado.
     Keep,
     PutBack,
+    /// Una pila del escritorio (ver `piles`).
+    Pile(usize),
+    /// Elegir qué hace una esquina o un gesto.
+    Corner(usize),
     /// Pone este fondo: una imagen o unos colores.
     Wall(String),
     WallColor,
@@ -725,6 +729,7 @@ impl Ui<'_> {
 
     fn behavior(&mut self) {
         self.title(tr("Comportamiento", "Behavior"));
+        self.halves([tr("General", "General"), tr("Esquinas", "Corners")], false);
         self.sheet(134.0);
         self.text(tr("Posición en la pantalla", "Position on screen"), SIDE + 40.0, self.y + 20.0, 0.0, 14.0, 400, self.fg);
         for (i, (t, v, e)) in [(tr("Izquierda", "Left"), "izquierda", Edge::Left), (tr("Abajo", "Bottom"), "abajo", Edge::Bottom), (tr("Derecha", "Right"), "derecha", Edge::Right)].into_iter().enumerate() {
@@ -1073,6 +1078,7 @@ impl App {
             START if s.page == Some(1) => ui.start_button(),
             START => ui.start(),
             PANEL => ui.notices(),
+            BEHAVIOR if s.page.is_some() => ui.corners(),
             BEHAVIOR => ui.behavior(),
             MODE => ui.modes(s.scroll, &s.back),
             PETS => ui.pets(),
@@ -1322,6 +1328,7 @@ impl App {
             Do::Arrows(hide) => self.run_arrows(hide, owner),
             Do::Saver => _ = std::env::current_exe().and_then(|e| std::process::Command::new(e).arg("/s").spawn()),
             Do::Keep => crate::desk::keep(),
+            Do::Corner(i) => self.choose_move(i),
             Do::PutBack => crate::desk::put_back(),
             Do::Day(_) => self.toggle_calendar(None),
             Do::TypeCity => {

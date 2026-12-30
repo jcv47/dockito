@@ -227,7 +227,7 @@ pub fn copy(owner: HWND, text: &str) -> bool {
 
 /// Arrastra esos archivos hacia donde se suelten; vuelve al soltarlos.
 /// ponytail: mientras tanto las animaciones del dock esperan; un hilo aparte si llega a molestar.
-fn drag(hwnd: HWND, files: &[String]) -> Result<()> {
+pub fn drag(hwnd: HWND, files: &[String]) -> Result<()> {
     unsafe {
         let _ = OleInitialize(None);
         let ids: Vec<_> = files.iter().map(|f| ILCreateFromPathW(PCWSTR(wide(f).as_ptr()))).filter(|p| !p.is_null()).collect();

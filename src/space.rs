@@ -14,11 +14,11 @@ use windows::{
 /// En qué se va el disco, en el orden de `Found::kinds`.
 pub const KINDS: usize = 8;
 pub const APPS: usize = 0;
-const VIDEO: usize = 1;
-const PICTURE: usize = 2;
-const MUSIC: usize = 3;
-const DOCUMENT: usize = 4;
-const PACKED: usize = 5;
+pub const VIDEO: usize = 1;
+pub const PICTURE: usize = 2;
+pub const MUSIC: usize = 3;
+pub const DOCUMENT: usize = 4;
+pub const PACKED: usize = 5;
 const OTHER: usize = 6;
 const DATA: usize = 7;
 
@@ -229,7 +229,7 @@ fn equal(a: &Path, b: &Path) -> bool {
     }
 }
 
-fn kind(name: &str) -> usize {
+pub fn kind(name: &str) -> usize {
     match name.rsplit_once('.').map_or("", |n| n.1).to_ascii_lowercase().as_str() {
         "mp4" | "m4v" | "mov" | "mkv" | "webm" | "avi" | "wmv" | "mpg" | "mpeg" | "3gp" | "flv" | "ts" => VIDEO,
         "jpg" | "jpeg" | "png" | "gif" | "bmp" | "webp" | "heic" | "tif" | "tiff" | "svg" | "psd" | "raw" | "dng" | "cr2" | "nef" | "arw" => PICTURE,
