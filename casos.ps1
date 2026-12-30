@@ -125,11 +125,52 @@ public class Arr { [DllImport("user32.dll")] static extern void mouse_event(uint
 $arr = { param($n, $c, $f) $d = (./target/release/examples/iconos.exe donde $n) -split ' ' | % { [int]$_ }; [Arr]::Lleva($d[0], $d[1], $d[4] + $c * $d[2] + $d[2] / 2, $d[5] + $f * $d[3] + 26) }
 $toca = { [T]::Move(1500, 760); Start-Sleep -m 200; [T]::Click(); Start-Sleep -m 900 }
 $abre = { param($exe, $a = '--inicio', $s = 9) Start-Process $exe $a; Start-Sleep $s }
-$fuera = { [void][T]::PostMessage((& $win 'Dockito'), 0x10, $z, $z); Start-Sleep 3; Get-Process dockito -ea 0 | Stop-Process -Force; Start-Sleep 2 }
+$fuera = { Get-Process dockito -ea 0 | Stop-Process -Force; Start-Sleep 2 }
 $menuSale = { [T]::Move(960, 1079); Start-Sleep -m 500; $r = & $rect 'Dockito'; [T]::Move($r.Rr - 122, 1035); Start-Sleep -m 300; [X.M]::Right(); Start-Sleep -m 900; [T]::Save('i-menu'); & $k '{UP}{ENTER}' 300 }
 $nuevo = (Resolve-Path ./target/release/dockito.exe).Path; Copy-Item "$env:TEMP\ref.txt" "$env:TEMP\ref0.txt"
-# la ciudad del clima, con la version publicada y con la nueva
 Invoke-WebRequest https://github.com/jcv47/dockito/releases/download/v0.15.0/dockito.exe -OutFile "$env:TEMP\dockito.exe" -UseBasicParsing
+$serie = { param($exe, $t)
+  & $fuera; Remove-Item "$cfg\iconos*.txt" -ea 0; & $cf 'auto_ocultar = si'; & $abre $exe
+  Copy-Item "$env:TEMP\ref0.txt" "$env:TEMP\ref.txt"; & $rep; & $toca; & $ref
+  Start-Process "$jd\juego.exe" '1280 960 4'; Start-Sleep 14; & $ico "$t juego"; & $rep; & $toca
+  [void][T]::PostMessage((& $win 'Dockito'), 0x10, $z, $z); & $abre $exe '--actualizado' 12; & $ico "$t actualizar"; & $rep; & $toca
+  & $fuera; & $ico "$t (sin dock)"; & $abre $exe; & $ico "$t muerto y vivo" }
+& $serie $nuevo 'nuevo'
+# con el dock siempre a la vista
+& $cf ''; Start-Sleep 6; & $rep; & $toca
+# 1 arrastrar y enseguida un juego
+& $arr 'doc05' 11 3; Start-Sleep -m 700; & $arr 'doc09' 12 3; Start-Sleep -m 900; & $ref; & $log "   $(Get-Content $env:TEMP\ref.txt | Select-String 'doc05|doc09')"
+Start-Process "$jd\juego.exe" '1280 960 4'; Start-Sleep 14; & $ico '1 arrastrar y juego'
+# 2 parpadeo
+[void](& $res 1280 1024); [void](& $res 1920 1080); Start-Sleep 7; & $ico '2 parpadeo'
+# 3 cerrar por el menu, mover con el dock cerrado, abrir
+& $menuSale; Start-Sleep 6; & $log "   vivos $(@(Get-Process dockito -ea 0).Count) $(& $area)"; & $ico '3 cerrado'; & $mv 'doc07' 16 6; & $ref; & $abre $nuevo; & $ico '3 abierto otra vez'
+# 4 cerrar y abrir ya
+& $menuSale; & $abre $nuevo '--inicio' 11; & $log "   vivos $(@(Get-Process dockito -ea 0).Count)"; & $ico '4 cerrar y abrir ya'
+# 5 archivo borrado y vuelto a crear
+$ds = [Environment]::GetFolderPath('Desktop'); 'x' > "$ds\nuevo.txt"; Start-Sleep 3; & $arr 'nuevo' 18 2; Start-Sleep 1; & $ref; Remove-Item "$ds\nuevo.txt"; Start-Sleep 2; & $toca; 'y' > "$ds\nuevo.txt"; Start-Sleep 2; & $toca; Start-Sleep 2; & $ico '5 vuelto a crear'
+# 6 ocultar, izquierda, sin barra
+& $cf 'auto_ocultar = si'; Start-Sleep 5; & $cf 'posicion = izquierda'; Start-Sleep 5; & $cf 'barra_superior = no'; Start-Sleep 5; & $cf ''; Start-Sleep 6; & $ico '6 de vuelta'
+# 7 explorer y escala
+Stop-Process -Name explorer -Force; Start-Sleep 12; & $ico '7 explorer'
+[void][Esc]::Pon(1); Start-Sleep 7; & $ico '7 escala mayor'; [void][Esc]::Pon(0); Start-Sleep 8; & $ico '7 escala normal'
+# 8 guardar y restaurar
+Start-Process $nuevo '--inicio'; Start-Sleep 3; & $tab 7; [T]::Save('i-aj'); $r = & $rect 'DockitoAjustes'; $w = $r.Rr - $r.L; & $at ($w - 86) 526 1500; & $mv 'doc05' 21 1; & $mv 'doc20' 21 2; & $toca; & $at 300 20 1500; [T]::Save('i-aj2'); & $at ($w - 86) 526 5000; & $cierra; & $ico '8 restaurado'
+# Finder con pestanas
+mkdir C:\Prueba\Uno, C:\Prueba\Dos -Force | Out-Null; 1..60 | % { "x" > "C:\Prueba\Uno\a$_.txt" }
+$fp = Start-Process $nuevo '--finder C:\Prueba' -PassThru; Start-Sleep 3
+$fm = { param($n) $fp.Refresh(); $q = New-Object System.Text.StringBuilder; & $log "$n : $($fp.MainWindowTitle), vivo $(-not $fp.HasExited), $([int]($fp.PrivateMemorySize64/1MB)) MB" }
+$r = & $rect 'DockitoFinder'; & $fm 'f una'; [T]::Save('f-1')
+[T]::Move($r.L + 262, $r.T + 100); Start-Sleep -m 300; [Arr]::Rueda(); Start-Sleep -m 1200; & $fm 'f rueda'; [T]::Save('f-2')
+& $k '^t' 1200; & $fm 'f ctrl t'; [T]::Move($r.L + 60, $r.T + 114); Start-Sleep -m 200; [T]::Click(); Start-Sleep 1; & $fm 'f otra carpeta'; [T]::Move($r.L + 420, $r.T + 66); Start-Sleep -m 500; [T]::Save('f-3')
+& $k '^{TAB}' 900; & $fm 'f ctrl tab'; & $k '^+{TAB}' 900; & $fm 'f ctrl mayus tab'
+[T]::Click(); Start-Sleep 1; & $fm 'f clic en pestana'; & $k 'a40' 700; [T]::Save('f-4'); & $k '^{TAB}' 900; & $k '^+{TAB}' 1200; [T]::Save('f-5')
+& $k '%{LEFT}' 900; & $fm 'f atras (nada antes)'
+& $k '^f' 400; & $k 'a5' 1800; & $fm 'f busca'; & $k '^{TAB}' 1000; & $fm 'f sale de busca'; & $k '^+{TAB}' 2000; & $fm 'f vuelve a busca'; [T]::Save('f-6')
+1..9 | % { & $k '^t' 500 }; & $fm 'f doce'; [T]::Save('f-7'); 1..11 | % { & $k '^w' 400 }; Start-Sleep 1; & $fm 'f queda una'; [T]::Save('f-8')
+& $k '^w' 1500; & $log "f cerrado $($fp.HasExited)"
+$fp = Start-Process $nuevo '--finder C:\Prueba' -PassThru; Start-Sleep 3; $r = & $rect 'DockitoFinder'; & $der ($r.L + 262) ($r.T + 100) 1200; [T]::Save('f-9'); & $k '{DOWN}{DOWN}{ENTER}' 1500; & $fm 'f menu'; [T]::Save('f-10'); [void][T]::PostMessage((& $win 'DockitoFinder'), 0x10, $z, $z)
+Get-Content "$cfg\error.txt" -ea 0 | % { & $log "ERROR $_" }; & $log "   vivos $(@(Get-Process dockito -ea 0).Count)"
 $lugar = { "$(Get-Content "$cfg\config.ini" -Encoding utf8 | Select-String '^clima_lugar')" }
 $busca = { param($de) foreach ($q in 1..36) { Start-Sleep -m 500; $l = & $lugar; if ($l -ne $de) { break } }; "$l en $($q / 2) s" }
 $ciudad = { param($exe, $t)
@@ -139,36 +180,5 @@ $ciudad = { param($exe, $t)
   & $cierra; [T]::Move($x, $y); Start-Sleep -m 200; [T]::Click(); Start-Sleep 2; $r = & $rect 'DockitoPanel'; [T]::Save("c-$t-3")
   [T]::Move($r.Rr - 58, $r.T + 57); Start-Sleep -m 300; [T]::Click(); Start-Sleep 2; & $log "$t : engranaje, al frente $([X.K]::Fg())"; & $at 400 444 500; [T]::Save("c-$t-4"); $a = & $lugar; & $k 'quito' 400; [T]::Save("c-$t-5"); & $k '{ENTER}' 100; & $log "$t quito : $(& $busca $a)"
   & $k 'xqzwv{ENTER}' 4000; [T]::Save("c-$t-6"); & $k '{ESC}' 200; [Windows.Forms.Clipboard]::SetText('Cartagena'); $a = & $lugar; & $k '^v' 400; & $k '{ENTER}' 100; & $log "$t pegada : $(& $busca $a)"; [T]::Save("c-$t-7"); & $cierra }
-& $ciudad "$env:TEMP\dockito.exe" 'v0.15'
-& $ciudad $nuevo 'nuevo'
-# dos procesos de fondo que se reviven el uno al otro
-Add-Type -OutputAssembly "$env:TEMP\aaa.exe" -OutputType WindowsApplication -TypeDefinition 'using System; using System.Diagnostics; class V { static void Main(string[] a) { Process o = a.Length > 0 ? Process.GetProcessById(int.Parse(a[0])) : null; string yo = Process.GetCurrentProcess().MainModule.FileName; while (true) { if (o == null || o.HasExited) o = Process.Start(yo, Process.GetCurrentProcess().Id.ToString()); System.Threading.Thread.Sleep(30); } } }'
-$fondo = { param($exe, $t) & $fuera; & $cf ''; & $abre $exe; Start-Process "$env:TEMP\aaa.exe"; Start-Sleep 1; Start-Process $exe '--inicio'; Start-Sleep 3; & $tab 10; Start-Sleep 2
-  & $log "$t : vigias $(@(Get-Process aaa -ea 0).Count)"; & $at 680 92 900; & $k '{ENTER}' 500; [T]::Save("b-$t-1"); Start-Sleep 5; [T]::Save("b-$t-2"); & $log "$t : tras el primer cerrar $(@(Get-Process aaa -ea 0).Count)"; & $cierra; 1..3 | % { Get-Process aaa -ea 0 | Stop-Process -Force -ea 0 } }
-& $fondo "$env:TEMP\dockito.exe" 'v0.15'
-& $fondo $nuevo 'nuevo'
-& $fuera; & $cf ''; & $abre $nuevo
-& $toca; & $ref
-# cerrar por el menu
-& $menuSale; Start-Sleep 5; & $log "   vivos $(@(Get-Process dockito -ea 0).Count) $(& $area)"; & $ico 'cerrado'; & $mv 'doc07' 16 6; & $ref; & $abre $nuevo; & $ico 'abierto otra vez'
-& $menuSale; & $abre $nuevo '--inicio' 10; & $log "   vivos $(@(Get-Process dockito -ea 0).Count)"; & $ico 'cerrar y abrir ya'
-# fondos en movimiento
-$fv = { Get-CimInstance Win32_Process -Filter "name='dockito.exe'" | ? { $_.CommandLine -match '--fondo' } | % { Get-Process -Id $_.ProcessId -ea 0 } }
-$cpu = { param($n) $a = & $fv; if (-not $a) { & $log "$n : sin proceso"; return }; $t = $a.TotalProcessorTime.TotalMilliseconds; Start-Sleep 2; $a.Refresh(); & $log "$n : cpu $([int](($a.TotalProcessorTime.TotalMilliseconds - $t) / 20)) %, privada $([int]($a.PrivateMemorySize64/1MB)) MB, pid $($a.Id)" }
-$esc = 'seda #1b2a6b-#6a3de8-#12a6c9-#f03e8a','olas #ffd9a0-#ff8a5c-#e0607a-#4a1f5c','estrellas #0a0414-#2b0a3d-#e0457b-#ffe3c4','lluvia #0b132b-#1f3a5f-#ffb45a-#a8d0ff','burbujas #0f3a6b-#0a8f9c-#7fe0ff-#ffffff','neon #08060f-#160a2a-#ff2d92-#2de2ff'
-$j = 0; foreach ($e in $esc) { & $cf "vivo = $e"; Start-Sleep 4; & $shot "v-$j"; if ($j -lt 2) { Start-Sleep 1; & $shot "v-$j-b"; & $cpu $e.Split(' ')[0] }; $j++ }
-& $ico 'con escenas'
-# tapado por una ventana maximizada, y un juego
-$np = Start-Process notepad -WindowStyle Maximized -PassThru; Start-Sleep 3; & $cpu 'maximizada'; Stop-Process -Id $np.Id -ea 0; Get-Process notepad -ea 0 | Stop-Process; Start-Sleep 2; & $cpu 'otra vez a la vista'
-Start-Process "$jd\juego.exe" '1280 960 9'; Start-Sleep 7; & $cpu 'en un juego'; Start-Sleep 9; & $cpu 'despues del juego'; & $shot 'v-juego'; & $log "   al frente $([X.K]::Fg())"; & $ico 'despues del juego'
-[void](& $res 1280 1024); Start-Sleep 5; & $shot 'v-res'; [void](& $res 1920 1080); Start-Sleep 6; & $cpu 'otra resolucion'
-Stop-Process -Name explorer -Force; Start-Sleep 11; & $cpu 'explorer nuevo'; & $shot 'v-exp'; & $ico 'explorer nuevo'
-# desde los ajustes
-Start-Process $nuevo '--inicio'; Start-Sleep 3; & $tab 2; & $at 341 270 1500; [T]::Save('v-aj'); & $at 280 345 3500; [T]::Save('v-aj-seda'); & $at 575 270 1500; [T]::Save('v-aj-edit'); & $log "   $((Get-Content "$cfg\config.ini" | Select-String '^vivo|^fondo =') -join ' | ')"
-& $at 263 270 1200; & $at 280 345 3000; [T]::Save('v-aj-quieto'); & $cpu 'uno quieto'; & $cierra; & $shot 'v-quieto'
-# videos
-foreach ($v in 'fractal','vertical') { & $cf "vivo = $((Resolve-Path muestras/$v.mp4).Path)"; Start-Sleep 5; & $shot "v-$v"; Start-Sleep 1; & $shot "v-$v-b"; & $cpu $v }
-$np = Start-Process notepad -WindowStyle Maximized -PassThru; Start-Sleep 3; & $cpu 'video tapado'; Get-Process notepad -ea 0 | Stop-Process
-'no es un video' > "$env:TEMP\malo.mp4"; & $cf "vivo = $env:TEMP\malo.mp4"; Start-Sleep 6; & $cpu 'video malo'; Start-Process $nuevo '--inicio'; Start-Sleep 3; & $tab 2; Start-Sleep 1; [T]::Save('v-malo'); & $cierra
-& $cf "vivo = $($esc[0])"; Start-Sleep 4; & $menuSale; Start-Sleep 5; & $log "   vivos $(@(Get-Process dockito -ea 0).Count)"; & $shot 'v-fuera'
-Get-Content "$cfg\error-fondo.txt" -ea 0 | % { & $log "FONDO $_" }; Get-Content "$cfg\error.txt" -ea 0 | % { & $log "ERROR $_" }
+& $ciudad $nuevo 'final'
+Start-Process $nuevo '--inicio'; Start-Sleep 3; & $tab 12; [T]::Save('m-0'); & $tab 7; Start-Sleep 1; [T]::Save('m-comp'); & $cierra
