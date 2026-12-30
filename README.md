@@ -36,10 +36,6 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Calendario**: el mes, la agenda del día y tus eventos, que se escriben como se dicen:
   `10:30 Dentista`, `Gym a las 7 pm cada semana`. Los de Google, Outlook e iCloud se leen con
   su enlace iCal, sin dar la cuenta. Avisa antes de cada evento.
-- **Cuenta de Google**: en Calendarios > Conectar con Google se entra en el navegador, y salen todos los
-  calendarios que se ven allí. Dockito nunca recibe la clave, solo un permiso para leer el calendario,
-  que queda cifrado en el PC. Los eventos van de Google al PC, sin pasar por otro servidor. Al quitar
-  el último calendario de la cuenta, el permiso se devuelve.
 - **Iconos**: normales, oscuros, transparentes o teñidos con el acento o el fondo.
 - **Fondo de pantalla**: colores propios, los de Windows o tus fotos, con desenfoque, brillo,
   color y tinte, y cambio automático. La foto original no se toca.
