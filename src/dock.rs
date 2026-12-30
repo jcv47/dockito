@@ -1264,7 +1264,7 @@ fn dropped(wp: WPARAM) -> Vec<String> {
 extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let push = |e| QUEUE.with_borrow_mut(|q| q.push(e));
     unsafe {
-        let mut class = [0u16; 16];
+        let mut class = [0u16; 32];
         let n = GetClassNameW(h, &mut class) as usize;
         if class[..n] == *w!("DockitoAjustes").as_wide() {
             match msg {
