@@ -459,6 +459,8 @@ impl Cinema {
                         self.say(say!("Guardado: {}", "Saved: {}", name(&p)));
                         // Se queda viendo lo que hizo.
                         if self.edit.take().is_some() {
+                            // La ventana, a la medida del nuevo.
+                            self.shown = self.full.is_some();
                             self.play(p);
                         }
                     }
