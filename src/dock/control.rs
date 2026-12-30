@@ -538,8 +538,8 @@ impl Ui<'_> {
         self.slider(tr("Cursor de texto", "Text cursor"), "cursor_texto", (1.0, 8.0, 1.0), |v| format!("{v:.0} px"));
         self.y += 10.0;
         self.card(1);
-        self.slider(tr("Salvapantallas con tu fondo y tu reloj", "Screen saver with your wallpaper and clock"), "salvapantallas", (0.0, 30.0, 1.0), |v| if v > 0.0 { format!("{v:.0} min") } else { tr("No", "Off").into() });
-        self.button(tr("Ver salvapantallas", "Preview Screen Saver"), W - 24.0 - 160.0, self.y + 26.0, 160.0, self.fg, Do::Saver);
+        self.slider(tr("Salvapantallas", "Screen saver"), "salvapantallas", (0.0, 30.0, 1.0), |v| if v > 0.0 { format!("{v:.0} min") } else { tr("No", "Off").into() });
+        self.button(tr("Ver cómo queda", "Preview"), W - 24.0 - 160.0, self.y + 26.0, 160.0, self.fg, Do::Saver);
         self.text(tr("Al apagar algo, Windows vuelve a como estaba.", "Turn something off and Windows goes back to how it was."), SIDE + 24.0, H - 18.0, 0.0, 11.5, 400, self.dim());
     }
 
