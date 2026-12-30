@@ -232,6 +232,7 @@ $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPositio
 
 # ---------- fluidez y memoria ----------
 $rit = "$env:APPDATA\Dockito\ritmo.txt"; Set-Content $rit ''
+Set-Content "$env:APPDATA\Dockito\marcas.txt" ''
 function Rit($n) { $l = @(Get-Content $rit | ? { $_ }); Set-Content $rit ''; if (!$l.Count) { & $log "ritmo $n : sin cuadros"; return }
   $v = $l | % { [double]($_.Split(' ')[0]) } | sort; & $log ("ritmo {0}: {1} cuadros, medio {2:n1}, p95 {3:n1}, peor {4:n1} ms, mas de 16 ms: {5}" -f $n, $v.Count, $v[[int]($v.Count/2)], $v[[int][math]::Floor(($v.Count-1)*0.95)], $v[-1], @($v | ? { $_ -gt 16 }).Count)
   $l | sort { -[double]($_.Split(' ')[0]) } | select -First 4 | % { & $log "    $_" } }
@@ -257,6 +258,7 @@ if ($env:PARTE -eq '2') {
   $p = (Get-ChildItem 'C:\Program Files*\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe' -ErrorAction SilentlyContinue | select -First 1).FullName
   if ($p) { & $p /loadconfig ./target/release/dockito.exe | Select-String 'Dependent|CF Instr|FID table' | % { & $log "$_" }; & $p /headers ./target/release/dockito.exe | Select-String 'Dynamic base|NX|Control Flow|High Ent' | % { & $log "$_" }; & $p /imports ./target/release/dockito.exe | Select-String '\.dll' | % { & $log "imp $($_.Line.Trim())" } }
   $v = (Get-Item ./target/release/dockito.exe).VersionInfo; & $log "version: $($v.CompanyName) / $($v.FileDescription) / $($v.ProductVersion)" }
+& $log "--- marcas"; Get-Content "$env:APPDATA\Dockito\marcas.txt" | ? { $_ } | % { & $log "  $_" }
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
 [IO.File]::WriteAllText("$pwd\out\pasos.txt", [G]::L.ToString()); & $log "clips $($script:hechos)"
