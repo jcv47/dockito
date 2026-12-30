@@ -18,7 +18,6 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
 const NEWS: [(&str, &[Item]); 8] = [
     ("0.23.0", &[
-        ("\u{e787}", 0x4285f4, ["Tu calendario de Google", "Your Google Calendar"], ["En el calendario: Calendarios > Conectar con Google.", "In the calendar: Calendars > Connect to Google."], GADGETS),
         ("\u{e8bd}", 0x30d158, ["Responde desde el aviso", "Reply from the notification"], ["Los avisos con botones o respuesta, como WhatsApp, también son de cristal.", "Notifications with buttons or a reply box, like WhatsApp, are glass too."], GADGETS),
     ]),
     ("0.22.0", &[
