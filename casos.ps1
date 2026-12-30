@@ -230,30 +230,37 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-# ---------- galeria de estilos ----------
+# ---------- lupa que hace cosas ----------
 Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 800
-$aj = { param($x, $y) $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + $x, $r.T + $y); W8 150; [T]::Click(); W8 500 }
+$n = 0
+$busca = { param($t, $espera = 1400) $script:n++; [T]::Move((Bar 2), 13); [T]::Click(); W8 700; Typ $t; W8 $espera; [T]::Save("l-$($script:n)") }
+$enter = { [X.K]::Tap(0x0D); W8 900 }; $esc = { [X.K]::Tap(0x1B); W8 200; [X.K]::Tap(0x1B); W8 400 }
 $cl = { param($c) (Get-Content $cfg\config.ini -Encoding utf8 | ? { $_ -match "^($c) = " }) -join ' ; ' }
-$K = 'tema|color|acento|iconos|fondo|vivo|redondeo|menu_diseno'
-PonAj 0; & $aj 681 38; W8 600; [T]::Save('g-1'); & $log "antes: $(& $cl $K)"
 if ([int]$env:PARTE -eq 0) {
-  & $aj 415 105; W8 3000; [T]::Save('g-2'); & $log "medianoche: $(& $cl $K)"
-  & $aj 240 522; Typ (L 'Mi tema' 'My theme'); W8 400; [T]::Save('g-3'); [X.K]::Tap(0x0D); W8 700; [T]::Save('g-4'); & $log "guardados: $(Get-Content $cfg\estilos.txt -Encoding utf8)"
-  & $aj 564 522; $cod = Get-Clipboard; & $log "codigo: $cod"
-  & $aj 458 570; W8 3000; [T]::Save('g-5'); & $log "deshacer: $(& $cl $K)"
-  Set-Clipboard "mira esto`r`n$($cod -replace 'Mi tema|My theme','De Ana')`r`nte gusta?"; & $aj 564 570; W8 3000; [T]::Save('g-6'); & $log "pegado: $(& $cl $K)"
-  Set-Clipboard 'hola que tal'; & $aj 564 570; W8 500; [T]::Save('g-7')
-  [T]::Move((& $rect 'DockitoAjustes').L + 284, (& $rect 'DockitoAjustes').T + 100); W8 400; [T]::Save('g-8'); & $aj 329 82; W8 600; & $log "tras borrar: $(@(Get-Content $cfg\estilos.txt).Count)"; [T]::Save('g-9')
+  & $busca (L '5 km a millas' '5 km to miles'); Set-Clipboard 'nada'; & $enter; & $log "copiado: $(Get-Clipboard)"
+  & $busca (L '100 usd a cop' '100 usd to eur') 9000; & $enter; & $log "cambio: $(Get-Clipboard) | archivo $((Get-Item $cfg\monedas.json -ea 0).Length)"
+  & $busca (L '72 f a c' '72 f to c'); & $esc
+  & $busca 'blue'; & $esc
+  & $busca (L 'duplicados' 'duplicate'); & $enter; W8 1200; [T]::Save('l-dup'); & $cierraV 'DockitoAjustes'
 }
 if ([int]$env:PARTE -eq 1) {
-  $n = 0; foreach ($p in (546,105),(284,209),(415,209),(546,209),(677,209),(284,313),(415,313),(546,313)) { $n++; & $aj $p[0] $p[1]; W8 2500; [T]::Move(1500, 700); W8 300; [T]::Save("e-$n") }
+  & $busca (L 'apagar' 'shut down'); & $enter; [T]::Save('l-sure'); & $enter; W8 600; [T]::Save('l-cancel'); & $log "sigue vivo: $((Get-Process dockito).Id)"
+  & $busca (L 'temporizador 10' 'timer 10'); & $enter; [T]::Save('l-time')
+  & $busca (L 'nota comprar pan' 'note buy bread'); & $enter
+  & $busca (L 'recuerdame llamar a Ana en 40 minutos' 'remind me call Ana in 40 minutes'); & $enter
+  Get-ChildItem $cfg -File | ? { (Get-Content $_.FullName -Raw -ea 0) -match 'pan|bread|Ana' } | % { & $log "guardado en $($_.Name): $((Get-Content $_.FullName -Encoding utf8) -join ' / ')" }
+  & $busca (L 'volumen 40' 'volume 40'); & $enter; [T]::Save('l-vol')
 }
 if ([int]$env:PARTE -eq 2) {
-  & $aj 677 105; W8 2500; [T]::Save('f-1'); & $aj 677 313; W8 5000; [T]::Save('f-2'); & $log "oceano: $(& $cl $K)"
-  & $aj 458 570; W8 2000; & $aj 284 105; W8 2500; [T]::Save('f-3'); & $log "original: $(& $cl $K)"
-  & $cierraV 'DockitoAjustes'; W8 1500; & $log "ram $((Get-Process dockito | % { [math]::Round($_.PrivateMemorySize64/1MB,1) }) -join ' ')"
-  PonAj 14; W8 500; $r = & $rect 'DockitoAjustes'; & $aj 400 460; W8 500; 1..4 | % { [T]::Move($r.L+400,$r.T+400); [T]::Wheel(-120); W8 150 }; [T]::Save('f-4')
+  & $busca (L 'modo estudio' 'study mode'); & $enter; W8 900; & $log "modo: $(& $cl 'modo')"; & $busca (L 'modo normal' 'normal mode'); & $enter; W8 900; & $log "modo: $(& $cl 'modo')"
+  & $busca (L 'captura' 'screenshot'); & $enter; W8 1200; [T]::Save('l-cap'); [X.K]::Tap(0x1B); W8 600
+  & $busca 'not'; & $esc; & $busca (L 'impresoras' 'printers'); & $esc
+  $q = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'; & $busca (L 'modo oscuro' 'dark mode'); & $enter; W8 900; & $log "oscuro antes $($q.AppsUseLightTheme) despues $((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize').AppsUseLightTheme)"
+  # galeria: minimalista sobre fondo claro
+  $aj = { param($x, $y) $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + $x, $r.T + $y); W8 150; [T]::Click(); W8 500 }
+  PonAj 0; & $aj 681 38; W8 600; & $aj 284 313; W8 2200; & $aj 564 522; & $log "nombre: $((Get-Clipboard).Substring(0,40))"; & $aj 415 313; W8 2500; [T]::Save('l-min')
 }
+& $log "ram $((Get-Process dockito | % { [math]::Round($_.PrivateMemorySize64/1MB,1) }) -join ' ')"
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
 [IO.File]::WriteAllText("$pwd\out\pasos.txt", [G]::L.ToString()); & $log "clips $($script:hechos)"
