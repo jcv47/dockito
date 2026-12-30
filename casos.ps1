@@ -55,6 +55,7 @@ foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c
 mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
 Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
 Add-Content "$cfg\config.ini" 'novedades = 0.21.0'
+$in = 'HKCU:\Control Panel\International'; Set-ItemProperty $in sShortTime 'hh:mm tt'; Set-ItemProperty $in s1159 'a. m.'; Set-ItemProperty $in s2359 'p. m.'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
 
@@ -139,14 +140,23 @@ Get-Process | ? { $_.ProcessName -match 'ShellExp|ShellHost' } | % { & $log "  p
 if (& $hay 'DockitoAviso') { $r = & $rect 'DockitoAviso'; & $clic ($r.Rr - 36) ($r.T + 36) 900; & $log "cerrado | $(& $card) | $(& $nt)" }
 Start-Sleep 6
 & $dice 'Luis' 'Escribe' '<actions><input id="r" type="text" placeHolderContent="Responder"/><action content="Enviar" arguments="a"/></actions>'; Start-Sleep -m 1800; & $log "con botones | $(& $card) | $(& $nt)"; [T]::Save('a-botones'); Start-Sleep 7
-& $dice 'Uno' 'primero'; & $dice 'Dos' 'segundo'; foreach ($t in 1..12) { Start-Sleep -m 1000; & $log "  seguidos $t | $(& $card) | $(& $nt)" }
+& $dice 'Simple' 'y luego botones'; & $dice 'Botones' 'despues' '<actions><action content="Si" arguments="a"/></actions>'; foreach ($t in 1..12) { Start-Sleep -m 1000; & $log "  mezcla $t | $(& $card) | $(& $nt)" }
+& $dice 'Uno' 'primero'; & $dice 'Dos' 'segundo'; foreach ($t in 1..14) { Start-Sleep -m 1000; & $log "  seguidos $t | $(& $card) | $(& $nt)" }
 & $conf "novedades = 0.22.0`navisos = windows"; & $dice 'Normal' 'de Windows'; Start-Sleep -m 1800; & $log "windows | $(& $card) | $(& $nt)"; Start-Sleep 6
+Add-Type -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,int x,int y,int d,IntPtr e); public static void Down(){ mouse_event(2,0,0,0,IntPtr.Zero); } public static void Up(){ mouse_event(4,0,0,0,IntPtr.Zero); }' -Name D -Namespace X
 $i = 0; foreach ($e in 'lleno','plantilla','rieles','alto') { & $conf "escritorio_widgets = profundidad 420 60`nreloj_estilo = $e`nnovedades = 0.22.0`ninicio_dibujo = windows`ninicio_color = $(@('#e81a1a','#f0d010','acento','#f0209a')[$i])`ninicio_opacidad = $(@(1,1,1,0.5)[$i])`ninicio_tamano = $(@(1,0.7,1.1,1)[$i])"; $i++; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1; [T]::Save("r-$e") }
 & $mem 'relojes'
 & $conf "novedades = 0.22.0`nconfiguracion = si"; & $sim 2; & $wini; & $at 100 219; & $shot 's-sonido'
 & $at 640 283; & $shot 's-graves'; Set-Content "$cfg\sin-mejoras.txt" x; Start-Sleep 2; & $shot 's-sin'
 & $at 100 564; & $shot 's-estilo'; & $at 144 56; & $tab 6; & $shot 's-menu'; & $at 681 38; & $shot 's-boton'
 & $at 676 210; & $at 590 306; & $shot 's-boton2'
-& $tab 4; & $at 681 38; & $shot 's-widgets'; foreach ($j in 0..9) { & $log "tab $j"; } 
+& $tab 3; & $at 681 38; & $shot 's-widgets'; & $tab 7; & $shot 's-avisos'; & $tab 13; & $shot 'g-temas'; foreach ($j in 3,9) { & $at 460 ([int](90 + 48 * $j)); & $shot "g-$j"; & $tab 13 }
 & $log "depura: $((Get-Content "$cfg\depura.txt" -ea 0 | select -Last 4) -join ' / ')"; & $log ((Get-Content "$cfg\config.ini" | sls '^inicio|^avisos|^reloj_') -join ' ; ')
+& $cierra; & $conf "barra_superior = completa`nnovedades = 0.22.0"; & $sim 2; Remove-Item "$cfg\cancion.txt" -ea 0
+$ult = { (Get-Content "$cfg\depura.txt" -ea 0 | select -Last 1) }
+[T]::Move(960, 10); Start-Sleep 1; [T]::Save('n-vacio'); & $clic 958 72; & $log "notch sin musica: $(& $ult)"
+Set-Content "$cfg\cancion.txt" x; Start-Sleep 2; [T]::Move(960, 100); Start-Sleep 1; & $clic 1030 180; & $log "notch con musica: $(& $ult)"; [T]::Save('n-musica')
+& $clic 792 180; & $log "silencio: $(& $ult)"; [T]::Save('n-mudo'); & $clic 792 180; & $log "con sonido: $(& $ult)"
+[T]::Move(958, 180); Start-Sleep -m 300; [X.D]::Down(); foreach ($q in 900,860,830,820) { [T]::Move($q, 180); Start-Sleep -m 60 }; [T]::Move(820, 400); Start-Sleep -m 300; [T]::Save('n-arrastra'); [X.D]::Up(); & $log "arrastrado: $(& $ult)"
+Start-Sleep 2; [T]::Save('n-cerrado'); Remove-Item "$cfg\cancion.txt"; & $mem 'notch'
 & $conf "novedades = 0.21.0`nidioma = en"; & $cierra; Start-Sleep 5; & $shot 'boletin'; & $mem 'fin'
