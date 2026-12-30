@@ -1,10 +1,11 @@
 //! Lo de Windows que la ventana Configuración muestra y cambia sin abrir la suya.
 
 use crate::{draw::Img, shell::{self, wide}};
+use std::sync::{Arc, OnceLock};
 use windows::{
     Win32::{
         Foundation::*, Storage::FileSystem::GetDiskFreeSpaceExW,
-        System::{Registry::*, SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX}},
+        System::{Com::{COINIT_MULTITHREADED, CoInitializeEx}, Registry::*, SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX}},
         UI::WindowsAndMessaging::*,
     },
     core::*,
@@ -14,22 +15,30 @@ const GAMES: PCWSTR = w!(r"Software\Microsoft\GameBar");
 
 /// Lo que no cambia mientras la ventana está abierta.
 pub struct Facts {
-    pub user: String,
-    pub photo: Option<Img>,
+    /// Nombre y foto del usuario; tardan un poco más.
+    pub user: Arc<OnceLock<(String, Option<Img>)>>,
     pub pc: String,
     pub model: String,
     pub cpu: String,
     pub windows: String,
 }
 
-pub fn facts(n: i32) -> Facts {
-    let (user, photo) = shell::user(n);
+/// `n`: tamaño de la foto. Al llegar, envía `msg` a `hwnd`.
+pub fn facts(hwnd: HWND, msg: u32, n: i32) -> Facts {
+    let user = Arc::new(OnceLock::new());
+    let (out, hwnd) = (user.clone(), hwnd.0 as isize);
+    // Leer la foto espera por otro hilo de Windows: en el del dock lo congelaría.
+    std::thread::spawn(move || unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _ = out.set(shell::user(n));
+        let _ = PostMessageW(Some(HWND(hwnd as *mut _)), msg, WPARAM(0), LPARAM(0));
+    });
     let bios = |name| text(w!(r"HARDWARE\DESCRIPTION\System\BIOS"), name);
     let (maker, model) = (bios(w!("SystemManufacturer")), bios(w!("SystemProductName")));
     let nt = |name| text(w!(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"), name);
     let version = Some(nt(w!("DisplayVersion"))).filter(|v| !v.is_empty()).unwrap_or_else(|| nt(w!("ReleaseId")));
     Facts {
-        user, photo,
+        user,
         pc: std::env::var("COMPUTERNAME").unwrap_or_default(),
         model: if model.starts_with(&maker) { model } else { format!("{maker} {model}") },
         cpu: text(w!(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"), w!("ProcessorNameString")),

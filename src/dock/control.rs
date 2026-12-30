@@ -243,7 +243,7 @@ impl Ui<'_> {
     }
 
     fn face(&mut self, f: &pc::Facts, x: f32, y: f32, d: f32) {
-        match &f.photo {
+        match f.user.get().and_then(|u| u.1.as_ref()) {
             Some(img) => self.c.image(img, self.px(x, y, d, d), 1.0),
             None => {
                 self.fill(x, y, d, d, d / 2.0, accent(), 1.0);
@@ -398,7 +398,7 @@ impl Ui<'_> {
             ACCOUNT => {
                 self.sheet(92.0);
                 self.face(&p.facts, SIDE + 40.0, self.y + 16.0, 60.0);
-                self.fit(&p.facts.user, SIDE + 118.0, self.y + 36.0, 0.0, 17.0, 600, self.fg, 340.0);
+                self.fit(p.facts.user.get().map_or("", |u| &u.0), SIDE + 118.0, self.y + 36.0, 0.0, 17.0, 600, self.fg, 340.0);
                 self.text(&p.facts.pc, SIDE + 118.0, self.y + 58.0, 0.0, 12.5, 400, self.dim());
                 self.y += 92.0;
             }
@@ -446,7 +446,7 @@ impl App {
         if s.tab < PC {
             s.pc = None;
         } else if s.pc.is_none() {
-            s.pc = Some(Pc { quick: Quick::new(s.hwnd, WM_QUICK, Some(0)), facts: pc::facts((60.0 * self.dpi) as i32) });
+            s.pc = Some(Pc { quick: Quick::new(s.hwnd, WM_QUICK, Some(0)), facts: pc::facts(s.hwnd, WM_QUICK, (60.0 * self.dpi) as i32) });
         }
     }
 
