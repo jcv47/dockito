@@ -54,38 +54,20 @@ $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Slee
 
 $dlg = [T]::FindWindow('#32770', 'System Properties'); if ($dlg -ne $z) { [void][T]::PostMessage($dlg, 0x10, $z, $z); Start-Sleep 1 }
 
-[X.K]::Tap(91); Start-Sleep 3; & $mem 'tecla Windows'; [T]::Save('ini-panel')
-& $k 'nota' 2500; [T]::Save('ini-busca'); & $k '{ESC}' 700; & $mem 'esc 1 (sigue)'; $r = & $rect 'DockitoBuscar'
-[T]::Move($r.L+30+488, $r.T+30+89); [T]::Click(); Start-Sleep 5; [T]::Save('ini-todas')
-[X.K]::Tap(40); [X.K]::Tap(39); [X.K]::Tap(39); [X.K]::Tap(40); [X.K]::Tap(40);[X.K]::Tap(40); Start-Sleep -m 700; [T]::Save('ini-flechas')
-[T]::Move($r.L+30+525, $r.B-30-35); [T]::Click(); Start-Sleep 1; [T]::Save('ini-apagar'); [X.K]::Tap(27); Start-Sleep -m 500
-[T]::Move($r.L+30+70, $r.T+30+160); [T]::Click(); Start-Sleep 3; & $mem 'clic en una app'; [T]::Save('ini-abre')
-[X.K]::Down(91); [X.K]::Tap(82); [X.K]::Up(91); Start-Sleep 2; & $mem 'Win+R'; [X.K]::Tap(27); Start-Sleep 1
-(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
-& $aviso 'Reunion a las 5' 'No olvides llevar los planos del proyecto'; & $aviso 'Descarga lista' 'foto.png se guardo en Descargas'; Start-Sleep 8
-[T]::Move(1400, 14); Start-Sleep -m 300; [T]::Click(); Start-Sleep 4; & $mem 'panel'; [T]::Save('pan-dos')
-[X.K]::Tap(27); Start-Sleep 1
-[T]::Move(1140, 14); Start-Sleep -m 300; [T]::Click(); Start-Sleep 2; & $mem 'ajustes'
-$r = & $rect 'DockitoAjustes'; & $log "ajustes $($r.L),$($r.T) $($r.Rr-$r.L)x$($r.B-$r.T)"
-0..9 | % { & $tab $_; & $shot "aj$_" }
-& $tab 2; & $at 588 188; & $at 691 38 3000; [T]::Move(5,500); [T]::Save('ini-tarjetas'); [X.K]::Tap(27); Start-Sleep -m 700
-& $at 676 188; & $at 600 428; & $at 691 38 5000; [T]::Move(5,500); [T]::Save('ini-apps'); [X.K]::Tap(27); Start-Sleep -m 700
-& $tab 3; & $at 588 140; & $at 691 38 2500; [T]::Save('pan-una'); [X.K]::Tap(27); Start-Sleep -m 700
-& $tab 0; & $at 588 92; & $shot 'claro0'; & $tab 1; & $at 588 228; & $shot 'claro-esmerilado'; & $at 676 228; & $shot 'claro-solido'; & $at 700 564; & $shot 'claro-sin-cristal'
-& $at 500 228; & $at 700 564; & $tab 2; & $at 500 188; & $at 691 38 3000; [T]::Save('claro-ini'); [X.K]::Tap(27); Start-Sleep -m 700
-& $tab 3; & $at 691 38 2500; [T]::Save('claro-pan'); [X.K]::Tap(27); Start-Sleep -m 700
-$r = & $rect 'DockitoAjustes'; [T]::Move($r.L+450,$r.T+60); [T]::Drag(-200,60); Start-Sleep 1; [T]::Save('aj-movida'); $r2 = & $rect 'DockitoAjustes'; & $log "movida $($r2.L-$r.L),$($r2.T-$r.T)"
-& $tab 2; & $at 700 92; & $cierra; [X.K]::Tap(91); Start-Sleep 3; & $mem 'Inicio de Windows'; [T]::Save('win-inicio'); [X.K]::Tap(27); Start-Sleep 2
-# --- vista previa
-[IO.File]::WriteAllBytes("$d\informe.pdf", [Convert]::FromBase64String('JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUiA1IDAgUl0gL0NvdW50IDIgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgNzkyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNyAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA4MyA+PgpzdHJlYW0KQlQgL0YxIDM2IFRmIDcyIDcwMCBUZCAoSW5mb3JtZSBkZSBwcnVlYmEpIFRqIEVUIDAuMiAwLjUgMC45IHJnIDcyIDQwMCAzMDAgMjAwIHJlIGYKZW5kc3RyZWFtCmVuZG9iago1IDAgb2JqCjw8IC9UeXBlIC9QYWdlIC9QYXJlbnQgMiAwIFIgL01lZGlhQm94IFswIDAgNjEyIDc5Ml0gL0NvbnRlbnRzIDYgMCBSIC9SZXNvdXJjZXMgPDwgL0ZvbnQgPDwgL0YxIDcgMCBSID4+ID4+ID4+CmVuZG9iago2IDAgb2JqCjw8IC9MZW5ndGggODAgPj4Kc3RyZWFtCkJUIC9GMSAzNiBUZiA3MiA3MDAgVGQgKFNlZ3VuZGEgcGFnaW5hKSBUaiBFVCAwLjIgMC41IDAuOSByZyA3MiA0MDAgMzAwIDIwMCByZSBmCmVuZHN0cmVhbQplbmRvYmoKNyAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2EgPj4KZW5kb2JqCnhyZWYKMCA4CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMjEgMDAwMDAgbiAKMDAwMDAwMDI0NyAwMDAwMCBuIAowMDAwMDAwMzgwIDAwMDAwIG4gCjAwMDAwMDA1MDYgMDAwMDAgbiAKMDAwMDAwMDYzNiAwMDAwMCBuIAp0cmFpbGVyIDw8IC9TaXplIDggL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjcwNgolJUVPRg==')); Copy-Item C:\Windows\Media\Alarm01.wav "$d\cancion.wav"
-Set-Content "$d\codigo.rs" ((Get-Content src\query.rs -TotalCount 80) -join "`n") -Encoding utf8
+
+[T]::Move(1140, 14); Start-Sleep -m 300; [T]::Click(); Start-Sleep 2
+& $tab 3; & $at 588 140; & $at 700 332; & $shot 'aj3'; & $at 691 38 2500; [T]::Save('pan-una'); [X.K]::Tap(27); Start-Sleep -m 700
+& $tab 7; & $shot 'aj7'; & $cierra
+Copy-Item "$PWD\v.mp4" "$d\video.mp4"; Copy-Item C:\Windows\Media\Alarm01.wav "$d\cancion.wav"; Set-Content "$d\datos.xyz" 'hola' -Encoding ascii
+[IO.File]::WriteAllBytes("$d\informe.pdf", [Convert]::FromBase64String('JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUiA1IDAgUl0gL0NvdW50IDIgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgNzkyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNyAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA4MyA+PgpzdHJlYW0KQlQgL0YxIDM2IFRmIDcyIDcwMCBUZCAoSW5mb3JtZSBkZSBwcnVlYmEpIFRqIEVUIDAuMiAwLjUgMC45IHJnIDcyIDQwMCAzMDAgMjAwIHJlIGYKZW5kc3RyZWFtCmVuZG9iago1IDAgb2JqCjw8IC9UeXBlIC9QYWdlIC9QYXJlbnQgMiAwIFIgL01lZGlhQm94IFswIDAgNjEyIDc5Ml0gL0NvbnRlbnRzIDYgMCBSIC9SZXNvdXJjZXMgPDwgL0ZvbnQgPDwgL0YxIDcgMCBSID4+ID4+ID4+CmVuZG9iago2IDAgb2JqCjw8IC9MZW5ndGggODAgPj4Kc3RyZWFtCkJUIC9GMSAzNiBUZiA3MiA3MDAgVGQgKFNlZ3VuZGEgcGFnaW5hKSBUaiBFVCAwLjIgMC41IDAuOSByZyA3MiA0MDAgMzAwIDIwMCByZSBmCmVuZHN0cmVhbQplbmRvYmoKNyAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2EgPj4KZW5kb2JqCnhyZWYKMCA4CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMjEgMDAwMDAgbiAKMDAwMDAwMDI0NyAwMDAwMCBuIAowMDAwMDAwMzgwIDAwMDAwIG4gCjAwMDAwMDA1MDYgMDAwMDAgbiAKMDAwMDAwMDYzNiAwMDAwMCBuIAp0cmFpbGVyIDw8IC9TaXplIDggL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjcwNgolJUVPRg=='))
 $v = { param($f, $n, $ms = 2500) Start-Process ./target/release/dockito.exe '--finder','--ver',"`"$f`""; Start-Sleep 4; & $k ' ' $ms; [T]::Save($n); & $mem $n }
-& $v "$d\foto.png" 'vis-foto'; & $k '{RIGHT}' 2000; [T]::Save('vis-derecha'); & $k '{RIGHT}' 2000; [T]::Save('vis-derecha2'); & $k ' ' 700; & $log "cerrada: $((& $win 'DockitoVista') -eq $z)"; & $k '^w' 800
-& $v "$d\informe.pdf" 'vis-pdf'; $r = & $rect 'DockitoVista'; [T]::Move([int](($r.L+$r.Rr)/2)+60, $r.B-28); [T]::Click(); Start-Sleep 2; [T]::Save('vis-pdf2'); & $k '{ESC}' 700; & $k '^w' 800
-& $v "$d\codigo.rs" 'vis-texto'; & $k ' '; & $k '^w' 800
-& $v "$d\cancion.wav" 'vis-musica'; & $k ' '; & $k '^w' 800
-& $v "$d\Proyectos" 'vis-carpeta'; & $k ' '; & $k '^w' 800
-Get-Process dockito | % { & $log "dockito $($_.Id): $([int]($_.PrivateMemorySize64/1MB)) MB" }
-Copy-Item "$d\foto.png" "$([Environment]::GetFolderPath('Desktop'))\zfoto.png"; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
-[T]::Move(700, 600); [T]::Click(); Start-Sleep -m 500; & $k 'zfoto' 1500; & $k ' ' 3000; & $mem 'escritorio'; [T]::Save('vis-escritorio'); & $k ' ' 1000; & $log "cerrada: $((& $win 'DockitoVista') -eq $z)"
-& $mem 'final'
+& $v "$d\datos.xyz" 'v-datos' 1500; & $k '{RIGHT}' 1500; [T]::Save('v-der1'); & $k '{RIGHT}' 1500; [T]::Save('v-der2'); & $k '{RIGHT}' 1500; & $k '{RIGHT}' 1500; [T]::Save('v-der4')
+& $k '{LEFT}' 200; & $k '{LEFT}' 200; & $k '{LEFT}' 200; & $k '{LEFT}' 1500; [T]::Save('v-izq'); & $k '{ESC}' 700; & $log "cerrada: $((& $win 'DockitoVista') -eq $z)"; & $k '^w' 800
+& $v "$d\video.mp4" 'v-video' 2500; Get-Process dockito | % { & $log "dockito $($_.Id): $([int]($_.PrivateMemorySize64/1MB)) MB" }
+$r = & $rect 'DockitoVista'; [T]::Move($r.L+32, $r.B-24); [T]::Click(); Start-Sleep 1; [T]::Save('v-pausa'); [T]::Move($r.L+37, $r.T+25); [T]::Click(); Start-Sleep 2; [T]::Save('v-grande'); & $k ' ' 800; & $log "cerrada: $((& $win 'DockitoVista') -eq $z)"; & $k '^w' 800
+$desk = [Environment]::GetFolderPath('Desktop'); Copy-Item "$d\foto.png" "$desk\zfoto.png"; Copy-Item "$d\informe.pdf" "$desk\zinforme.pdf"; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
+[T]::Move(700, 600); [T]::Click(); Start-Sleep -m 500; & $k 'zfoto' 1500
+[X.K]::Down(32); 1..25 | % { Start-Sleep -m 40; [X.K]::Down(32) }; [X.K]::Up(32); Start-Sleep 2; & $mem 'escritorio, Espacio sostenido'; & $log "vistas: $(@(Get-Process dockito).Count - 1)"
+& $k '{DOWN}' 2000; [T]::Save('v-esc-abajo'); & $k ' ' 1000; & $log "cerrada: $((& $win 'DockitoVista') -eq $z)"
+Start-Process explorer "/select,`"$d\foto.png`""; Start-Sleep 5; & $k ' ' 3000; & $mem 'explorador'; [T]::Save('v-explorador'); & $k ' ' 1000
+& $log "procesos: $(@(Get-Process dockito).Count)"; & $mem 'final'
