@@ -102,6 +102,9 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Captura y grabación**: en el notch o con Windows + Mayús + S. Se elige una zona o una ventana, y ahí mismo
   se ponen flechas, cuadros, lápiz y texto, o se tapa lo privado. También graba video (con el sonido del PC y el
   micrófono, si se quiere) y GIF. Nada sale del PC, y solo gasta memoria mientras se usa.
+- **Galería de estilos**: en Ajustes > Apariencia > Estilos hay doce para cambiar colores, cristal, iconos y fondo con
+  un clic, y se puede guardar el propio o compartirlo como código o archivo. Solo viaja la apariencia: ni apps, ni
+  notas, ni calendarios, ni rutas.
 - **Modos**: con la luna de la barra superior (o clic derecho en el dock) se pasa a Estudio, Trabajo, Juego o
   Stream. Cada uno recuerda su dock y su fondo, puede callar los avisos y cerrar apps que corren detrás; siempre
   muestra cuáles antes de cerrarlas. Al volver a Normal vuelve todo lo de antes, menos las apps cerradas.

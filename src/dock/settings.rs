@@ -155,6 +155,8 @@ pub enum Do {
     Tab(usize),
     /// Cambiar de modo, sus avisos y lo que cierra; `Modes`: el menú (ver `modes`).
     Mode(usize),
+    /// De la galería de estilos (ver `styles`).
+    Wear(super::styles::Wear),
     Calm,
     Shut(String),
     Modes,
@@ -216,7 +218,8 @@ pub struct Settings {
     pub tab: usize,
     pub scroll: usize,
     /// Lo escrito en la búsqueda de "Mi PC".
-    text: String,
+    pub text: String,
+    pub shelf: Option<styles::Shelf>,
     /// El cursor está en el campo de la ciudad.
     caret: bool,
     pub pc: Option<Pc>,
@@ -256,6 +259,11 @@ impl Settings {
 
     pub fn mouse(&self) -> (f32, f32) {
         self.mouse
+    }
+
+    /// La página de estilos: lo que se escribe es el nombre.
+    fn styling(&self) -> bool {
+        self.tab == 0 && self.page == Some(1)
     }
 
     /// Si está a la vista la lista de apps de fondo, que cambia sola.
@@ -533,6 +541,7 @@ impl Ui<'_> {
 
     fn appearance(&mut self) {
         self.title(tr("Apariencia", "Appearance"));
+        self.halves([tr("A tu gusto", "Customize"), tr("Estilos", "Styles")], false);
         self.card(6);
         self.segments(tr("Tema", "Theme"), "tema", &[(tr("Automático", "Automatic"), "auto"), (tr("Claro", "Light"), "claro"), (tr("Oscuro", "Dark"), "oscuro")]);
 
@@ -926,7 +935,7 @@ impl App {
             // Que Windows vuelva a medir el marco, ahora sin título.
             SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)?;
             let mut s = Settings {
-                hwnd, dirty: true, s, dc, bmp, px, size: (w, h), tab, scroll: 0, text: String::new(), caret: false, closing: vec![], pc: None, page: None, back: vec![], samples: vec![], wall: None, looked: None, zones: vec![], mouse: (-1.0, -1.0),
+                hwnd, dirty: true, s, dc, bmp, px, size: (w, h), tab, scroll: 0, text: String::new(), caret: false, closing: vec![], pc: None, page: None, back: vec![], samples: vec![], wall: None, shelf: None, looked: None, zones: vec![], mouse: (-1.0, -1.0),
                 press: None, focus: None, texts: HashMap::new(), liquid: self.wallpaper(), grab: None, fade: Default::default(),
             };
             // Pintada antes de mostrarse: nunca aparece vacía.
@@ -964,7 +973,13 @@ impl App {
         } else {
             s.wall = None;
         }
+        if !s.styling() {
+            s.shelf = None;
+        } else if s.shelf.is_none() {
+            s.shelf = Some(styles::Shelf::new(&self.cfg, s.s));
+        }
         let total = match (&s.pc, s.tab) {
+            (_, 0) => s.shelf.as_ref().map_or(0, |f| f.rows() + VISIBLE - styles::SEEN),
             (_, WALL) => wall::rows(&s, &self.cfg) + 4,
             (Some(p), _) => p.list(s.tab).0,
             (_, BACK) => s.back.len(),
@@ -1036,7 +1051,10 @@ impl App {
         ui.sidebar(s.tab, &s.text);
         match s.tab {
             PC.. => s.pc.iter().for_each(|p| ui.control(s.tab, s.page.is_some(), s.scroll, p, &s.text, &s.liquid.raw, lens)),
-            0 => ui.appearance(),
+            0 => match &s.shelf {
+                Some(f) => ui.styles(s.scroll, f, &s.text, &s.liquid.raw, lens, self.light),
+                None => ui.appearance(),
+            },
             ICONS => ui.icons(&s.samples, ["normal", "oscuro", "transparente", "tenido"].map(|k| self.skin_like(k))),
             WALL => s.wall.iter().for_each(|w| ui.wallpapers(s.page.unwrap_or(0), s.scroll, w, { let r = Self::screen(); (r.right - r.left, r.bottom - r.top) }, !self.live.bad.is_empty())),
             GADGETS if s.page == Some(1) => ui.boards(),
@@ -1132,7 +1150,8 @@ impl App {
                 s.text.push_str(new.trim());
                 self.retype();
             }
-            WM_CHAR if s.tab >= PC || s.tab == GADGETS => match char::from_u32(wp.0 as u32) {
+            WM_CHAR if wp.0 == 0x16 && s.styling() => self.run_style(styles::Wear::Paste, None),
+            WM_CHAR if s.tab >= PC || s.tab == GADGETS || s.styling() => match char::from_u32(wp.0 as u32) {
                 Some('\u{8}') => {
                     s.text.pop();
                     self.retype();
@@ -1175,6 +1194,9 @@ impl App {
                 }
             }
             VK_SPACE | VK_RETURN => {
+                if key == VK_RETURN && s.styling() && current.is_none() {
+                    return self.run_style(styles::Wear::Keep, None);
+                }
                 if key == VK_RETURN && s.tab == GADGETS && !s.text.is_empty() {
                     return self.run(Do::City);
                 }
@@ -1224,6 +1246,7 @@ impl App {
             Do::Sweep(_) | Do::Bin | Do::Boot(_) => self.run_tune(act),
             Do::Space(act) => self.run_space(act, owner),
             Do::Mode(_) | Do::Calm | Do::Shut(_) => self.run_modes(act),
+            Do::Wear(act) => self.run_style(act, owner),
             Do::Bulletin => self.open_bulletin(),
             Do::Undress => {
                 crate::theme::undress(&shell::dir());

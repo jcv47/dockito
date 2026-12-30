@@ -715,6 +715,7 @@ pub enum Pick {
     Photo,
     Video,
     Folder,
+    Style,
 }
 
 pub fn pick_file(owner: Option<HWND>, what: Pick) -> Option<String> {
@@ -730,6 +731,9 @@ pub fn pick_file(owner: Option<HWND>, what: Pick) -> Option<String> {
         } else if what == Pick::Video {
             let _ = d.SetTitle(&HSTRING::from(tr("Elige un video", "Choose a video")));
             let _ = d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Video"), pszSpec: w!("*.mp4;*.m4v;*.mov;*.wmv;*.avi;*.mkv;*.webm") }]);
+        } else if what == Pick::Style {
+            let _ = d.SetTitle(&HSTRING::from(tr("Elige un estilo", "Choose a style")));
+            let _ = d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Dockito"), pszSpec: w!("*.dockito;*.txt") }]);
         } else if what == Pick::Icon {
             let _ = d.SetTitle(&HSTRING::from(tr("Elige un icono", "Choose an icon")));
             let kinds = wide(tr("Imágenes e iconos", "Images and icons"));
@@ -741,6 +745,23 @@ pub fn pick_file(owner: Option<HWND>, what: Pick) -> Option<String> {
                 let _ = d.SetDefaultFolder(&start);
             }
         }
+        d.Show(owner).ok()?;
+        let p = d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let s = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as *const c_void));
+        s
+    }
+}
+
+/// Dónde guardar un estilo.
+pub fn save_file(owner: Option<HWND>, name: &str) -> Option<String> {
+    unsafe {
+        let d: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        // Lo que Windows no admite en un nombre.
+        let name: String = name.chars().map(|c| if r#"\/:*?"<>|"#.contains(c) { '-' } else { c }).collect();
+        d.SetFileName(&HSTRING::from(name)).ok()?;
+        let _ = d.SetDefaultExtension(w!("dockito"));
+        let _ = d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Dockito"), pszSpec: w!("*.dockito") }]);
         d.Show(owner).ok()?;
         let p = d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
         let s = p.to_string().ok();
