@@ -45,7 +45,7 @@ $z = [IntPtr]::Zero; $null_ = [NullString]::Value
 $win = { param($c = 'DockitoAjustes') [T]::FindWindow($c, $null_) }
 $rect = { param($c) $r = New-Object T+R; [void][T]::GetWindowRect((& $win $c), [ref]$r); $r }
 $at = { param($x, $y, $ms = 450) $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + $x, $r.T + $y); [T]::Click(); Start-Sleep -Milliseconds $ms }
-$tab = { param($i) & $at 100 (101 + 40 * $i) }
+$tab = { param($i) & $at 100 (100 + 38 * $i) }
 $shot = { param($n) [T]::Move(5, 500); Start-Sleep -Milliseconds 350; [T]::Save($n) }
 $mem = { param($n) $p.Refresh(); & $log "$n : vivo $(-not $p.HasExited), privada $([int]($p.PrivateMemorySize64/1MB)) MB, $([X.K]::Fg())" }
 $cierra = { [void][T]::PostMessage((& $win), 0x10, $z, $z); Start-Sleep -Milliseconds 600 }
@@ -62,19 +62,29 @@ $sec = { param($i, $ms = 450) & $at 100 ([int](131 + 35.5 * $i)) $ms }
 $wini = { [X.K]::Down(0x5B); [X.K]::Tap(0x49); [X.K]::Up(0x5B); Start-Sleep 2 }
 $reg = { param($n) $q = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'; & $log "$n | oscuro $(1-$q.AppsUseLightTheme) transp $($q.EnableTransparency) juego $((Get-ItemProperty 'HKCU:\Software\Microsoft\GameBar' -ErrorAction SilentlyContinue).AutoGameModeEnabled) mouse $((Get-ItemProperty 'HKCU:\Control Panel\Mouse').MouseSensitivity) rueda $((Get-ItemProperty 'HKCU:\Control Panel\Desktop').WheelScrollLines) fondo $((Get-ItemProperty 'HKCU:\Control Panel\Desktop').WallPaper)" }
 foreach ($t in 'Performance Options','System Properties') { $q = [T]::FindWindow('#32770', $t); if ($q -ne $z) { [void][T]::PostMessage($q, 0x10, $z, $z); Start-Sleep 1 } }
-
-$red = { param($m) if ($m) { Set-Content "$cfg\redes.txt" $m } else { Remove-Item "$cfg\redes.txt" -ErrorAction SilentlyContinue } }
-$ico = { [T]::Move(1227, 14); Start-Sleep -m 300; [T]::Click(); Start-Sleep -m 1800 }
-$pan = { param($x, $y, $ms = 500) $r = & $rect 'DockitoPanel'; [T]::Move($r.L + $x + 30, $r.T + $y + 30); Start-Sleep -m 120; [T]::Click(); Start-Sleep -Milliseconds $ms }
-& $ico; [T]::Save('w-sin'); & $mem 'sin wifi'; & $k '{ESC}'
-& $sim 2; & $red 'bloqueado'; & $ico; [T]::Save('w-permiso'); & $k '{ESC}'
-& $red 'ok'; & $ico; [T]::Save('w-lista'); & $mem 'lista'
-& $pan 150 206 700; [T]::Save('w-elegida')
-& $k 'clave-mala' 300; [T]::Save('w-escrita'); $r = & $rect 'DockitoPanel'
-& $k '{ENTER}' 500; [T]::Save('w-entrando'); Start-Sleep 2; [T]::Save('w-mala')
-& $k '^a' 200; & $k 'otra clave 1' 300; & $pan 297 253 400; [T]::Save('w-ojo'); & $k '{ENTER}' 2500; [T]::Save('w-dentro')
-& $pan 250 119 600; [T]::Save('w-fuera')
-& $k '{ESC}'; & $ico; [T]::Wheel(-120); [T]::Move(1227, 300); [T]::Wheel(-120); [T]::Wheel(-120); Start-Sleep -m 400; [T]::Save('w-rueda'); & $mem 'fin'
-& $k '{ESC}'; & $log "panel cerrado: $((& $win 'DockitoPanel') -eq $z)"
-& $wini; [T]::Save('w-panel'); & $k '{ESC}'
-Add-Content "$cfg\config.ini" "`ntema = claro"; Start-Sleep 1; Get-Content "$cfg\depura.txt" | % { & $log "  $_" }
+Add-Type -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,int x,int y,int d,IntPtr e); public static void Right(){ mouse_event(8,0,0,0,IntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(16,0,0,0,IntPtr.Zero); }' -Name M -Namespace X
+$der = { param($x, $y, $ms = 900) [T]::Move($x, $y); Start-Sleep -m 350; [X.M]::Right(); Start-Sleep -m $ms }
+$menu = { (& $win 'DockitoMenu') -ne $z }
+$conf = { param($t) Set-Content "$cfg\config.ini" ("app = C:\Windows\explorer.exe`napp = C:\Windows\System32\notepad.exe`napp = C:\Windows\regedit.exe`napp = C:\Windows\System32\cmd.exe`ntema = oscuro`n" + $t) -Encoding utf8; Start-Sleep 2 }
+& $conf ''
+# --- menus
+& $der 500 700 300; & $log "fuera del dock no hay menu: $(-not (& $menu))"; & $k '{ESC}'
+& $der 640 864; & $log "menu del dock: $(& $menu)"; [T]::Save('m-dock'); & $k '{DOWN}{DOWN}' 300; [T]::Save('m-teclas'); & $k '{ESC}' 400; & $log "Esc cierra: $(-not (& $menu))"
+& $der 640 864; [T]::Move(400, 300); Start-Sleep -m 100; [T]::Click(); Start-Sleep -m 500; & $log "clic fuera cierra: $(-not (& $menu))"
+& $der 640 864; & $k '{UP}{UP}{UP}{ENTER}' 2500; & $log "Ajustes desde el menu: $((& $win) -ne $z) menu $(& $menu)"; & $cierra
+[X.K]::Tap(0x5B); Start-Sleep 2; & $der 560 330; [T]::Save('m-inicio'); & $k '{ESC}' 400; [T]::Save('m-inicio2'); & $k '{ESC}' 500
+$q = Start-Process ./target/release/dockito.exe "--finder `"$d`"" -PassThru; Start-Sleep 4; $r = & $rect 'DockitoFinder'; & $log "finder $($r.L),$($r.T) $($r.R),$($r.B)"
+[T]::Save('f-0'); & $der ($r.L + 270) ($r.T + 110) 1500; & $log "menu en archivo: $(& $menu)"; [T]::Save('f-archivo')
+& $k '{DOWN}{DOWN}{DOWN}{DOWN}' 300; [T]::Save('f-baja'); & $k '{ESC}' 500; & $log "cerrado: $(-not (& $menu))"
+& $der ($r.R - 60) ($r.B - 60) 1500; [T]::Save('f-fondo'); & $k '{DOWN}{RIGHT}' 1200; [T]::Save('f-sub'); & $k '{ESC}' 300; & $k '{ESC}' 500; & $log "cerrado: $(-not (& $menu))"
+# abrir una carpeta desde el menu, en la misma ventana
+& $der ($r.L + 270) ($r.T + 110) 1500; & $k '{DOWN}{ENTER}' 2500; [T]::Save('f-abre'); & $log "ventanas: $([X.K]::Wins())"
+$q.Refresh(); & $log "finder vivo $(-not $q.HasExited) $([int]($q.PrivateMemorySize64/1MB)) MB"; [void][T]::PostMessage((& $win 'DockitoFinder'), 0x10, $z, $z); Start-Sleep 1
+& $mem 'tras menus'
+# --- iconos
+$i = 0; foreach ($t in "iconos = oscuro","iconos = transparente","iconos = tenido`niconos_tinte = acento","iconos = tenido`niconos_tinte = fondo","iconos = tenido`niconos_tinte = ff2d55","iconos_placa = si","iconos = transparente`niconos_placa = si`ntema = claro") { $i++; & $conf $t; & $shot "i-$i" }
+[X.K]::Tap(0x5B); Start-Sleep 2; [T]::Save('i-inicio'); & $k '{ESC}' 500
+& $conf ''; & $wini; & $cierra
+& $der 640 864; & $k '{UP}{UP}{UP}{ENTER}' 2500; & $tab 1; [T]::Save('i-tab'); & $at 550 190 900; [T]::Save('i-tab2'); & $at 420 278 900; [T]::Save('i-tab3'); & $tab 0; [T]::Save('i-tab0'); & $cierra
+Get-Content "$cfg\config.ini" | Select-String icono | % { & $log "  $_" }
+& $mem 'fin'
