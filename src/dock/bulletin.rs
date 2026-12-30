@@ -16,7 +16,12 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 16] = [
+const NEWS: [(&str, &[Item]); 17] = [
+    ("0.32.0", &[
+        ("\u{e945}", 0xff9f0a, ["Todo se mueve mejor", "Everything moves better"], ["Iconos que responden y paneles más suaves.", "Icons that respond and smoother panels."], BEHAVIOR),
+        ("\u{e72e}", 0x30d158, ["Actualizaciones comprobadas", "Verified updates"], ["Solo se instala lo que se publicó de verdad.", "Only what was really published installs."], UPDATES),
+        ("\u{e787}", 0x0a84ff, ["Un calendario solo tuyo", "A calendar just for you"], ["Sin cuenta de Google; iCal sigue igual.", "No Google account; iCal still works."], PANEL),
+    ]),
     ("0.31.0", &[
         ("\u{e895}", 0x0a84ff, ["Actividades en vivo", "Live activities"], ["Copias, descargas e instalaciones en el notch, mientras pasan.", "Copies, downloads and installs on the notch, as they happen."], ITEMS),
         ("\u{e72e}", 0x30d158, ["Dockito Drop, cifrado", "Dockito Drop, encrypted"], ["Lo que pasas al celular viaja cifrado, con una clave que solo está en el código QR.", "What you send to your phone travels encrypted, with a key that is only in the QR code."], ITEMS),
@@ -110,7 +115,7 @@ pub fn from(before: &str) -> &str {
 }
 
 pub struct Bulletin {
-    pane: Pane,
+    pub pane: Pane,
     liquid: Liquid,
     texts: Texts,
     at: POINT,
@@ -139,6 +144,7 @@ impl App {
         let at = POINT { x: far(scr.right, x, size.cx), y: far(scr.bottom, y, size.cy) };
         let liquid = self.behind(at, size);
         let Some(mut pane) = Pane::new(w!("DockitoNovedades"), size.cx as f32, size.cy as f32) else { return };
+        (pane.fades, pane.lingers) = (true, true);
         pane.alpha = 0.0;
         self.bulletin = Some(Bulletin { pane, liquid, texts: Texts::new(), at, list, shown: 0.0 });
     }

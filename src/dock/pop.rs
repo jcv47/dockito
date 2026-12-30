@@ -150,6 +150,7 @@ impl Level {
         let liquid = behind(&s.cfg, s.tint, d, s.scr, at, size);
         let mut pane = Pane::new(w!("DockitoMenu"), size.cx as f32, size.cy as f32)?;
         pane.alpha = 0.0;
+        pane.lingers = true;
         (!list.is_empty()).then_some(Self { pane, liquid, texts, list, at, w, h, hot: None, top: 0 })
     }
 

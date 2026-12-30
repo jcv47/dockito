@@ -607,7 +607,7 @@ impl Look {
                 let px = std::slice::from_raw_parts_mut(px, (w * h) as usize);
                 px.fill(0xff000000 | self.paper());
                 let mut texts = Texts::new();
-                let mut ui = Ui { c: Canvas { w, h, px }, s, texts: &mut texts, zones: vec![], mouse: self.mouse.get(), cfg: &self.cfg, fg: ink(self.paper()), card: 0, veil: 1.0, y: 0.0, a: 1.0 };
+                let mut ui = Ui { c: Canvas { w, h, px }, s, texts: &mut texts, zones: vec![], mouse: self.mouse.get(), cfg: &self.cfg, fg: ink(self.paper()), card: 0, veil: 1.0, y: 0.0, a: 1.0, press: None, deep: None };
                 let found = self.found.borrow();
                 ui.preview(w as f32 / s, h as f32 / s, &self.name.borrow(), &self.app.borrow(), found.as_ref(), playing);
                 self.zones.replace(ui.zones);

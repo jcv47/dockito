@@ -103,7 +103,6 @@ pub enum Do {
     /// Una videollamada.
     Link(String),
     Feeds,
-    Google,
     FeedColor(usize),
     Erased(usize),
     /// Busca la ciudad escrita, borra el tiempo en pantalla y abre el Administrador de tareas.
@@ -228,9 +227,19 @@ pub struct Settings {
     liquid: Liquid,
     /// Desde dónde se agarró la ventana para moverla.
     grab: Option<POINT>,
+    fade: top::Fade,
 }
 
 impl Settings {
+    pub fn ease(&mut self) -> bool {
+        let px = unsafe { std::slice::from_raw_parts_mut(self.px, (self.size.0 * self.size.1) as usize) };
+        let busy = self.fade.step(px);
+        if busy {
+            let _ = unsafe { InvalidateRect(Some(self.hwnd), None, false) };
+        }
+        busy
+    }
+
     pub fn zones(&self) -> &[(Rect, Do)] {
         &self.zones
     }
@@ -288,6 +297,9 @@ pub struct Ui<'a> {
     pub y: f32,
     /// Opacidad de todo lo que se dibuje.
     pub a: f32,
+    /// Lo que el mouse tiene pulsado, y si es lo último que se declaró: se hunde.
+    pub press: Option<Rect>,
+    pub deep: Option<Rect>,
 }
 
 impl Ui<'_> {
@@ -297,7 +309,15 @@ impl Ui<'_> {
     }
 
     pub fn fill(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32, a: f32) {
-        self.c.rrect(self.px(x, y, w, h), r * self.s, rgb, a * self.a, 0.0);
+        let at = self.px(x, y, w, h);
+        // Solo el fondo del botón, no lo que lleve encima.
+        let pushed = self.deep.take().is_some_and(|z| at.w * at.h > z.w * z.h * 0.55 && inside(&z, (at.x + at.w / 2.0, at.y + at.h / 2.0)));
+        let (rgb, a) = match pushed {
+            true if a > 0.9 => (crate::icons::mix(rgb, 0, 0.2), a),
+            true => (rgb, a * 1.6),
+            _ => (rgb, a),
+        };
+        self.c.rrect(at, r * self.s, rgb, a.min(1.0) * self.a, 0.0);
     }
 
     pub fn ring(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32, a: f32, t: f32) {
@@ -319,6 +339,7 @@ impl Ui<'_> {
     pub fn zone(&mut self, x: f32, y: f32, w: f32, h: f32, act: Do) -> bool {
         let r = self.px(x, y, w, h);
         self.zones.push((r, act));
+        self.deep = self.press.filter(|p| (p.x, p.y, p.w, p.h) == (r.x, r.y, r.w, r.h));
         inside(&r, self.mouse)
     }
 
@@ -887,7 +908,7 @@ impl App {
             SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)?;
             let mut s = Settings {
                 hwnd, dirty: true, s, dc, bmp, px, size: (w, h), tab, scroll: 0, text: String::new(), caret: false, closing: vec![], pc: None, page: None, back: vec![], samples: vec![], wall: None, looked: None, zones: vec![], mouse: (-1.0, -1.0),
-                press: None, focus: None, texts: HashMap::new(), liquid: self.wallpaper(), grab: None,
+                press: None, focus: None, texts: HashMap::new(), liquid: self.wallpaper(), grab: None, fade: Default::default(),
             };
             // Pintada antes de mostrarse: nunca aparece vacía.
             self.stock(&mut s);
@@ -974,9 +995,11 @@ impl App {
             (_, true) => (0xf2f2f7, 0xffffff, 0x1c1c1e, 1.0),
             _ => (0x1e1e20, 0x2c2c2f, 0xf5f5f7, 1.0),
         };
+        let hot = s.zones.iter().rfind(|(r, _)| inside(r, s.mouse)).filter(|(_, d)| !matches!(d, Do::Nothing | Do::Slide(..))).map(|z| z.0);
+        let down = s.fade.before(px, hot);
         px.fill(0xff000000 | bg);
         let lens = Lens { bend: self.cfg.glass[2] * s.s, ..self.crystal() };
-        let mut ui = Ui { c: Canvas { w, h, px }, s: s.s, texts: &mut s.texts, zones: vec![], mouse: s.mouse, cfg: &self.cfg, fg, card, veil, y: 0.0, a: 1.0 };
+        let mut ui = Ui { c: Canvas { w, h, px }, s: s.s, texts: &mut s.texts, zones: vec![], mouse: s.mouse, cfg: &self.cfg, fg, card, veil, y: 0.0, a: 1.0, press: hot.filter(|_| down), deep: None };
         if glass {
             let mut r = RECT::default();
             let _ = unsafe { GetWindowRect(s.hwnd, &mut r) };
@@ -1010,6 +1033,7 @@ impl App {
             ui.c.rrect(Rect { x: r.x - o, y: r.y - o, w: r.w + 2.0 * o, h: r.h + 2.0 * o }, 8.0 * s.s, accent(), 1.0, o);
         }
         s.zones = ui.zones;
+        s.fade.after(px);
         unsafe {
             let _ = InvalidateRect(Some(s.hwnd), None, false);
         }
