@@ -146,6 +146,8 @@ pub struct Top {
     quick: Option<Quick>,
     /// Dónde está la barrita que se arrastra.
     drag: Option<Rect>,
+    /// La app cuyo volumen se arrastra; `None`, el general.
+    held: Option<String>,
     hover: bool,
     /// 0 recogido, 1 abierto; lo mueve un resorte.
     open: f32,
@@ -276,7 +278,7 @@ impl Ui<'_> {
     }
 
     /// Rectángulo sin redondear a píxeles: lo que se mueve despacio daría saltos.
-    fn exact(&self, x: f32, y: f32, w: f32, h: f32) -> Rect {
+    pub fn exact(&self, x: f32, y: f32, w: f32, h: f32) -> Rect {
         Rect { x: x * self.s, y: y * self.s, w: w * self.s, h: h * self.s }
     }
 
@@ -416,7 +418,7 @@ impl Ui<'_> {
     }
 
     /// La barrita del volumen del notch; el altavoz silencia.
-    fn loudness(&mut self, left: f32, right: f32, cy: f32, volume: Option<(f32, bool)>, ready: bool) {
+    pub fn loudness(&mut self, left: f32, right: f32, cy: f32, volume: Option<(f32, bool)>, ready: bool) {
         let Some((v, quiet)) = volume else { return };
         let v = if quiet { 0.0 } else { v };
         let (x, w) = (left + 30.0, right - left - 64.0);
@@ -554,7 +556,7 @@ impl App {
         let glass = if bar.is_some() && self.cfg.blur { Glass::new().ok() } else { None };
         // Múltiplo de 4: la versión pequeña es un cuarto.
         let media = Media::new(island.hwnd, WM_MEDIA, (24.0 * s).ceil() as u32 * 4);
-        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), quick: None, drag: None, hover: false, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, tall: 0.0, shown: None, old: None, fresh: 1.0, born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
+        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), quick: None, drag: None, held: None, hover: false, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, tall: 0.0, shown: None, old: None, fresh: 1.0, born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
         if let Some(t) = &self.top {
             unsafe { DragAcceptFiles(t.island.hwnd, true) };
         }
@@ -674,9 +676,12 @@ impl App {
             t.tall = tall;
         }
         if t.hover && t.quick.is_none() {
-            t.quick = Some(Quick::new(t.island.hwnd, WM_QUICK, None, false));
+            let q = Quick::new(t.island.hwnd, WM_QUICK, None, false);
+            q.send(Loud::Mix((44.0 * dpi) as i32));
+            t.quick = Some(q);
         } else if !t.hover && t.open == 0.0 {
             t.quick = None;
+            self.tray.voices = None;
         }
         let moving = |v: f32, goal: f32| (v - goal).abs() > 0.001;
         let busy = moving(t.open, goal) || t.speed.abs() > 0.01 || moving(t.width / 300.0, wide / 300.0) || moving(t.tall / 300.0, tall / 300.0) || t.fresh < 1.0 || (!playing && t.level > 0.0);
@@ -711,16 +716,22 @@ impl App {
             if t.texts.len() > 60 {
                 t.texts.clear();
             }
-            let (scr, bg) = (Self::screen(), self.background());
+            let (scr, bg, letters) = (Self::screen(), self.background(), self.letters());
             if let Some(b) = t.bar.as_mut().filter(|b| b.dirty) {
                 let w = b.size.cx as f32 / self.dpi;
-                b.paint(&self.cfg, self.dpi, &mut t.texts, ink(bg), POINT { x: scr.left, y: scr.top }, b.size.cy, |ui| ui.strip(w, &name, shell::battery(), t.net, bg));
+                b.paint(&self.cfg, self.dpi, &mut t.texts, letters, POINT { x: scr.left, y: scr.top }, b.size.cy, |ui| ui.strip(w, &name, shell::battery(), t.net, bg));
                 if let Some(g) = &t.glass {
                     g.place(b.hwnd, Rect { x: scr.left as f32, y: scr.top as f32, w: b.size.cx as f32, h: b.size.cy as f32 }, 0.0);
                 }
             }
             if t.island.dirty {
                 t.drawn = Instant::now();
+                if let (tray::MIX, Some(q)) = (self.tray.page, &t.quick) {
+                    let s = q.state();
+                    (self.tray.voices, self.tray.volume) = (s.voices.clone(), s.volume);
+                    drop(s);
+                    self.tray.fit();
+                }
                 let at = POINT { x: (scr.left + scr.right - t.island.size.cx) / 2, y: scr.top };
                 let look = Look { open: t.open, width: t.width, level: t.level, fresh: t.fresh, secs: t.born.elapsed().as_secs_f64(), volume: t.quick.as_ref().and_then(|q| q.state().volume), tall: t.tall };
                 let rows = if t.open == 0.0 { REST } else { AREA.1 };
@@ -743,7 +754,14 @@ impl App {
             WM_TIMER if self.tray.edit.is_some() => self.tray.caret = !self.tray.caret,
             WM_TIMER => _ = unsafe { KillTimer(Some(h), 1) },
             WM_KEYDOWN => return self.tray_key(h, VIRTUAL_KEY(wp.0 as u16)),
-            WM_MOUSEWHEEL if island && t.open > 0.5 && self.tray.page != tray::MUSIC => self.tray.scroll((wp.0 >> 16) as i16 > 0),
+            // Sobre la barrita de una app, la rueda es su volumen.
+            WM_MOUSEWHEEL if island && t.open > 0.5 && matches!(p.hit(), Some((_, Do::Voice(_)))) => {
+                if let (Some((_, Do::Voice(i))), Some(q)) = (p.hit(), &t.quick) && let Some(v) = self.tray.voice(i) {
+                    let now = if v.mute { 0.0 } else { v.level };
+                    q.send(Loud::Voice(v.exe, (now + if (wp.0 >> 16) as i16 > 0 { 0.02 } else { -0.02 }).clamp(0.0, 1.0)));
+                }
+            }
+            WM_MOUSEWHEEL if island && t.open > 0.5 && ![tray::MUSIC, tray::MIX].contains(&self.tray.page) || island && self.tray.page == tray::MIX && matches!(p.hit(), Some((_, Do::Hush(_)))) => self.tray.scroll((wp.0 >> 16) as i16 > 0),
             // En la bandeja, apretar y mover es arrastrar.
             WM_LBUTTONDOWN if island && self.tray.page == tray::SHELF => self.tray.press = Some(p.mouse),
             WM_MOUSEMOVE if island && self.tray.press.is_some_and(|a| (a.0 - ((lp.0 as i16) as f32)).abs() + (a.1 - ((lp.0 >> 16) as i16) as f32).abs() > 8.0) => {
@@ -758,7 +776,8 @@ impl App {
                 p.mouse = ((lp.0 as i16) as f32, ((lp.0 >> 16) as i16) as f32);
                 t.hover |= island;
                 if let (true, Some(r), Some(q)) = (island, t.drag, &t.quick) {
-                    q.send(Loud::Volume(((p.mouse.0 - r.x) / r.w).clamp(0.0, 1.0)));
+                    let v = ((p.mouse.0 - r.x) / r.w).clamp(0.0, 1.0);
+                    q.send(match &t.held { Some(exe) => Loud::Voice(exe.clone(), v), None => Loud::Volume(v) });
                 }
             }
             WM_MOUSELEAVE => {
@@ -766,10 +785,12 @@ impl App {
                 t.hover &= !island || t.drag.is_some();
             }
             WM_LBUTTONDOWN if island => {
-                if let (Some((r, Do::Slide(..))), Some(q)) = (p.hit(), &t.quick) {
+                if let (Some((r, act @ (Do::Slide(..) | Do::Voice(_)))), Some(q)) = (p.hit(), &t.quick) {
+                    t.held = if let Do::Voice(i) = act { self.tray.voice(i).map(|v| v.exe) } else { None };
                     t.drag = Some(r);
                     unsafe { SetCapture(p.hwnd) };
-                    q.send(Loud::Volume(((p.mouse.0 - r.x) / r.w).clamp(0.0, 1.0)));
+                    let v = ((p.mouse.0 - r.x) / r.w).clamp(0.0, 1.0);
+                    q.send(match &t.held { Some(exe) => Loud::Voice(exe.clone(), v), None => Loud::Volume(v) });
                 }
             }
             WM_CAPTURECHANGED => t.drag = None,
@@ -783,6 +804,11 @@ impl App {
             WM_MOUSEWHEEL if island || matches!(p.hit(), Some((_, Do::Sound))) => shell::keys(&[if (wp.0 >> 16) as i16 > 0 { VK_VOLUME_UP } else { VK_VOLUME_DOWN }]),
             WM_LBUTTONUP => match p.hit() {
                 Some((_, act @ (Do::Page(_) | Do::Write | Do::Hit(_) | Do::Erase(_) | Do::Clear | Do::Minutes(_) | Do::Go | Do::Quiet | Do::Sync | Do::Beam(_) | Do::BeamOff | Do::Firewall | Do::Shot(_) | Do::Flip("portapapeles")))) => return self.tray_click(h, act),
+                Some((_, Do::Hush(i))) => {
+                    if let (Some(q), Some(v)) = (&t.quick, self.tray.voice(i)) {
+                        q.send(Loud::Hush(v.exe, !v.mute));
+                    }
+                }
                 Some((_, Do::Flip(_))) if island => {
                     if let Some(q) = &t.quick {
                         let quiet = q.state().volume.is_some_and(|v| v.1);

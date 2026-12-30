@@ -193,7 +193,8 @@ struct App {
     icons: HashMap<String, Option<Rc<Img>>>,
     /// Con qué estilo se cargaron, y el color del fondo de escritorio.
     dressed: (Skin, bool),
-    wall_tint: std::cell::Cell<Option<u32>>,
+    /// El color que domina en el fondo, y el promedio.
+    wall_tint: std::cell::Cell<Option<(u32, u32)>>,
     icon_px: i32,
     names: HashMap<String, String>,
     targets: HashMap<String, String>,
@@ -556,11 +557,21 @@ impl App {
         self.dirty = true;
     }
 
-    /// El color que domina en el fondo de pantalla.
-    fn wall_color(&self) -> u32 {
-        let c = self.wall_tint.get().or_else(|| Some(shell::wallpaper(Self::screen(), 16)?.tint())).unwrap_or(self.cfg.accent);
+    fn wall_tones(&self) -> (u32, u32) {
+        let c = self.wall_tint.get().or_else(|| shell::wallpaper(Self::screen(), 16).map(|p| (p.tint(), p.mean()))).unwrap_or((self.cfg.accent, self.background()));
         self.wall_tint.set(Some(c));
         c
+    }
+
+    /// El color que domina en el fondo de pantalla.
+    fn wall_color(&self) -> u32 {
+        self.wall_tones().0
+    }
+
+    /// Color de la letra sobre el dock y la barra. Si casi no tienen color, manda lo que hay detrás.
+    fn letters(&self) -> u32 {
+        let bg = self.background();
+        ink(if self.cfg.opacity < 0.3 { mixed(self.wall_tones().1, bg, self.cfg.opacity) } else { bg })
     }
 
     /// El estilo de iconos con ese nombre, con los colores de ahora.
@@ -800,8 +811,7 @@ impl App {
         let slide = self.slide();
         let mut texts = std::mem::take(&mut self.gadgets.texts);
         let map = |p, plen, q, qlen| self.map(p, plen, q, qlen);
-        let bg = self.background();
-        let fg = ink(bg);
+        let (bg, fg) = (self.background(), self.letters());
 
         // Franja casi invisible hasta el borde: tirar el mouse contra el borde
         // cuenta como estar sobre el dock, y lo hace aparecer si está escondido.

@@ -150,6 +150,14 @@ pub fn ink(bg: u32) -> u32 {
     if c(16) * 299 + c(8) * 587 + c(0) * 114 > 140_000 { 0x1c1c1e } else { 0xf5f5f7 }
 }
 
+/// `a` de color `over` sobre `under`.
+pub fn mixed(under: u32, over: u32, a: f32) -> u32 {
+    [16, 8, 0].iter().fold(0, |out, s| {
+        let (u, o) = ((under >> s & 255) as f32, (over >> s & 255) as f32);
+        out | ((u + (o - u) * a) as u32) << s
+    })
+}
+
 /// Si la ventana de `exe` pertenece a un fijado que abre `target`. Un `*` en
 /// `target` cubre la carpeta de versión de apps como Discord.
 pub fn owns(target: &str, exe: &str) -> bool {
@@ -410,6 +418,12 @@ impl Photo {
     pub fn tint(&self) -> u32 {
         let px: Vec<u32> = (0..1024).map(|i| self.px[((i / 32) * self.h / 32 * self.w + (i % 32) * self.w / 32) as usize]).collect();
         palette(&px, 32).1
+    }
+
+    /// El color promedio.
+    pub fn mean(&self) -> u32 {
+        let n = self.px.len().max(1) as u64;
+        [16, 8, 0].iter().fold(0, |out, s| out | ((self.px.iter().map(|p| (p >> s & 255) as u64).sum::<u64>() / n) as u32) << s)
     }
 
     /// Como archivo de imagen. El BMP no necesita compresor, y Windows guarda su propia copia.
@@ -1272,6 +1286,9 @@ mod tests {
         assert!(!owns(r"C:\Discord\*\Discord.exe", r"C:\Discord\Update.exe"));
         assert!(!owns(r"C:\a.exe", r"C:\b.exe"));
         assert_eq!((ink(0xffffff), ink(0x0b2545)), (0x1c1c1e, 0xf5f5f7));
+        // Un cristal oscuro casi transparente sobre un fondo claro lleva letra oscura.
+        assert_eq!((ink(mixed(0xffd1e8, 0x26262a, 0.05)), mixed(0x102030, 0xffffff, 0.0), mixed(0, 0xffffff, 1.0)), (0x1c1c1e, 0x102030, 0xffffff));
+        assert_eq!(Photo::plain(0x345678).mean(), 0x345678);
     }
 
     #[test]

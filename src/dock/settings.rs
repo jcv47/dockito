@@ -83,6 +83,9 @@ pub enum Do {
     Tile(usize),
     Volume,
     Mute,
+    /// El volumen de una app en el notch, y callarla.
+    Voice(usize),
+    Hush(usize),
     /// Abre la tarjeta de sonido, y elige una de sus salidas.
     Sound,
     Output(usize),
