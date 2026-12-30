@@ -130,6 +130,8 @@ impl App {
             return;
         }
         if let Some(all) = p.fresh.lock().ok().and_then(|mut f| f.take()) {
+            // La abierta ya no es la que hay: por ejemplo, se borró algo desde su menú.
+            self.fan.take_if(|f| all[f.kind].files.iter().take(MOST).ne(&f.files));
             (p.all, p.turn) = (all, p.turn + 1);
         }
         let n = (40.0 * self.dpi * self.cfg.board_size) as i32;
