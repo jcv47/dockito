@@ -3,7 +3,7 @@
 //! Windows. Lo leído se guarda como iCal, y desde ahí es un calendario de internet más.
 
 use super::{*, gadget::encode};
-use crate::{agenda, config::{Feed, color}, query::date};
+use crate::{agenda, beam::base64, config::{Feed, color}, query::date};
 use std::{result::Result, io::{Read, Write}, net::{TcpListener, TcpStream}, os::windows::process::CommandExt, process::{Command, Stdio}, sync::{Mutex, atomic::{AtomicU32, Ordering::Relaxed}}};
 use windows::{Data::Json::{JsonArray, JsonObject}, Win32::{Security::Cryptography::*, System::Threading::CREATE_NO_WINDOW}, core::HSTRING};
 
