@@ -16,7 +16,12 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 17] = [
+const NEWS: [(&str, &[Item]); 18] = [
+    ("0.33.0", &[
+        ("\u{e708}", 0x7d7aff, ["Modos con un clic", "Modes in one click"], ["Estudio, Trabajo, Juego y Stream, en la luna.", "Study, Work, Gaming and Stream, on the moon."], MODE),
+        ("\u{e7e7}", 0xff453a, ["Silencio cuando lo pides", "Quiet when you ask"], ["Cada modo decide si salen avisos.", "Each mode decides if notifications show."], MODE),
+        ("\u{e91b}", 0x30b0c7, ["Un dock para cada cosa", "A dock for each thing"], ["Cada modo recuerda sus apps y su fondo.", "Each mode keeps its apps and wallpaper."], MODE),
+    ]),
     ("0.32.0", &[
         ("\u{e945}", 0xff9f0a, ["Todo se mueve mejor", "Everything moves better"], ["Iconos que responden y paneles más suaves.", "Icons that respond and smoother panels."], BEHAVIOR),
         ("\u{e72e}", 0x30d158, ["Actualizaciones comprobadas", "Verified updates"], ["Solo se instala lo que se publicó de verdad.", "Only what was really published installs."], UPDATES),

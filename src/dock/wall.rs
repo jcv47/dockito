@@ -99,7 +99,7 @@ fn mark() -> std::path::PathBuf {
 
 /// La imagen que Windows muestra ahora. Su copia interna se pisa con cada
 /// cambio, así que de esa se guarda otra.
-fn present() -> String {
+pub fn present() -> String {
     let now = current_wallpaper();
     if !now.to_lowercase().contains("transcodedwallpaper") {
         return now;
@@ -362,19 +362,28 @@ impl App {
         }
     }
 
+    /// Si lo cambiaron desde Windows, se empieza desde ese y sin retoques.
+    /// ponytail: el que Windows no dice de dónde salió se copia siempre al mismo archivo; dos modos con
+    /// uno así compartirían el último.
+    pub fn own_wall(&mut self) {
+        if self.cfg.wall.is_empty() {
+            return;
+        }
+        let now = current_wallpaper();
+        let ours = now.eq_ignore_ascii_case(&file()) || now.eq_ignore_ascii_case(&self.cfg.wall);
+        if !ours && BUSY.try_lock().is_ok() {
+            let d = Config::default();
+            self.cfg.wall = present();
+            self.cfg.live.clear();
+            (self.cfg.wall_blur, self.cfg.wall_light, self.cfg.wall_color, self.cfg.wall_tint) = (d.wall_blur, d.wall_light, d.wall_color, d.wall_tint);
+            self.save_config();
+        }
+    }
+
     /// Deja lista la vista previa y la galería de esa página.
     pub fn stock_wall(&mut self, s: &mut Settings) {
         if s.wall.is_none() {
-            // Si lo cambiaron desde Windows, se empieza desde ese y sin retoques.
-            let now = current_wallpaper();
-            let ours = now.eq_ignore_ascii_case(&file()) || now.eq_ignore_ascii_case(&self.cfg.wall);
-            if !ours && !self.cfg.wall.is_empty() && BUSY.try_lock().is_ok() {
-                let d = Config::default();
-                self.cfg.wall = present();
-                self.cfg.live.clear();
-                (self.cfg.wall_blur, self.cfg.wall_light, self.cfg.wall_color, self.cfg.wall_tint) = (d.wall_blur, d.wall_light, d.wall_color, d.wall_tint);
-                self.save_config();
-            }
+            self.own_wall();
             s.wall = Some(Wall { of: "?".into(), small: Photo::plain(self.background()), size: (1, 1), fresh: Default::default(), listed: (0, String::new()), thumbs: Default::default(), scenes: Default::default(), stop: Default::default() });
         }
         let Some(w) = &mut s.wall else { return };

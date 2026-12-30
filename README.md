@@ -98,6 +98,9 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   (Ctrl + Shift + N) y pestañas (Ctrl + T, Ctrl + W, Ctrl + Tab, o la rueda del mouse
   sobre una carpeta). La lista de archivos es la de Windows. Corre en su propio proceso,
   que se va al cerrarla, y no cambia nada del sistema: sin Dockito, vuelve el Explorador.
+- **Modos**: con la luna de la barra superior (o clic derecho en el dock) se pasa a Estudio, Trabajo, Juego o
+  Stream. Cada uno recuerda su dock y su fondo, puede callar los avisos y cerrar apps que corren detrás; siempre
+  muestra cuáles antes de cerrarlas. Al volver a Normal vuelve todo lo de antes, menos las apps cerradas.
 - **Segundo plano**: el pulso de la barra superior muestra las apps que siguen abiertas
   sin ventana, cuánta memoria usan, y permite cerrarlas. Lo que es de Windows no sale.
 - **Arrastrar** un icono fijado lo reordena; soltar un archivo o app en el dock lo fija.

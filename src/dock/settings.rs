@@ -18,12 +18,13 @@ pub const GLASS: usize = 5;
 pub const START: usize = 6;
 pub const PANEL: usize = 7;
 pub const BEHAVIOR: usize = 8;
-pub const ITEMS: usize = 9;
-pub const APPS: usize = 10;
-pub const BACK: usize = 11;
-pub const UPDATES: usize = 12;
-pub const GUIDE: usize = 13;
-pub const TABS: [([&str; 2], &str, u32); 14] = [
+pub const MODE: usize = 9;
+pub const ITEMS: usize = 10;
+pub const APPS: usize = 11;
+pub const BACK: usize = 12;
+pub const UPDATES: usize = 13;
+pub const GUIDE: usize = 14;
+pub const TABS: [([&str; 2], &str, u32); 15] = [
     (["Apariencia", "Appearance"], "\u{e790}", 0x0a84ff),
     (["Iconos", "Icons"], "\u{ecaa}", 0xff2d92),
     (["Fondo de pantalla", "Wallpaper"], "\u{e91b}", 0x30b0c7),
@@ -33,6 +34,7 @@ pub const TABS: [([&str; 2], &str, u32); 14] = [
     (["Menú Inicio", "Start Menu"], "\u{e71d}", 0x5e5ce6),
     (["Notificaciones", "Notifications"], "\u{e7e7}", 0xff453a),
     (["Comportamiento", "Behavior"], "\u{e713}", 0x8e8e93),
+    (["Modos", "Modes"], "\u{e708}", 0x7d7aff),
     (["Elementos", "Items"], "\u{e8a9}", 0xff9f0a),
     (["Apps fijadas", "Pinned Apps"], "\u{e718}", 0x30b158),
     (["Segundo plano", "Background"], "\u{e9d9}", 0x32ade6),
@@ -145,11 +147,17 @@ pub enum Do {
     Boot(usize),
     /// Vuelve a mostrar las novedades.
     Bulletin,
+    Undress,
     /// Quita los retoques.
     WallPlain,
     /// Botones de la ventana de archivos.
     Finder(super::finder::Cmd),
     Tab(usize),
+    /// Cambiar de modo, sus avisos y lo que cierra; `Modes`: el menú (ver `modes`).
+    Mode(usize),
+    Calm,
+    Shut(String),
+    Modes,
     /// Los ajustes de Dockito, donde se dejaron.
     Settings,
     /// Del escáner de espacio (ver `control`).
@@ -186,10 +194,10 @@ pub enum Do {
 
 /// Una app de fondo ya lista para dibujarse.
 #[derive(Clone)]
-struct Back {
-    path: String,
-    name: String,
-    icon: Option<Rc<Img>>,
+pub struct Back {
+    pub path: String,
+    pub name: String,
+    pub icon: Option<Rc<Img>>,
     mem: u64,
 }
 
@@ -250,7 +258,7 @@ impl Settings {
 
     /// Si está a la vista la lista de apps de fondo, que cambia sola.
     pub fn watching(&self) -> bool {
-        self.tab == BACK && !unsafe { IsIconic(self.hwnd) }.as_bool()
+        [BACK, MODE].contains(&self.tab) && !unsafe { IsIconic(self.hwnd) }.as_bool()
     }
 
     /// Borra lo escrito.
@@ -477,7 +485,7 @@ impl Ui<'_> {
             let n = t.chars().count();
             self.text(&t.chars().skip(n.saturating_sub(20)).collect::<String>(), 40.0, 92.0, 0.0, 12.5, 400, rgb);
         }
-        let (list, first, top, step) = if mine { (&SECTIONS[..], PC, 109.0, 29.9f32) } else { (&TABS[..], 0, 80.0, 34.5) };
+        let (list, first, top, step) = if mine { (&SECTIONS[..], PC, 109.0, 29.9f32) } else { (&TABS[..], 0, 78.0, 32.6) };
         let tab = if mine && !text.trim().is_empty() { usize::MAX } else { tab };
         let h = step.min(34.0);
         for (i, &(name, glyph, rgb)) in list.iter().enumerate() {
@@ -770,6 +778,7 @@ impl Ui<'_> {
         self.card(3);
         let cy = self.y + ROW / 2.0;
         let state = match update::state() {
+            _ if install::packaged() => tr("La Microsoft Store la actualiza sola.", "The Microsoft Store updates it automatically.").into(),
             _ if update::REPO.is_none() => tr("Esta copia no está conectada a las actualizaciones.", "This copy is not connected to updates.").into(),
             _ if !install::is_installed() => tr("Instala Dockito para recibir actualizaciones.", "Install Dockito to get updates.").into(),
             Idle => tr("Se buscan solas cada 6 horas.", "Checked automatically every 6 hours.").into(),
@@ -784,12 +793,18 @@ impl Ui<'_> {
             self.button(tr("Buscar ahora", "Check Now"), W - 40.0 - 110.0, cy, 110.0, self.fg, Do::Update);
         }
         self.y += ROW;
-        self.flag(tr("Actualizar automáticamente", "Update automatically"), tr("Descarga e instala las versiones nuevas sin preguntar.", "Downloads and installs new versions without asking."), "actualizar");
+        if install::packaged() {
+            // La Store la quita sin avisarle: esto deja Windows limpio antes.
+            let cy = self.row(tr("Antes de desinstalar: deja Windows como estaba y cierra", "Before uninstalling: puts Windows back as it was and closes"));
+            self.button(tr("Restaurar", "Restore"), W - 40.0 - 110.0, cy, 110.0, self.fg, Do::Undress);
+        } else {
+            self.flag(tr("Actualizar automáticamente", "Update automatically"), tr("Descarga e instala las versiones nuevas sin preguntar.", "Downloads and installs new versions without asking."), "actualizar");
+        }
         let cy = self.row(tr("Novedades de esta versión", "What's new in this version"));
         self.button(tr("Ver", "Show"), W - 40.0 - 110.0, cy, 110.0, self.fg, Do::Bulletin);
     }
 
-    fn icon(&mut self, icon: Option<&Img>, cy: f32) {
+    pub fn icon(&mut self, icon: Option<&Img>, cy: f32) {
         match icon {
             Some(img) => self.c.image(img, self.px(SIDE + 38.0, cy - 15.0, 30.0, 30.0), 1.0),
             None => self.fill(SIDE + 38.0, cy - 15.0, 30.0, 30.0, 7.0, self.fg, 0.2),
@@ -949,6 +964,7 @@ impl App {
             (_, WALL) => wall::rows(&s, &self.cfg) + 4,
             (Some(p), _) => p.list(s.tab).0,
             (_, BACK) => s.back.len(),
+            (_, MODE) => (s.back.len() + VISIBLE).saturating_sub(modes::SEEN),
             _ => self.cfg.pins.len(),
         };
         s.scroll = s.scroll.min(total.saturating_sub(s.pc.as_ref().map_or(VISIBLE, |p| p.list(s.tab).1)));
@@ -969,7 +985,13 @@ impl App {
     fn look_back(&mut self, s: &mut Settings) {
         let n = (30.0 * s.s) as i32;
         let mut old = std::mem::take(&mut s.back);
-        s.back = shell::background().into_iter().map(|g| {
+        let mut all = shell::background();
+        if s.tab == MODE {
+            // Las elegidas para este modo salen aunque ahora no estén abiertas: si no, no se podrían quitar.
+            let more: Vec<_> = self.cfg.shut.iter().filter(|c| c.0 == self.cfg.mode && !all.iter().any(|g| g.path == c.1)).map(|c| c.1.clone()).collect();
+            all.extend(more.into_iter().map(|path| crate::back::Group { path, pids: vec![], mem: 0 }));
+        }
+        s.back = all.into_iter().map(|g| {
             // El nombre y el icono se leen del disco una sola vez.
             let (name, icon) = match old.iter().position(|b| b.path == g.path) {
                 Some(i) => { let b = old.swap_remove(i); (b.name, b.icon) }
@@ -1021,6 +1043,7 @@ impl App {
             START => ui.start(),
             PANEL => ui.notices(),
             BEHAVIOR => ui.behavior(),
+            MODE => ui.modes(s.scroll, &s.back),
             PETS => ui.pets(),
             ITEMS => ui.elements(),
             APPS => ui.apps(s.scroll, &rows),
@@ -1196,7 +1219,12 @@ impl App {
             Do::Start => self.toggle_start(false),
             Do::Sweep(_) | Do::Bin | Do::Boot(_) => self.run_tune(act),
             Do::Space(act) => self.run_space(act, owner),
+            Do::Mode(_) | Do::Calm | Do::Shut(_) => self.run_modes(act),
             Do::Bulletin => self.open_bulletin(),
+            Do::Undress => {
+                crate::theme::undress(&shell::dir());
+                self.act(Act::Quit);
+            }
             Do::Notices => self.act(Act::Notices),
             Do::Close => self.settings_event(WM_CLOSE, WPARAM(0), LPARAM(0)),
             Do::Minimize => _ = owner.map(|h| unsafe { ShowWindow(h, SW_MINIMIZE) }),
@@ -1325,6 +1353,7 @@ impl App {
                     let old = std::mem::take(&mut self.cfg);
                     // El fondo, los calendarios y la ciudad son del usuario, no ajustes de aspecto.
                     self.cfg = Config {
+                        mode: old.mode, calm: old.calm, shut: old.shut, kept: old.kept,
                         pins: old.pins, menu_apps: old.menu_apps, lang: old.lang, feeds: old.feeds, weather_place: old.weather_place, wall: old.wall, wall_blur: old.wall_blur, wall_light: old.wall_light,
                         wall_color: old.wall_color, wall_tint: old.wall_tint, wall_fit: old.wall_fit, wall_dir: old.wall_dir, wall_every: old.wall_every, live: old.live, news: old.news, live_speed: old.live_speed, live_force: old.live_force, live_fps: old.live_fps, live_battery: old.live_battery, ..Default::default()
                     };

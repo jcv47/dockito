@@ -7,6 +7,7 @@ pub mod finder;
 mod guide;
 mod liquid;
 mod look;
+mod modes;
 mod motion;
 mod panel;
 pub mod pop;
@@ -154,6 +155,10 @@ enum Act {
     Calendar,
     Widgets,
     Background,
+    Mode(usize),
+    /// Entrar a un modo y cerrar estas apps.
+    Enter(usize, Vec<String>),
+    Modes,
     Settings,
     Guide,
     Quit,
@@ -1277,6 +1282,9 @@ impl App {
             Act::Background => {
                 self.open_settings(Some(settings::BACK));
             }
+            Act::Mode(i) => self.enter_mode(i),
+            Act::Enter(i, close) => self.go_mode(i, close),
+            Act::Modes => self.open_settings(Some(settings::MODE)),
             Act::Settings => self.open_settings(None),
             Act::Guide => self.open_guide(None),
             Act::Quit => unsafe { PostQuitMessage(0) },
@@ -1328,6 +1336,9 @@ impl App {
             m.add(root, tr("Personalizar widgets…", "Customize Widgets…"), false, Act::Widgets);
             m.sep(root);
         }
+        let more = m.new();
+        self.list_modes(&mut m, more);
+        m.sub(root, tr("Modo", "Mode"), more);
         m.add(root, tr("Wi-Fi, volumen y batería", "Wi-Fi, Volume and Battery"), false, Act::Quick);
         m.add(root, tr("Notificaciones", "Notifications"), false, Act::Notices);
         m.add(root, tr("Calendario", "Calendar"), false, Act::Calendar);
@@ -1380,6 +1391,15 @@ impl Menu {
         let text = wide(&text.replace('&', "&&"));
         let flags = MF_STRING | if checked { MF_CHECKED } else { MF_UNCHECKED };
         let _ = unsafe { AppendMenuW(m, flags, self.acts.len(), PCWSTR(text.as_ptr())) };
+    }
+
+    /// Una línea que solo se lee.
+    fn note(&self, m: HMENU, text: &str) {
+        let _ = unsafe { AppendMenuW(m, MF_STRING | MF_GRAYED, 0, &HSTRING::from(text.replace('&', "&&"))) };
+    }
+
+    fn sub(&self, m: HMENU, text: &str, inside: HMENU) {
+        let _ = unsafe { AppendMenuW(m, MF_POPUP, inside.0 as usize, &HSTRING::from(text)) };
     }
 
     fn sep(&self, m: HMENU) {

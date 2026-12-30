@@ -14,6 +14,7 @@ const CLSIDS: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID"
 const CLASSES: &str = r"Software\Classes";
 const COLORS: &str = r"Control Panel\Colors";
 const DESKTOP: &str = r"Control Panel\Desktop";
+const NOTICES: &str = r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
 const EXPLORER: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
 
 /// Lo que hubo antes: parte, clave, nombre, tipo y datos. Sin tipo, no existía.
@@ -439,6 +440,8 @@ fn shared(folders: Option<bool>, arrows: Option<bool>, dir: &Path) {
 /// Los detalles: nombres completos, carpetas juntas, cursor de texto, consolas y salvapantallas.
 fn dress_details(o: &mut Old, c: &Config) {
     let on = |b: bool| if b { "si" } else { "" };
+    // Con un modo sin avisos, tampoco suenan.
+    o.wear("avisos", on(c.calm.contains(&c.mode)), |o| o.number("avisos", NOTICES, "NOC_GLOBAL_SETTING_ALLOW_NOTIFICATION_SOUND", 0));
     let mut folders = o.wear("terminaciones", on(c.endings), |o| o.number("terminaciones", EXPLORER, "HideFileExt", 0));
     folders |= o.wear("compacto", on(c.compact), |o| o.number("compacto", EXPLORER, "UseCompactMode", 1));
     if folders {

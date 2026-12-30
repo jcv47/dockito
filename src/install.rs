@@ -16,6 +16,15 @@ pub fn exe() -> PathBuf {
     PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default()).join(r"Programs\Dockito\dockito.exe")
 }
 
+/// Si vino de la Microsoft Store: ella la instala, la actualiza y la quita.
+pub fn packaged() -> bool {
+    static IS: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        let mut n = 0;
+        unsafe { windows::Win32::Storage::Packaging::Appx::GetCurrentPackageFullName(&mut n, None) == ERROR_INSUFFICIENT_BUFFER }
+    });
+    *IS
+}
+
 pub fn is_installed() -> bool {
     env::current_exe().is_ok_and(|me| me.to_string_lossy().eq_ignore_ascii_case(&exe().to_string_lossy()))
 }
@@ -33,7 +42,7 @@ pub fn ask(text: &str, buttons: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
 pub fn offer() -> bool {
     let Ok(me) = env::current_exe() else { return false };
     let exe = exe();
-    if is_installed() {
+    if is_installed() || packaged() {
         return false;
     }
     let update = exe.exists();
