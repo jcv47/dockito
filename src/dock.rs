@@ -14,7 +14,6 @@ mod calendar;
 mod cinema;
 pub use cinema::TYPES as VIDEOS;
 mod gadget;
-mod google;
 pub mod wall;
 mod bulletin;
 mod toast;

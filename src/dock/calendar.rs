@@ -1,7 +1,6 @@
 //! El calendario grande: el mes con sus eventos, la agenda del día y los
 //! calendarios de internet. Los eventos propios son un archivo de texto; los de
-//! Google, Outlook o iCloud se leen por su enlace iCal, sin cuentas ni claves; los de Google,
-//! también conectando la cuenta (ver `google.rs`).
+//! Google, Outlook o iCloud se leen por su enlace iCal, sin cuentas ni claves.
 
 use super::{liquid::{AIR, Liquid}, settings::*, spot::{Typed, ends, field, read}, top::Pane, *};
 use crate::{agenda::{self, DAY, Entry, Occurrence}, config::Feed, query::{date, sheet}};
@@ -117,10 +116,7 @@ impl Book {
                     continue;
                 }
                 // Una página de error o de inicio de sesión no es un calendario.
-                let got = match google::parts(&f.url) {
-                    Some((who, id)) => google::read(who, id).is_ok_and(|t| fs::write(&tmp, t).is_ok()),
-                    None => update::download(&f.url, &tmp, 180).is_ok(),
-                };
+                let got = update::download(&f.url, &tmp, 180).is_ok();
                 let ok = got && fs::read(&tmp).is_ok_and(|b| b.windows(15).take(200).any(|w| w == b"BEGIN:VCALENDAR")) && fs::rename(&tmp, &to).is_ok();
                 let _ = fs::remove_file(&tmp);
                 put(load(f, !ok));
@@ -360,10 +356,6 @@ impl App {
                 c.month = month;
                 c.load(&self.book);
             }
-            Do::Google => {
-                c.note = "";
-                google::sign_in(self.hwnd);
-            }
             Do::Sync => self.book.sync(&self.cfg.feeds, self.hwnd, true),
             Do::Feeds => {
                 (c.feeds, c.first, c.editing, c.note) = (!c.feeds, 0, None, "");
@@ -401,9 +393,6 @@ impl App {
             Do::Erased(i) if i < self.cfg.feeds.len() => {
                 let f = self.cfg.feeds.remove(i);
                 let _ = fs::remove_file(cache(&f.url));
-                if let Some((who, _)) = google::parts(&f.url) && !self.cfg.feeds.iter().any(|f| google::parts(&f.url).is_some_and(|p| p.0 == who)) {
-                    google::forget(who);
-                }
                 self.feeds_changed();
             }
             // Un enlace pegado en el mes también es un calendario que añadir.
@@ -455,23 +444,6 @@ impl App {
 
     /// Llegaron eventos o el clima, o pasó un minuto.
     pub fn calendar_news(&mut self) {
-        match google::found() {
-            Some(Ok(new)) => {
-                for f in new {
-                    if !self.cfg.feeds.iter().any(|o| o.url == f.url) {
-                        self.cfg.feeds.push(f);
-                    }
-                }
-                // Al volver a conectar, se leen aunque sean recientes.
-                self.save_config();
-                self.book.synced = None;
-                self.book.sync(&self.cfg.feeds, self.hwnd, true);
-            }
-            Some(Err(_)) => if let Some(c) = &mut self.cal {
-                c.note = tr("No se pudo conectar", "Could not connect");
-            },
-            None => {}
-        }
         if let Some(c) = &mut self.cal {
             c.load(&self.book);
         }
@@ -652,12 +624,6 @@ impl Ui<'_> {
         let (x, w) = (AIR + 16.0, W - 32.0);
         let mut y = AIR + TOP + 4.0;
         self.text(tr("Pega abajo el enlace iCal (.ics) de tu calendario. Dockito solo lo lee, sin pedirte la cuenta.", "Paste your calendar's iCal (.ics) link below. Dockito only reads it, without asking for your account."), x + 8.0, y + 6.0, 0.0, 13.0, 400, self.fg);
-        let link = google::ready();
-        if link {
-            let r = Rect { x: x + w - 172.0, y: y - 9.0, w: 172.0, h: 30.0 };
-            self.pill(r, Do::Google);
-            self.text(if google::waiting() { tr("Sigue en el navegador…", "Continue in the browser…") } else { tr("Conectar con Google", "Connect to Google") }, r.x + r.w / 2.0, y + 6.0, 0.5, 12.5, 600, self.fg);
-        }
         let how = [
             ("Google", tr("calendar.google.com > Configuración > tu calendario > “Dirección secreta en formato iCal”", "calendar.google.com > Settings > your calendar > “Secret address in iCal format”")),
             ("Outlook", tr("outlook.com > Configuración > Calendario > Calendarios compartidos > Publicar un calendario > ICS", "outlook.com > Settings > Calendar > Shared calendars > Publish a calendar > ICS")),
@@ -682,7 +648,7 @@ impl Ui<'_> {
             self.fill(x + 15.0, y + 15.0, 18.0, 18.0, 9.0, f.rgb, 1.0);
             let (failed, count) = state.get(i).copied().unwrap_or_default();
             self.fit(&f.name, x + 52.0, y + 16.0, 0.0, 14.0, 600, self.fg, w - 200.0);
-            let what = if failed && google::parts(&f.url).is_some() { tr("No se pudo leer: revisa la conexión o conecta otra vez la cuenta", "Couldn't be read: check the connection or connect the account again").to_string() } else if failed { tr("No se pudo leer: revisa el enlace o la conexión", "Couldn't be read: check the link or the connection").to_string() } else if s.syncing && count == 0 { tr("Leyendo…", "Reading…").into() } else { say!("{count} eventos", "{count} events") };
+            let what = if failed { tr("No se pudo leer: revisa el enlace o la conexión", "Couldn't be read: check the link or the connection").to_string() } else if s.syncing && count == 0 { tr("Leyendo…", "Reading…").into() } else { say!("{count} eventos", "{count} events") };
             self.text(&what, x + 52.0, y + 34.0, 0.0, 11.5, 400, if failed { 0xff6961 } else { self.dim() });
             self.pill(Rect { x: x + w - 92.0, y: y + 10.0, w: 82.0, h: 28.0 }, Do::Erased(i));
             self.text(tr("Quitar", "Remove"), x + w - 51.0, y + 24.0, 0.5, 12.5, 400, self.fg);
