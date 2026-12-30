@@ -1,7 +1,7 @@
 //! El servicio de Wi-Fi de Windows. Se busca al usarlo y no al arrancar: hay
 //! Windows que no lo traen, y ahí Dockito ni siquiera abriría.
 
-use crate::{shell, wifi::{Fail, Lock, Net, Wifi, profile, tidy}};
+use crate::{shell::{self, text_of}, wifi::{Fail, Lock, Net, Wifi, profile, tidy}};
 use std::{ffi::c_void, ptr::{null, null_mut}, sync::Mutex, time::{Duration, Instant}};
 use windows::{Win32::{Foundation::*, NetworkManagement::WiFi::*}, core::*};
 
@@ -38,7 +38,7 @@ unsafe extern "system" fn told(what: *mut L2_NOTIFICATION_DATA, _: *mut c_void) 
         let end = [wlan_notification_acm_connection_complete.0, wlan_notification_acm_connection_attempt_fail.0].contains(&(w.NotificationCode as i32));
         if w.NotificationSource == WLAN_NOTIFICATION_SOURCE_ACM && end && !w.pData.is_null() && w.dwDataSize as usize >= std::mem::offset_of!(WLAN_CONNECTION_NOTIFICATION_DATA, strProfileXml) {
             let d = w.pData.cast::<WLAN_CONNECTION_NOTIFICATION_DATA>();
-            *ENDED.lock().unwrap_or_else(|e| e.into_inner()) = Some((text(&(*d).strProfileName), (*d).wlanReasonCode));
+            *ENDED.lock().unwrap_or_else(|e| e.into_inner()) = Some((text_of(&(*d).strProfileName), (*d).wlanReasonCode));
         }
     }
 }
@@ -137,7 +137,7 @@ impl Wlan {
                 Net {
                     name: String::from_utf8_lossy(&ssid).into(),
                     ssid,
-                    profile: text(&n.strProfileName),
+                    profile: text_of(&n.strProfileName),
                     bars: n.wlanSignalQuality.div_ceil(25).clamp(1, 4) as u8,
                     on: n.dwFlags & WLAN_AVAILABLE_NETWORK_CONNECTED != 0,
                     lock: Lock::new(n.bSecurityEnabled.as_bool(), n.dot11DefaultAuthAlgorithm.0, n.dot11DefaultCipherAlgorithm.0),
@@ -184,8 +184,4 @@ impl Drop for Wlan {
     fn drop(&mut self) {
         unsafe { WlanCloseHandle(self.h, null()) };
     }
-}
-
-fn text(s: &[u16]) -> String {
-    String::from_utf16_lossy(&s[..s.iter().position(|c| *c == 0).unwrap_or(s.len())])
 }
