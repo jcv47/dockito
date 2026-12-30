@@ -193,12 +193,10 @@ impl App {
 
     /// El panel entero, o una sola tarjeta debajo de su icono. Otra vez, lo cierra.
     pub fn open_panel(&mut self, card: Option<Part>) {
-        let mut m0 = Instant::now(); // depura
         if self.panel.take_if(|p| p.card == card).is_some() {
             return;
         }
         self.close_panels();
-        marca("panel close_panels", &mut m0); // depura
         let (scr, d) = (Self::screen(), self.dpi);
         let bar = if self.cfg.top == "completa" { BAR } else { 0.0 };
         let dock = (self.thick() + self.margin()) / d;
@@ -226,10 +224,8 @@ impl App {
         let at = POINT { x: scr.left + ((x - AIR) * d) as i32, y: scr.top + ((y - AIR) * d) as i32 };
         let size = SIZE { cx: ((w + 2.0 * AIR) * d) as i32, cy: ((h + 2.0 * AIR) * d) as i32 };
         let liquid = self.behind(at, size);
-        marca("panel foto", &mut m0); // depura
         let Some(mut pane) = Pane::new(w!("DockitoPanel"), size.cx as f32, size.cy as f32) else { return };
         (pane.fades, pane.lingers) = (true, true);
-        marca("panel pane", &mut m0); // depura
         let hwnd = pane.hwnd;
         unsafe {
             // Con el foco se cierra sola al hacer clic en otra parte.
@@ -237,17 +233,13 @@ impl App {
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style);
         }
         let media = if card.is_none() && self.media().is_none() && self.cfg.panel_music { Some(Media::new(hwnd, WM_MEDIA, (24.0 * d).ceil() as u32 * 4)) } else { None };
-        marca("panel media", &mut m0); // depura
         self.panel = Some(Panel {
             quick: Quick::new(hwnd, WM_QUICK, match card { None => Some((30.0 * d) as i32), Some(Part::Wifi) => Some(0), _ => None }, card == Some(Part::Wifi)),
             pane, card, pick: None, liquid, texts: Texts::new(), media, at, room, shown: 0.0, month: 0, first: 0, drag: None, focus: None,
         });
         self.draw_panel();
-        marca("panel dibujo", &mut m0); // depura
         self.toast_news();
-        marca("panel avisos", &mut m0); // depura
         shell::focus(hwnd);
-        marca("panel foco", &mut m0); // depura
     }
 
     /// Cierra los paneles abiertos: el nuevo no debe fotografiarlos.
