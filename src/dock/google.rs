@@ -122,7 +122,7 @@ fn decode(t: &str) -> String {
     let (b, mut out, mut i) = (t.as_bytes(), vec![], 0);
     while i < b.len() {
         let hex = (b[i] == b'%').then(|| t.get(i + 1..i + 3)).flatten().and_then(|h| u8::from_str_radix(h, 16).ok());
-        out.push(hex.unwrap_or(b[i]));
+        out.push(hex.unwrap_or(if b[i] == b'+' { b' ' } else { b[i] }));
         i += if hex.is_some() { 3 } else { 1 };
     }
     String::from_utf8_lossy(&out).into_owned()
@@ -321,7 +321,7 @@ mod tests {
         assert_eq!(ok("GET /?state=s1&code=4%2F0Ab-c&scope=x HTTP/1.1"), Some(Ok("4/0Ab-c".into())));
         assert!(matches!(ok("GET /?error=access_denied&state=s1 HTTP/1.1"), Some(Err(_))));
         assert_eq!([ok("GET /?state=otro&code=1 HTTP/1.1"), ok("GET /favicon.ico HTTP/1.1"), ok("")], [None, None, None]);
-        assert_eq!(decode("a%20ñ%2"), "a ñ%2");
+        assert_eq!(decode("a%20ñ+%2B%2"), "a ñ +%2");
         assert_eq!(parts("google:a@b.c/x/y"), Some(("a@b.c", "x/y")));
     }
 
