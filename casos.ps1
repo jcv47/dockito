@@ -189,18 +189,23 @@ function Typ($t, [int]$ms = 500) { foreach ($c in $t.ToCharArray()) { $s = "$c";
 function Abre($f, $x, $y, $w, $h, $a) { $q = if ($a) { Start-Process $f $a -PassThru } else { Start-Process $f -PassThru }; foreach ($n in 1..30) { W8 100; $q.Refresh(); if ($q.MainWindowHandle -ne 0) { break } }; [void][T]::MoveWindow($q.MainWindowHandle, $x, $y, $w, $h, $true); [void][T]::SetForegroundWindow($q.MainWindowHandle); W8 300; $q }
 $es = [Environment]::OSVersion.Version.Build -gt 21000
 $cierraV = { param($c) $h = & $win $c; if ($h -ne $z) { [void][T]::PostMessage($h, 0x10, $z, $z) } }
-function Limpia { foreach ($c in 'DockitoAjustes','DockitoFinder','DockitoFinder','DockitoVideo') { & $cierraV $c; W8 60 }; Get-Process notepad,win32calc,mspaint,charmap,Ejemplo,Example -ea 0 | Stop-Process -Force; if (& $hay 'DockitoMenu') { [X.K]::Tap(27) }; [T]::SetCursorPos(900, 560) | Out-Null; W8 700 }
+function Limpia { foreach ($c in 'DockitoAjustes','DockitoFinder','DockitoFinder','DockitoVideo') { & $cierraV $c; W8 60 }; Get-Process notepad,win32calc,mspaint,charmap,Ejemplo,Example -ea 0 | Stop-Process -Force; foreach ($n in 1..2) { $dl = [T]::FindWindow('#32770', 'Dockito'); if ($dl -ne $z) { [void][T]::PostMessage($dl, 0x10, $z, $z); W8 250 } }; if (& $hay 'DockitoMenu') { [X.K]::Tap(27); W8 200 }; [T]::Move(900, 640); [T]::Click(); W8 150; [T]::SetCursorPos(900, 560) | Out-Null; W8 700 }
 $script:hechos = 0
-function Clip($id, [scriptblock]$b, $c = $null) {
+function Clip($id, [scriptblock]$b, $c = $null, $p = $null) {
   if ($solo -and $id -notin $solo) { return }
   if ($null -ne $c) { & $conf $c } elseif ($script:tocado) { & $conf }; $script:tocado = $null -ne $c
-  Limpia; [G]::Log("m|900|560"); [G]::Log("z|960|540|1920"); [G]::Log("clip|$id"); W8 500
+  Limpia; if ($p) { try { & $p } catch { & $log "FALLO prep $id $_" }; [T]::SetCursorPos(900, 560) | Out-Null; W8 700 }; [G]::Log("m|900|560"); [G]::Log("z|960|540|1920"); [G]::Log("clip|$id"); W8 500
   try { & $b } catch { & $log "FALLO $id $_" }; W8 900; [G]::Log("fin|$id"); $script:hechos++
 }
 function D([int]$i) { $script:d0 + 56 * $i }
 function Bar([int]$i) { (L 1475 1463) + 40 * $i }   # 0 engranaje 1 pulso 2 lupa 3 sonido 4 wifi 5 accesos
 function Aj([int]$i) { $r = & $rect 'DockitoAjustes'; Go ($r.L + 100) ($r.T + 97 + [int](34.5 * $i)); Cl 700 }
 function En([int]$x, [int]$y, [int]$ms = 700) { $r = & $rect 'DockitoAjustes'; Go ($r.L + $x) ($r.T + $y); Cl $ms }
+function Rel($c, [int]$x, [int]$y, [int]$ms = 0) { $r = & $rect $c; Go ($r.L + $x) ($r.T + $y) $ms }
+function Fin($carpeta = $docs) { Start-Process explorer $carpeta; foreach ($n in 1..50) { W8 100; if (& $hay 'DockitoFinder') { break } }; W8 1300; $h = & $win 'DockitoFinder'; [void][T]::MoveWindow($h, 440, 170, 1040, 660, $true); W8 500 }
+function Ar([int]$i) { $r = & $rect 'DockitoFinder'; Go ($r.L + 250 + 83 * $i) ($r.T + 98) }
+function PonAj([int]$i = 0) { [T]::Move((Bar 0), 13); [T]::Click(); W8 1500; if ($i) { & $tab $i; W8 400 } }
+function Mini($n) { [T]::Save("s-$n") }
 function Ajustes { Go (Bar 0) 13; Cl 1300 }
 $con = [T]::FindWindow('ConsoleWindowClass', $null_); if ($con -ne $z) { [T]::ShowWindow($con, 0) | Out-Null }; $con = [T]::FindWindow('CASCADIA_HOSTING_WINDOW_CLASS', $null_); if ($con -ne $z) { [T]::ShowWindow($con, 0) | Out-Null }
 $apps = $apps | ? { $_ -notmatch 'wordpad' }; $base = ($apps | % { "app = $_" }) -join "`n"
@@ -214,30 +219,82 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
+$solo = '0.1','0.3','1.1','1.2','1.3','1.4','2.0','2.1','2.2','2.3','2.4','2.5','2.6'
+
 $script:d0 = 596
 Clip '0.0' { Cam 960 860 900; Go (D 1) 1038; W8 300; Go (D 2) 1038; Cl 1800; Go (D 5) 1038; W8 500; Go (D 2) 1038; W8 900 }
-Clip '0.1' { Cam 420 230 820; Go 14 13; W8 900; Cam 1500 230 820; Go (Bar 2) 13; W8 600; Go (Bar 3) 13; W8 600; Go (Bar 4) 13; W8 600; Go 1840 13; W8 900 }
-Clip '0.2' { Cam 960 180 640; W8 600; Go 960 12; W8 1800; Go 960 140; W8 900; Go 960 480; W8 900 }
-Clip '0.3' { $a = Abre $calc 500 260 420 520; $a = Abre notepad 900 300 640 420; Go 1911 1040; Cl 2000; Cl 1800 }
+Clip '0.1' { Cam 420 0 820; Go 14 13; W8 900; Cam 1500 0 820; Go (Bar 2) 13; W8 600; Go (Bar 3) 13; W8 600; Go (Bar 4) 13; W8 600; Go 1840 13; W8 900 }
+Clip '0.2' { Cam 960 0 640; W8 600; Go 960 12; W8 1800; Go 960 140; W8 900; Go 960 480; W8 900 }
+Clip '0.3' { Go 1911 1040; Cl 2000; Cl 1800 } $null { $a = Abre $calc 500 260 420 520; $a = Abre notepad 900 300 640 420 }
 Clip '1.0' { Go (D 2) 1038; Cl 2000; Cl 1700; Cl 1700 }
-Clip '1.1' { $a = Abre notepad 260 200 640 460; $a = Abre notepad 640 300 640 460; $a = Abre notepad 1020 400 640 460; Go (D 2) 1038; Cl 1300; Cl 1300; Cl 1300 }
-Clip '1.2' { $a = Abre notepad 300 220 640 460; Go (D 2) 1038; Mc 2200 }
-Clip '1.3' { $a = Abre notepad 300 220 640 460; Cam 800 780 960; Go (D 2) 1038; Rc 1200; Go ((D 2) + 40) 960; Go ((D 2) + 40) 900; W8 900; [X.K]::Tap(27); W8 400 }
-Clip '1.4' { Start-Process explorer $docs; W8 1800; $r = & $rect 'DockitoFinder'; Go ($r.L + 340) ($r.T + 95); Drag ((D 3) + 28) 1040 1300; W8 1500 }
+Clip '1.1' { Go (D 2) 1038; Cl 1300; Cl 1300; Cl 1300 } $null { $a = Abre notepad 260 200 640 460; $a = Abre notepad 640 300 640 460; $a = Abre notepad 1020 400 640 460 }
+Clip '1.2' { Go (D 2) 1038; Mc 2200 } $null { $a = Abre notepad 300 220 640 460 }
+Clip '1.3' { Cam 760 780 960; Go (D 2) 1038; Rc 1200; Go ((D 2) + 40) 960; Go ((D 2) + 40) 900; W8 900; [X.K]::Tap(27); W8 400 } $null { $a = Abre notepad 300 160 640 420 }
+Clip '1.4' { Ar 3; Drag ((D 3) + 28) 1040 1500; W8 1500 } $null { Fin }
 Clip '1.5' { Cam 960 860 900; Go (D 5) 1038; Drag (D 2) 1038 1200; W8 900 } ''
 Clip '1.6' { Set-Content "$env:TEMP\viejo.txt" x; (New-Object -ComObject Shell.Application).NameSpace(10).MoveHere("$env:TEMP\viejo.txt"); Cam 1100 800 1000; Go 1241 1038; Rc 1500; [X.K]::Tap(27); W8 400; Cam 960 540 1920; Cl 2200 }
 Clip '1.7' { Ajustes; Aj 4; En 696 91 900; En 696 235 900; & $cierraV 'DockitoAjustes'; Cam 960 860 900; Go 960 700; W8 3500 } ''
-Clip '2.0' { Go 14 13; Cl 2000; Go 700 700; W8 300 }
-Clip '2.1' { $x = "$env:TEMP\$(L 'Ejemplo' 'Example').exe"; Copy-Item "$PSHOME\powershell.exe" $x -Force; Start-Process $x '-NoProfile -WindowStyle Hidden -Command Start-Sleep 60'; W8 1500; Go (Bar 1) 13; Cl 1600; $r = & $rect 'DockitoAjustes'; Go ($r.L + 678) ($r.T + 92); W8 500; Cl 1500 }
+Clip '2.0' { Go 14 13; Cl 1000; Cam 420 0 1000; W8 1800 }
+Clip '2.1' { Go (Bar 1) 13; Cl 1600; Cam 960 500 1200; $r = & $rect 'DockitoAjustes'; Go ($r.L + 678) ($r.T + 92); W8 500; Cl 2000 }
 Clip '2.2' { Go (Bar 2) 13; Cl 1000; Cam 960 440 1100; Typ (L 'paint' 'paint') 1800; [X.K]::Tap(27); W8 300 }
-Clip '2.3' { Cam 1560 260 720; Go (Bar 4) 13; Cl 2600; Go (Bar 4) 195; W8 700; Cl 2600 }
-Clip '2.4' { Cam 1540 260 720; Go (Bar 3) 13; Cl 1300; Go (Bar 3) 103; Drag ((Bar 3) + 90) 103 900; Go (Bar 3) 224; Cl 1500 }
-Clip '2.5' { Cam 1560 300 720; Go (Bar 5) 13; Cl 1500; Go 1496 245; Cl 1500; Cl 700 }
-Clip '2.6' { Cam 1500 320 840; Go 1840 13; Cl 1600; Go 1840 298; Cl 900; Cl 900 }
-Clip '2.7' { Cam 960 180 640; Go 960 12; W8 1300; Go 960 128; W8 700; Go 900 180; Drag 1000 180 900; W8 700; Go 960 480 }
+Clip '2.3' { Cam 1560 0 720; Go (Bar 4) 13; Cl 2600; Go (Bar 4) 195; W8 700; Cl 2600 }
+Clip '2.4' { Cam 1540 0 720; Go (Bar 3) 13; Cl 1300; Go (Bar 3) 103; Drag ((Bar 3) + 90) 103 900; Go (Bar 3) 224; Cl 1500 }
+Clip '2.5' { Cam 1500 0 840; Go (Bar 5) 13; Cl 1500; Go 1496 245; Cl 1500; Cl 700 }
+Clip '2.6' { Cam 1500 0 840; Go 1840 13; Cl 1600; Go 1840 298; Cl 900; Cl 900 }
+Clip '2.7' { Cam 960 0 640; Go 960 12; W8 1300; Go 960 128; W8 700; Go 900 180; Drag 1000 180 900; W8 700; Go 960 480 }
+
+$solo = $null
+
+Add-Type -Namespace X -Name Vk -MemberDefinition '[DllImport("user32.dll")] public static extern uint MapVirtualKey(uint a,uint b);'
+Clip '3.0' { Key 'Windows' 'Windows' @(0x5B) 2000; Key 'Windows' 'Windows' @(0x5B) 1200; Go (D -1) 1038; Go (D 0) 1038; Cl 1800 }
+Clip '3.1' { Key 'Windows' 'Windows' @(0x5B) 1200; Typ (L 'calc' 'calc') 2000 }
+Clip '3.2' { Go 14 13; Cl 1000; Cam 420 0 900; Go 246 182; Rc 1800; Go 300 230; W8 900 }
+Clip '3.3' { Aj 6; En 587 187 1000; En 675 187 1000; $r = & $rect 'DockitoAjustes'; Go ($r.L + 690) ($r.T + 586); Cl 2200 } '' { PonAj }
+Clip '3.4' { Aj 6; En 680 37 1200; Mini boton; W8 600 } '' { PonAj }
+$rsp = '<toast launch="abre"><visual><binding template="ToastGeneric"><text>Mariana</text><text>' + (L '¿Vamos al cine esta noche?' 'Movies tonight?') + '</text></binding></visual><actions><input id="r" type="text" placeHolderContent="' + (L 'Responder' 'Reply') + '"/><action content="' + (L 'Enviar' 'Send') + '" arguments="enviar" hint-inputId="r"/></actions></toast>'
+Clip '3.5' { Cam 1500 0 960; W8 200; & $xml $rsp; W8 1500; Mini aviso; W8 2500 }
+Clip '3.6' { Key 'Windows + N' 'Windows + N' @(0x5B, 0x4E) 2200; Cam 1500 0 960; W8 900 }
+Clip '3.7' { Aj 7; En 698 235 1000; En 674 512 900; Go 1840 13; Cl 2200 } '' { PonAj }
+Clip '3.8' { Aj 5; En 587 228 1100; En 675 228 1100; En 499 228 900; $r = & $rect 'DockitoAjustes'; Go ($r.L + 472) ($r.T + 275); Drag ($r.L + 600) ($r.T + 275) 1000 } '' { PonAj }
+1..2 | % { Copy-Item "muestras\paisaje$_.jpg" "$env:USERPROFILE\Downloads\$(L 'Foto' 'Photo') $_.jpg" }; Set-Content "$env:USERPROFILE\Downloads\$(L 'Apuntes' 'Class notes').txt" 'x'; Copy-Item muestras\Viaje.mp4 "$env:USERPROFILE\Downloads\Clip.mp4"
+function Lupa { Key 'Alt + Espacio' 'Alt + Space' @(0x12, 0x20) 900; Cam 960 440 1200 }
+Clip '4.0' { Key 'Alt + Espacio' 'Alt + Space' @(0x12, 0x20) 1600; [X.K]::Tap(27); W8 700; Go (Bar 2) 13; Cl 1600 }
+Clip '4.1' { Lupa; Typ (L 'calc' 'calc') 1300; Cam 960 540 1920; Key 'Enter' 'Enter' @(13) 1800 }
+Clip '4.2' { Lupa; Typ (L 'documentos que digan factura' 'documents that mention invoice') 2300 }
+Clip '4.3' { Lupa; Typ '200 * 15%' 2200 }
+Clip '4.4' { Lupa; Typ (L 'cuantas fotos tengo' 'how many photos do I have') 2300 }
+Clip '4.5' { Lupa; Typ (L 'ordenar descargas' 'sort downloads') 1800; Cam 960 540 1920; Key 'Enter' 'Enter' @(13) 2300; Mini ordena; Key 'Enter' 'Enter' @(13) 2200 }
+Clip '4.6' { Lupa; Typ (L 'factura' 'invoice') 1300; Key '↓' '↓' @(40) 700; Key '↓' '↓' @(40) 900; Cam 960 540 1920; Key 'Ctrl + Enter' 'Ctrl + Enter' @(17, 13) 2200 }
+Clip '5.0' { Ar 5; Cl 600; Key 'Espacio' 'Space' @(32) 2400; Key 'Espacio' 'Space' @(32) 900 } $null { Fin }
+Clip '5.3' { $r = & $rect 'DockitoFinder'; $x = $r.L; $y = $r.T + 26; Go ($x + 64) $y; Cl 1700; $r = & $rect 'DockitoFinder'; Go ($r.L + 64) ($r.T + 26); Cl 1500; $r = & $rect 'DockitoFinder'; Go ($r.L + 44) ($r.T + 26); Cl 1700; Go (D 1) 1038; Cl 1700; $r = & $rect 'DockitoFinder'; Go ($r.L + 24) ($r.T + 26); Cl 1200 } $null { Fin }
+Clip '5.4' { Cam 960 500 1240; Key 'Ctrl + 2' 'Ctrl + 2' @(17, 0x32) 1500; Key 'Ctrl + 3' 'Ctrl + 3' @(17, 0x33) 1700; Key 'Ctrl + 1' 'Ctrl + 1' @(17, 0x31) 1300 } $null { Fin $fotos }
+Clip '5.5' { Cam 960 500 1240; Ar 1; Dc 1300; Key 'Alt + ←' 'Alt + ←' @(0x12, 0x25) 1400; Key 'Alt + →' 'Alt + →' @(0x12, 0x27) 1400; Key 'Alt + ↑' 'Alt + ↑' @(0x12, 0x26) 1400 } $null { Fin }
+Clip '5.6' { Cam 960 500 1240; Key 'Ctrl + F' 'Ctrl + F' @(17, 0x46) 700; Typ (L 'fac' 'inv') 1800; Key 'Esc' 'Esc' @(27) 1300 } $null { Fin }
+Clip '5.7' { Cam 960 500 1240; Key 'Ctrl + Shift + N' 'Ctrl + Shift + N' @(17, 16, 0x4E) 1100; Typ (L 'Vacaciones' 'Holidays') 600; Key 'Enter' 'Enter' @(13) 1600 } $null { Fin }
+Clip '5.8' { Cam 960 500 1240; Key 'Ctrl + T' 'Ctrl + T' @(17, 0x54) 1500; Key 'Ctrl + Tab' 'Ctrl + Tab' @(17, 9) 1300; Key 'Ctrl + Tab' 'Ctrl + Tab' @(17, 9) 1300; Key 'Ctrl + W' 'Ctrl + W' @(17, 0x57) 1400 } $null { Fin }
+Clip '5.9' { Cam 960 500 1240; Ar 1; Mc 1800; Ar 0; Rc 1500; Mini fmenu; [X.K]::Tap(27); W8 300 } $null { Fin }
+Clip '5.10' { Cam 960 500 1240; Ar 4; Cl 500; Key 'Ctrl + C' 'Ctrl + C' @(17, 0x43) 800; Key 'Ctrl + V' 'Ctrl + V' @(17, 0x56) 1800; Mini pega; Ar 5; Cl 500; Key 'Supr' 'Delete' @(0x2E) 1800; Mini borra } $null { Fin }
+$tres = { $a = Abre $calc 320 240 420 520; $a = Abre notepad 640 200 760 520; $a = Abre $paint 820 240 860 600 }
+function Suel { [X.K]::Up(0x12); [X.K]::Up(16) }
+function Lbl($a, $b) { [G]::Log("k|$(L $a $b)") }
+function Tab1([int]$ms = 900) { [X.K]::Tap(9); W8 $ms }
+Clip '6.0' { Lbl 'Mantén Alt' 'Hold Alt'; [X.K]::Down(0x12); W8 500; Tab1 1100; Lbl 'Tab' 'Tab'; Tab1 1300; Lbl 'Suelta Alt' 'Let go of Alt'; W8 400; Suel; W8 1800 } $null $tres
+Clip '6.1' { foreach ($n in 1..2) { Lbl 'Alt + Tab' 'Alt + Tab'; [X.K]::Down(0x12); [X.K]::Tap(9); W8 60; Suel; W8 1900 } } $null $tres
+Clip '6.2' { Lbl 'Alt + Tab' 'Alt + Tab'; [X.K]::Down(0x12); Tab1 900; Tab1 1000; Lbl 'Alt + Shift + Tab' 'Alt + Shift + Tab'; [X.K]::Down(16); Tab1 1100; Tab1 1100; Suel; W8 1300 } $null $tres
+Clip '6.3' { Lbl 'Alt + Tab' 'Alt + Tab'; [X.K]::Down(0x12); Tab1 1100; Lbl '→' '→'; [X.K]::Tap(0x27); W8 1000; Lbl '←' '←'; [X.K]::Tap(0x25); W8 1000; Mini fila; Go 880 540; Go 1000 540; W8 700; Lbl 'Esc' 'Esc'; [X.K]::Tap(27); W8 700; Suel; W8 900 } $null $tres
+$vk = [int][X.Vk]::MapVirtualKey(0x29, 3)
+Clip '6.4' { foreach ($n in 1..3) { Lbl 'Alt + tecla encima de Tab' 'Alt + key above Tab'; [X.K]::Down(0x12); [X.K]::Tap($vk); W8 900; Suel; W8 900 } } $null { $a = Abre notepad 260 200 640 460; $a = Abre notepad 640 300 640 460; $a = Abre notepad 1020 400 640 460 }
+Clip '6.5' { foreach ($n in 1..2) { Lbl 'Alt + Tab' 'Alt + Tab'; [X.K]::Down(0x12); [X.K]::Tap(9); W8 60; Suel; W8 2000 } } $null { $a = Abre notepad 0 28 1920 940; $a = Abre $paint 0 28 1920 940 }
+Clip '6.6' { Aj 8; En 698 333 1500; & $cierraV 'DockitoAjustes'; W8 1800; Mini escena; Go 110 480; Cl 2200; Go 110 480; Cl 2200 } '' { $a = Abre $calc 620 240 420 520; $a = Abre notepad 640 200 760 520; $a = Abre $paint 520 160 900 660; PonAj }
+# ---------- lo que falta por conocer ----------
+& $conf; Limpia; PonAj 3; & $at 680 38 900; Mini wid; & $tab 2; foreach ($x in 340, 418, 497, 574) { & $at $x 270 900; Mini "fon$x" }; & $at 612 185 2500; Mini anima
+& $conf; & $at 55 57 900; foreach ($i in 0..13) { & $sec $i 1200; Mini "pc$i" }; Limpia
+[T]::Move((D 8 ), 1038); W8 600; Mini d8
+$x0 = L 1063 1091; [T]::Move($x0, 1038); [T]::Click(); W8 1800; Mini cal; Limpia
+[T]::Move(960, 12); W8 1200; foreach ($i in 1..5) { [T]::Move(850 + 44 * $i, 206); W8 200; [T]::Click(); W8 900; Mini "tab$i" }; Limpia
+Fin; $r = & $rect 'DockitoFinder'; [T]::Move($r.L + 250 + 83 * 6, $r.T + 98); W8 300; [X.M]::Right(); W8 1200; Mini vmenu; [X.K]::Tap(27); W8 300; [T]::Click(); W8 80; [T]::Click(); W8 2500; Mini vabre
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
 [IO.File]::WriteAllText("$pwd\out\pasos.txt", [G]::L.ToString()); & $log "clips $($script:hechos)"
 Get-ChildItem out\g*.mkv | % { & $log "$($_.Name) $([int]($_.Length/1MB)) MB" }
 Remove-Item "$cfg\cancion.txt","$cfg\redes.txt" -ea 0
-
