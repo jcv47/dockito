@@ -357,7 +357,9 @@ impl Shot {
         if !holds(&RECT { left: r.left - n, top: r.top - n, right: r.right + n, bottom: r.bottom + n }, (x, y)) {
             return None;
         }
-        let e = [(x - r.left).abs() <= n, (y - r.top).abs() <= n, (x - r.right).abs() <= n, (y - r.bottom).abs() <= n];
+        // Con una herramienta en la mano, pegado al borde por dentro se dibuja.
+        let m = if self.tool == MOVE { n } else { 1 };
+        let e = [x - r.left <= m, y - r.top <= m, r.right - x <= m, r.bottom - y <= m];
         if e.contains(&true) { Some(e) } else { (self.tool == MOVE).then_some([true; 4]) }
     }
 
