@@ -480,7 +480,11 @@ impl Ui<'_> {
     }
 
     /// Windows vestido de Dockito; lo pone `theme`.
-    fn style(&mut self) {
+    fn style(&mut self, second: bool) {
+        self.halves([tr("Colores", "Colors"), tr("Detalles", "Details")], second);
+        if second {
+            return self.details();
+        }
         let c = self.cfg;
         self.sheet(56.0);
         let (fill, edge) = match &*c.cursors { "blanco" => (0xffffff, 0x202024), "acento" => (c.accent, 0xffffff), _ => (0x101012, 0xffffff) };
@@ -520,6 +524,23 @@ impl Ui<'_> {
         if all != on {
             self.button(if on { tr("Cambiarlas…", "Change them…") } else { tr("Quitar de las carpetas", "Remove from folders") }, W - 24.0 - 160.0, H - 18.0, 160.0, self.fg, Do::Folders(on));
         }
+    }
+
+    fn details(&mut self) {
+        self.card(3);
+        self.flag(tr("Nombres completos", "Full names"), tr("En el Explorador, con su terminación: foto.jpg en vez de foto.", "In File Explorer, with their extension: photo.jpg instead of photo."), "terminaciones");
+        self.flag(tr("Explorador compacto", "Compact File Explorer"), tr("Listas y carpetas más juntas. Solo en Windows 11.", "Lists and folders closer together. Windows 11 only."), "explorador_compacto");
+        let bare = crate::theme::arrowless();
+        self.switch(tr("Accesos directos sin flecha", "Shortcuts without the arrow"), tr("Pide permiso y se ve al reiniciar.", "Asks for permission and shows after a restart."), bare, Do::Arrows(!bare));
+        self.y += 10.0;
+        self.card(2);
+        self.flag(tr("Terminal de cristal", "Glass terminal"), tr("PowerShell y cmd translúcidos, con tu color. En ventanas nuevas.", "See-through PowerShell and cmd, in your color. In new windows."), "terminal");
+        self.slider(tr("Cursor de texto", "Text cursor"), "cursor_texto", (1.0, 8.0, 1.0), |v| format!("{v:.0} px"));
+        self.y += 10.0;
+        self.card(1);
+        self.slider(tr("Salvapantallas", "Screen saver"), "salvapantallas", (0.0, 30.0, 1.0), |v| if v > 0.0 { format!("{v:.0} min") } else { tr("No", "Off").into() });
+        self.button(tr("Ver cómo queda", "Preview"), W - 24.0 - 160.0, self.y + 26.0, 160.0, self.fg, Do::Saver);
+        self.text(tr("Al apagar algo, Windows vuelve a como estaba.", "Turn something off and Windows goes back to how it was."), SIDE + 24.0, H - 18.0, 0.0, 11.5, 400, self.dim());
     }
 
     /// Las páginas de Windows de esa sección, en dos columnas.
@@ -767,7 +788,7 @@ impl Ui<'_> {
                 let cy = self.info(&p.facts.windows, "", 0.0);
                 self.button(tr("Buscar actualizaciones", "Check for Updates"), W - 40.0 - 160.0, cy, 160.0, self.fg, Do::Open("ms-settings:windowsupdate-action"));
             }
-            STYLE => return self.style(),
+            STYLE => return self.style(second),
             TUNE => return self.tune(p, first),
             SPACE => return self.space(p, first),
             _ => self.y -= 14.0,
@@ -846,6 +867,14 @@ impl App {
             return;
         }
         std::thread::spawn(move || crate::theme::all_folders(on, &shell::dir()));
+    }
+
+    /// La flecha de los accesos directos, con permiso de administrador.
+    pub fn run_arrows(&mut self, hide: bool, owner: Option<HWND>) {
+        let text = tr("La flecha de los accesos directos es de todo el PC, y Windows pide permiso para cambiarla. Se ve al reiniciar.", "The shortcut arrow belongs to the whole PC, and Windows asks for permission to change it. You will see it after a restart.");
+        if unsafe { MessageBoxW(owner, PCWSTR(wide(text).as_ptr()), w!("Dockito"), MB_OKCANCEL | MB_ICONINFORMATION) } == IDOK {
+            std::thread::spawn(move || crate::theme::arrows(hide, &shell::dir()));
+        }
     }
 
     /// Los botones del escáner. Todo lo que borra o quita algo pregunta antes.

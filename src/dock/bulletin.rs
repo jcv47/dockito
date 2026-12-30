@@ -16,7 +16,15 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 14] = [
+const NEWS: [(&str, &[Item]); 15] = [
+    ("0.30.0", &[
+        ("\u{e8ea}", 0x0a84ff, ["Dockito Drop", "Dockito Drop"], ["Pasa archivos entre el PC y el celular con un código QR, desde el notch.", "Move files between your PC and phone with a QR code, from the notch."], GUIDE),
+        ("\u{e756}", 0x5e5ce6, ["Consolas de cristal", "Glass consoles"], ["PowerShell y cmd translúcidos y con tu color.", "See-through PowerShell and cmd, in your color."], STYLE),
+        ("\u{e7f4}", 0x30d158, ["Salvapantallas", "Screen saver"], ["Tu fondo con el reloj de cristal.", "Your wallpaper with the glass clock."], STYLE),
+        ("\u{e8b7}", 0xff9f0a, ["El Explorador, a tu gusto", "File Explorer, your way"], ["Nombres completos, más compacto y accesos directos sin flecha.", "Full names, more compact and shortcuts without the arrow."], STYLE),
+        ("\u{e767}", 0xffd60a, ["Potenciador y avisos, corregidos", "Booster and notifications, fixed"], ["El sonido ya no se queda sin mejorar, y borrar todos los avisos los borra.", "Sound stays enhanced, and clearing all notifications really clears them."], SOUND),
+        ("\u{e7c4}", 0xff375f, ["Alt + Tab más firme", "Steadier Alt + Tab"], ["Responde antes, para que no se cuele el de Windows.", "It answers sooner, so the Windows one does not slip in."], BEHAVIOR),
+    ]),
     ("0.29.0", &[
         ("\u{e767}", 0x5e5ce6, ["Potenciador de sonido", "Sound booster"], ["Más volumen, graves y claridad en todas tus apps. En Sonido.", "More volume, bass and clarity in all your apps. In Sound."], SOUND),
     ]),

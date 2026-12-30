@@ -4,7 +4,7 @@
 //! Lo copiado vive solo en memoria, y lo que un gestor de contraseñas marca como privado no entra.
 
 use super::{settings::*, spot::{ends, field, read, Typed}, *};
-use crate::agenda;
+use crate::{agenda, beam::{self, Beam}};
 use std::{path::Path, sync::Mutex};
 use windows::ApplicationModel::DataTransfer::{Clipboard, ClipboardHistoryItemsResultStatus};
 use windows::Win32::{
@@ -66,6 +66,16 @@ pub struct Tray {
     said: Option<(String, Instant)>,
     /// Dónde se apretó un archivo, por si lo que sigue es arrastrarlo.
     pub press: Option<(f32, f32)>,
+    /// Dockito Drop, mientras se ve el código.
+    drop: Option<Drop>,
+}
+
+struct Drop {
+    beam: Beam,
+    code: Vec<Vec<bool>>,
+    /// Cuántos han llegado del celular.
+    got: usize,
+    born: Instant,
 }
 
 fn file(name: &str) -> PathBuf {
@@ -238,7 +248,12 @@ impl Tray {
 
     /// Hay algo que se perdería al reiniciar Dockito.
     pub fn busy(&self) -> bool {
-        self.edit.is_some() || self.clock.is_some()
+        self.pinned() || self.clock.is_some()
+    }
+
+    /// Abierto aunque el mouse se vaya.
+    pub fn pinned(&self) -> bool {
+        self.edit.is_some() || self.drop.is_some()
     }
 }
 
@@ -294,7 +309,7 @@ impl App {
     /// Soltaron archivos encima del notch.
     pub fn tray_drop(&mut self, files: Vec<String>) {
         self.tray_quiet();
-        (self.tray.page, self.tray.first) = (SHELF, 0);
+        (self.tray.page, self.tray.first, self.tray.drop) = (SHELF, 0, None);
         for f in files {
             self.tray.files.retain(|x| x.0 != f);
             self.tray.files.insert(0, (f, None));
@@ -302,6 +317,45 @@ impl App {
         self.tray.files.truncate(MOST);
         self.tray_files();
         self.tray.save();
+        self.touch_top();
+    }
+
+    /// Abre Dockito Drop con ese archivo de la bandeja, o con todos.
+    fn drop_open(&mut self, i: Option<usize>) {
+        self.tray_quiet();
+        let t = &mut self.tray;
+        let some: Vec<PathBuf> = t.files.iter().enumerate().filter(|(k, _)| i.is_none_or(|i| i == *k)).map(|(_, f)| f.0.clone().into()).collect();
+        let files: Vec<PathBuf> = some.iter().filter(|f| f.is_file()).cloned().collect();
+        let folders = files.len() < some.len();
+        if folders && files.is_empty() {
+            return t.say(tr("Las carpetas no pasan: comprímelas primero", "Folders cannot be sent: zip them first"));
+        }
+        let Some(ip) = shell::home_address() else { return t.say(tr("Conéctate primero a tu Wi-Fi", "Connect to your Wi-Fi first")) };
+        let to = crate::find::known_folder(&windows::Win32::UI::Shell::FOLDERID_Downloads);
+        let beam = google::random().ok().zip(to).and_then(|(key, to)| Beam::new(ip, key[..22].into(), files, to).ok());
+        let Some(beam) = beam else { return t.say(tr("No se pudo abrir la conexión", "The connection could not be opened")) };
+        t.drop = Some(Drop { code: beam::code(&beam.url), beam, got: 0, born: Instant::now() });
+        if folders {
+            t.say(tr("Las carpetas no van: comprímelas primero", "Folders are left out: zip them first"));
+        }
+    }
+
+    /// Lo que llegó pasa a la bandeja. Se cierra solo tras cinco minutos quieto, o si el código ya no se ve.
+    fn drop_tick(&mut self) {
+        let hidden = self.fullscreen || self.top.is_none();
+        let Some(d) = &mut self.tray.drop else { return };
+        let got = d.beam.state(|s| std::mem::take(&mut s.got));
+        let idle = d.beam.idle();
+        d.got += got.len();
+        if idle > Duration::from_secs(300) || hidden && !idle.is_zero() {
+            self.tray.drop = None;
+        }
+        if !got.is_empty() {
+            self.tray.files.splice(0..0, got.into_iter().map(|p| (p.to_string_lossy().into_owned(), None)));
+            self.tray.files.truncate(MOST);
+            self.tray_files();
+            self.tray.save();
+        }
         self.touch_top();
     }
 
@@ -314,6 +368,7 @@ impl App {
 
     /// Una vez por segundo: lo que ya toca.
     pub fn tray_tick(&mut self) {
+        self.drop_tick();
         let now = shell::minute();
         if self.tray.todo.iter().any(|t| t.0 <= now) {
             let (due, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.tray.todo).into_iter().partition(|t| t.0 <= now);
@@ -341,7 +396,7 @@ impl App {
         let t = &mut self.tray;
         match act {
             Do::Page(p) => {
-                (t.page, t.first, t.said) = (p, 0, None);
+                (t.page, t.first, t.said, t.drop) = (p, 0, None, None);
                 self.tray_quiet();
                 if p == CLIPS && self.cfg.clips {
                     history(self.hwnd, Ask::Read(false));
@@ -351,6 +406,9 @@ impl App {
                 }
             }
             Do::Write => self.tray_write(h),
+            Do::Beam(i) => self.drop_open(i),
+            Do::BeamOff => t.drop = None,
+            Do::Firewall => shell::open("control.exe", "/name Microsoft.WindowsFirewall /page pageConfigureApps"),
             Do::Sync => history(self.hwnd, Ask::Join),
             Do::Hit(i) => match t.page {
                 SHELF => t.files.get(i).into_iter().for_each(|f| shell::open(&f.0, "")),
@@ -460,6 +518,9 @@ impl Ui<'_> {
         if t.page == TIMER {
             return self.tray_clock(left, right, t, ready);
         }
+        if let (SHELF, Some(d)) = (t.page, &t.drop) {
+            return self.drop_card(left, right, d, said, ready);
+        }
         let writes = matches!(t.page, NOTES | TODO);
         let (title, empty) = match t.page {
             CLIPS => (tr("Portapapeles", "Clipboard"), tr("Lo que copies aparece aquí", "What you copy shows up here")),
@@ -485,6 +546,14 @@ impl Ui<'_> {
             if t.page == CLIPS && self.cfg.clips && t.windows == Some(false) {
                 let hot = ready && self.zone(right - 214.0, 18.0, 146.0, 26.0, Do::Sync);
                 self.text(tr("Unir con Windows + V", "Join Windows + V"), right - 64.0, 31.0, 1.0, 12.5, 400, if hot { WHITE } else { GRAY });
+            }
+            if t.page == SHELF {
+                // A la izquierda de los otros dos, si están.
+                let x = right - match t.len() { 0 => 0.0, 1 => 64.0, _ => 166.0 };
+                let text = if t.len() == 0 { tr("Recibir del celular", "Get from phone") } else { tr("Al celular", "To phone") };
+                let w = self.mask(text, 12.5, 400).w as f32 / self.s;
+                let hot = ready && self.zone(x - w - 6.0, 18.0, w + 12.0, 26.0, Do::Beam(None));
+                self.text(text, x, 31.0, 1.0, 12.5, 400, if hot { WHITE } else { GRAY });
             }
             if t.len() > 0 {
                 let hot = ready && self.zone(right - 60.0, 18.0, 64.0, 26.0, Do::Clear);
@@ -519,6 +588,8 @@ impl Ui<'_> {
                 self.fit(&name, x + w / 2.0, y + 69.0, 0.5, 11.0, 400, WHITE, w - 8.0);
                 if hot {
                     self.cross(x + w - 12.0, y + 11.0, Do::Erase(k));
+                    let hot = self.zone(x, y - 1.0, 24.0, 24.0, Do::Beam(Some(k)));
+                    self.text("\u{e8ea}", x + 12.0, y + 11.0, 0.5, 11.0, 400, if hot { WHITE } else { GRAY });
                 }
             }
             return;
@@ -551,6 +622,50 @@ impl Ui<'_> {
                 self.cross(right - 4.0, cy, Do::Erase(k));
             }
         }
+    }
+
+    /// El código QR y cómo va.
+    fn drop_card(&mut self, left: f32, right: f32, d: &Drop, said: Option<&str>, ready: bool) {
+        const BOX: f32 = 184.0;
+        self.fill(left, 22.0, BOX, BOX, 16.0, 0xffffff, 1.0);
+        // Cuadritos de píxeles enteros: con bordes borrosos a la cámara le cuesta más.
+        let n = d.code.len() as f32;
+        let each = (BOX * self.s / (n + 8.0)).floor().max(1.0);
+        let (x0, y0) = (((left + BOX / 2.0) * self.s - each * n / 2.0).round(), ((22.0 + BOX / 2.0) * self.s - each * n / 2.0).round());
+        for (y, row) in d.code.iter().enumerate() {
+            for (x, _) in row.iter().enumerate().filter(|b| *b.1) {
+                self.c.rrect(Rect { x: x0 + x as f32 * each, y: y0 + y as f32 * each, w: each, h: each }, 0.0, 0x000000, self.a, 0.0);
+            }
+        }
+        let (x, w) = (left + BOX + 18.0, right - left - BOX - 18.0);
+        self.text("Dockito Drop", x, 34.0, 0.0, 15.0, 600, WHITE);
+        let (now, sent) = d.beam.state(|s| (s.now.clone(), s.sent));
+        let met = d.beam.met();
+        let text = if met { tr("Celular conectado. Sigue en su pantalla.", "Phone connected. Carry on there.") } else { tr("Escanéalo con la cámara del celular, en el mismo Wi-Fi.", "Scan it with your phone's camera, on the same Wi-Fi.") };
+        let size = |ui: &mut Self, t: &str| ui.mask(t, 12.5, 400).w as f32 / ui.s;
+        let ui = std::cell::RefCell::new(&mut *self);
+        let rows = toast::wrap(text, w, 4, |t| size(&mut ui.borrow_mut(), t));
+        for (i, row) in rows.iter().enumerate() {
+            self.text(row, x, 58.0 + i as f32 * 17.0, 0.0, 12.5, 400, 0xc8c8ce);
+        }
+        if let Some(m) = now {
+            self.fit(&m.name, x, 132.0, 0.0, 12.0, 600, WHITE, w);
+            self.fill(x, 144.0, w, 5.0, 2.5, 0xffffff, 0.22);
+            self.fill(x, 144.0, (w * m.done as f32 / m.total.max(1) as f32).max(5.0), 5.0, 2.5, 0x30d158, 1.0);
+        } else if met {
+            self.fit(&say!("Enviados: {}   Recibidos: {}", "Sent: {}   Received: {}", sent, d.got), x, 138.0, 0.0, 12.0, 400, GRAY, w);
+        } else if let Some(s) = said {
+            self.fit(s, x, 138.0, 0.0, 12.0, 400, 0xff9f0a, w);
+        } else if d.born.elapsed() > Duration::from_secs(20) {
+            let hot = ready && self.zone(x - 4.0, 122.0, w + 8.0, 32.0, Do::Firewall);
+            self.fit(tr("¿No abre? Permite Dockito", "Not opening? Allow Dockito"), x, 130.0, 0.0, 12.0, 400, if hot { WHITE } else { 0xff9f0a }, w);
+            self.fit(tr("en el firewall de Windows", "in Windows Firewall"), x, 146.0, 0.0, 12.0, 400, if hot { WHITE } else { 0xff9f0a }, w);
+        } else {
+            self.fit(&match d.beam.files() { 0 => tr("Listo para recibir", "Ready to receive").into(), 1 => tr("1 archivo para llevar", "1 file to take").to_string(), n => say!("{n} archivos para llevar", "{n} files to take") }, x, 138.0, 0.0, 12.0, 400, GRAY, w);
+        }
+        let hot = ready && self.zone(x, 172.0, w, 32.0, Do::BeamOff);
+        self.fill(x, 172.0, w, 32.0, 16.0, 0xffffff, if hot { 0.26 } else { 0.14 });
+        self.text(tr("Listo", "Done"), x + w / 2.0, 188.0, 0.5, 13.0, 600, WHITE);
     }
 
     fn tray_clock(&mut self, left: f32, right: f32, t: &Tray, ready: bool) {

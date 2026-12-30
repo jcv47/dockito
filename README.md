@@ -57,6 +57,11 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Estilo Dockito para Windows** (Ajustes > Mi PC): punteros, carpetas e iconos de sistema estilo Mac, color de acento en botones,
   menús y bordes, sonidos suaves, tu fondo en la pantalla de bloqueo, modo oscuro de noche y una
   píldora de volumen. Solo usa ajustes del usuario: al apagarlo o desinstalar, vuelve lo que había.
+- **Detalles de Windows** (Ajustes > Mi PC > Estilo Dockito > Detalles): consolas de cristal con tu color, cursor de texto más ancho,
+  salvapantallas con tu fondo y el reloj de cristal, nombres con su terminación, Explorador compacto y accesos directos sin flecha.
+- **Dockito Drop**: en la bandeja del notch, **Al celular** muestra un código QR. Se escanea con la cámara y los archivos pasan
+  en los dos sentidos desde el navegador del celular, sin instalar nada ni salir de la red de la casa. El PC solo escucha mientras se
+  ve el código, que es distinto cada vez y se queda con el primer celular que lo abre. Va sin cifrar: úsalo en una red de confianza.
 - **Orden del escritorio**: cada icono vuelve a su lugar después de un juego, un cambio de
   resolución o una actualización. También se puede guardar y restaurar a mano.
 - **Wi-Fi**: las redes, la contraseña y la conexión, en una tarjeta de cristal.

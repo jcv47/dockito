@@ -115,6 +115,8 @@ fn layers(name: &str, c: u32) -> Vec<Layer> {
                 Shape::Line(32.0 + 13.0 * c, 32.0 + 13.0 * s, 32.0 + 16.2 * c, 32.0 + 16.2 * s, 2.3)
             }).collect(), vec![Shape::Line(32.0, 32.0, 32.0, 32.1, 3.2)]].into_iter().flatten().collect(), 0xf4f5f8, 1.0),
         ],
+        // Para tapar la flecha de los accesos directos.
+        "vacio" => vec![],
         _ => vec![
             shadow(vec![rect(4.0, 14.0, 56.0, 42.0, 4.5)]),
             fade(vec![Shape::Area(vec![(7.5, 13.5), (22.0, 13.5), (26.5, 18.0), (56.5, 18.0), (56.5, 49.0), (7.5, 49.0)], 3.5)], dark(0.12), dark(0.28)),

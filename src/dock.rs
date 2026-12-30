@@ -1559,6 +1559,12 @@ pub fn run() {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
         shell::speak(&shell::config());
+        if let Some(show) = crate::saver::asked(&std::env::args().skip(1).collect::<Vec<_>>()) {
+            if show {
+                let _ = crate::saver::run();
+            }
+            return;
+        }
         // Antes de que se anote la nueva: dice qué novedades faltan por contar.
         let before = install::installed_version();
         match std::env::args().nth(1).as_deref() {

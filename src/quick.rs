@@ -224,7 +224,7 @@ fn obey(c: &Cmd, sound: Option<&IAudioEndpointVolume>, screen: Option<&IDispatch
             Cmd::Radio(i, on) => _ = radios[i].as_ref().map(|r| r.SetStateAsync(if on { RadioState::On } else { RadioState::Off }).and_then(|r| r.join())),
             Cmd::Join(..) | Cmd::Leave | Cmd::Bass(_) | Cmd::Even(_) => {}
             Cmd::Dismiss(id) => _ = listener.map(|l| l.RemoveNotification(id)),
-            Cmd::Clear => _ = listener.map(|l| l.ClearNotifications()),
+            Cmd::Clear => _ = listener.map(clear),
         }
     }
 }
@@ -357,6 +357,14 @@ pub fn icon_of(title: &str, n: i32) -> Option<Arc<Img>> {
     let all = l.GetNotificationsAsync(NotificationKinds::Toast).ok()?.join().ok()?;
     let note = all.into_iter().filter_map(|u| read(&u).ok()).filter(|n| n.title == title).max_by_key(|n| n.when)?;
     shell::icon(&note.path, n, false).map(Arc::new)
+}
+
+/// Una por una: `ClearNotifications` falla en las apps sin paquete ("Element not found").
+fn clear(l: &Listener) -> Result<()> {
+    for u in l.GetNotificationsAsync(NotificationKinds::Toast)?.join()? {
+        let _ = u.Id().and_then(|id| l.RemoveNotification(id));
+    }
+    Ok(())
 }
 
 fn notes(l: &Listener, n: i32, icons: &mut HashMap<String, Option<Arc<Img>>>) -> Result<Vec<Note>> {

@@ -93,7 +93,7 @@ struct Face {
 }
 
 /// Parte el texto en renglones de `max` de ancho; lo que sobra se corta en el último.
-fn wrap(text: &str, max: f32, most: usize, width: impl Fn(&str) -> f32) -> Vec<String> {
+pub fn wrap(text: &str, max: f32, most: usize, width: impl Fn(&str) -> f32) -> Vec<String> {
     let mut out = vec![String::new()];
     for word in text.split_whitespace() {
         let last = out.last_mut().unwrap();
@@ -303,7 +303,11 @@ fn watch(h: HWND, home: RECT, known: bool, dpi: f32, rx: &Receiver<(usize, Act)>
             // Lo escrito cambia poco: con mirarlo dos veces por segundo basta.
             next = Instant::now() + Duration::from_millis(if now.is_empty() && !theirs { 0 } else if writing || asked.is_some() { 50 } else { 450 });
         }
-        match rx.recv_timeout(Duration::from_millis(if now.is_empty() && !theirs || next < Instant::now() + Duration::from_millis(60) { 30 } else { 120 })) {
+        // Entre un aviso y otro Windows la vuelve a poner en su sitio.
+        if !theirs && !now.is_empty() {
+            away(h);
+        }
+        match rx.recv_timeout(Duration::from_millis(if theirs { 120 } else { 30 })) {
             Ok((i, act)) => {
                 let _ = eyes.act(h, i, &act);
                 if matches!(act, Act::Write) { asked = Some(Instant::now() + Duration::from_millis(700)); }
@@ -373,7 +377,9 @@ impl App {
         let (scr, d) = (Self::screen(), self.dpi);
         let Some(mut t) = self.toast.take() else { return };
         let cards = t.cards.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        if cards.is_empty() {
+        // Con el panel abierto ya sale en su lista, y taparía el botón de borrarlas.
+        let listed = self.cfg.panel_notes && self.panel.as_ref().is_some_and(|p| p.lists());
+        if cards.is_empty() || listed {
             // Se guarda: mientras su ventana siga a la vista pueden llegar más.
             t.face.iter_mut().for_each(|f| f.gone = true);
             self.toast = Some(t);
