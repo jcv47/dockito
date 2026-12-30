@@ -503,12 +503,7 @@ fn show(dock: HWND, cfg: &Config) -> Result<i32> {
             let show = match (config::motion(&cfg.live), config::live(&cfg.live)) {
                 (Some(name), _) => {
                     // La borraron o no se puede leer: queda la quieta.
-                    // Se lee en otro hilo: en este, Windows 10 se queda esperando para siempre.
-                    let read = || {
-                        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-                        wall::photo(cfg, w, h)
-                    };
-                    let Some(photo) = std::thread::scope(|s| s.spawn(read).join().ok().flatten()) else { return Ok(UNREADABLE) };
+                    let Some(photo) = wall::photo(cfg, w, h) else { return Ok(UNREADABLE) };
                     Show::Scene(Scene::new(hwnd, w, h, name, &[0], Some(photo))?)
                 }
                 (_, Some((name, colors))) => Show::Scene(Scene::new(hwnd, w, h, name, &colors, None)?),
