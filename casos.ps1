@@ -55,19 +55,12 @@ $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Slee
 $dlg = [T]::FindWindow('#32770', 'System Properties'); if ($dlg -ne $z) { [void][T]::PostMessage($dlg, 0x10, $z, $z); Start-Sleep 1 }
 
 
-[T]::Move(1140, 14); Start-Sleep -m 300; [T]::Click(); Start-Sleep 2
-& $tab 3; & $at 588 140; & $at 700 332; & $shot 'aj3'; & $at 691 38 2500; [T]::Save('pan-una'); [X.K]::Tap(27); Start-Sleep -m 700
-& $tab 7; & $shot 'aj7'; & $cierra
-Copy-Item "$PWD\v.mp4" "$d\video.mp4"; Copy-Item C:\Windows\Media\Alarm01.wav "$d\cancion.wav"; Set-Content "$d\datos.xyz" 'hola' -Encoding ascii
+
 [IO.File]::WriteAllBytes("$d\informe.pdf", [Convert]::FromBase64String('JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUiA1IDAgUl0gL0NvdW50IDIgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgNzkyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNyAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA4MyA+PgpzdHJlYW0KQlQgL0YxIDM2IFRmIDcyIDcwMCBUZCAoSW5mb3JtZSBkZSBwcnVlYmEpIFRqIEVUIDAuMiAwLjUgMC45IHJnIDcyIDQwMCAzMDAgMjAwIHJlIGYKZW5kc3RyZWFtCmVuZG9iago1IDAgb2JqCjw8IC9UeXBlIC9QYWdlIC9QYXJlbnQgMiAwIFIgL01lZGlhQm94IFswIDAgNjEyIDc5Ml0gL0NvbnRlbnRzIDYgMCBSIC9SZXNvdXJjZXMgPDwgL0ZvbnQgPDwgL0YxIDcgMCBSID4+ID4+ID4+CmVuZG9iago2IDAgb2JqCjw8IC9MZW5ndGggODAgPj4Kc3RyZWFtCkJUIC9GMSAzNiBUZiA3MiA3MDAgVGQgKFNlZ3VuZGEgcGFnaW5hKSBUaiBFVCAwLjIgMC41IDAuOSByZyA3MiA0MDAgMzAwIDIwMCByZSBmCmVuZHN0cmVhbQplbmRvYmoKNyAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2EgPj4KZW5kb2JqCnhyZWYKMCA4CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMjEgMDAwMDAgbiAKMDAwMDAwMDI0NyAwMDAwMCBuIAowMDAwMDAwMzgwIDAwMDAwIG4gCjAwMDAwMDA1MDYgMDAwMDAgbiAKMDAwMDAwMDYzNiAwMDAwMCBuIAp0cmFpbGVyIDw8IC9TaXplIDggL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjcwNgolJUVPRg=='))
 $v = { param($f, $n, $ms = 2500) Start-Process ./target/release/dockito.exe '--finder','--ver',"`"$f`""; Start-Sleep 4; & $k ' ' $ms; [T]::Save($n); & $mem $n }
-& $v "$d\datos.xyz" 'v-datos' 1500; & $k '{RIGHT}' 1500; [T]::Save('v-der1'); & $k '{RIGHT}' 1500; [T]::Save('v-der2'); & $k '{RIGHT}' 1500; & $k '{RIGHT}' 1500; [T]::Save('v-der4')
-& $k '{LEFT}' 200; & $k '{LEFT}' 200; & $k '{LEFT}' 200; & $k '{LEFT}' 1500; [T]::Save('v-izq'); & $k '{ESC}' 700; & $log "cerrada: $((& $win 'DockitoVista') -eq $z)"; & $k '^w' 800
-& $v "$d\video.mp4" 'v-video' 2500; Get-Process dockito | % { & $log "dockito $($_.Id): $([int]($_.PrivateMemorySize64/1MB)) MB" }
-$r = & $rect 'DockitoVista'; [T]::Move($r.L+32, $r.B-24); [T]::Click(); Start-Sleep 1; [T]::Save('v-pausa'); [T]::Move($r.L+37, $r.T+25); [T]::Click(); Start-Sleep 2; [T]::Save('v-grande'); & $k ' ' 800; & $log "cerrada: $((& $win 'DockitoVista') -eq $z)"; & $k '^w' 800
-$desk = [Environment]::GetFolderPath('Desktop'); Copy-Item "$d\foto.png" "$desk\zfoto.png"; Copy-Item "$d\informe.pdf" "$desk\zinforme.pdf"; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
-[T]::Move(700, 600); [T]::Click(); Start-Sleep -m 500; & $k 'zfoto' 1500
-[X.K]::Down(32); 1..25 | % { Start-Sleep -m 40; [X.K]::Down(32) }; [X.K]::Up(32); Start-Sleep 2; & $mem 'escritorio, Espacio sostenido'; & $log "vistas: $(@(Get-Process dockito).Count - 1)"
-& $k '{DOWN}' 2000; [T]::Save('v-esc-abajo'); & $k ' ' 1000; & $log "cerrada: $((& $win 'DockitoVista') -eq $z)"
-Start-Process explorer "/select,`"$d\foto.png`""; Start-Sleep 5; & $k ' ' 3000; & $mem 'explorador'; [T]::Save('v-explorador'); & $k ' ' 1000
-& $log "procesos: $(@(Get-Process dockito).Count)"; & $mem 'final'
+& $v "$d\informe.pdf" 'v-pdf'; $r = & $rect 'DockitoVista'; [T]::Move($r.L+52, $r.T+25); [T]::Click(); Start-Sleep 3; [T]::Save('v-grande'); & $k ' ' 800; & $log "cerrada: $((& $win 'DockitoVista') -eq $z)"
+if ((& $win 'DockitoFinder') -ne $z) { & $k '^w' 800 }
+$desk = [Environment]::GetFolderPath('Desktop'); Copy-Item "$d\foto.png" "$desk\zfoto.png"; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
+1..4 | % { [T]::Move(700, 600); [T]::Click(); Start-Sleep -m 500; & $k 'zfoto' 1500
+[X.K]::Down(32); 1..(18 + 6*$_) | % { Start-Sleep -m 40; [X.K]::Down(32) }; [X.K]::Up(32); Start-Sleep -m 1200; $a = (& $win 'DockitoVista') -ne $z; & $k ' ' 1000; & $log "sostenido: abierta $a, luego cerrada $((& $win 'DockitoVista') -eq $z), procesos $(@(Get-Process dockito).Count)" }
+& $mem 'final'
