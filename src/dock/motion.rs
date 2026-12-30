@@ -122,7 +122,7 @@ pub unsafe extern "system" fn notice(_: HWINEVENTHOOK, event: u32, h: HWND, obje
 }
 
 pub fn listen() {
-    for (from, to) in [(EVENT_SYSTEM_CAPTURESTART, EVENT_SYSTEM_CAPTUREEND), (EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND), (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND)] {
+    for (from, to) in [(EVENT_SYSTEM_CAPTURESTART, EVENT_SYSTEM_CAPTUREEND), (EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND), (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND), (EVENT_OBJECT_UNCLOAKED, EVENT_OBJECT_UNCLOAKED)] {
         unsafe { SetWinEventHook(from, to, None, Some(notice), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS) };
     }
 }
@@ -316,6 +316,7 @@ impl App {
 
     pub fn notice(&mut self, event: u32, h: HWND) {
         match event {
+            EVENT_OBJECT_UNCLOAKED => self.toast_seen(h),
             EVENT_SYSTEM_MINIMIZESTART => self.minimized(h),
             EVENT_SYSTEM_MINIMIZEEND | EVENT_SYSTEM_MOVESIZEEND => {
                 if let Some(r) = bounds(h) {

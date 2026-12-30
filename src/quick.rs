@@ -348,6 +348,17 @@ fn wmi(class: &str) -> Option<IDispatch> {
     }
 }
 
+/// El icono de la app que mandó el último aviso con ese título.
+pub fn icon_of(title: &str, n: i32) -> Option<Arc<Img>> {
+    let l = Listener::Current().ok()?;
+    if l.GetAccessStatus().ok()? != Access::Allowed {
+        return None;
+    }
+    let all = l.GetNotificationsAsync(NotificationKinds::Toast).ok()?.join().ok()?;
+    let note = all.into_iter().filter_map(|u| read(&u).ok()).filter(|n| n.title == title).max_by_key(|n| n.when)?;
+    shell::icon(&note.path, n, false).map(Arc::new)
+}
+
 fn notes(l: &Listener, n: i32, icons: &mut HashMap<String, Option<Arc<Img>>>) -> Result<Vec<Note>> {
     let mut out: Vec<Note> = l.GetNotificationsAsync(NotificationKinds::Toast)?.join()?.into_iter().filter_map(|u| read(&u).ok()).collect();
     out.sort_by_key(|n| std::cmp::Reverse(n.when));
@@ -371,4 +382,16 @@ fn read(u: &UserNotification) -> Result<Note> {
         when: u.CreationTime()?.UniversalTime,
         icon: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unknown_output_has_no_extras() {
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        assert_eq!(extras("{0.0.0.00000000}.{00000000-0000-0000-0000-000000000000}"), None);
+        assert!(bass("nada", 6).is_err());
+    }
 }
