@@ -93,8 +93,9 @@ fn encode(t: &str) -> String {
 fn fetch(url: &str, name: &str) -> Option<String> {
     let _ = fs::create_dir_all(shell::dir());
     let to = shell::dir().join(name);
-    // Son respuestas de pocos kilobytes: si no llega en seis segundos, se pide otra vez.
-    let text = (0..2).find_map(|_| update::download(url, &to, 6).ok()).and_then(|_| fs::read_to_string(&to).ok());
+    // Son pocos kilobytes, y el servicio a veces deja una petición colgada: vale más
+    // pedirlo otra vez que esperar.
+    let text = [3, 4, 8].into_iter().find_map(|wait| update::download(url, &to, wait).ok()).and_then(|_| fs::read_to_string(&to).ok());
     let _ = fs::remove_file(to);
     text
 }
