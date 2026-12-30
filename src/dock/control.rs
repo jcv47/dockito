@@ -317,8 +317,8 @@ impl Ui<'_> {
     fn space(&mut self, p: &Pc, first: usize) {
         let Some(x) = &p.space else { return };
         let f = x.found.lock().unwrap();
-        if f.busy {
-            let text = if f.done { tr("Un momento…", "One moment…").into() } else { say!("Analizando… {} archivos", "Scanning… {} files", f.seen) };
+        if f.busy || f.adding {
+            let text = if f.done && f.busy { tr("Un momento…", "One moment…").into() } else { say!("Analizando… {} archivos", "Scanning… {} files", f.seen) };
             self.text(&text, W - 24.0, 38.0, 1.0, 12.5, 400, self.dim());
         } else {
             self.button(tr("Volver a analizar", "Scan Again"), W - 24.0 - 130.0, 38.0, 130.0, self.fg, Do::Space(Clean::Scan));
@@ -379,7 +379,7 @@ impl Ui<'_> {
         }
         self.scrollbar(top, first, total, SEEN);
         let note = self.gone(&f).unwrap_or_else(|| match x.view {
-            1 => tr("Clic en uno para verlo en su carpeta. Las carpetas de programas no se miran.", "Click one to see it in its folder. Program folders are left out.").into(),
+            1 => tr("Clic en uno para verlo. No mira carpetas de programas.", "Click one to see it. Program folders are left out.").into(),
             2 => tr("De tus carpetas personales, de 20 MB en adelante.", "From your personal folders, 20 MB and up.").into(),
             _ => tr("Las de la Microsoft Store se quitan desde Windows.", "Microsoft Store apps are removed from Windows.").to_string(),
         });
@@ -442,7 +442,7 @@ impl Ui<'_> {
         self.text(&free(Some((left, all))), x + w, self.y + 22.0, 1.0, 12.5, 400, self.dim());
         let known: u64 = f.kinds.iter().sum();
         // Lo que no se recorre: Windows, sus copias de seguridad y lo de otros usuarios.
-        let rest = if f.done { (all - left).saturating_sub(known) } else { 0 };
+        let rest = if !f.adding && f.done { (all - left).saturating_sub(known) } else { 0 };
         let parts: Vec<(usize, u64)> = f.kinds.iter().copied().enumerate().chain([(space::KINDS, rest)]).collect();
         self.fill(x, self.y + 40.0, w, 18.0, 6.0, self.fg, 0.12);
         let mut at = x;
@@ -457,7 +457,7 @@ impl Ui<'_> {
             let (cx, cy) = (x + (i % 2) as f32 * (w / 2.0 + 8.0), self.y + 82.0 + (i / 2) as f32 * 32.0);
             self.fill(cx, cy - 5.0, 10.0, 10.0, 5.0, SORTS[k].2, 1.0);
             self.text(SORTS[k].0[l], cx + 18.0, cy, 0.0, 13.0, 400, self.fg);
-            self.text(&if f.done { query::bytes(n) } else { "…".into() }, cx + w / 2.0 - 16.0, cy, 1.0, 13.0, 400, self.dim());
+            self.text(&if f.done && !f.adding { query::bytes(n) } else { "…".into() }, cx + w / 2.0 - 16.0, cy, 1.0, 13.0, 400, self.dim());
         }
         self.y += 236.0 + 14.0;
         self.card(4);
