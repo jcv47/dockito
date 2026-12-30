@@ -23,8 +23,8 @@ pub const INFO: [([&str; 2], &str, [&str; 2]); WIDGETS.len()] = [
 #[derive(Default)]
 struct Net {
     weather: Option<Weather>,
-    /// Respuesta a la búsqueda de una ciudad.
-    found: Option<Option<String>>,
+    /// Respuesta a la búsqueda de una ciudad: cuál búsqueda, y nada si no hubo conexión.
+    found: Option<(u32, Option<Option<String>>)>,
 }
 
 #[derive(Default)]
@@ -39,6 +39,10 @@ pub struct Gadgets {
     asked: Option<(String, Instant)>,
     /// Buscando una ciudad: `Some(false)` si no apareció.
     pub city: Option<bool>,
+    /// No apareció porque el servicio no contestó.
+    pub offline: bool,
+    /// Cuántas se han buscado: solo cuenta la respuesta de la última.
+    hunt: u32,
     pub usage: Option<Usage>,
     counted: Option<Instant>,
     saved: Option<Instant>,
@@ -89,7 +93,8 @@ fn encode(t: &str) -> String {
 fn fetch(url: &str, name: &str) -> Option<String> {
     let _ = fs::create_dir_all(shell::dir());
     let to = shell::dir().join(name);
-    let text = update::download(url, &to).ok().and_then(|_| fs::read_to_string(&to).ok());
+    // Son respuestas de pocos kilobytes: si no llega en seis segundos, se pide otra vez.
+    let text = (0..2).find_map(|_| update::download(url, &to, 6).ok()).and_then(|_| fs::read_to_string(&to).ok());
     let _ = fs::remove_file(to);
     text
 }
@@ -218,24 +223,35 @@ impl App {
     }
 
     pub fn find_city(&mut self, text: &str) {
-        if text.trim().chars().count() < 2 || self.gadgets.city == Some(true) {
+        if text.trim().chars().count() < 2 {
             return;
         }
         self.gadgets.city = Some(true);
+        self.gadgets.hunt += 1;
+        let hunt = self.gadgets.hunt;
         let url = format!("https://geocoding-api.open-meteo.com/v1/search?count=1&format=json&language={}&name={}", tr("es", "en"), encode(text.trim()));
         let (net, to) = (self.gadgets.net.clone(), self.hwnd.0 as isize);
         std::thread::spawn(move || {
-            let place = fetch(&url, "ciudad.tmp").and_then(|t| widget::place(&t));
-            if let Ok(mut n) = net.lock() {
-                n.found = Some(place);
+            let place = fetch(&url, &format!("ciudad-{hunt}.tmp")).map(|t| widget::place(&t));
+            if let Ok(mut n) = net.lock() && n.found.as_ref().is_none_or(|f| f.0 < hunt) {
+                n.found = Some((hunt, place));
             }
             let _ = unsafe { PostMessageW(Some(HWND(to as *mut _)), WM_NEWS, WPARAM(0), LPARAM(0)) };
         });
     }
 
+    /// Escribió otra cosa: la búsqueda en curso, o el aviso de que no apareció, ya no cuentan.
+    pub fn retype(&mut self) {
+        (self.gadgets.city, self.gadgets.hunt) = (None, self.gadgets.hunt + 1);
+    }
+
     /// Llegó la respuesta de la búsqueda.
     pub fn city_found(&mut self) {
-        let Some(found) = self.gadgets.net.lock().ok().and_then(|mut n| n.found.take()) else { return };
+        // Si mientras llegaba se buscó otra, esa es la que vale.
+        let Some(found) = self.gadgets.net.lock().ok().and_then(|mut n| n.found.take()).filter(|f| f.0 == self.gadgets.hunt) else { return };
+        let found = found.1;
+        self.gadgets.offline = found.is_none();
+        let found = found.flatten();
         self.gadgets.city = found.is_none().then_some(false);
         if let Some(place) = found {
             self.settings.iter_mut().for_each(Settings::clear);
@@ -473,7 +489,7 @@ impl Ui<'_> {
     }
 
     /// La pestaña de ajustes.
-    pub fn gadgets(&mut self, typed: &str, caret: bool, city: Option<bool>) {
+    pub fn gadgets(&mut self, typed: &str, caret: bool, city: Option<bool>, offline: bool) {
         self.title("Widgets");
         self.card(WIDGETS.len());
         let on = &self.cfg.widgets;
@@ -513,7 +529,7 @@ impl Ui<'_> {
         let place = widget::spot(&self.cfg.weather_place).map(|p| p.2);
         let (t, rgb) = match (typed, city, place) {
             ("", Some(true) | None, _) if caret => ("|".to_string(), self.fg),
-            ("", Some(false), _) => (tr("No la encontré: revisa la conexión o cómo se escribe", "Not found: check the connection or the spelling").to_string(), 0xff6961),
+            ("", Some(false), _) => (if offline { tr("El servicio del clima no contesta", "The weather service is not answering") } else { tr("No la encontré: revisa cómo se escribe", "Not found: check the spelling") }.to_string(), 0xff6961),
             ("", _, Some(p)) => (p.into(), self.fg),
             ("", ..) => (tr("Escribe el nombre y pulsa Enter", "Type its name and press Enter").into(), self.dim()),
             (t, ..) => (format!("{t}|"), self.fg),
@@ -521,7 +537,7 @@ impl Ui<'_> {
         let lost = !typed.is_empty() && city == Some(false);
         self.fit(&t, x + 12.0, cy, 0.0, 13.0, 400, rgb, w - if lost { 120.0 } else { 20.0 });
         if lost {
-            self.text(tr("No la encontré", "Not found"), x + w - 12.0, cy, 1.0, 12.0, 400, 0xff6961);
+            self.text(if offline { tr("Sin respuesta", "No answer") } else { tr("No la encontré", "Not found") }, x + w - 12.0, cy, 1.0, 12.0, 400, 0xff6961);
         }
         self.button(if city == Some(true) { tr("Buscando…", "Searching…") } else { tr("Buscar", "Search") }, W - 120.0, cy, 80.0, self.fg, Do::City);
         self.segments(tr("Temperatura", "Temperature"), "clima_unidad", &[("°C", "c"), ("°F", "f")]);

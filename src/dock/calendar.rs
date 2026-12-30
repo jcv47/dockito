@@ -116,7 +116,7 @@ impl Book {
                     continue;
                 }
                 // Una página de error o de inicio de sesión no es un calendario.
-                let ok = update::download(&f.url, &tmp).is_ok() && fs::read(&tmp).is_ok_and(|b| b.windows(15).take(200).any(|w| w == b"BEGIN:VCALENDAR")) && fs::rename(&tmp, &to).is_ok();
+                let ok = update::download(&f.url, &tmp, 180).is_ok() && fs::read(&tmp).is_ok_and(|b| b.windows(15).take(200).any(|w| w == b"BEGIN:VCALENDAR")) && fs::rename(&tmp, &to).is_ok();
                 let _ = fs::remove_file(&tmp);
                 put(load(f, !ok));
                 tell();

@@ -103,10 +103,20 @@ fn api<T: Copy>(dll: PCWSTR, name: PCSTR) -> Result<T> {
     Ok(unsafe { std::mem::transmute_copy(&f) })
 }
 
+/// Si no hay más tarjeta gráfica que la de mentira de Windows.
+fn painted_by_cpu() -> bool {
+    unsafe {
+        let Ok(make) = api::<unsafe extern "system" fn(*const GUID, *mut Option<IDXGIFactory1>) -> HRESULT>(w!("dxgi.dll"), s!("CreateDXGIFactory1")) else { return true };
+        let mut all = None;
+        let _ = make(&IDXGIFactory1::IID, &mut all);
+        // 0x1414 es Microsoft: su "adaptador básico" dibuja con el procesador.
+        all.and_then(|f| f.EnumAdapters1(0).ok()).and_then(|a| a.GetDesc1().ok()).is_none_or(|d| d.VendorId == 0x1414)
+    }
+}
+
 impl Scene {
     fn new(hwnd: HWND, w: i32, h: i32, name: &str, colors: &[u32]) -> Result<Self> {
         let (body, part) = scene(name);
-        let (w, h) = ((w / part).max(1), (h / part).max(1));
         let code = format!("{HEAD}{body}{TAIL}");
         let compile: Compile = api(w!("d3dcompiler_47.dll"), s!("D3DCompile"))?;
         let create: Create = api(w!("d3d11.dll"), s!("D3D11CreateDeviceAndSwapChain"))?;
@@ -117,7 +127,7 @@ impl Scene {
                 out.ok_or_else(|| E_FAIL.into())
             };
             let bytes = |b: &ID3DBlob| std::slice::from_raw_parts(b.GetBufferPointer().cast::<u8>(), b.GetBufferSize());
-            let desc = DXGI_SWAP_CHAIN_DESC {
+            let desc = |w: i32, h: i32| DXGI_SWAP_CHAIN_DESC {
                 BufferDesc: DXGI_MODE_DESC { Width: w as u32, Height: h as u32, Format: DXGI_FORMAT_B8G8R8A8_UNORM, ..Default::default() },
                 SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
                 BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
@@ -128,12 +138,12 @@ impl Scene {
                 Flags: 0,
             };
             let (mut swap, mut dev, mut ctx) = (None, None, None);
-            // Sin tarjeta gráfica (una máquina virtual) dibuja el procesador.
-            let _ = [D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP]
-                .into_iter()
-                .map(|kind| create(std::ptr::null_mut(), kind, HMODULE::default(), 0, std::ptr::null(), 0, D3D11_SDK_VERSION, &desc, &mut swap, &mut dev, std::ptr::null_mut(), &mut ctx))
-                .find(|r| r.is_ok())
-                .ok_or_else(|| Error::from(E_FAIL))?;
+            let mut start = |kind, part: i32| {
+                let (w, h) = ((w / part).max(1), (h / part).max(1));
+                create(std::ptr::null_mut(), kind, HMODULE::default(), 0, std::ptr::null(), 0, D3D11_SDK_VERSION, &desc(w, h), &mut swap, &mut dev, std::ptr::null_mut(), &mut ctx).ok().map(|_| (w, h))
+            };
+            // Sin tarjeta gráfica (una máquina virtual) dibuja el procesador: mucho más pequeño.
+            let (w, h) = if painted_by_cpu() { start(D3D_DRIVER_TYPE_WARP, part.max(2) * 2)? } else { start(D3D_DRIVER_TYPE_HARDWARE, part)? };
             let (Some(swap), Some(dev), Some(ctx)) = (swap, dev, ctx) else { return Err(E_FAIL.into()) };
             let (vs, ps) = (build(s!("vs"), s!("vs_4_0"))?, build(s!("ps"), s!("ps_4_0"))?);
             let (mut v, mut p, mut push, mut view) = (None, None, None, None);
