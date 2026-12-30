@@ -74,6 +74,8 @@ struct Look {
     hwnd: HWND,
     /// En su propio proceso.
     alone: bool,
+    /// Última vez que Espacio seguía pulsado desde que la abrió.
+    held: Cell<u32>,
     view: Box<dyn Fn() -> Option<IFolderView2>>,
     cfg: Config,
     light: bool,
@@ -137,7 +139,8 @@ pub fn follow() {
 pub fn key(msg: &MSG) -> bool {
     let Some(l) = this().filter(|_| msg.message == WM_KEYDOWN && owns(msg.hwnd)) else { return false };
     match VIRTUAL_KEY(msg.wParam.0 as u16) {
-        VK_SPACE if msg.lParam.0 & 1 << 30 != 0 => {}
+        // Al dejarla pulsada llegan más: ninguna es para cerrar.
+        VK_SPACE if msg.lParam.0 & 1 << 30 != 0 || msg.time.wrapping_sub(l.held.get()) < 400 => l.held.set(msg.time),
         VK_SPACE | VK_ESCAPE => _ = close(),
         VK_RETURN => l.run(Cmd::Open),
         VK_LEFT | VK_UP if msg.hwnd == l.hwnd => l.step(-1),
@@ -188,7 +191,7 @@ fn open(owner: Option<HWND>, view: Box<dyn Fn() -> Option<IFolderView2>>) -> Opt
         let cfg = shell::config();
         let (tx, rx) = channel();
         let l = Rc::new(Look {
-            hwnd, alone: owner.is_none(), view, light: finder::is_light(&cfg), cfg, s: Cell::new(GetDpiForSystem() as f32 / 96.0), turn: Arc::default(), tx, rx,
+            hwnd, alone: owner.is_none(), held: Cell::new(0), view, light: finder::is_light(&cfg), cfg, s: Cell::new(GetDpiForSystem() as f32 / 96.0), turn: Arc::default(), tx, rx,
             path: Default::default(), name: Default::default(), app: Default::default(), found: Default::default(), guest: Default::default(), zones: Default::default(), mouse: Cell::new((-1.0, -1.0)),
         });
         LOOK.set(Some(l.clone()));
@@ -198,6 +201,7 @@ fn open(owner: Option<HWND>, view: Box<dyn Fn() -> Option<IFolderView2>>) -> Opt
             Ok(f) => l.ready(f),
             Err(_) => l.size(520.0, 240.0),
         }
+        l.held.set(windows::Win32::System::SystemInformation::GetTickCount());
         // Desde Finder, el teclado sigue en la lista: las flechas pasan de archivo.
         let _ = ShowWindow(hwnd, if owner.is_some() { SW_SHOWNOACTIVATE } else { SW_SHOWNORMAL });
         if owner.is_none() {
