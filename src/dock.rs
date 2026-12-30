@@ -13,6 +13,7 @@ pub mod orders;
 mod panel;
 pub mod pop;
 mod buds;
+mod tips;
 mod calendar;
 mod cinema;
 pub use cinema::TYPES as VIDEOS;
@@ -60,6 +61,8 @@ const WM_TOAST: u32 = WM_APP + 9;
 const WM_CLIPS: u32 = WM_APP + 10;
 /// Noticias de la salida de sonido (ver `pods`).
 const WM_PODS: u32 = WM_APP + 11;
+/// Un gesto en el panel táctil.
+const WM_SWIPE: u32 = WM_APP + 12;
 /// Cambiaron los iconos de Windows.
 pub const WM_ICONS: u32 = WM_APP + 8;
 
@@ -109,6 +112,9 @@ enum Ev {
     /// Mensaje de la tarjeta de los audífonos, tal cual, y lo que se sabe de ellos.
     Buds(u32, LPARAM),
     Pods(usize, isize),
+    /// Mensaje de una esquina activa, y un gesto de tres dedos.
+    Tip(HWND, u32),
+    Swipe(usize),
     /// Mensaje de la tarjeta de un aviso, tal cual.
     Toast(u32, LPARAM),
     ToastNews,
@@ -172,6 +178,8 @@ enum Act {
     /// Entrar a un modo y cerrar estas apps.
     Enter(usize, Vec<String>),
     Modes,
+    /// Qué hace una esquina o un gesto (ver `tips`).
+    Move(usize, usize),
     Settings,
     Guide,
     Quit,
@@ -261,6 +269,10 @@ struct App {
     ears: Option<crate::pods::Listener>,
     /// Los últimos audífonos que saludó, y cuándo.
     met: Option<(String, Instant)>,
+    /// Las esquinas activas, la que ya respondió y los gestos.
+    tips: [Option<HWND>; 4],
+    tipped: Option<usize>,
+    touch: Option<crate::touch::Listener>,
     /// Sobre qué app descansa el mouse y desde cuándo; sin hora, ya no hay que mostrar nada.
     dwell: (String, Option<Instant>),
     toast: Option<toast::Toast>,
@@ -465,6 +477,7 @@ impl App {
         self.appbar();
         self.relayout();
         self.apply_top();
+        self.keep_tips();
     }
 
     /// Reconstruye la lista de elementos a partir de lo fijado y las ventanas abiertas.
@@ -991,6 +1004,7 @@ impl App {
             Ev::Tick => {
                 self.check_hover();
                 self.tray_tick();
+                self.tick_tips();
                 self.toast_tick();
                 self.settings.iter_mut().filter(|s| s.watching()).for_each(|s| s.dirty = true);
                 self.panel.iter_mut().for_each(|p| p.pane.dirty = true);
@@ -1083,6 +1097,8 @@ impl App {
             Ev::Glance(msg, lp) => self.glance_event(msg, lp),
             Ev::Buds(msg, lp) => self.buds_event(msg, lp),
             Ev::Pods(what, more) => self.buds_news(what, more),
+            Ev::Tip(h, msg) => self.tip_event(h, msg),
+            Ev::Swipe(i) => self.swiped(i),
             Ev::Volume => self.volume_news(),
             Ev::Calendar(msg, wp, lp) => self.calendar_event(msg, wp, lp),
             Ev::News(true) => {
@@ -1129,7 +1145,7 @@ impl App {
             self.hotkeys();
             self.touch_top();
             self.stage_sync();
-            for h in [Some(self.hwnd), self.glass.as_ref().map(|g| g.hwnd), self.corner].into_iter().flatten().chain(self.top_windows()) {
+            for h in [Some(self.hwnd), self.glass.as_ref().map(|g| g.hwnd), self.corner].into_iter().chain(self.tips).flatten().chain(self.top_windows()) {
                 let _ = unsafe { ShowWindow(h, if on { SW_HIDE } else { SW_SHOWNOACTIVATE }) };
             }
         }
@@ -1325,6 +1341,7 @@ impl App {
             }
             Act::Mode(i) => self.enter_mode(i),
             Act::Enter(i, close) => self.go_mode(i, close),
+            Act::Move(i, n) => self.set_move(i, n),
             Act::Modes => self.open_settings(Some(settings::MODE)),
             Act::Settings => self.open_settings(None),
             Act::Guide => self.open_guide(None),
@@ -1529,6 +1546,16 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             push(Ev::Corner(msg));
             return LRESULT(0);
         }
+        if class[..n] == *w!("DockitoPunta").as_wide() {
+            match msg {
+                WM_MOUSEMOVE => track_leave(h),
+                WM_MOUSELEAVE | WM_LBUTTONUP | WM_TIMER => {}
+                WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
+                _ => return DefWindowProcW(h, msg, wp, lp),
+            }
+            push(Ev::Tip(h, msg));
+            return LRESULT(0);
+        }
         if class[..n] == *w!("DockitoBarra").as_wide() {
             match msg {
                 WM_MOUSEMOVE => track_leave(h),
@@ -1658,6 +1685,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             WM_CLIPBOARDUPDATE => push(Ev::Copied),
             WM_CLIPS => push(Ev::Clips),
             WM_PODS => push(Ev::Pods(wp.0, lp.0)),
+            WM_SWIPE => push(Ev::Swipe(wp.0)),
             WM_COPYDATA => match shot::heard(lp) {
                 Some(t) => {
                     push(Ev::Shot(t));
@@ -1763,7 +1791,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, buds: None, ears: None, met: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, switch: None, stage: None, keys: Default::default(), folders: Default::default(), finder: None,
+            hwnd, buds: None, ears: None, met: None, tips: [None; 4], tipped: None, touch: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, switch: None, stage: None, keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),

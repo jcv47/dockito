@@ -117,6 +117,8 @@ const TOPICS: [Topic; 12] = [
             (["La pantalla se desliza", "The screen slides"], ["Hacia donde está la app en el dock. Se apaga en Comportamiento.", "Towards the app's place in the dock. Turn it off in Behavior."], Do::Tab(BEHAVIOR)),
             (["Organizador de apps", "Stage Manager"], ["La que usas en el centro y las demás en pequeño a un lado. Clic para cambiar.", "The one you use in the center, the rest small at the side. Click to switch."], Do::Tab(BEHAVIOR)),
             (["En juegos y a pantalla completa", "In games and full screen"], ["Queda el Alt + Tab normal de Windows.", "You get the regular Windows Alt + Tab."], Do::Nothing),
+            (["Esquinas activas", "Hot corners"], ["Lleva el mouse a una esquina: buscar, escritorio, bloquear… Se eligen en Comportamiento > Esquinas.", "Move the mouse to a corner: search, desktop, lock… Choose them in Behavior > Corners."], Do::Tab(BEHAVIOR)),
+            (["Gestos con tres dedos", "Three-finger gestures"], ["En el panel táctil de un portátil: arriba, abajo, a los lados o un toque.", "On a laptop touchpad: up, down, sideways or a tap."], Do::Tab(BEHAVIOR)),
         ],
     },
     Topic {
