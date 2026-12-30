@@ -140,7 +140,7 @@ $dir = "$env:TEMP\peli"; New-Item $dir -ItemType Directory -Force | Out-Null; Co
 $sh = New-Object -ComObject Shell.Application
 $dat = { param($f) $i = $sh.NameSpace($dir).ParseName($f); if ($i) { "$f $([math]::Round($i.ExtendedProperty('System.Media.Duration')/1e7,2)) s $($i.ExtendedProperty('System.Video.FrameWidth'))x$($i.ExtendedProperty('System.Video.FrameHeight')) o$($i.ExtendedProperty('System.Video.Orientation')) $([int]($i.Size/1KB)) KB" } else { "$f no esta" } }
 $todo = { param($n) & $log "$n | $((Get-ChildItem $dir | % { & $dat $_.Name }) -join ' ; ') | error $(Get-Content "$cfg\error-video.txt" -ea 0)" }
-$b = { param($x, $y, $ms = 500) $r = & $rect 'DockitoVideo'; $an = [math]::Min(620, $r.Rr - $r.L - 32); $x0 = ($r.L + $r.Rr) / 2 - $an / 2; if ($x -lt 0) { $x = $an + $x }; $script:bx = [int]($x0 + $x); $script:by = [int]($r.B - 100 + $y); [T]::Move($bx, $by); Start-Sleep -m 250; [T]::Click(); Start-Sleep -m $ms }
+$b = { param([int]$x, [int]$y, [int]$ms = 500) $r = & $rect 'DockitoVideo'; $an = [math]::Min(620, $r.Rr - $r.L - 32); $x0 = ($r.L + $r.Rr) / 2 - $an / 2; if ($x -lt 0) { $x = $an + $x }; $script:bx = [int]($x0 + $x); $script:by = [int]($r.B - 100 + $y); [T]::Move($bx, $by); Start-Sleep -m 250; [T]::Click(); Start-Sleep -m $ms }
 $arr = { param($x1, $x2) $r = & $rect 'DockitoVideo'; $x0 = ($r.L + $r.Rr) / 2 - 310; $y = $r.B - 100 + 63; [T]::Move([int]($x0+$x1), $y); Start-Sleep -m 200; [X.V]::B(2); foreach ($s in 1..10) { [T]::Move([int]($x0 + $x1 + ($x2-$x1)*$s/10), $y); Start-Sleep -m 40 }; [X.V]::B(4); Start-Sleep -m 500 }
 & $todo 'antes'
 $q = & $video "$dir\Mi video.mp4"; [T]::Move(960, 540); Start-Sleep -m 400; & $dv 'abre'
@@ -155,7 +155,7 @@ $q = & $video "$dir\Mi video.mp4"; [T]::Move(960, 540); Start-Sleep -m 400; & $d
 & $b -60 27 250; [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 4; $q.Refresh(); & $log "cerro $($q.HasExited)"; & $todo 'cerrado a la mitad'
 $q = & $video "$dir\parado.mp4"; [T]::Move(960, 540); Start-Sleep -m 400; [T]::Save('e-10'); & $dv 'vertical'; [void][T]::PostMessage((& $win 'DockitoVideo'), 0x10, $z, $z); Start-Sleep 1
 Copy-Item "$dir\*editado*" out\editado.mp4 -ea 0; Copy-Item "$dir\*cuadro*" out\ -ea 0
-Get-Service cbdhsvc_* | Restart-Service -Force -ea 0
+New-Item "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System" -ea 0 | Out-Null; Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System" AllowClipboardHistory 1
 Set-ItemProperty 'HKCU:\Software\Microsoft\Clipboard' EnableClipboardHistory 1 -ea 0; New-Item 'HKCU:\Software\Microsoft\Clipboard' -ea 0 | Out-Null; Set-ItemProperty 'HKCU:\Software\Microsoft\Clipboard' EnableClipboardHistory 1; Get-Service cbdhsvc_* | Restart-Service -Force -ea 0; Start-Sleep 3
 # Windows + V
 $cb = 'HKCU:\Software\Microsoft\Clipboard'; & $log "historial antes: $((Get-ItemProperty $cb -ea 0).EnableClipboardHistory)"
