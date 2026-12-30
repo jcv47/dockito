@@ -66,6 +66,10 @@ impl Glass {
         Ok(Self { hwnd, shape, _target: target })
     }
 
+    pub fn fade(&self, alpha: f32) {
+        let _ = self._target.Root().and_then(|r| r.SetOpacity(alpha));
+    }
+
     /// `bar` en píxeles de pantalla; queda justo debajo de `above`.
     pub fn place(&self, above: HWND, bar: Rect, radius: f32) {
         let (x, y, w, h) = (bar.x.round(), bar.y.round(), bar.w.round(), bar.h.round());

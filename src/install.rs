@@ -9,6 +9,9 @@ use windows::{
 
 const UNINSTALL: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Dockito");
 
+const PLAYER: &str = r"Software\Classes\Dockito.Video";
+const ABILITIES: &str = r"Software\Dockito\Capabilities";
+
 pub fn exe() -> PathBuf {
     PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default()).join(r"Programs\Dockito\dockito.exe")
 }
@@ -116,6 +119,7 @@ fn register(exe: &Path) -> io::Result<()> {
         link.SetDescription(PCWSTR(wide(tr("Dock estilo macOS", "macOS-style dock")).as_ptr()))?;
         link.cast::<IPersistFile>()?.Save(PCWSTR(wide(&shortcut().to_string_lossy()).as_ptr()), true)?;
     }
+    offer_player(exe);
     let quoted = format!("\"{}\" --desinstalar", exe.display());
     for (name, value) in [
         (w!("DisplayName"), "Dockito"),
@@ -131,6 +135,36 @@ fn register(exe: &Path) -> io::Result<()> {
         unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, UNINSTALL, name, REG_DWORD.0, Some((&raw const yes).cast()), 4) }.ok()?;
     }
     Ok(())
+}
+
+/// El reproductor de Dockito, entre los que Windows ofrece para abrir videos. Cuál se usa siempre
+/// solo lo puede elegir la persona, en la Configuración de Windows.
+pub fn offer_player(exe: &Path) {
+    let set = |key: &str, name: &str, v: &str| shell::set_text(PCWSTR(wide(key).as_ptr()), PCWSTR(wide(name).as_ptr()), v);
+    let kind = tr("Video", "Video");
+    set(PLAYER, "", kind);
+    set(&format!(r"{PLAYER}\DefaultIcon"), "", &format!("{},0", exe.display()));
+    set(&format!(r"{PLAYER}\shell\open\command"), "", &format!("\"{}\" --video \"%1\"", exe.display()));
+    set(ABILITIES, "ApplicationName", "Dockito");
+    set(ABILITIES, "ApplicationDescription", tr("Reproductor de video de cristal", "Glass video player"));
+    for ext in crate::dock::VIDEOS {
+        set(&format!(r"{ABILITIES}\FileAssociations"), &format!(".{ext}"), "Dockito.Video");
+        set(&format!(r"Software\Classes\.{ext}\OpenWithProgids"), "Dockito.Video", "");
+    }
+    set(r"Software\RegisteredApplications", "Dockito", ABILITIES);
+    unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
+}
+
+fn withdraw_player() {
+    unsafe {
+        let _ = RegDeleteTreeW(HKEY_CURRENT_USER, PCWSTR(wide(PLAYER).as_ptr()));
+        let _ = RegDeleteTreeW(HKEY_CURRENT_USER, PCWSTR(wide(r"Software\Dockito").as_ptr()));
+        let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, w!(r"Software\RegisteredApplications"), w!("Dockito"));
+        for ext in crate::dock::VIDEOS {
+            let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, PCWSTR(wide(&format!(r"Software\Classes\.{ext}\OpenWithProgids")).as_ptr()), w!("Dockito.Video"));
+        }
+        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
+    }
 }
 
 /// Primer arranque tras actualizarse solo.
@@ -152,6 +186,7 @@ pub fn uninstall() {
     shell::set_autostart(None);
     let _ = fs::remove_file(shortcut());
     let _ = unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, UNINSTALL) };
+    withdraw_player();
     // Un .exe en ejecución no se puede borrar pero sí mover: queda en la
     // carpeta temporal, que Windows limpia.
     let exe = exe();
@@ -166,7 +201,7 @@ pub fn uninstall() {
 fn close_finders() {
     // ponytail: hasta 3 s en total; si alguna no se cierra, la instalación avisa.
     for _ in 0..30 {
-        let Ok(h) = (unsafe { FindWindowW(w!("DockitoFinder"), None) }) else { return };
+        let Ok(h) = (unsafe { FindWindowW(w!("DockitoFinder"), None).or_else(|_| FindWindowW(w!("DockitoVideo"), None)) }) else { return };
         let _ = unsafe { PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0)) };
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
