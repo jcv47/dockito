@@ -186,6 +186,7 @@ impl Eyes {
     /// Lo que dice; nada si trae algo que la tarjeta no sabe mostrar: una lista o dos respuestas.
     fn read(&self, toast: &IUIAutomationElement) -> Result<Option<Card>> {
         let mut card = Card { from: String::new(), title: String::new(), text: String::new(), icon: None, field: None, verbs: vec![] };
+        let mut texts = vec![];
         let all = self.list(toast)?;
         // Lo que hay dentro de un botón o de donde se escribe ya se cuenta con ellos.
         let own: Vec<RECT> = all.iter().filter(|e| Self::verb(e) || unsafe { e.CurrentControlType() }.is_ok_and(|k| k == UIA_EditControlTypeId)).filter_map(|e| unsafe { e.CurrentBoundingRectangle() }.ok()).collect();
@@ -196,7 +197,8 @@ impl Eyes {
             match &*id {
                 "SettingsButton" | "DismissButton" => {}
                 "SenderName" => card.from = name(),
-                "TitleText" => card.title = name(),
+                // Windows 10 lo llama TitleText; Windows 11, Title2.
+                _ if id.starts_with("Title") && card.title.is_empty() => card.title = name(),
                 _ if Self::verb(e) => card.verbs.push((name(), unsafe { e.CurrentIsEnabled() }?.as_bool())),
                 _ if kind == UIA_EditControlTypeId => {
                     // Con dos respuestas, mejor la de Windows.
@@ -206,8 +208,7 @@ impl Eyes {
                 }
                 _ if inside(e) => {}
                 _ if kind == UIA_TextControlTypeId || kind == UIA_HyperlinkControlTypeId => {
-                    if !card.text.is_empty() { card.text.push(' '); }
-                    card.text += &name();
+                    texts.push(name());
                 }
                 // ponytail: una foto o un avance no se ven en la tarjeta; están al abrir el aviso.
                 _ if kind == UIA_ComboBoxControlTypeId => return Ok(None),
@@ -215,9 +216,10 @@ impl Eyes {
             }
         }
         // Algunas apps arman el aviso a su manera, sin marcar cuál es el título.
-        if card.title.is_empty() {
-            card.title = std::mem::take(&mut card.text);
+        if card.title.is_empty() && !texts.is_empty() {
+            card.title = texts.remove(0);
         }
+        card.text = texts.join(" ");
         if card.title.is_empty() {
             card.title = std::mem::take(&mut card.from);
         }
