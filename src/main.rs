@@ -7,6 +7,8 @@ mod lang;
 mod agenda;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod back;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod beam;
 #[cfg(windows)]
 mod boost;
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -31,6 +33,8 @@ mod glass;
 mod install;
 #[cfg(windows)]
 mod live;
+#[cfg(windows)]
+mod saver;
 #[cfg(windows)]
 mod media;
 #[cfg_attr(not(windows), allow(dead_code))]

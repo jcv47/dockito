@@ -290,7 +290,7 @@ fn unseal(account: &str) -> Option<String> {
     String::from_utf8(locked(&fs::read(file(account)).ok()?, false)?).ok()
 }
 
-fn random() -> Result<String, String> {
+pub fn random() -> Result<String, String> {
     let mut b = [0u8; 32];
     unsafe { BCryptGenRandom(None, &mut b, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }.ok().map_err(|e| e.message())?;
     Ok(base64(&b))

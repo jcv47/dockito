@@ -1,4 +1,4 @@
-//! Windows vestido de Dockito: punteros, color, sonidos y pantalla de bloqueo. Solo se usan
+//! Windows vestido de Dockito: punteros, color, sonidos, consolas, salvapantallas y pantalla de bloqueo. Solo se usan
 //! ajustes que Windows ofrece a cada usuario; ningún archivo suyo se toca. Antes de cambiar
 //! algo se guarda cómo estaba, y al apagarlo o desinstalar vuelve tal cual.
 
@@ -13,6 +13,8 @@ const ACCENT: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent
 const CLSIDS: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID";
 const CLASSES: &str = r"Software\Classes";
 const COLORS: &str = r"Control Panel\Colors";
+const DESKTOP: &str = r"Control Panel\Desktop";
+const EXPLORER: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
 
 /// Lo que hubo antes: parte, clave, nombre, tipo y datos. Sin tipo, no existía.
 struct Old {
@@ -195,9 +197,7 @@ pub fn undress(dir: &Path) {
     let _ = std::thread::spawn(move || {
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         wear(&Config::default(), &dir);
-        if everywhere() {
-            all_folders(false, &dir);
-        }
+        shared(everywhere().then_some(false), arrowless().then_some(false), &dir);
     }).join();
 }
 
@@ -298,6 +298,7 @@ fn wear(c: &Config, dir: &Path) {
     }
 
     dress_icons(&mut o, c, dir);
+    dress_details(&mut o, c);
 
     o.wear("sonidos", if c.sounds == "windows" { "" } else { &c.sounds }, |o| {
         let soft = c.sounds == "suave";
@@ -343,6 +344,11 @@ pub fn folder_color(c: &Config) -> u32 {
 
 /// El icono de las carpetas normales es de todo el PC: ponerlo o quitarlo pide permiso de administrador.
 const ALL: &str = "carpeta.ico";
+const BLANK: &str = "vacio.ico";
+/// Con qué número conoce Windows la flecha de los accesos directos.
+const ARROW: u32 = 29;
+const FOLDERS_BEFORE: &str = "carpetas-antes.txt";
+const ARROWS_BEFORE: &str = "flechas-antes.txt";
 const SHELL_ICONS: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Icons";
 
 /// El que hay puesto para las carpetas cerradas (3) o abiertas (4).
@@ -362,22 +368,52 @@ pub fn everywhere() -> bool {
     shell_icon(3).is_some_and(|i| ours(&i))
 }
 
-/// Pide permiso y lo cambia. Lo hace `reg.exe`, para que nada de Dockito corra como administrador.
+/// Si los accesos directos ya van sin su flecha. También es de todo el PC.
+pub fn arrowless() -> bool {
+    shell_icon(ARROW).is_some_and(|i| i.to_lowercase().contains(r"\dockito\vacio.ico"))
+}
+
 pub fn all_folders(on: bool, dir: &Path) {
-    let before = dir.join("carpetas-antes.txt");
-    if on && !everywhere() {
-        // Las que hubiera puesto otro programa, para devolverlas.
-        let _ = fs::write(&before, [3, 4].map(|i| shell_icon(i).unwrap_or_default()).join("\n"));
+    shared(Some(on), None, dir);
+}
+
+pub fn arrows(hide: bool, dir: &Path) {
+    shared(None, Some(hide), dir);
+}
+
+/// Lo que hay que pedirle a `reg.exe`, guardando antes lo que hubiera puesto otro programa.
+fn steps(ids: &[u32], on: bool, was: bool, (file, before): (&str, &str), dir: &Path) -> Vec<String> {
+    let before = dir.join(before);
+    if on && !was {
+        let _ = fs::write(&before, ids.iter().map(|i| shell_icon(*i).unwrap_or_default()).collect::<Vec<_>>().join("\n"));
     }
     let old = fs::read_to_string(&before).unwrap_or_default();
     let mut old = old.lines();
-    let steps = [3, 4].map(|id| {
-        let icon = if on { format!("{},0", dir.join(ALL).display()) } else { old.next().unwrap_or_default().to_string() };
+    ids.iter().map(|id| {
+        let icon = if on { format!("{},0", dir.join(file).display()) } else { old.next().unwrap_or_default().to_string() };
         let what = if icon.is_empty() { format!("delete \"HKLM\\{SHELL_ICONS}\" /v {id}") } else { format!("add \"HKLM\\{SHELL_ICONS}\" /v {id} /d \"{icon}\"") };
         format!("%SystemRoot%\\System32\\reg.exe {what} /f")
-    });
+    }).collect()
+}
+
+/// Lo que es de todo el PC, con un solo permiso. Lo hace `reg.exe`, para que nada de Dockito
+/// corra como administrador.
+fn shared(folders: Option<bool>, arrows: Option<bool>, dir: &Path) {
+    let mut all = vec![];
+    if let Some(on) = folders {
+        all.extend(steps(&[3, 4], on, everywhere(), (ALL, FOLDERS_BEFORE), dir));
+    }
+    if let Some(on) = arrows {
+        if on {
+            let _ = fs::write(dir.join(BLANK), icons::file("vacio", 0));
+        }
+        all.extend(steps(&[ARROW], on, arrowless(), (BLANK, ARROWS_BEFORE), dir));
+    }
+    if all.is_empty() {
+        return;
+    }
     let system = std::env::var("SystemRoot").unwrap_or(r"C:\Windows".into()) + r"\System32";
-    let (exe, args, home) = (wide(&format!(r"{system}\cmd.exe")), wide(&format!("/d /s /c \"{}\"", steps.join(" & "))), wide(&system));
+    let (exe, args, home) = (wide(&format!(r"{system}\cmd.exe")), wide(&format!("/d /s /c \"{}\"", all.join(" & "))), wide(&system));
     let mut e = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32, fMask: SEE_MASK_NOCLOSEPROCESS, lpVerb: w!("runas"),
         lpFile: PCWSTR(exe.as_ptr()), lpParameters: PCWSTR(args.as_ptr()), lpDirectory: PCWSTR(home.as_ptr()), nShow: SW_HIDE.0, ..Default::default()
@@ -389,13 +425,93 @@ pub fn all_folders(on: bool, dir: &Path) {
             let _ = CloseHandle(e.hProcess);
         }
     }
-    if !everywhere() {
-        let _ = fs::remove_file(&before);
-        if !on {
-            let _ = fs::remove_file(dir.join(ALL));
+    for (asked, is, file, before) in [(folders, everywhere(), ALL, FOLDERS_BEFORE), (arrows, arrowless(), BLANK, ARROWS_BEFORE)] {
+        if let Some(on) = asked && !is {
+            let _ = fs::remove_file(dir.join(before));
+            if !on || file == BLANK {
+                let _ = fs::remove_file(dir.join(file));
+            }
         }
     }
     refresh();
+}
+
+/// Los detalles: nombres completos, carpetas juntas, cursor de texto, consolas y salvapantallas.
+fn dress_details(o: &mut Old, c: &Config) {
+    let on = |b: bool| if b { "si" } else { "" };
+    let mut folders = o.wear("terminaciones", on(c.endings), |o| o.number("terminaciones", EXPLORER, "HideFileExt", 0));
+    folders |= o.wear("compacto", on(c.compact), |o| o.number("compacto", EXPLORER, "UseCompactMode", 1));
+    if folders {
+        // Las ventanas abiertas se vuelven a dibujar.
+        refresh();
+    }
+
+    let value = |path: &str, name: &str| read(path, name).map(|(_, b)| b);
+    let put = |what, n: u32, p: usize| _ = unsafe { SystemParametersInfoW(what, n, Some(p as *mut _), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE) };
+    if o.wear("cursor-texto", &if c.caret > 1.0 { c.caret.to_string() } else { String::new() }, |o| o.number("cursor-texto", DESKTOP, "CaretWidth", c.caret as u32)) {
+        let n = value(DESKTOP, "CaretWidth").and_then(|b| Some(u32::from_le_bytes(b.try_into().ok()?))).unwrap_or(1);
+        put(SPI_SETCARETWIDTH, 0, n as usize);
+    }
+
+    if o.wear("terminal", &if c.terminal { format!("{:06x}", c.accent) } else { String::new() }, |o| {
+        for (i, rgb) in palette(c.accent).into_iter().enumerate() {
+            o.number("terminal", CONSOLE, &format!("ColorTable{i:02}"), bgr(rgb));
+        }
+        o.number("terminal", CONSOLE, "WindowAlpha", 0xe4);
+        // PowerShell trae su propio azul: el de fondo y el de las letras.
+        for at in ["System32", "SysWOW64"] {
+            let key = format!(r"{CONSOLE}\%SystemRoot%_{at}_WindowsPowerShell_v1.0_powershell.exe");
+            o.number("terminal", &key, "ColorTable05", bgr(NIGHT));
+            o.number("terminal", &key, "ColorTable06", bgr(PAPER));
+            o.number("terminal", &key, "WindowAlpha", 0xe4);
+        }
+    }) {
+        // Terminal de Windows lee de aquí los estilos de otras apps, sin tocar sus ajustes.
+        let to = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join(r"Microsoft\Windows Terminal\Fragments\Dockito");
+        if c.terminal {
+            let _ = fs::create_dir_all(&to);
+            let _ = fs::write(to.join("dockito.json"), fragment(c.accent));
+        } else {
+            let _ = fs::remove_dir_all(&to);
+        }
+    }
+
+    let exe = Some(crate::install::exe()).filter(|e| e.exists()).or_else(|| std::env::current_exe().ok()).unwrap_or_default();
+    if o.wear("salvapantallas", &if c.saver > 0.0 { format!("{} {}", c.saver, exe.display()) } else { String::new() }, |o| {
+        o.text("salvapantallas", DESKTOP, "SCRNSAVE.EXE", &exe.to_string_lossy());
+        o.text("salvapantallas", DESKTOP, "ScreenSaveActive", "1");
+        o.text("salvapantallas", DESKTOP, "ScreenSaveTimeOut", &(c.saver as u32 * 60).to_string());
+    }) {
+        let number = |name: &str| value(DESKTOP, name).and_then(|b| {
+            let t: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+            shell::text_of(&t).parse::<u32>().ok()
+        });
+        let (active, wait) = (number("ScreenSaveActive"), number("ScreenSaveTimeOut"));
+        wait.into_iter().for_each(|n| put(SPI_SETSCREENSAVETIMEOUT, n, 0));
+        put(SPI_SETSCREENSAVEACTIVE, active.unwrap_or(1), 0);
+    }
+}
+
+const CONSOLE: &str = "Console";
+const NIGHT: u32 = 0x14151b;
+const PAPER: u32 = 0xe9eaf0;
+
+fn bgr(rgb: u32) -> u32 {
+    (rgb & 255) << 16 | rgb & 0xff00 | rgb >> 16
+}
+
+/// Los dieciséis colores de una consola, en el orden del registro.
+fn palette(accent: u32) -> [u32; 16] {
+    [NIGHT, 0x4a7dff, 0x34c06a, 0x35b8c9, 0xf0525c, 0xb576f0, 0xe2a63a, 0xc9cbd6, 0x6b6e7e, accent, 0x5fe08f, 0x6bdcea, 0xff7b83, 0xd3a4ff, 0xffd166, PAPER]
+}
+
+/// Un "fragmento" de Terminal de Windows: los colores, y que PowerShell y cmd los usen con vidrio.
+fn fragment(accent: u32) -> String {
+    const NAMES: [&str; 16] = ["black", "blue", "green", "cyan", "red", "purple", "yellow", "white", "brightBlack", "brightBlue", "brightGreen", "brightCyan", "brightRed", "brightPurple", "brightYellow", "brightWhite"];
+    let colors: String = NAMES.iter().zip(palette(accent)).map(|(n, c)| format!(",\"{n}\":\"#{c:06X}\"")).collect();
+    let looks = ["61c54bbd-c2c6-5271-96e7-009a87ff44bf", "0caa0dad-35be-5f56-a8ff-afceeeaa6101", "574e775e-4f2a-5b96-ac1e-a2962a402336"]
+        .map(|id| format!("{{\"updates\":\"{{{id}}}\",\"colorScheme\":\"Dockito\",\"useAcrylic\":true,\"opacity\":72,\"padding\":\"14\"}}"));
+    format!("{{\"profiles\":[{}],\"schemes\":[{{\"name\":\"Dockito\",\"background\":\"#{NIGHT:06X}\",\"foreground\":\"#{PAPER:06X}\",\"cursorColor\":\"#{accent:06X}\",\"selectionBackground\":\"#{accent:06X}\"{colors}}}]}}", looks.join(","))
 }
 
 /// Carpetas, Este equipo, papelera, red y discos.

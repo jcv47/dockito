@@ -447,7 +447,7 @@ impl App {
             b.dirty = true;
         }
         t.said = said;
-        if t.hover && t.drag.is_none() && self.tray.edit.is_none() && !shell::under_mouse(t.island.hwnd) {
+        if t.hover && t.drag.is_none() && !self.tray.pinned() && !shell::under_mouse(t.island.hwnd) {
             t.hover = false;
         }
     }
@@ -483,7 +483,7 @@ impl App {
             Some(s) => (shell_width(&mut t.texts, &s.title, dpi) + 82.0).clamp(150.0, 300.0),
             None => 150.0,
         };
-        let goal = if t.hover || self.tray.edit.is_some() { 1.0 } else { 0.0 };
+        let goal = if t.hover || self.tray.pinned() { 1.0 } else { 0.0 };
         let tall = match self.tray.page { tray::MUSIC => tray::TABS + if song.is_some() { OPEN.1 } else { 96.0 }, _ => tray::TALL };
         if t.open == 0.0 {
             t.tall = tall;
@@ -597,7 +597,7 @@ impl App {
             }
             WM_MOUSEWHEEL if island || matches!(p.hit(), Some((_, Do::Sound))) => shell::keys(&[if (wp.0 >> 16) as i16 > 0 { VK_VOLUME_UP } else { VK_VOLUME_DOWN }]),
             WM_LBUTTONUP => match p.hit() {
-                Some((_, act @ (Do::Page(_) | Do::Write | Do::Hit(_) | Do::Erase(_) | Do::Clear | Do::Minutes(_) | Do::Go | Do::Quiet | Do::Sync | Do::Flip("portapapeles")))) => return self.tray_click(h, act),
+                Some((_, act @ (Do::Page(_) | Do::Write | Do::Hit(_) | Do::Erase(_) | Do::Clear | Do::Minutes(_) | Do::Go | Do::Quiet | Do::Sync | Do::Beam(_) | Do::BeamOff | Do::Firewall | Do::Flip("portapapeles")))) => return self.tray_click(h, act),
                 Some((_, Do::Flip(_))) if island => {
                     if let Some(q) = &t.quick {
                         let quiet = q.state().volume.is_some_and(|v| v.1);

@@ -139,6 +139,9 @@ const TOPICS: [Topic; 11] = [
             (["Que gaste menos", "Make it use less"], ["En Retoques: velocidad, fluidez y batería. En los juegos se cierra.", "In Edit: speed, smoothness and battery. It closes during games."], Do::Tab(WALL)),
             (["Que cambie solo", "Change it automatically"], ["En Retoques: cada 30 minutos, cada hora o cada día.", "In Edit: every 30 minutes, every hour or every day."], Do::Tab(WALL)),
             (["Darle tu estilo a Windows", "Give Windows your style"], ["Punteros, carpetas, color, sonidos y más. Todo se puede deshacer.", "Pointers, folders, color, sounds and more. All reversible."], Do::Tab(super::control::STYLE)),
+            (["Terminal y cursor", "Terminal and cursor"], ["En Estilo Dockito > Detalles: consolas de cristal y cursor de texto más ancho.", "In Dockito Style > Details: glass consoles and a wider text cursor."], Do::Tab(super::control::STYLE)),
+            (["Salvapantallas", "Screen saver"], ["Tu fondo con el reloj de cristal, en Estilo Dockito > Detalles.", "Your wallpaper with the glass clock, in Dockito Style > Details."], Do::Tab(super::control::STYLE)),
+            (["El Explorador a tu gusto", "File Explorer your way"], ["Nombres completos, más compacto y accesos directos sin flecha.", "Full names, more compact and shortcuts without the arrow."], Do::Tab(super::control::STYLE)),
         ],
     },
     Topic {
@@ -170,6 +173,7 @@ const TOPICS: [Topic; 11] = [
             (["Notas", "Notes"], ["Escribe y pulsa Enter. Un toque copia la nota; la X la borra.", "Type and press Enter. Click a note to copy it; the X deletes it."], Do::Nothing),
             (["Temporizador", "Timer"], ["Mientras corre, el tiempo se ve en el notch cerrado.", "While it runs, the time shows on the closed notch."], Do::Nothing),
             (["Recordatorios", "Reminders"], ["Como lo dirías: “llamar a mamá mañana a las 9” o “en 20 minutos sacar la ropa”.", "As you would say it: “call mom tomorrow at 9” or “in 20 minutes take out the laundry”."], Do::Nothing),
+            (["Dockito Drop", "Dockito Drop"], ["En la bandeja, “Al celular”: escanea el código QR y pasa archivos en los dos sentidos por tu Wi-Fi.", "On the shelf, “To phone”: scan the QR code and move files both ways over your Wi-Fi."], Do::Nothing),
         ],
     },
 ];
