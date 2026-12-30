@@ -9,12 +9,12 @@ use windows::{Data::Json::{JsonArray, JsonObject}, Win32::{Security::Cryptograph
 
 /// Con qué se presenta Dockito ante Google. GitHub Actions los pone al compilar; sin ellos, el botón
 /// no aparece. El segundo, en una app de escritorio, no es una clave: Google cuenta con que viaja en ella.
-const ID: Option<&str> = Some("id-prueba");
-const SECRET: Option<&str> = Some("sec-prueba");
-const AUTH: &str = "http://127.0.0.1:8931/auth";
-const TOKEN: &str = "http://127.0.0.1:8931/token";
-const REVOKE: &str = "http://127.0.0.1:8931/revoke";
-const API: &str = "http://127.0.0.1:8931/api";
+const ID: Option<&str> = option_env!("DOCKITO_GOOGLE_ID");
+const SECRET: Option<&str> = option_env!("DOCKITO_GOOGLE_SECRET");
+const AUTH: &str = "https://accounts.google.com/o/oauth2/v2/auth";
+const TOKEN: &str = "https://oauth2.googleapis.com/token";
+const REVOKE: &str = "https://oauth2.googleapis.com/revoke";
+const API: &str = "https://www.googleapis.com/calendar/v3";
 /// Solo leer.
 const SCOPE: &str = "https://www.googleapis.com/auth/calendar.readonly";
 /// Lo que se le espera a quien está entrando.
@@ -77,7 +77,6 @@ fn enter(turn: u32) -> Result<Vec<Feed>, String> {
     let mut hash = [0u8; 32];
     unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, proof.as_bytes(), &mut hash) }.ok().map_err(|e| e.message())?;
     let url = format!("{AUTH}?response_type=code&access_type=offline&prompt=consent&code_challenge_method=S256&client_id={}&redirect_uri={}&scope={}&state={state}&code_challenge={}", encode(ID.unwrap_or("")), encode(&back), encode(SCOPE), base64(&hash));
-    let _ = fs::write(shell::dir().join("url.txt"), &url);
     shell::open(&url, "");
     let end = Instant::now() + PATIENCE;
     while Instant::now() < end && TURN.load(Relaxed) == turn {
@@ -235,7 +234,7 @@ fn call(url: &str, pass: Option<&str>, body: Option<&str>) -> Result<JsonObject,
     body.iter().for_each(|b| set += &format!("data = \"{b}\"\n"));
     let curl = std::path::Path::new(&std::env::var_os("WINDIR").unwrap_or("C:\\Windows".into())).join(r"System32\curl.exe");
     let mut c = Command::new(curl)
-        .args(["-gfsS", "--proto", "=http", "--max-filesize", "30000000", "--connect-timeout", "15", "--max-time", "60", "-K", "-"])
+        .args(["-gfsS", "--proto", "=https", "--max-filesize", "30000000", "--connect-timeout", "15", "--max-time", "60", "-K", "-"])
         .creation_flags(CREATE_NO_WINDOW.0).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_| lost())?;
     // Al soltarla, curl sabe que ya no hay más.
     c.stdin.take().ok_or_else(lost)?.write_all(set.as_bytes()).map_err(|_| lost())?;
