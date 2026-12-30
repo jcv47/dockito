@@ -607,6 +607,7 @@ impl App {
         panes.extend(self.cal.iter_mut().map(|p| &mut p.pane));
         panes.extend(self.spot.iter_mut().map(|p| &mut p.pane));
         panes.extend(self.bulletin.iter_mut().map(|p| &mut p.pane));
+        panes.extend(self.glance.iter_mut().map(|p| &mut p.pane));
         let busy = panes.into_iter().fold(false, |b, p| p.ease() | b);
         busy | self.settings.as_mut().is_some_and(|s| s.ease())
     }
