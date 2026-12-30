@@ -343,7 +343,7 @@ impl App {
         }
         let Some(ip) = shell::home_address() else { return t.say(tr("Conéctate primero a tu Wi-Fi", "Connect to your Wi-Fi first")) };
         let to = crate::find::known_folder(&windows::Win32::UI::Shell::FOLDERID_Downloads);
-        let beam = google::random().ok().zip(google::chance().ok()).zip(to).and_then(|((key, secret), to)| Beam::new(ip, key[..10].into(), secret, files, to).ok());
+        let beam = shell::chance().zip(shell::chance()).zip(to).and_then(|((key, secret), to)| Beam::new(ip, beam::base64(&key)[..10].into(), secret, files, to).ok());
         let Some(beam) = beam else { return t.say(tr("No se pudo abrir la conexión", "The connection could not be opened")) };
         t.drop = Some(Drop { code: beam::code(&beam.url), beam, got: 0, born: Instant::now() });
         if folders {

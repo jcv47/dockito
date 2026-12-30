@@ -312,6 +312,13 @@ pub fn home_address() -> Option<std::net::IpAddr> {
     list.iter().max_by_key(|(kind, ip)| (Some(*ip) == route, *kind)).map(|l| l.1)
 }
 
+/// Azar de verdad, para claves.
+pub fn chance() -> Option<[u8; 32]> {
+    use windows::Win32::Security::Cryptography::*;
+    let mut b = [0u8; 32];
+    unsafe { BCryptGenRandom(None, &mut b, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }.is_ok().then_some(b)
+}
+
 pub fn open(target: &str, args: &str) {
     // Por aquí pasa todo lo que abre Dockito: el dock, la búsqueda, el menú Inicio y Finder.
     if OWN.load(Relaxed) && (target == "ms-settings:" || target.contains("windows.immersivecontrolpanel_")) {

@@ -15,9 +15,6 @@ jobs:
         shell: bash
     env:
       GH_TOKEN: ${{ github.token }}
-      # Sin ellos, Dockito compila igual y no ofrece conectar la cuenta de Google.
-      DOCKITO_GOOGLE_ID: ${{ secrets.GOOGLE_ID }}
-      DOCKITO_GOOGLE_SECRET: ${{ secrets.GOOGLE_SECRET }}
     steps:
       - uses: actions/checkout@v4
       - run: cargo test --locked
