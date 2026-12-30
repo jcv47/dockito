@@ -181,3 +181,6 @@ $f = "file:///$($env:TEMP -replace '\\','/')/grande.png"
 & $conf "novedades = 0.25.0`npanel_columnas = 2"; & $clic 1840 14 2000; [T]::Save('p-2'); [X.K]::Tap(27); Start-Sleep 1
 & $conf "novedades = 0.25.0`npanel = no"; [X.K]::Down(0x5B); [X.K]::Tap(0x4E); [X.K]::Up(0x5B); Start-Sleep 2; & $log "apagado, win+n | dockito $((& $win 'DockitoPanel') -ne $z) | $(& $nt)"; [X.K]::Tap(27); Start-Sleep 1
 & $conf "novedades = 0.25.0"; & $clic 1570 13 1500; & $tab 7; [T]::Save('p-3'); & $cierra
+
+& $conf "novedades = 0.25.0"; & $crudo 'suki' @('<text>Suki (event-news)</text><text>S11.5 RIVALS Streaming</text>', '')
+$t0 = Get-Date; powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\avisox.ps1" "$env:TEMP\t.xml"; foreach ($i in 1..14) { & $log "  a los $([int]((Get-Date)-$t0).TotalMilliseconds) | $(& $card) | $(& $nt)"; Start-Sleep -m 150 }
