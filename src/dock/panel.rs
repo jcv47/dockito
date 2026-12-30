@@ -8,6 +8,8 @@ pub const COL: f32 = 336.0;
 const GAP: f32 = 12.0;
 const TILE: f32 = 78.0;
 const NOTE: f32 = 70.0;
+/// Avisos a la vez; con más, la rueda los recorre.
+const NOTES: usize = 6;
 const CALENDAR: f32 = 318.0;
 const LINE: f32 = 42.0;
 const OUTPUT: f32 = 42.0;
@@ -90,7 +92,8 @@ pub struct Panel {
 }
 
 /// Ancho, alto y sitio de cada tarjeta. `song` y `lit`: si hay música y brillo que mostrar.
-fn layout(c: &Config, song: bool, lit: bool, room: f32) -> (f32, f32, Vec<(Part, Rect)>) {
+/// `notes`: cuántos avisos hay; la tarjeta crece con ellos hasta donde quepa.
+fn layout(c: &Config, song: bool, lit: bool, notes: usize, room: f32) -> (f32, f32, Vec<(Part, Rect)>) {
     let tiles = 16.0 + c.tiles.len().div_ceil(3) as f32 * TILE + if lit { 2.0 } else { 1.0 } * LINE + 46.0;
     let left: Vec<_> = [(Part::Music, 152.0, c.panel_music && song), (Part::Quick, tiles, c.panel_quick)].into_iter().filter(|p| p.2).collect();
     let right: Vec<_> = [(Part::Notes, 200.0, c.panel_notes), (Part::Calendar, CALENDAR, c.panel_calendar)].into_iter().filter(|p| p.2).collect();
@@ -99,7 +102,9 @@ fn layout(c: &Config, song: bool, lit: bool, room: f32) -> (f32, f32, Vec<(Part,
     // Si en una columna no cabe todo, se reparte en dos.
     let split = !left.is_empty() && !right.is_empty() && (c.panel_cols == "2" || tall(&one) > room);
     let columns = if split { vec![left, right] } else { vec![one] };
-    let h = columns.iter().map(|c| tall(c)).fold(0.0, f32::max);
+    let holds = |col: &[(Part, f32, bool)]| col.iter().any(|p| p.0 == Part::Notes);
+    let more = notes.clamp(2, NOTES) as f32 * NOTE - 2.0 * NOTE;
+    let h = columns.iter().map(|c| tall(c) + if holds(c) { more.min(room - tall(c)).max(0.0) } else { 0.0 }).fold(0.0, f32::max);
     let mut out = vec![];
     for (i, col) in columns.iter().enumerate() {
         // Los avisos se quedan con lo que sobre.
@@ -195,7 +200,7 @@ impl App {
         let (w, h, parts) = match card {
             Some(Part::Wifi) => (COL, 114.0 + NET + LINKED + PICK + nets_seen(room) as f32 * NET, vec![(Part::Wifi, Rect::default())]),
             Some(p) => solo(p).unwrap_or_else(|| sound_card(OUTPUTS)),
-            None => layout(&self.cfg, true, shell::battery().is_some(), room),
+            None => layout(&self.cfg, true, shell::battery().is_some(), NOTES, room),
         };
         if parts.is_empty() {
             return shell::notifications();
@@ -265,7 +270,7 @@ impl App {
             Some(Part::Song) if song.is_none() => return,
             Some(c) if solo(c).is_some() => solo(c).unwrap_or_default(),
             Some(_) => sound_card(state.outputs.as_ref().map_or(1, Vec::len)),
-            None => layout(&self.cfg, song.is_some(), state.light.is_some(), p.room),
+            None => layout(&self.cfg, song.is_some(), state.light.is_some(), state.notes.len(), p.room),
         };
         let edit = p.pick.as_ref().and_then(|k| k.edit);
         let mut text = edit.map(read).unwrap_or_default();
@@ -449,10 +454,6 @@ impl App {
                     self.panel = None;
                     self.act(Act::Launch(path));
                 }
-            }
-            Do::Notices => {
-                self.panel = None;
-                shell::notifications();
             }
             Do::Open(what) => {
                 self.panel = None;
@@ -813,21 +814,18 @@ impl Ui<'_> {
 
     fn notes(&mut self, r: Rect, s: &State, first: usize) {
         self.text(tr("Notificaciones", "Notifications"), r.x + 20.0, r.y + 27.0, 0.0, 15.0, 600, self.fg);
-        self.round("\u{e7e7}", r.x + r.w - 44.0, r.y + 27.0, Do::Notices);
         let mid = (r.x + r.w / 2.0, r.y + 20.0 + r.h / 2.0);
         if s.allowed == Some(false) {
             self.text(tr("Windows aún no deja leerlas aquí.", "Windows does not let them be read here yet."), mid.0, mid.1 - 26.0, 0.5, 12.5, 400, self.fg);
             self.text(tr("Activa “Acceso a las notificaciones”.", "Turn on “Notification access”."), mid.0, mid.1 - 8.0, 0.5, 12.0, 400, self.dim());
-            for (x, w, t, act) in [(mid.0 - 122.0, 104.0, tr("Dar permiso", "Allow"), Do::Open("ms-settings:privacy-notifications")), (mid.0 - 10.0, 132.0, tr("Ver las de Windows", "Open Windows'"), Do::Notices)] {
-                self.pill(Rect { x, y: mid.1 + 10.0, w, h: 28.0 }, act);
-                self.text(t, x + w / 2.0, mid.1 + 24.0, 0.5, 12.0, 400, self.fg);
-            }
+            self.pill(Rect { x: mid.0 - 62.0, y: mid.1 + 10.0, w: 124.0, h: 28.0 }, Do::Open("ms-settings:privacy-notifications"));
+            self.text(tr("Dar permiso", "Allow"), mid.0, mid.1 + 24.0, 0.5, 12.0, 400, self.fg);
             return;
         }
         if s.notes.is_empty() {
             return self.text(if s.allowed.is_none() { "…" } else { tr("No hay notificaciones nuevas", "No new notifications") }, mid.0, mid.1, 0.5, 13.0, 400, self.dim());
         }
-        self.round("\u{e74d}", r.x + r.w - 80.0, r.y + 27.0, Do::Clear);
+        self.round("\u{e74d}", r.x + r.w - 44.0, r.y + 27.0, Do::Clear);
         let seen = ((r.h - 54.0) / NOTE) as usize;
         let first = first.min(s.notes.len().saturating_sub(seen));
         for (i, n) in s.notes.iter().enumerate().skip(first).take(seen) {

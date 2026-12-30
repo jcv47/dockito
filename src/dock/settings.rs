@@ -658,7 +658,8 @@ impl Ui<'_> {
             self.text(glyph, x + 16.0, y + 15.0, 0.5, 11.5, 400, rgb);
             self.fit(name[lang::en() as usize], x + 27.0, y + 15.0, 0.0, 11.0, 400, rgb, w - 33.0);
         }
-        self.text(tr("Si en una columna no cabe todo en tu pantalla, se reparte en dos.", "If one column does not fit your screen, it is split in two."), SIDE + 24.0, H - 34.0, 0.0, 11.5, 400, self.dim());
+        let last = toast::last();
+        self.text(if last.is_empty() { tr("Si en una columna no cabe todo en tu pantalla, se reparte en dos.", "If one column does not fit your screen, it is split in two.") } else { last }, SIDE + 24.0, H - 34.0, 0.0, 11.5, 400, self.dim());
     }
 
     fn behavior(&mut self) {

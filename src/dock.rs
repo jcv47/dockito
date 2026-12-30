@@ -880,6 +880,7 @@ impl App {
             Ev::Tick => {
                 self.check_hover();
                 self.tray_tick();
+                self.toast_tick();
                 self.settings.iter_mut().filter(|s| s.watching()).for_each(|s| s.dirty = true);
                 self.panel.iter_mut().for_each(|p| p.pane.dirty = true);
                 if self.cfg.update && Instant::now() >= self.next_check {
