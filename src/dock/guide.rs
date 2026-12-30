@@ -174,6 +174,9 @@ const TOPICS: [Topic; 11] = [
 ];
 
 /// "The dock" y "Click an app": `the-dock-click-an-app`. Así se llama su video, sin importar el orden.
+/// Las que no se pueden filmar: un juego, algo que se quita solo, y desinstalar.
+const UNSEEN: [&str; 3] = ["In games and full screen", "The top bar disappeared", "Uninstall"];
+
 fn slug(t: &Topic, row: &Row) -> String {
     let words = format!("{} {}", t.name[1], row.0[1]).to_lowercase();
     words.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join("-")
@@ -258,7 +261,7 @@ impl Ui<'_> {
         }
         for (i, row) in t.rows.iter().enumerate() {
             let cy = self.y + tall / 2.0;
-            self.tip(row, if n == 0 { 36.0 } else { 0.0 }, tall, Some(slug(t, row)));
+            self.tip(row, if n == 0 { 36.0 } else { 0.0 }, tall, Some(slug(t, row)).filter(|_| !UNSEEN.contains(&row.0[1])));
             if n == 0 {
                 self.badge(i, SIDE + 52.0, cy);
             }
@@ -358,6 +361,7 @@ mod tests {
         assert_eq!(all[4].0, "the-dock-click-an-app");
         let names: std::collections::HashSet<_> = all.iter().map(|a| &a.0).collect();
         assert_eq!(names.len(), all.len());
+        assert!(UNSEEN.iter().all(|u| all.iter().any(|a| a.1[1] == *u)));
         // El título es también el nombre del archivo.
         assert!(all.iter().flat_map(|a| a.1).all(|t| !t.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|'])));
     }

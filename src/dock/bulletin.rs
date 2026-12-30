@@ -16,7 +16,11 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 12] = [
+const NEWS: [(&str, &[Item]); 13] = [
+    ("0.28.0", &[
+        ("\u{e768}", 0xff375f, ["El manual, en video", "The guide, on video"], ["Toca ▶ en cualquier función y mira cómo se usa.", "Press ▶ on any feature to see how it works."], GUIDE),
+        ("\u{e7b8}", 0xffd60a, ["Bandeja con iconos", "Icons on the shelf"], ["Lo que sueltas en el notch ya se ve con su imagen.", "What you drop on the notch now shows its picture."], ITEMS),
+    ]),
     ("0.27.0", &[
         ("\u{eda2}", 0xff9f0a, ["Libera espacio", "Free up space"], ["Duplicados, lo más pesado y tus apps, en un solo lugar.", "Duplicates, the largest files and your apps, in one place."], SPACE),
         ("\u{e713}", 0x8e8e93, ["Ajustes a un clic", "Settings one click away"], ["Con el engranaje de la barra de arriba.", "With the gear in the top bar."], ITEMS),
