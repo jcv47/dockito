@@ -341,10 +341,10 @@ impl App {
         self.top.as_ref().map(|t| &t.media)
     }
 
-    /// Dónde cae el icono de sonido, en píxeles desde la izquierda.
-    pub fn sound_icon(&self) -> Option<f32> {
+    /// Dónde cae el icono que abre esa tarjeta, en píxeles desde la izquierda.
+    pub fn top_icon(&self, part: Part) -> Option<f32> {
         let zones = self.top.as_ref()?.bar.as_ref()?.zones();
-        zones.iter().find(|z| matches!(z.1, Do::Sound)).map(|(r, _)| r.x + r.w / 2.0)
+        zones.iter().find(|z| matches!((&z.1, part), (Do::Sound, Part::Sound) | (Do::Network, Part::Wifi))).map(|(r, _)| r.x + r.w / 2.0)
     }
 
     pub fn top_windows(&self) -> impl Iterator<Item = HWND> {
@@ -482,9 +482,9 @@ impl App {
                 Some((_, Do::Tab(tab))) => {
                     self.open_settings(Some(tab));
                 }
-                Some((_, Do::Sound)) => self.open_panel(true),
+                Some((_, Do::Sound)) => self.open_panel(Some(Part::Sound)),
                 Some((_, Do::Search)) => self.toggle_search(),
-                Some((_, Do::Network)) => shell::open("ms-availablenetworks:", ""),
+                Some((_, Do::Network)) => self.open_panel(Some(Part::Wifi)),
                 _ => {}
             },
             WM_MEDIA => self.panel.iter_mut().for_each(|p| p.pane.dirty = true),

@@ -1,5 +1,6 @@
 //! El dock: estado, entrada, animación y menús.
 
+use panel::Part;
 use crate::{config::{Config, Edge, Pin}, desk, draw::*, glass::Glass, install, lang::{self, tr}, shell::{self, wide}, update};
 mod control;
 pub mod finder;
@@ -872,8 +873,10 @@ impl App {
     /// Las teclas de la búsqueda pasan por aquí: unas mueven la selección y el
     /// resto llega al campo de texto, que luego se vuelve a dibujar.
     fn dispatch(&self, msg: &MSG) {
-        if msg.message == WM_KEYDOWN && self.spot.as_ref().is_some_and(|s| s.edit == msg.hwnd) {
-            QUEUE.with_borrow_mut(|q| q.push(Ev::Spot(msg.message, msg.wParam, msg.lParam)));
+        let spot = self.spot.as_ref().is_some_and(|s| s.edit == msg.hwnd);
+        if msg.message == WM_KEYDOWN && (spot || self.panel.as_ref().is_some_and(|p| p.typing(msg.hwnd))) {
+            let ev = if spot { Ev::Spot } else { Ev::Panel };
+            QUEUE.with_borrow_mut(|q| q.push(ev(msg.message, msg.wParam, msg.lParam)));
             // El campo no trae Ctrl+A.
             if VIRTUAL_KEY(msg.wParam.0 as u16) == VK_A && unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0 {
                 unsafe { SendMessageW(msg.hwnd, windows::Win32::UI::Controls::EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1))) };
@@ -1214,7 +1217,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
         if class[..n] == *w!("DockitoPanel").as_wide() {
             match msg {
                 WM_MOUSEMOVE => track_leave(h),
-                WM_MOUSELEAVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_MOUSEWHEEL | WM_KEYDOWN | WM_ACTIVATE | WM_QUICK | WM_MEDIA => {}
+                WM_MOUSELEAVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_MOUSEWHEEL | WM_KEYDOWN | WM_ACTIVATE | WM_QUICK | WM_MEDIA | WM_TIMER | WM_COMMAND => {}
                 _ => return DefWindowProcW(h, msg, wp, lp),
             }
             push(Ev::Panel(msg, wp, lp));

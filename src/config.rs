@@ -16,6 +16,35 @@ pub struct Pin {
 /// Accesos rápidos que puede llevar el panel.
 pub const TILES: [&str; 13] = ["wifi", "bluetooth", "oscuro", "nocturna", "avion", "proyectar", "captura", "energia", "zona", "transmitir", "subtitulos", "accesibilidad", "compartir"];
 
+/// Widgets que puede llevar el dock.
+pub const WIDGETS: [&str; 6] = ["calendario", "clima", "sistema", "tiempo", "musica", "bateria"];
+
+/// Fondos de pantalla que se dibujan solos, por sus colores.
+pub const MESHES: [&str; 15] = [
+    "#1b2a6b-#ff7a59-#6a3de8-#12a6c9-#f03e8a", "#0b1026-#3b1d6e-#0f4c81-#e0457b", "#ff9a5a-#7b2ff7-#ff4d8d-#ffd36e-#ff6f61", "#0f2027-#2c7744-#1a5f7a-#a8e063",
+    "#0a84ff-#64d2ff-#5e5ce6-#30d5c8", "#f6d5c3-#c9d6ff-#ffc3d8-#fff1d6-#e2c8f5", "#134e5e-#f2a65a-#71b280-#0b3b4a", "#3a0ca3-#f72585-#4361ee-#4cc9f0-#7209b7",
+    "#141e30-#35577d-#1f3a5f-#0b132b", "#2b0a3d-#ff5f6d-#5b1a5e-#ffc371", "#dfe9f3-#b8c6db-#ffffff-#c9d6e8", "#1c1c1e-#3a3a3f-#26262b-#101012",
+    "#1e1e2e", "#0b2545", "#8e9aaf",
+];
+
+/// `#rrggbb`.
+pub fn color(v: &str) -> Option<u32> {
+    v.strip_prefix('#').filter(|h| h.len() == 6).and_then(|h| u32::from_str_radix(h, 16).ok())
+}
+
+/// `#rrggbb-#rrggbb` -> colores. Hasta seis.
+pub fn mesh(v: &str) -> Option<Vec<u32>> {
+    v.split('-').take(6).map(color).collect()
+}
+
+/// Un calendario de internet: color, nombre y enlace iCal.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Feed {
+    pub rgb: u32,
+    pub name: String,
+    pub url: String,
+}
+
 /// Estilos de cristal: desenfoque, color, refracción y brillo.
 const STYLES: [(&str, [f32; 4]); 3] = [("liquido", [10.0, 0.2, 36.0, 0.8]), ("esmerilado", [40.0, 0.5, 14.0, 0.5]), ("solido", [0.0, 1.0, 0.0, 0.3])];
 
@@ -49,6 +78,31 @@ pub struct Config {
     /// Configuración propia, o la de Windows.
     pub control: bool,
     pub accent: u32,
+    /// Cómo se ven los iconos: normal, oscuro, transparente o tenido.
+    pub skin: String,
+    /// De qué color se tiñen: acento, fondo o un `#rrggbb`.
+    pub skin_tint: String,
+    pub plate: bool,
+    /// Los elegidos, en orden.
+    pub widgets: Vec<String>,
+    pub widgets_small: bool,
+    /// `latitud,longitud nombre`.
+    pub weather_place: String,
+    pub weather_unit: String,
+    pub feeds: Vec<Feed>,
+    /// Cuántos minutos antes avisa de un evento; 0 = nunca.
+    pub remind: f32,
+    /// Fondo de pantalla: la imagen sin tocar y lo que se le hace.
+    pub wall: String,
+    pub wall_blur: f32,
+    pub wall_light: f32,
+    pub wall_color: f32,
+    pub wall_tint: f32,
+    /// rellenar, ajustar, centrar o mosaico.
+    pub wall_fit: String,
+    /// Carpeta de donde salen, y cada cuántos minutos cambia solo; 0 = nunca.
+    pub wall_dir: String,
+    pub wall_every: f32,
     /// El cristal de los paneles: desenfoque, color, refracción y brillo.
     pub glass: [f32; 4],
     pub glass_radius: f32,
@@ -108,6 +162,23 @@ impl Default for Config {
             finder: true,
             control: true,
             accent: 0x0a84ff,
+            skin: "normal".into(),
+            skin_tint: "acento".into(),
+            plate: false,
+            widgets: ["calendario", "sistema"].iter().map(|t| t.to_string()).collect(),
+            widgets_small: false,
+            weather_place: String::new(),
+            weather_unit: "c".into(),
+            feeds: vec![],
+            remind: 10.0,
+            wall: String::new(),
+            wall_blur: 0.0,
+            wall_light: 1.0,
+            wall_color: 1.0,
+            wall_tint: 0.0,
+            wall_fit: "rellenar".into(),
+            wall_dir: String::new(),
+            wall_every: 0.0,
             glass: STYLES[0].1,
             glass_radius: 26.0,
             glass_settings: true,
@@ -166,7 +237,6 @@ impl Config {
                 _ => {}
             }
         }
-        let color = |v: &str| v.strip_prefix('#').filter(|h| h.len() == 6).and_then(|h| u32::from_str_radix(h, 16).ok());
         match key {
             "tamano" => num(&mut self.size, v, 24.0, 96.0),
             "zoom" => num(&mut self.zoom, v, 1.0, 2.0),
@@ -199,6 +269,36 @@ impl Config {
             "finder" => flag(&mut self.finder, v),
             "configuracion" => flag(&mut self.control, v),
             "acento" => self.accent = color(v).unwrap_or(self.accent),
+            "iconos" if ["normal", "oscuro", "transparente", "tenido"].contains(&v) => self.skin = v.into(),
+            "iconos_tinte" if ["acento", "fondo"].contains(&v) || color(v).is_some() => self.skin_tint = v.into(),
+            "iconos_placa" => flag(&mut self.plate, v),
+            "widgets" => {
+                self.widgets.clear();
+                for w in v.split(',').map(str::trim).filter(|w| WIDGETS.contains(w)) {
+                    if !self.widgets.iter().any(|o| o == w) {
+                        self.widgets.push(w.into());
+                    }
+                }
+            }
+            "widgets_compactos" => flag(&mut self.widgets_small, v),
+            "clima_lugar" if v.is_empty() || crate::widget::spot(v).is_some() => self.weather_place = v.into(),
+            "clima_unidad" if ["c", "f"].contains(&v) => self.weather_unit = v.into(),
+            "aviso_eventos" => num(&mut self.remind, v, 0.0, 60.0),
+            "calendario" => {
+                // El enlace va al final: puede llevar cualquier cosa.
+                let mut p = v.splitn(3, '|').map(str::trim);
+                if let (Some(rgb), Some(name), Some(url)) = (p.next().and_then(color), p.next(), p.next().filter(|u| u.starts_with("https://"))) {
+                    self.feeds.push(Feed { rgb, name: name.into(), url: url.into() });
+                }
+            }
+            "fondo" => self.wall = v.into(),
+            "fondo_desenfoque" => num(&mut self.wall_blur, v, 0.0, 60.0),
+            "fondo_luz" => num(&mut self.wall_light, v, 0.2, 1.4),
+            "fondo_color" => num(&mut self.wall_color, v, 0.0, 2.0),
+            "fondo_tinte" => num(&mut self.wall_tint, v, 0.0, 1.0),
+            "fondo_ajuste" if ["rellenar", "ajustar", "centrar", "mosaico"].contains(&v) => self.wall_fit = v.into(),
+            "fondo_carpeta" => self.wall_dir = v.into(),
+            "fondo_cada" => num(&mut self.wall_every, v, 0.0, 1440.0),
             "cristal" => self.glass = STYLES.iter().find(|s| s.0 == v).map_or(self.glass, |s| s.1),
             "cristal_desenfoque" => num(&mut self.glass[0], v, 0.0, 60.0),
             "cristal_color" => num(&mut self.glass[1], v, 0.0, 1.0),
@@ -280,6 +380,15 @@ impl Config {
              # Las carpetas se abren en una ventana estilo Finder\nfinder = {}\n\
              # La Configuración de Windows, en la ventana de ajustes\nconfiguracion = {}\n\
              # Color de lo que está elegido o encendido\nacento = #{:06x}\n\n\
+             # Iconos: normal | oscuro | transparente | tenido. iconos_tinte: acento | fondo | #rrggbb\n\
+             iconos = {}\niconos_tinte = {}\niconos_placa = {}\n\n\
+             # Widgets del dock, en orden: calendario, clima, sistema, tiempo, musica, bateria\n\
+             widgets = {}\nwidgets_compactos = {}\nclima_lugar = {}\nclima_unidad = {}\n\
+             # Minutos antes de cada evento; 0 = sin aviso\naviso_eventos = {}\n\n\
+             # Fondo de pantalla: la imagen original y sus efectos\n\
+             fondo = {}\nfondo_desenfoque = {}\nfondo_luz = {}\nfondo_color = {}\nfondo_tinte = {}\n\
+             # rellenar | ajustar | centrar | mosaico. fondo_cada: minutos para cambiarlo solo; 0 = nunca\n\
+             fondo_ajuste = {}\nfondo_carpeta = {}\nfondo_cada = {}\n\n\
              # Cristal de los paneles: desenfoque (0-60), color (0-1), refracción del borde (0-60),\n\
              # brillo (0-1) y esquinas (0-40)\n\
              cristal_desenfoque = {}\ncristal_color = {}\ncristal_refraccion = {}\ncristal_brillo = {}\n\
@@ -296,11 +405,17 @@ impl Config {
             b(self.blur), b(self.auto_hide), b(self.reserve), b(self.hide_taskbar),
             b(self.labels), b(self.start), b(self.trash), b(self.clock), b(self.desktop),
             self.effect, self.top, b(self.search_key), b(self.look), b(self.switch), b(self.finder), b(self.control),
-            self.accent, self.glass[0], self.glass[1], self.glass[2], self.glass[3], self.glass_radius, b(self.glass_settings),
+            self.accent, self.skin, self.skin_tint, b(self.plate),
+            self.widgets.join(","), b(self.widgets_small), self.weather_place, self.weather_unit, self.remind,
+            self.wall, self.wall_blur, self.wall_light, self.wall_color, self.wall_tint, self.wall_fit, self.wall_dir, self.wall_every,
+            self.glass[0], self.glass[1], self.glass[2], self.glass[3], self.glass_radius, b(self.glass_settings),
             b(self.menu), b(self.menu_key), self.menu_design, self.menu_place, self.menu_cols, self.menu_rows, self.menu_icon, b(self.menu_plates), b(self.menu_recent),
             b(self.panel), self.panel_cols, b(self.panel_music), b(self.panel_quick), b(self.panel_notes), b(self.panel_calendar), self.tiles.join(","),
             self.lang, b(self.update),
         );
+        for f in &self.feeds {
+            s += &format!("calendario = #{:06x} | {} | {}\n", f.rgb, f.name, f.url);
+        }
         for p in &self.menu_apps {
             s += &format!("menu_app = {p}\n");
         }
@@ -337,11 +452,13 @@ mod tests {
         for (k, v) in [("posicion", "izquierda"), ("color", "#00ff10"), ("desenfoque", "si"), ("tamano", "48"), ("nada", "")] {
             assert_eq!(c.get(k), v);
         }
-        for (k, v) in [("cristal", "esmerilado"), ("panel_botones", "zona,wifi,nada"), ("menu_app", r"C:\x.lnk"), ("acento", "#ff0000"), ("acento", "rojo")] {
+        for (k, v) in [("cristal", "esmerilado"), ("panel_botones", "zona,wifi,nada"), ("menu_app", r"C:\x.lnk"), ("acento", "#ff0000"), ("acento", "rojo"), ("iconos", "tenido"), ("iconos_tinte", "#00ff00"), ("iconos_tinte", "azul"), ("widgets", "clima, nada,calendario,clima"), ("clima_lugar", "4.61,-74.08 Bogotá D.C."), ("clima_lugar", "x"), ("calendario", "#ff0000 | Trabajo | https://x.com/a|b.ics"), ("calendario", "#ff0000 | Malo | file:///c:/x")] {
             c.set(k, v);
         }
         assert_eq!((c.get("cristal").as_str(), c.get("cristal_desenfoque").as_str(), c.get("panel_botones").as_str(), c.accent), ("esmerilado", "40", "wifi,zona", 0xff0000));
         assert_eq!(Config::parse(&c.dump()), c);
+        assert_eq!((c.skin.as_str(), c.skin_tint.as_str(), c.widgets.join(","), c.weather_place.as_str()), ("tenido", "#00ff00", "clima,calendario".into(), "4.61,-74.08 Bogotá D.C."));
+        assert_eq!(c.feeds, [Feed { rgb: 0xff0000, name: "Trabajo".into(), url: "https://x.com/a|b.ics".into() }]);
         c.set("cristal_color", "0.3");
         assert_eq!(c.get("cristal"), "");
         assert_eq!(c.pins[0].icon.as_deref(), Some(r"C:\i.png"));

@@ -40,9 +40,7 @@ pub struct Spot {
 
 impl Spot {
     pub fn text(&self) -> String {
-        let mut buf = [0u16; 256];
-        let n = unsafe { GetWindowTextW(self.edit, &mut buf) };
-        String::from_utf16_lossy(&buf[..n as usize])
+        read(self.edit)
     }
 
     /// Corre la lista lo justo para que se vea lo elegido.
@@ -75,6 +73,34 @@ impl Spot {
     }
 }
 
+/// El campo de Windows donde cae lo que se escribe en esa ventana.
+pub fn field(owner: HWND, limit: usize) -> Option<HWND> {
+    unsafe {
+        // Fuera de la vista pero "visible": una ventana oculta no recibe el teclado.
+        let style = WS_CHILD | WS_VISIBLE | WINDOW_STYLE(ES_AUTOHSCROLL as u32);
+        let edit = CreateWindowExW(WINDOW_EX_STYLE(0), w!("EDIT"), None, style, -20, -20, 10, 10, Some(owner), None, None, None).ok()?;
+        SendMessageW(edit, EM_LIMITTEXT, Some(WPARAM(limit)), None);
+        // De paso activa Ctrl+Retroceso.
+        let _ = SHAutoComplete(edit, SHACF_AUTOAPPEND_FORCE_OFF | SHACF_AUTOSUGGEST_FORCE_OFF);
+        Some(edit)
+    }
+}
+
+pub fn read(edit: HWND) -> String {
+    let mut buf = [0u16; 256];
+    let n = unsafe { GetWindowTextW(edit, &mut buf) };
+    String::from_utf16_lossy(&buf[..n as usize])
+}
+
+/// Lo que queda antes de cada extremo de lo seleccionado en el campo.
+pub fn ends(edit: HWND, text: &str) -> (String, String) {
+    let (mut from, mut to) = (0u32, 0u32);
+    unsafe { SendMessageW(edit, EM_GETSEL, Some(WPARAM(&raw mut from as usize)), Some(LPARAM(&raw mut to as isize))) };
+    // Windows cuenta en UTF-16.
+    let upto = |n: u32| String::from_utf16_lossy(&text.encode_utf16().take(n as usize).collect::<Vec<_>>());
+    (upto(from), upto(to))
+}
+
 impl App {
     /// Abre la búsqueda, o la cierra si ya estaba.
     pub fn toggle_search(&mut self) {
@@ -94,20 +120,12 @@ impl App {
         self.close_panels();
         let liquid = self.behind(at, size);
         let Some(pane) = Pane::new(w!("DockitoBuscar"), size.cx as f32, size.cy as f32) else { return };
-        let edit = unsafe {
-            // Fuera de la vista pero "visible": una ventana oculta no recibe el teclado.
-            let style = WS_CHILD | WS_VISIBLE | WINDOW_STYLE(ES_AUTOHSCROLL as u32);
-            CreateWindowExW(WINDOW_EX_STYLE(0), w!("EDIT"), None, style, -20, -20, 10, 10, Some(pane.hwnd), None, None, None)
-        };
-        let Ok(edit) = edit else { return };
+        let Some(edit) = field(pane.hwnd, 200) else { return };
         let mut cursor = POINT::default();
         unsafe {
             // Al revés que el dock, esta ventana sí necesita el teclado.
             let style = GetWindowLongPtrW(pane.hwnd, GWL_EXSTYLE) & !(WS_EX_NOACTIVATE.0 as isize);
             SetWindowLongPtrW(pane.hwnd, GWL_EXSTYLE, style);
-            SendMessageW(edit, EM_LIMITTEXT, Some(WPARAM(200)), None);
-            // De paso activa Ctrl+Retroceso.
-            let _ = SHAutoComplete(edit, SHACF_AUTOAPPEND_FORCE_OFF | SHACF_AUTOSUGGEST_FORCE_OFF);
             let _ = GetCursorPos(&mut cursor);
             SetTimer(Some(pane.hwnd), 1, 530, None);
         }
@@ -164,11 +182,8 @@ impl App {
         }
         let dpi = self.dpi;
         let text = s.text();
-        let (mut from, mut to) = (0u32, 0u32);
-        unsafe { SendMessageW(s.edit, EM_GETSEL, Some(WPARAM(&raw mut from as usize)), Some(LPARAM(&raw mut to as isize))) };
-        // Windows cuenta en UTF-16.
-        let upto = |n: u32| String::from_utf16_lossy(&text.encode_utf16().take(n as usize).collect::<Vec<_>>());
-        let typed = Typed { text: &text, from: &upto(from), to: &upto(to), caret: s.caret, note: &s.found.note };
+        let (from, to) = ends(s.edit, &text);
+        let typed = Typed { text: &text, from: &from, to: &to, caret: s.caret, note: &s.found.note };
         let list = List { hits: &s.found.hits, sel: s.sel, first: s.first, max: s.max, done: s.found.done };
         let cards = match &s.home {
             Some(h) => h.plan.cards.clone(),
@@ -365,12 +380,17 @@ pub struct List<'a> {
 impl Ui<'_> {
     /// Campo de búsqueda con letra de tamaño `size`.
     pub fn field(&mut self, r: Rect, size: f32, t: &Typed) {
-        let (cy, k) = (r.y + r.h / 2.0, size / 21.0);
+        let cy = r.y + r.h / 2.0;
         self.text("\u{e721}", r.x + r.h * 0.54, cy, 0.5, size * 0.9, 400, self.dim());
         let left = r.x + r.h;
         let note = if t.note.is_empty() || t.text.is_empty() { 0.0 } else { self.mask(t.note, 13.0, 400).w as f32 / self.s + 16.0 };
         self.text(t.note, r.x + r.w - 24.0, cy, 1.0, 13.0, 400, self.dim());
-        let max = r.w - r.h - 24.0 - note;
+        self.typed(left, cy, r.w - r.h - 24.0 - note, size, t, tr("Buscar apps, archivos o “pdf de ayer”", "Search apps, files or “yesterday's pdfs”"));
+    }
+
+    /// Lo escrito en un campo, con lo seleccionado y el cursor. Vacío, muestra `hint`.
+    pub fn typed(&mut self, left: f32, cy: f32, max: f32, size: f32, t: &Typed, hint: &str) {
+        let k = size / 21.0;
         let width = |ui: &mut Self, t: &str| if t.is_empty() { 0.0 } else { ui.mask(t, size, 400).w as f32 / ui.s };
         let (a, b) = (width(self, t.from), width(self, t.to));
         // Si no cabe, se ve el final, que es donde se escribe.
@@ -379,7 +399,7 @@ impl Ui<'_> {
             self.fill(left + (a - skip).max(0.0), cy - 14.0 * k, b - skip - (a - skip).max(0.0), 28.0 * k, 3.0, accent(), 0.45);
         }
         if t.text.is_empty() {
-            self.fit(tr("Buscar apps, archivos o “pdf de ayer”", "Search apps, files or “yesterday's pdfs”"), left + 2.0, cy, 0.0, size, 400, self.dim(), max);
+            self.fit(hint, left + 2.0, cy, 0.0, size, 400, self.dim(), max);
         } else if skip == 0.0 {
             self.fit(t.text, left, cy, 0.0, size, 400, self.fg, max);
         } else {
