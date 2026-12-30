@@ -21,6 +21,8 @@ const NEWS: [(&str, &[Item]); 12] = [
         ("\u{eda2}", 0xff9f0a, ["Libera espacio", "Free up space"], ["Duplicados, lo más pesado y tus apps, en un solo lugar.", "Duplicates, the largest files and your apps, in one place."], SPACE),
         ("\u{e713}", 0x8e8e93, ["Ajustes a un clic", "Settings one click away"], ["Con el engranaje de la barra de arriba.", "With the gear in the top bar."], ITEMS),
         ("\u{e77f}", 0xffd60a, ["Portapapeles con Windows + V", "Clipboard with Windows + V"], ["El notch y Windows muestran el mismo historial.", "The notch and Windows show the same history."], ITEMS),
+        ("\u{e712}", 0xbf5af2, ["Edita tus videos", "Edit your videos"], ["En los tres puntos del reproductor: recorta, gira, quita el sonido.", "In the player's three dots: trim, rotate, remove the sound."], PROGRAMS),
+        ("\u{e768}", 0x5e5ce6, ["Fondos sin cargador", "Live wallpapers on battery"], ["Ya se ven aunque el portátil esté desconectado.", "They now show up even when unplugged."], WALL),
     ]),
     ("0.26.0", &[
         ("\u{e714}", 0xbf5af2, ["Reproductor de video", "Video player"], ["Con controles de cristal. Clic derecho en un video, Abrir con, Dockito.", "With glass controls. Right-click a video, Open with, Dockito."], PROGRAMS),

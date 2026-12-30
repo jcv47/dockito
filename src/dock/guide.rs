@@ -86,6 +86,7 @@ const TOPICS: [Topic; 11] = [
         rows: &[
             (["Vista previa", "Preview"], ["Elige un archivo y pulsa Espacio. También sirve en el escritorio.", "Select a file and press Space. It works on the desktop too."], Do::Nothing),
             (["Videos", "Videos"], ["Clic derecho, Abrir con, Dockito. Espacio pausa, F llena la pantalla.", "Right-click, Open with, Dockito. Space pauses, F fills the screen."], Do::Open("ms-settings:defaultapps?registeredAppUser=Dockito")),
+            (["Editar un video", "Edit a video"], ["Tres puntos del reproductor. Guarda una copia; el original no cambia.", "Three dots in the player. It saves a copy; the original stays as is."], Do::Nothing),
             (["Botones de colores", "Colored buttons"], ["Rojo cierra, amarillo minimiza y verde agranda.", "Red closes, yellow minimizes and green enlarges."], Do::Nothing),
             (["Cambiar la vista", "Change the view"], ["Ctrl + 1 iconos, Ctrl + 2 lista, Ctrl + 3 galería.", "Ctrl + 1 icons, Ctrl + 2 list, Ctrl + 3 gallery."], Do::Nothing),
             (["Moverse", "Move around"], ["Alt + ← vuelve, Alt + → avanza y Alt + ↑ sube una carpeta.", "Alt + ← goes back, Alt + → forward and Alt + ↑ up one folder."], Do::Nothing),

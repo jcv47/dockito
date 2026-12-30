@@ -66,6 +66,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   las apps. Solo mira tus carpetas personales, y lo que borras va a la Papelera.
 - **Reproductor de video** con controles de cristal que se esconden solos: velocidad, siempre
   visible y pantalla completa. Se elige con clic derecho > Abrir con > Dockito.
+  En sus tres puntos se edita: recortar, girar, quitar el sonido (siempre en una copia) o guardar un
+  cuadro como foto.
 - **Lupa** de la barra superior o **Alt + Espacio**: busca apps y archivos, hace cuentas
   y, si no hay nada, busca en la web. Flechas y Enter para abrir, Esc para cerrar.
 - **Archivos**: en la misma búsqueda, `pdf de ayer`, `videos más grandes en descargas`,
