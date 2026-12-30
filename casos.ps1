@@ -262,10 +262,11 @@ Start-Process powershell '-NoProfile -Command "(New-Object -ComObject Shell.Appl
 }
 if ([int]$env:PARTE -eq 2) {
 curl.exe -sSL -o "$env:TEMP\g.msi" "https://github.com/jgm/pandoc/releases/download/3.5/pandoc-3.5-windows-x86_64.msi"; & $log "msi $((Get-Item $env:TEMP\g.msi).Length)"
+$pan = { ('HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall','HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' | % { $r = $_; Get-ChildItem $r -ea 0 | % { $v = Get-ItemProperty $_.PSPath; if ($v.DisplayName -match 'pandoc') { "$($r.Substring(0,18)) [$($v.DisplayName)] $($v.UninstallString) sys=$($v.SystemComponent)" } } }) -join ' ; ' }; & $log "antes: $(& $pan)"
 & $log "mutex antes $([X.Q]::M())"
 $i = Start-Process msiexec "/i $env:TEMP\g.msi /qn ALLUSERS=1" -PassThru
 $v = $false; 1..40 | % { W8 500; if ([X.Q]::M() -and -not $v) { $v = $true; & $log "mutex a los $($_ * 500) ms"; W8 1700; & $shot 'a-instala' } ; if ($i.HasExited) { return } }
-$i.WaitForExit(); & $log "salio $($i.ExitCode)"; W8 3500; & $shot 'a-instalo'; [T]::Move(960, 10); W8 1600; [T]::Save('a-instalo-abierto'); [T]::Move(5,500)
+$i.WaitForExit(); & $log "salio $($i.ExitCode) $(& $pan)"; W8 500; & $shot 'a-i0'; W8 3500; & $shot 'a-instalo'; [T]::Move(960, 10); W8 1600; [T]::Save('a-instalo-abierto'); [T]::Move(5,500)
 W8 12000; & $log "mutex despues $([X.Q]::M())"; & $shot 'a-despues'
 & $conf 'actividades = no'; W8 2500; $p.Refresh(); $c = $p.TotalProcessorTime; W8 10000; $p.Refresh(); & $log "cpu sin, en 10 s: $([int]($p.TotalProcessorTime - $c).TotalMilliseconds) ms"; & $mem 'apagado'
 & $conf 'actividades = si'; W8 2500; $p.Refresh(); $c = $p.TotalProcessorTime; W8 10000; $p.Refresh(); & $log "cpu en 10 s: $([int]($p.TotalProcessorTime - $c).TotalMilliseconds) ms"; & $mem 'encendido'
@@ -279,8 +280,10 @@ Set-Content $env:TEMP\qr.py "import cv2,sys`nprint(cv2.QRCodeDetector().detectAn
 $orig = "$docs\$(L 'Portada' 'Cover').jpg"; $isla = [X.Sh]::Isla()
 [X.Sh]::Suelta($isla, @($orig)); W8 900; [T]::Move(960, 12); W8 1200; [T]::Move(960, 100); W8 700; [T]::Move(1045, 31); W8 300; [T]::Click(); W8 1200; [T]::Move(900, 700); W8 1500; [T]::Save('q-1')
 $u = python $env:TEMP\qr.py (Get-ChildItem -Recurse -Filter '*q-1*.png' | select -First 1).FullName; & $log "qr: $([bool]($u -match '^http://[\d.]+:\d+/[\w-]{10}/#[\w-]{43}$'))"
-$dom = & "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" --headless=new --disable-gpu --user-data-dir="$env:TEMP\ch" --virtual-time-budget=4000 --dump-dom $u 2>$null | Out-String
+$cl = $u; $dom = & "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" --headless=new --disable-gpu --user-data-dir="$env:TEMP\ch" --virtual-time-budget=4000 --dump-dom $u 2>$null | Out-String
 & $log "pagina descifra el nombre: $($dom.Contains((Split-Path $orig -Leaf))) ; en claro: $((curl.exe -s ($u -replace '#.*') | Out-String).Contains((Split-Path $orig -Leaf)))"
+if (-not $dom.Contains((Split-Path $orig -Leaf))) { & $log "dom: $(($dom -replace '(?s)<script.*?</script>|<style.*?</style>').Length) $(($dom -replace '(?s)<script.*?</script>|<style.*?</style>'))" }
+Start-Process "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" "--user-data-dir=$env:TEMP\ch2 --no-first-run --no-default-browser-check --window-position=100,420 --window-size=560,560 $u"; W8 7000; [T]::Save('q-web'); [T]::Move(300, 640); W8 300; [T]::Click(); W8 4000; [T]::Save('q-web2'); $bj = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path; & $log "bajado: $((Get-ChildItem $bj | % { "$($_.Name) $((Get-FileHash $_.FullName).Hash -eq (Get-FileHash $orig).Hash)" }) -join ' | ')"; Get-Process chrome -ea 0 | Stop-Process -Force
 W8 1000; [T]::Save('q-2'); [T]::Move(960, 100); W8 600; [T]::Move(1060, 188); W8 300; [T]::Click(); W8 800; [T]::Move(5, 500); W8 800
 $bajas = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path; $n = L 'Vacaciones' 'Holidays'
 $f = [IO.File]::Create('C:\grande.bin'); $f.SetLength(12GB); $f.Close(); New-Item D:\destino -ItemType Directory -Force | Out-Null
