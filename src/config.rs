@@ -152,6 +152,11 @@ pub struct Config {
     pub volume: bool,
     /// Guardar lo copiado en el notch.
     pub clips: bool,
+    /// Potenciador de sonido, y cuánto sube el volumen, los graves y la claridad (dB).
+    pub boost: bool,
+    pub boost_gain: f32,
+    pub boost_bass: f32,
+    pub boost_clear: f32,
     /// Dónde salen los avisos de cristal: arriba o abajo; o `windows`, los suyos.
     pub toasts: String,
     /// Los toques que corrigen el recorte de la foto, y de qué foto son.
@@ -269,6 +274,10 @@ impl Default for Config {
             night: false,
             volume: true,
             clips: true,
+            boost: false,
+            boost_gain: 4.0,
+            boost_bass: 5.0,
+            boost_clear: 3.0,
             toasts: "arriba".into(),
             cut: Default::default(),
             pet_size: 2.0,
@@ -435,6 +444,15 @@ impl Config {
             "avisos" if ["windows", "arriba", "abajo"].contains(&v) => self.toasts = v.into(),
             "volumen" => flag(&mut self.volume, v),
             "portapapeles" => flag(&mut self.clips, v),
+            "potenciador" => flag(&mut self.boost, v),
+            "potenciador_volumen" => num(&mut self.boost_gain, v, 0.0, 12.0),
+            "potenciador_graves" => num(&mut self.boost_bass, v, 0.0, 12.0),
+            "potenciador_claridad" => num(&mut self.boost_clear, v, 0.0, 12.0),
+            "potenciador_gusto" => {
+                if let [a, b, c] = v.split(' ').collect::<Vec<_>>()[..] {
+                    [("volumen", a), ("graves", b), ("claridad", c)].iter().for_each(|(k, v)| self.set(&format!("potenciador_{k}"), v));
+                }
+            }
             "mascotas_tamano" => num(&mut self.pet_size, v, 1.5, 3.0),
             "widgets_compactos" => flag(&mut self.widgets_small, v),
             "clima_lugar" if v.is_empty() || crate::widget::spot(v).is_some() => self.weather_place = v.into(),
@@ -514,6 +532,9 @@ impl Config {
             // No se guarda: es cualquiera de los estilos, mientras no se retoque.
             return STYLES.iter().find(|s| s.1 == self.glass).map_or("", |s| s.0).into();
         }
+        if key == "potenciador_gusto" {
+            return format!("{} {} {}", self.boost_gain, self.boost_bass, self.boost_clear);
+        }
         let dump = self.dump();
         dump.lines().find_map(|l| l.strip_prefix(key)?.strip_prefix(" = ")).unwrap_or_default().into()
     }
@@ -557,7 +578,7 @@ impl Config {
              # gato, perro, conejo, pato, dino, fantasma\nmascotas = {}\nmascotas_tamano = {}\n\
              # Sueltos en el escritorio, con su lugar: reloj 40 60, musica 40 190. Color: cristal | fondo | caratula\n\
              escritorio_widgets = {}\nescritorio_color = {}\nreloj_estilo = {}\nescritorio_tamano = {}\n\
-             punteros = {}\npunteros_tamano = {}\nacento_windows = {}\nbordes_windows = {}\niconos_windows = {}\nsonidos = {}\nbloqueo = {}\nnoche = {}\nvolumen = {}\nportapapeles = {}\navisos = {}\nrecorte = {} | {}\n\
+             punteros = {}\npunteros_tamano = {}\nacento_windows = {}\nbordes_windows = {}\niconos_windows = {}\nsonidos = {}\nbloqueo = {}\nnoche = {}\nvolumen = {}\nportapapeles = {}\npotenciador = {}\npotenciador_volumen = {}\npotenciador_graves = {}\npotenciador_claridad = {}\navisos = {}\nrecorte = {} | {}\n\
              # Minutos antes de cada evento; 0 = sin aviso\naviso_eventos = {}\n\n\
              # Fondo de pantalla: la imagen original y sus efectos\n\
              fondo = {}\nfondo_desenfoque = {}\nfondo_luz = {}\nfondo_color = {}\nfondo_tinte = {}\n\
@@ -587,7 +608,7 @@ impl Config {
             self.accent, self.skin, self.skin_tint, b(self.plate),
             self.widgets.join(","), b(self.widgets_small), self.weather_place, self.weather_unit, self.pets.join(","), self.pet_size,
             self.boards.iter().map(|b| format!("{} {} {}", b.0, b.1, b.2)).collect::<Vec<_>>().join(", "), self.board_tint, self.clock_style, self.board_size,
-            self.cursors, self.cursor_size, b(self.win_accent), b(self.win_borders), self.win_icons, self.sounds, b(self.lock_wall), b(self.night), b(self.volume), b(self.clips), self.toasts,
+            self.cursors, self.cursor_size, b(self.win_accent), b(self.win_borders), self.win_icons, self.sounds, b(self.lock_wall), b(self.night), b(self.volume), b(self.clips), b(self.boost), self.boost_gain, self.boost_bass, self.boost_clear, self.toasts,
             self.cut.0.iter().map(|t| format!("{:.3} {:.3} {}", t.0, t.1, t.2 as u8)).collect::<Vec<_>>().join(", "), self.cut.1, self.remind,
             self.wall, self.wall_blur, self.wall_light, self.wall_color, self.wall_tint, self.wall_fit, self.wall_dir, self.wall_every,
             self.live, self.live_speed, self.live_force, self.live_fps, b(self.live_battery),
