@@ -147,6 +147,7 @@ pub enum Do {
     Boot(usize),
     /// Vuelve a mostrar las novedades.
     Bulletin,
+    Undress,
     /// Quita los retoques.
     WallPlain,
     /// Botones de la ventana de archivos.
@@ -777,6 +778,7 @@ impl Ui<'_> {
         self.card(3);
         let cy = self.y + ROW / 2.0;
         let state = match update::state() {
+            _ if install::packaged() => tr("La Microsoft Store la actualiza sola.", "The Microsoft Store updates it automatically.").into(),
             _ if update::REPO.is_none() => tr("Esta copia no está conectada a las actualizaciones.", "This copy is not connected to updates.").into(),
             _ if !install::is_installed() => tr("Instala Dockito para recibir actualizaciones.", "Install Dockito to get updates.").into(),
             Idle => tr("Se buscan solas cada 6 horas.", "Checked automatically every 6 hours.").into(),
@@ -791,7 +793,13 @@ impl Ui<'_> {
             self.button(tr("Buscar ahora", "Check Now"), W - 40.0 - 110.0, cy, 110.0, self.fg, Do::Update);
         }
         self.y += ROW;
-        self.flag(tr("Actualizar automáticamente", "Update automatically"), tr("Descarga e instala las versiones nuevas sin preguntar.", "Downloads and installs new versions without asking."), "actualizar");
+        if install::packaged() {
+            // La Store la quita sin avisarle: esto deja Windows limpio antes.
+            let cy = self.row(tr("Antes de desinstalar: deja Windows como estaba y cierra", "Before uninstalling: puts Windows back as it was and closes"));
+            self.button(tr("Restaurar", "Restore"), W - 40.0 - 110.0, cy, 110.0, self.fg, Do::Undress);
+        } else {
+            self.flag(tr("Actualizar automáticamente", "Update automatically"), tr("Descarga e instala las versiones nuevas sin preguntar.", "Downloads and installs new versions without asking."), "actualizar");
+        }
         let cy = self.row(tr("Novedades de esta versión", "What's new in this version"));
         self.button(tr("Ver", "Show"), W - 40.0 - 110.0, cy, 110.0, self.fg, Do::Bulletin);
     }
@@ -1211,8 +1219,12 @@ impl App {
             Do::Start => self.toggle_start(false),
             Do::Sweep(_) | Do::Bin | Do::Boot(_) => self.run_tune(act),
             Do::Space(act) => self.run_space(act, owner),
-            Do::Mode(_) | Do::Calm | Do::Shut(_) => self.run_modes(act, owner),
+            Do::Mode(_) | Do::Calm | Do::Shut(_) => self.run_modes(act),
             Do::Bulletin => self.open_bulletin(),
+            Do::Undress => {
+                crate::theme::undress(&shell::dir());
+                self.act(Act::Quit);
+            }
             Do::Notices => self.act(Act::Notices),
             Do::Close => self.settings_event(WM_CLOSE, WPARAM(0), LPARAM(0)),
             Do::Minimize => _ = owner.map(|h| unsafe { ShowWindow(h, SW_MINIMIZE) }),

@@ -914,12 +914,26 @@ pub fn light_theme() -> bool {
 
 const RUN: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 
+/// La de la Store no puede usar la lista de arranque de siempre: lleva su propia tarea.
+fn startup() -> Option<windows::ApplicationModel::StartupTask> {
+    crate::install::packaged().then(|| windows::ApplicationModel::StartupTask::GetAsync(windows::core::h!("Dockito")).and_then(|t| t.join()).ok())?
+}
+
 pub fn autostart() -> bool {
+    use windows::ApplicationModel::StartupTaskState as On;
+    if crate::install::packaged() {
+        return startup().and_then(|t| t.State().ok()).is_some_and(|s| s == On::Enabled || s == On::EnabledByPolicy);
+    }
     unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN, w!("Dockito"), RRF_RT_REG_SZ, None, None, None) == ERROR_SUCCESS }
 }
 
 /// `--inicio` evita que una copia sin instalar pregunte en cada arranque.
 pub fn set_autostart(exe: Option<&Path>) {
+    if let Some(t) = startup() {
+        // Si se apagó desde el Administrador de tareas, solo se enciende allá.
+        let _ = if exe.is_some() { t.RequestEnableAsync().and_then(|s| s.join()).map(|_| ()) } else { t.Disable() };
+        return;
+    }
     unsafe {
         if let Some(exe) = exe {
             let v = wide(&format!("\"{}\" --inicio", exe.display()));

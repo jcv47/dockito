@@ -1,3 +1,5 @@
 target/
 /dockito.exe
 /dockito.zip
+/store/out
+/store/*.msix
