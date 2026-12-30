@@ -22,6 +22,7 @@ const NEWS: [(&str, &[Item]); 15] = [
         ("\u{e756}", 0x5e5ce6, ["Consolas de cristal", "Glass consoles"], ["PowerShell y cmd translúcidos y con tu color.", "See-through PowerShell and cmd, in your color."], STYLE),
         ("\u{e7f4}", 0x30d158, ["Salvapantallas", "Screen saver"], ["Tu fondo con el reloj de cristal.", "Your wallpaper with the glass clock."], STYLE),
         ("\u{e8b7}", 0xff9f0a, ["El Explorador, a tu gusto", "File Explorer, your way"], ["Nombres completos, más compacto y accesos directos sin flecha.", "Full names, more compact and shortcuts without the arrow."], STYLE),
+        ("\u{e767}", 0xffd60a, ["El potenciador, corregido", "Sound booster, fixed"], ["En algunos PC sonaba un instante y luego no hacía nada.", "On some PCs it worked for an instant and then did nothing."], SOUND),
         ("\u{e7c4}", 0xff375f, ["Alt + Tab más firme", "Steadier Alt + Tab"], ["Responde antes, para que no se cuele el de Windows.", "It answers sooner, so the Windows one does not slip in."], BEHAVIOR),
     ]),
     ("0.29.0", &[

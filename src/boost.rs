@@ -114,8 +114,9 @@ impl Chain {
 
 // ---------- el motor ----------
 //
-// Sin controlador: a cada app que suena se le toma su sonido (Windows lo entrega antes
-// de aplicarle su volumen), se le baja el volumen a cero y se toca la versión mejorada.
+// Sin controlador: a cada app que suena se le toma su sonido, se le baja el volumen a casi
+// nada y se toca la versión mejorada. En unos PC Windows lo entrega antes de aplicarle ese
+// volumen y en otros después: a cero llegaría silencio, así que se deja un 1 % y se compensa.
 // Lo que valía cada volumen queda anotado en disco antes de tocarlo: si esto se cierra
 // a la fuerza, `mend` lo devuelve.
 
@@ -126,6 +127,40 @@ const FIRST: u32 = 20348;
 /// 20 ms.
 const CHUNK: usize = 960;
 const SILENT: f32 = 0.0005;
+/// Lo que se le deja a una app mientras se toca la suya: 40 dB menos, no se oye.
+const QUIET: f32 = 0.01;
+
+/// Si ese volumen es el que se le dejó, o menos.
+fn low(now: f32, was: f32) -> bool {
+    now <= was * QUIET * 1.2
+}
+
+/// Para saber si a lo que llega ya le aplicaron el volumen de la app.
+#[derive(Default)]
+struct Scale {
+    /// `Some(true)`: llega ya bajado y hay que subirlo.
+    after: Option<bool>,
+    seen: u32,
+    hot: u32,
+}
+
+impl Scale {
+    /// Por cuánto multiplicar un paquete con ese pico, si la app está en `now` y su volumen de
+    /// verdad es `was`. `None` mientras no se sabe: se calla un instante antes que dar un golpe.
+    fn factor(&mut self, peak: f32, now: f32, was: f32) -> Option<f32> {
+        // Con el volumen aplicado no puede llegar algo mucho más fuerte que ese volumen.
+        let raw = peak > now * 4.0;
+        self.hot = if raw { self.hot + 1 } else { 0 };
+        self.seen += (peak > 0.0) as u32;
+        if self.after.is_none() && self.seen >= 8 {
+            self.after = Some(true);
+        }
+        if self.hot >= 3 {
+            self.after = Some(false);
+        }
+        self.after.map(|after| if after && !raw { (was / now.max(was * QUIET)).max(1.0) } else { was })
+    }
+}
 
 pub fn taste(c: &Config) -> Taste {
     Taste { gain: c.boost_gain as f32, bass: c.boost_bass as f32, clear: c.boost_clear as f32 }
@@ -238,7 +273,7 @@ fn sessions(m: &IAudioSessionManager2) -> Result<Vec<Session>> {
 fn mend(all: &[Session], book: &mut Book) -> bool {
     let before = book.0.len();
     for s in all {
-        if let Some(&was) = book.0.get(&s.id) && (s.level() > SILENT || s.set(was)) {
+        if let Some(&was) = book.0.get(&s.id) && (!low(s.level(), was) || s.set(was)) {
             book.0.remove(&s.id);
         }
     }
@@ -412,14 +447,18 @@ struct Tap {
     primed: bool,
     heard: Option<Instant>,
     hushed: Option<Instant>,
-    /// Volumen que la persona le tiene puesto.
-    level: f32,
+    /// La persona la silenció en el mezclador.
+    mute: bool,
+    scale: Scale,
+    /// Lo más fuerte que sonó hace poco, antes de bajarla.
+    loud: f32,
+    fails: u32,
     /// Las sesiones que se callaron. Se guardan para poder devolverles el volumen aunque
     /// la app se cierre: si no, Windows recordaría el cero para la próxima vez.
-    kept: HashMap<String, ISimpleAudioVolume>,
+    kept: HashMap<String, (ISimpleAudioVolume, f32)>,
     /// Al callarla dejó de llegar sonido: se le devolvió para ver si era por eso.
     trial: Option<Instant>,
-    /// Este Windows entrega el sonido después del volumen: no se puede.
+    /// No hubo forma con esta app: suena como siempre.
     no: bool,
     idle: Option<Instant>,
 }
@@ -427,22 +466,37 @@ struct Tap {
 impl Tap {
     fn new(pid: u32) -> Result<Self> {
         let (client, take) = listen(pid)?;
-        Ok(Self { client, take, queue: VecDeque::new(), primed: false, heard: None, hushed: None, level: 1.0, kept: HashMap::new(), trial: None, no: false, idle: None })
+        Ok(Self { client, take, queue: VecDeque::new(), primed: false, heard: None, hushed: None, mute: false, scale: Scale::default(), loud: 0.0, fails: 0, kept: HashMap::new(), trial: None, no: false, idle: None })
     }
 
     fn pull(&mut self) -> Result<()> {
+        // El volumen que tiene ahora la que más suena, y el suyo de verdad.
+        let level = |k: &(ISimpleAudioVolume, f32)| (unsafe { k.0.GetMasterVolume() }.unwrap_or(k.1), k.1);
+        let (now, was) = self.kept.values().map(level).max_by(|a, b| (a.0 * b.1).total_cmp(&(b.0 * a.1))).unwrap_or((1.0, 1.0));
+        // El cambio de volumen tarda en notarse en lo que llega.
+        let settled = self.hushed.is_none_or(|h| h.elapsed() > Duration::from_millis(60));
         unsafe {
             while self.take.GetNextPacketSize()? > 0 {
                 let (mut data, mut n, mut flags) = (std::ptr::null_mut(), 0, 0);
                 self.take.GetBuffer(&mut data, &mut n, &mut flags, None, None)?;
-                if flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0 || data.is_null() {
-                    self.queue.extend(std::iter::repeat_n([0.0; 2], n as usize));
+                let empty = flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0 || data.is_null();
+                let s = if empty { &[] } else { std::slice::from_raw_parts(data as *const [f32; 2], n as usize) };
+                let peak = s.iter().fold(0f32, |m, v| m.max(v[0].abs()).max(v[1].abs()));
+                let k = if self.hushed.is_none() {
+                    self.loud = peak.max(self.loud * 0.98);
+                    Some(1.0)
+                } else if settled {
+                    self.scale.factor(peak, now, was)
                 } else {
-                    let s = std::slice::from_raw_parts(data as *const [f32; 2], n as usize);
-                    if s.iter().any(|v| v[0].abs().max(v[1].abs()) > SILENT) {
-                        self.heard = Some(Instant::now());
-                    }
-                    self.queue.extend(s);
+                    None
+                };
+                if peak * k.unwrap_or(1.0 / QUIET) > SILENT {
+                    self.heard = Some(Instant::now());
+                }
+                match k {
+                    Some(_) if empty => self.queue.extend(std::iter::repeat_n([0.0; 2], n as usize)),
+                    Some(k) => self.queue.extend(s.iter().map(|v| v.map(|v| v * k))),
+                    None => {}
                 }
                 self.take.ReleaseBuffer(n)?;
             }
@@ -472,7 +526,9 @@ impl Tap {
                 self.primed = false;
                 return;
             };
-            (o[0], o[1]) = (o[0] + s[0] * self.level, o[1] + s[1] * self.level);
+            if !self.mute {
+                (o[0], o[1]) = (o[0] + s[0], o[1] + s[1]);
+            }
         }
     }
 }
@@ -481,7 +537,7 @@ impl Tap {
     /// Le devuelve su volumen. `open`: si la app sigue abierta; si no, queda anotado
     /// hasta comprobar, la próxima vez que abra, que Windows sí lo recordó.
     fn give(&mut self, book: &mut Book, open: bool) {
-        for (id, volume) in self.kept.drain() {
+        for (id, (volume, _)) in self.kept.drain() {
             let Some(&was) = book.0.get(&id) else { continue };
             if unsafe { volume.SetMasterVolume(was, std::ptr::null()) }.is_ok() && open {
                 book.0.remove(&id);
@@ -531,6 +587,12 @@ impl Drop for Speaker {
     }
 }
 
+/// Lo último que pasó, para entender un PC donde no suene bien.
+fn note(t: &str) {
+    use std::io::Write;
+    let _ = fs::OpenOptions::new().append(true).open(shell::dir().join("sonido.txt")).and_then(|mut f| writeln!(f, "{t}"));
+}
+
 /// `--sonido`: hasta que se cierre la entrada (el dock la cierra al apagarlo o al irse).
 pub fn run() -> i32 {
     let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
@@ -542,6 +604,7 @@ pub fn run() -> i32 {
     });
     // El anterior puede estar terminando de devolver los volúmenes.
     let Some(_turn) = Turn::take(8000) else { return 0 };
+    let _ = fs::write(shell::dir().join("sonido.txt"), "");
     let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL) };
     let mut unable = false;
     while !stop.load(Relaxed) && !unable {
@@ -635,9 +698,11 @@ fn work(stop: &AtomicBool, out: &mut Speaker, book: &mut Book, taps: &mut HashMa
                 }
                 let sounding = t.heard.is_some_and(|h| h.elapsed() < Duration::from_millis(400));
                 if let Some(at) = t.trial {
-                    // Volvió el sonido justo al devolverle el volumen: aquí no se puede.
+                    // Volvió el sonido justo al devolverle el volumen. Pudo ser casualidad: hasta tres veces.
                     if t.heard.is_some_and(|h| h > at) && at.elapsed() < Duration::from_millis(700) {
-                        t.no = true;
+                        (t.fails, t.trial) = (t.fails + 1, None);
+                        t.no = t.fails >= 3;
+                        note(&format!("{pid} sin sonido al bajarla, {} de 3", t.fails));
                     } else if at.elapsed() >= Duration::from_millis(700) {
                         t.trial = None;
                     }
@@ -648,31 +713,49 @@ fn work(stop: &AtomicBool, out: &mut Speaker, book: &mut Book, taps: &mut HashMa
                     t.trial = Some(Instant::now());
                     return true;
                 }
-                if t.hushed.is_none() && !(sounding && t.queue.len() >= CHUNK) {
-                    return true;
-                }
                 for s in mine {
                     let v = s.level();
-                    if v > SILENT {
-                        // Es la primera vez, o la persona movió su volumen.
-                        book.0.insert(s.id.clone(), v);
-                        // Sin poder anotarlo, no se toca.
-                        if !book.save() || !s.set(0.0) {
-                            book.0.remove(&s.id);
-                            continue;
+                    match book.0.get(&s.id).copied().filter(|was| low(v, *was)) {
+                        Some(was) => {
+                            // La dejó callada uno que se cerró a la fuerza.
+                            if !t.kept.contains_key(&s.id) && s.set(was * QUIET) {
+                                t.kept.insert(s.id.clone(), (s.volume.clone(), was));
+                            }
                         }
-                        t.kept.insert(s.id.clone(), s.volume.clone());
+                        // La persona la tiene en cero.
+                        None if v < SILENT => continue,
+                        None => {
+                            // Es la primera vez, o la persona movió su volumen. Para empezar tiene que
+                            // sonar algo: con un susurro no se sabría cómo llega.
+                            if t.hushed.is_none() && !(sounding && t.queue.len() >= CHUNK && t.loud > 0.06 * v) {
+                                continue;
+                            }
+                            book.0.insert(s.id.clone(), v);
+                            // Sin poder anotarlo, no se toca.
+                            if !book.save() || !s.set(v * QUIET) {
+                                book.0.remove(&s.id);
+                                continue;
+                            }
+                            t.kept.insert(s.id.clone(), (s.volume.clone(), v));
+                        }
                     }
                     if s.active {
-                        t.level = if unsafe { s.volume.GetMute() }.is_ok_and(|m| m.as_bool()) { 0.0 } else { book.0.get(&s.id).copied().unwrap_or(0.0) };
+                        t.mute = unsafe { s.volume.GetMute() }.is_ok_and(|m| m.as_bool());
                     }
-                    t.hushed.get_or_insert_with(Instant::now);
+                    if t.hushed.is_none() {
+                        (t.hushed, t.primed) = (Some(Instant::now()), false);
+                        t.queue.clear();
+                    }
                 }
                 true
             });
         }
-        for t in taps.values_mut() {
+        for (pid, t) in taps.iter_mut() {
+            let before = t.scale.after;
             t.pull()?;
+            if t.scale.after != before {
+                note(&format!("{pid} llega {} de su volumen, sonaba a {:.2}", if t.scale.after == Some(true) { "después" } else { "antes" }, t.loud));
+            }
         }
         if taps.values().all(|t| t.hushed.is_none()) {
             // Sin nada que tocar, casi no gasta.
@@ -751,6 +834,30 @@ mod tests {
         let mut ok = vec![[0.1; 2]; 48000];
         c.run(&mut ok);
         assert!(ok.iter().all(|v| v[0].is_finite()) && ok[47999][0] > 0.01);
+    }
+
+    #[test]
+    fn both_kinds_of_windows() {
+        // Una canción que sube y baja, a 60 % de volumen, en un PC que lo aplica antes y en otro después.
+        let song = |i: u32| 0.05 + 0.4 * (i as f32 * 0.7).sin().abs();
+        for after in [true, false] {
+            let mut s = Scale::default();
+            let mut out = vec![];
+            for i in 0..300 {
+                // A mitad de camino la persona lo pone en 30 %, y un momento después se vuelve a bajar.
+                let (now, was) = match i { 0..150 => (0.006, 0.6), 150..165 => (0.3, 0.6), _ => (0.003, 0.3) };
+                let peak = song(i) * if after { now } else { 1.0 };
+                // Un paquete de esos llega con el volumen todavía sin leer.
+                let read = if i == 150 { 0.006 } else { now };
+                if let Some(k) = s.factor(peak, read, was) {
+                    out.push((i, peak * k / song(i)));
+                }
+            }
+            assert_eq!(s.after, Some(after));
+            assert!(out.len() > 280 && out.iter().all(|(_, v)| *v <= 0.61), "nunca más fuerte de lo que estaba");
+            assert!(out.iter().filter(|o| o.0 < 150).all(|(_, v)| (v - 0.6).abs() < 0.01) && out.iter().filter(|o| o.0 > 165).all(|(_, v)| (v - 0.3).abs() < 0.01));
+        }
+        assert!(low(0.0, 0.8) && low(0.008, 0.8) && !low(0.02, 0.8));
     }
 
     #[test]
