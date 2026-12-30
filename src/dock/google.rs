@@ -3,7 +3,7 @@
 //! Windows. Lo leído se guarda como iCal, y desde ahí es un calendario de internet más.
 
 use super::{*, gadget::encode};
-use crate::{agenda, config::{Feed, color}, query::date};
+use crate::{agenda, beam::base64, config::{Feed, color}, query::date};
 use std::{result::Result, io::{Read, Write}, net::{TcpListener, TcpStream}, os::windows::process::CommandExt, process::{Command, Stdio}, sync::{Mutex, atomic::{AtomicU32, Ordering::Relaxed}}};
 use windows::{Data::Json::{JsonArray, JsonObject}, Win32::{Security::Cryptography::*, System::Threading::CREATE_NO_WINDOW}, core::HSTRING};
 
@@ -291,18 +291,13 @@ fn unseal(account: &str) -> Option<String> {
 }
 
 pub fn random() -> Result<String, String> {
-    let mut b = [0u8; 32];
-    unsafe { BCryptGenRandom(None, &mut b, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }.ok().map_err(|e| e.message())?;
-    Ok(base64(&b))
+    Ok(base64(&chance()?))
 }
 
-/// El de las direcciones: sin `+`, `/` ni relleno.
-fn base64(b: &[u8]) -> String {
-    let set = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    b.chunks(3).flat_map(|c| {
-        let n = c.iter().fold(0u32, |n, b| n << 8 | *b as u32) << (8 * (3 - c.len()));
-        (0..=c.len()).map(move |i| set[(n >> (18 - 6 * i) & 63) as usize] as char)
-    }).collect()
+pub fn chance() -> Result<[u8; 32], String> {
+    let mut b = [0u8; 32];
+    unsafe { BCryptGenRandom(None, &mut b, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }.ok().map_err(|e| e.message())?;
+    Ok(b)
 }
 
 #[cfg(test)]

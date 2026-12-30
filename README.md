@@ -18,6 +18,9 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Sonido**: el altavoz de la barra superior trae el volumen y las salidas de audio, para pasar
   de los altavoces a los audífonos con un clic. En Ajustes > Mi PC > Sonido, más graves y volumen
   parejo con las mejoras del propio Windows, si el controlador de la salida las usa.
+- **Actividades en vivo**: mientras se copia, se descarga o se instala algo, el notch lo muestra. Las
+  copias llevan su porcentaje; de una descarga se ve cuánto lleva y la velocidad, porque los
+  navegadores no comparten el total. Mira la carpeta Descargas. Se apaga en Ajustes > Elementos.
 - **Potenciador de sonido** (experimental, apagado de fábrica): más volumen, graves y claridad en
   todas las apps, con un limitador para que no distorsione y sin instalar controladores. En Ajustes >
   Mi PC > Sonido > Potenciador. Necesita Windows 11 y añade unas centésimas de segundo de retraso.
@@ -61,7 +64,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   salvapantallas con tu fondo y el reloj de cristal, nombres con su terminación, Explorador compacto y accesos directos sin flecha.
 - **Dockito Drop**: en la bandeja del notch, **Al celular** muestra un código QR. Se escanea con la cámara y los archivos pasan
   en los dos sentidos desde el navegador del celular, sin instalar nada ni salir de la red de la casa. El PC solo escucha mientras se
-  ve el código, que es distinto cada vez y se queda con el primer celular que lo abre. Va sin cifrar: úsalo en una red de confianza.
+  ve el código, que es distinto cada vez y se queda con el primer celular que lo abre. Todo va cifrado (XChaCha20-Poly1305) con una
+  clave nueva cada vez que solo está en el código QR y nunca viaja por la red.
 - **Orden del escritorio**: cada icono vuelve a su lugar después de un juego, un cambio de
   resolución o una actualización. También se puede guardar y restaurar a mano.
 - **Wi-Fi**: las redes, la contraseña y la conexión, en una tarjeta de cristal.
