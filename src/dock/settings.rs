@@ -1,7 +1,7 @@
 //! Ventana de ajustes. Se dibuja entera en cada cambio: al dibujar un control
 //! se anota su zona, y el mouse y el teclado actúan sobre esas zonas.
 
-use super::{control::{self, PC, Pc, SECTIONS}, liquid::Liquid, *};
+use super::{wall::{self, Wall}, control::{self, PC, Pc, SECTIONS}, liquid::Liquid, *};
 use crate::config::TILES;
 use windows::Win32::{Graphics::Dwm::DwmExtendFrameIntoClientArea, UI::Controls::MARGINS};
 
@@ -85,6 +85,27 @@ pub enum Do {
     Clear,
     /// Elige una imagen para el fondo de escritorio.
     Wallpaper,
+    /// Del calendario (ver `calendar`): un día, un evento propio y sus botones.
+    Day(i64),
+    Event(usize),
+    Erase(usize),
+    Enter,
+    Sync,
+    /// Una videollamada.
+    Link(String),
+    Feeds,
+    FeedColor(usize),
+    Erased(usize),
+    /// Busca la ciudad escrita, borra el tiempo en pantalla y abre el Administrador de tareas.
+    City,
+    Forget,
+    Tasks,
+    /// Pone este fondo: una imagen o unos colores.
+    Wall(String),
+    WallColor,
+    WallDir,
+    /// Quita los retoques.
+    WallPlain,
     /// Botones de la ventana de archivos.
     Finder(super::finder::Cmd),
     Tab(usize),
@@ -122,7 +143,7 @@ struct Back {
 pub struct Settings {
     pub hwnd: HWND,
     pub dirty: bool,
-    s: f32,
+    pub s: f32,
     dc: HDC,
     bmp: HBITMAP,
     px: *mut u32,
@@ -136,6 +157,7 @@ pub struct Settings {
     back: Vec<Back>,
     /// Iconos sin vestir, para la muestra de estilos.
     samples: Vec<Img>,
+    pub wall: Option<Wall>,
     /// Cuándo se miraron por última vez las apps de fondo.
     looked: Option<Instant>,
     zones: Vec<(Rect, Do)>,
@@ -154,6 +176,11 @@ impl Settings {
     /// Si está a la vista la lista de apps de fondo, que cambia sola.
     pub fn watching(&self) -> bool {
         self.tab == BACK && !unsafe { IsIconic(self.hwnd) }.as_bool()
+    }
+
+    /// Borra lo escrito.
+    pub fn clear(&mut self) {
+        self.text.clear();
     }
 
     fn show(&mut self, tab: usize) {
@@ -281,7 +308,7 @@ impl Ui<'_> {
         self.switch(label, hint, on, Do::Flip(key));
     }
 
-    fn slider(&mut self, label: &str, key: &'static str, range: (f32, f32, f32), show: fn(f32) -> String) {
+    pub fn slider(&mut self, label: &str, key: &'static str, range: (f32, f32, f32), show: fn(f32) -> String) {
         self.track(label, self.cfg.get(key).parse().unwrap_or(range.0), key, range, show);
     }
 
@@ -362,7 +389,7 @@ impl Ui<'_> {
             let n = t.chars().count();
             self.text(&t.chars().skip(n.saturating_sub(20)).collect::<String>(), 40.0, 92.0, 0.0, 12.5, 400, rgb);
         }
-        let (list, first, top, step) = if mine { (&SECTIONS[..], PC, 114.0, 35.5) } else { (&TABS[..], 0, 82.0, 38.0) };
+        let (list, first, top, step) = if mine { (&SECTIONS[..], PC, 114.0, 35.5) } else { (&TABS[..], 0, 82.0, 37.0) };
         let tab = if mine && !text.trim().is_empty() { usize::MAX } else { tab };
         for (i, &(name, glyph, rgb)) in list.iter().enumerate() {
             let (i, y) = (i + first, top + i as f32 * step);
@@ -749,7 +776,7 @@ impl App {
             // Que Windows vuelva a medir el marco, ahora sin título.
             SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)?;
             let mut s = Settings {
-                hwnd, dirty: true, s, dc, bmp, px, size: (w, h), tab, scroll: 0, text: String::new(), pc: None, page: None, back: vec![], samples: vec![], looked: None, zones: vec![], mouse: (-1.0, -1.0),
+                hwnd, dirty: true, s, dc, bmp, px, size: (w, h), tab, scroll: 0, text: String::new(), pc: None, page: None, back: vec![], samples: vec![], wall: None, looked: None, zones: vec![], mouse: (-1.0, -1.0),
                 press: None, focus: None, texts: HashMap::new(), liquid: self.wallpaper(), grab: None,
             };
             // Pintada antes de mostrarse: nunca aparece vacía.
@@ -782,7 +809,13 @@ impl App {
             let n = (44.0 * s.s) as i32;
             s.samples = std::iter::once(launchpad(n)).chain(self.cfg.pins.iter().rev().find_map(|p| shell::icon(&p.path, n, false))).collect();
         }
+        if s.tab == WALL {
+            self.stock_wall(&mut s);
+        } else {
+            s.wall = None;
+        }
         let total = match (&s.pc, s.tab) {
+            (_, WALL) => wall::rows(&s) + 4,
             (Some(p), _) => p.quick.state().outputs.as_ref().map_or(0, Vec::len),
             (_, BACK) => s.back.len(),
             _ => self.cfg.pins.len(),
@@ -844,6 +877,8 @@ impl App {
             PC.. => s.pc.iter().for_each(|p| ui.control(s.tab, s.scroll, p, &s.text, &s.liquid.raw, lens)),
             0 => ui.appearance(),
             ICONS => ui.icons(&s.samples, ["normal", "oscuro", "transparente", "tenido"].map(|k| self.skin_like(k))),
+            WALL => s.wall.iter().for_each(|w| ui.wallpapers(s.page.unwrap_or(0), s.scroll, w, { let r = Self::screen(); (r.right - r.left, r.bottom - r.top) })),
+            GADGETS => ui.gadgets(&s.text, self.gadgets.city),
             GLASS => ui.glass(&s.liquid.raw, lens),
             START => ui.start(),
             PANEL => ui.notices(),
@@ -919,7 +954,7 @@ impl App {
                 self.end_slide();
             }
             WM_MOUSEWHEEL => s.scroll = if (wp.0 >> 16) as i16 > 0 { s.scroll.saturating_sub(1) } else { s.scroll + 1 },
-            WM_CHAR if s.tab >= PC => match char::from_u32(wp.0 as u32) {
+            WM_CHAR if s.tab >= PC || s.tab == GADGETS => match char::from_u32(wp.0 as u32) {
                 Some('\u{8}') => _ = s.text.pop(),
                 Some(c) if !c.is_control() && s.text.len() < 60 && !(c == ' ' && s.text.is_empty()) => {
                     s.text.push(c);
@@ -958,6 +993,9 @@ impl App {
                 }
             }
             VK_SPACE | VK_RETURN => {
+                if key == VK_RETURN && s.tab == GADGETS && !s.text.is_empty() {
+                    return self.run(Do::City);
+                }
                 let first = (key == VK_RETURN && !s.text.is_empty()).then(|| control::results(&s.text).into_iter().next().map(|h| h.4)).flatten();
                 if let Some(act) = current.or(first) {
                     self.run(act);
@@ -986,9 +1024,13 @@ impl App {
     }
 
     fn end_slide(&mut self) {
-        if self.sliding.take().is_some_and(|k| !k.starts_with("pc_")) {
+        let key = self.sliding.take().filter(|k| !k.starts_with("pc_"));
+        if let Some(key) = key {
             self.save_config();
             self.apply();
+            if key.starts_with("fondo") {
+                self.put_wall();
+            }
         }
     }
 
@@ -1010,7 +1052,7 @@ impl App {
             Do::Tab(i) => {
                 self.settings.iter_mut().for_each(|s| s.show(i));
             }
-            Do::Guide(page) => self.settings.iter_mut().for_each(|s| s.page = page),
+            Do::Guide(page) => self.settings.iter_mut().for_each(|s| (s.page, s.scroll) = (page, 0)),
             Do::Quit(path, name) => {
                 let text = say!("¿Cerrar {name}?\n\nDejará de avisarte, sincronizar o sonar hasta que la vuelvas a abrir. Lo que no hayas guardado en ella se pierde.", "Close {name}?\n\nIt will stop notifying you, syncing or playing until you open it again. Anything you have not saved in it is lost.");
                 let ok = unsafe { MessageBoxW(owner, PCWSTR(wide(&text).as_ptr()), w!("Dockito"), MB_OKCANCEL | MB_ICONQUESTION) };
@@ -1035,18 +1077,16 @@ impl App {
                 let quick = self.settings.as_ref().and_then(|s| Some(&s.pc.as_ref()?.quick));
                 quick.iter().for_each(|q| q.pick(i));
             }
-            Do::Wallpaper => {
-                if let Some(f) = shell::pick_file(owner, true) {
-                    crate::pc::set_wallpaper(&f);
-                    self.settings_photo();
-                    self.touch_top();
-                }
-            }
+            Do::Wallpaper | Do::Wall(_) | Do::WallColor | Do::WallDir | Do::WallPlain => self.run_wall(act, owner),
             Do::Flip(key) => {
                 let v = if self.cfg.get(key) == "si" { "no" } else { "si" };
                 self.act(Act::Set(key, v.into()));
             }
             Do::Pick(key, v) => self.act(Act::Set(key, v)),
+            Do::City => {
+                let text = self.settings.as_ref().map(|s| s.text.clone()).unwrap_or_default();
+                self.find_city(&text);
+            }
             Do::MoreColors(key) => {
                 let now = match key {
                     "color" => self.cfg.color.unwrap_or(0x1e1e2e),
@@ -1076,7 +1116,7 @@ impl App {
             }
             Do::Icon(i) => {
                 let pin = &self.cfg.pins[i];
-                let icon = if pin.icon.is_some() { None } else { shell::pick_file(owner, true) };
+                let icon = if pin.icon.is_some() { None } else { shell::pick_file(owner, shell::Pick::Icon) };
                 if icon != pin.icon {
                     self.cfg.pins[i].icon = icon;
                     self.icons.clear();
@@ -1084,7 +1124,7 @@ impl App {
                 }
             }
             Do::Add => {
-                if let Some(f) = shell::pick_file(owner, false) {
+                if let Some(f) = shell::pick_file(owner, shell::Pick::App) {
                     self.act(Act::Pin(shell::resolve(&f)));
                 }
             }
@@ -1093,7 +1133,12 @@ impl App {
                     MessageBoxW(owner, &HSTRING::from(tr("¿Volver a los ajustes originales? Tus apps fijadas se conservan.", "Go back to the original settings? Your pinned apps are kept.")), w!("Dockito"), MB_OKCANCEL | MB_ICONQUESTION)
                 };
                 if ok == IDOK {
-                    self.cfg = Config { pins: std::mem::take(&mut self.cfg.pins), menu_apps: std::mem::take(&mut self.cfg.menu_apps), lang: self.cfg.lang.clone(), feeds: std::mem::take(&mut self.cfg.feeds), weather_place: std::mem::take(&mut self.cfg.weather_place), ..Default::default() };
+                    let old = std::mem::take(&mut self.cfg);
+                    // El fondo, los calendarios y la ciudad son del usuario, no ajustes de aspecto.
+                    self.cfg = Config {
+                        pins: old.pins, menu_apps: old.menu_apps, lang: old.lang, feeds: old.feeds, weather_place: old.weather_place, wall: old.wall, wall_blur: old.wall_blur, wall_light: old.wall_light,
+                        wall_color: old.wall_color, wall_tint: old.wall_tint, wall_fit: old.wall_fit, wall_dir: old.wall_dir, wall_every: old.wall_every, ..Default::default()
+                    };
                     self.save_config();
                     self.apply();
                 }

@@ -392,6 +392,19 @@ pub fn dump_own(list: &[Entry]) -> String {
     }).collect()
 }
 
+/// Lo contrario de `read`, para cambiar un evento ya puesto.
+pub fn write(e: &Entry, en: bool) -> String {
+    let hour = |t: i64| format!("{}:{:02}", t.rem_euclid(DAY) / 60, t % 60);
+    let at = match (e.all, e.len) { (true, _) => String::new(), (_, 60) => format!("{} ", hour(e.start)), _ => format!("{}-{} ", hour(e.start), hour(e.start + e.len)) };
+    let every = e.rule.as_ref().map_or("", |r| match r.every {
+        Every::Day => [" cada día", " every day"],
+        Every::Week => [" cada semana", " every week"],
+        Every::Month => [" cada mes", " every month"],
+        Every::Year => [" cada año", " every year"],
+    }[en as usize]);
+    format!("{at}{}{every}", e.title)
+}
+
 /// Lo que se escribe para añadir un evento: "10:30 Dentista", "Gym a las 7 pm cada semana".
 /// Devuelve la hora, si la hay, cuánto dura, el título y si se repite.
 pub fn read(text: &str) -> Option<(Option<i64>, i64, String, Option<Every>)> {
@@ -551,6 +564,14 @@ BEGIN:VEVENT\nUID:3\nSUMMARY:No va\nSTATUS:CANCELLED\nDTSTART:20261230T100000Z\n
         for t in ["", "BEGIN:VEVENT", "END:VEVENT\nEND:X", "BEGIN:VEVENT\nDTSTART:2026\nEND:VEVENT", "BEGIN:VEVENT\nDTSTART:20261399T999999\nRRULE:FREQ=MONTHLY;INTERVAL=0;BYDAY=ñ,9XX,,MO;BYMONTHDAY=x\nEND:VEVENT", "<html>ñ:ñ;ñ</html>", "BEGIN:VEVENT\nDTSTART:2026ñ230T1\nEND:VEVENT"] {
             let all = parse_ics(t);
             between(all.iter(), days(2026, 1, 1), days(2027, 12, 31), &here);
+        }
+    }
+
+    #[test]
+    fn written_and_read_again() {
+        for (text, en) in [("9:05 Dentista", false), ("22:30-1:00 Película", false), ("Vacaciones cada año", false), ("7:00 Gym every week", true)] {
+            let (min, len, title, every) = read(text).unwrap();
+            assert_eq!(write(&own(20000, min, len, &title, every), en), text);
         }
     }
 }

@@ -214,8 +214,8 @@ impl Level {
         let d = s.dpi;
         let card = Rect { x: (AIR * d).round(), y: (AIR * d).round(), w: (self.w * d).round(), h: (self.h * d).round() };
         let l = crystal(&s.cfg, s.tint, d);
-        // Pequeño: ni tan redondo ni tan doblado como un panel.
-        let lens = Lens { radius: l.radius.min(14.0 * d), bend: l.bend * 0.6, ..l };
+        // Pequeño: ni tan redondo ni tan doblado como un panel, y siempre legible.
+        let lens = Lens { radius: l.radius.min(14.0 * d), bend: l.bend * 0.6, opacity: l.opacity.max(0.55), ..l };
         let (rows, left) = (self.rows(), left(&self.list));
         let (list, hot, w, liquid, at, seen) = (&self.list, self.hot, self.w, &mut self.liquid, self.at, rows.len());
         self.pane.paint(&s.cfg, d, &mut self.texts, ink(s.tint), at, i32::MAX, |ui: &mut Ui| {
