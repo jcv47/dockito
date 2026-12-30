@@ -2,7 +2,7 @@
 //! Sale una vez por versión, no quita el foco y nunca aparece sobre un juego.
 
 use super::{liquid::{AIR, Liquid}, settings::*, top::Pane, *};
-use super::control::{STYLE, TUNE};
+use super::control::{SOUND, STYLE, TUNE};
 use crate::config::newer;
 
 const W: f32 = 384.0;
@@ -16,7 +16,14 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 6] = [
+const NEWS: [(&str, &[Item]); 7] = [
+    ("0.22.0", &[
+        ("\u{ea8f}", 0xff375f, ["Avisos de cristal", "Glass notifications"], ["Los que llegan, con el estilo de Dockito.", "Incoming ones, in the Dockito style."], PANEL),
+        ("\u{e81e}", 0xff9f0a, ["Cuatro relojes de cristal", "Four glass clocks"], ["Relleno, plantilla, rieles y alto.", "Filled, stencil, rails and tall."], GADGETS),
+        ("\u{e71d}", 0x0a84ff, ["Tu botón de Inicio", "Your Start button"], ["Logo, color, efectos y tamaño.", "Logo, color, effects and size."], START),
+        ("\u{e994}", 0x30b158, ["Volumen en el notch", "Volume in the notch"], ["Pasa el mouse por el notch y arrastra la barrita.", "Hover over the notch and drag the bar."], ITEMS),
+        ("\u{e767}", 0x5e5ce6, ["Mejor sonido", "Better sound"], ["Más graves y volumen parejo, si tu PC los trae.", "Bass boost and even volume, if your PC has them."], SOUND),
+    ]),
     ("0.21.0", &[
         ("\u{e8ab}", 0x0a84ff, ["Cambiar de app, deslizando", "Slide between apps"], ["Con Alt + Tab, la pantalla se corre como en el Mac.", "With Alt + Tab, the screen slides like on a Mac."], BEHAVIOR),
         ("\u{e8b7}", 0x32ade6, ["Carpetas e iconos", "Folders and icons"], ["Estilo Mac: azules, oscuros o de tu color.", "Mac style: blue, dark or in your color."], STYLE),

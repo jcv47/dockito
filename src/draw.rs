@@ -203,6 +203,62 @@ pub fn palette(px: &[u32], n: usize) -> (Img, u32) {
 /// Color de acento de toda la app; lo elige el usuario.
 static ACCENT: AtomicU32 = AtomicU32::new(0x0a84ff);
 
+/// Ese color con otro tono (en grados), saturación y brillo; con 1 quedan igual.
+pub fn shifted(rgb: u32, hue: f32, vivid: f32, light: f32) -> u32 {
+    let c = [16, 8, 0].map(|s| (rgb >> s & 255) as f32 / 255.0);
+    let (max, min) = (c[0].max(c[1]).max(c[2]), c[0].min(c[1]).min(c[2]));
+    let d = (max - min).max(1e-6);
+    let h = if max == c[0] { (c[1] - c[2]) / d } else if max == c[1] { (c[2] - c[0]) / d + 2.0 } else { (c[0] - c[1]) / d + 4.0 };
+    let h = (h + hue / 60.0).rem_euclid(6.0);
+    let s = ((max - min) / max.max(1e-6) * vivid).min(1.0);
+    let v = (max * light.min(1.0)).min(1.0);
+    [5.0f32, 3.0, 1.0].iter().fold(0, |out, n| {
+        let k = (n + h).rem_euclid(6.0);
+        let x = v - v * s * k.min(4.0 - k).clamp(0.0, 1.0);
+        // Más brillo que el del propio color solo puede ser más blanco.
+        out << 8 | ((x + (1.0 - x) * (light - 1.0).max(0.0)) * 255.0).round() as u32
+    })
+}
+
+/// Cómo se ve el botón de inicio.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StartLook {
+    /// El logo de Windows en vez de la cuadrícula de colores.
+    pub logo: bool,
+    /// Ninguno: los suyos.
+    pub color: Option<u32>,
+    /// Tono, saturación, brillo, opacidad y tamaño.
+    pub tune: [f32; 5],
+}
+
+impl StartLook {
+    pub fn tinted(&self, rgb: u32) -> u32 {
+        shifted(rgb, self.tune[0], self.tune[1], self.tune[2])
+    }
+
+    pub fn icon(&self, n: i32) -> Img {
+        let mut px = vec![0; (n * n) as usize];
+        let (f, a) = (n as f32, self.tune[3]);
+        let mut c = Canvas { w: n, h: n, px: &mut px };
+        // De la hoja de 1 x 1 al icono, según el tamaño y desde el centro.
+        let at = |x: f32, y: f32, side: f32| Rect { x: f * (0.5 + (x - 0.5) * self.tune[4]), y: f * (0.5 + (y - 0.5) * self.tune[4]), w: f * side * self.tune[4], h: f * side * self.tune[4] };
+        let white = |rgb: u32, k: f32| [16, 8, 0].iter().fold(0, |out, s| { let v = (rgb >> s & 255) as f32; out << 8 | (v + (255.0 - v) * k) as u32 });
+        if self.logo {
+            for (x, y, k) in [(0, 0, 0.3), (1, 0, 0.16), (0, 1, 0.12), (1, 1, 0.0)] {
+                c.rrect(at(0.12 + 0.39 * x as f32, 0.12 + 0.39 * y as f32, 0.37), f * 0.03, white(self.tinted(self.color.unwrap_or(0x0a84ff)), k), a, 0.0);
+            }
+            return Img { n, px };
+        }
+        c.rrect(at(0.06, 0.06, 0.88), f * 0.2 * self.tune[4], 0xe8e8ee, a, 0.0);
+        let own = [0xff5f57, 0xfebc2e, 0x28c840, 0x0a84ff, 0xbf5af2, 0xff9f0a, 0x30d5c8, 0xff375f, 0x5e5ce6];
+        for (i, rgb) in own.into_iter().enumerate() {
+            let rgb = self.color.map_or(rgb, |c| white(c, [0.45, 0.3, 0.15, 0.3, 0.15, 0.08, 0.15, 0.08, 0.0][i]));
+            c.rrect(at(0.2 + 0.225 * (i % 3) as f32, 0.2 + 0.225 * (i / 3) as f32, 0.15), f * 0.04, self.tinted(rgb), a, 0.0);
+        }
+        Img { n, px }
+    }
+}
+
 pub fn accent() -> u32 {
     ACCENT.load(Relaxed)
 }
@@ -432,6 +488,20 @@ fn rows(px: &mut [u32], w: usize, f: impl Fn(usize, &mut [u32]) + Sync) {
     });
 }
 
+impl Mask {
+    /// La misma, con ese ancho.
+    pub fn narrowed(&self, w: i32) -> Mask {
+        let w = w.clamp(1, self.w.max(1));
+        let k = self.w as f32 / w as f32;
+        let a = (0..w * self.h).map(|i| {
+            let (from, to, row) = ((i % w) as f32 * k, ((i % w) + 1) as f32 * k, i / w * self.w);
+            let sum: f32 = (from as i32..(to.ceil() as i32).min(self.w)).map(|x| self.a[(row + x) as usize] as f32 * (to.min(x as f32 + 1.0) - from.max(x as f32))).sum();
+            (sum / k).round() as u8
+        }).collect();
+        Mask { w, h: self.h, a }
+    }
+}
+
 /// Distancia de cada punto al borde de las letras, negativa por dentro, con `edge` puntos más por lado.
 fn distance(m: &Mask, edge: i32, grow: f32) -> Vec<f32> {
     let (w, h) = ((m.w + 2 * edge) as usize, (m.h + 2 * edge) as usize);
@@ -558,11 +628,57 @@ impl Canvas<'_> {
         });
     }
 
+    /// La hora en números de cristal: `lleno`, `plantilla` (cortados), `rieles` (solo el contorno) o
+    /// `alto`. `mid` y `top`: su centro y desde dónde hay sitio, con la fecha arriba.
+    #[allow(clippy::too_many_arguments)]
+    pub fn clock(&mut self, time: &str, style: &str, s: f32, mid: i32, top: f32, photo: &Photo, tint: u32, mask: impl Fn(&str, f32, i32) -> Mask) {
+        let (size, weight, grow, bevel, opacity) = match style {
+            "plantilla" => (150.0, 600, 6.5, 14.0, 0.34),
+            "rieles" => (150.0, 600, 4.0, 3.0, 0.62),
+            "alto" => (290.0, 300, 7.0, 11.0, 0.40),
+            _ => (150.0, 600, 6.5, 16.0, 0.32),
+        };
+        let gap = (grow * if style == "alto" { 1.9 } else { 1.1 } * s) as i32;
+        let parts: Vec<Mask> = time.chars().map(|c| {
+            let tall = style == "alto" && c.is_ascii_digit();
+            let m = mask(c.encode_utf8(&mut [0; 4]), if tall { size } else { 150.0 } * s, weight);
+            // Más angosto en vez de otra letra: así vale en cualquier Windows.
+            if tall { m.narrowed(m.w * 38 / 100) } else { m }
+        }).collect();
+        // Cada número aparte: engordados, se tocarían.
+        let mut all = Mask { w: parts.iter().map(|m| m.w + gap).sum(), h: parts.iter().map(|m| m.h).max().unwrap_or(0), a: vec![] };
+        all.a = vec![0; (all.w * all.h) as usize];
+        let (mut x, mut slits) = (0, vec![]);
+        for (m, c) in parts.iter().zip(time.chars()) {
+            for (i, a) in m.a.iter().enumerate() {
+                all.a[((i as i32 / m.w + (all.h - m.h) / 2) * all.w + x + i as i32 % m.w) as usize] = *a;
+            }
+            // El 1 y el 7 son casi un solo palo: cortados no se leen.
+            if matches!(style, "plantilla" | "rieles") && c.is_ascii_digit() && !"17".contains(c) {
+                slits.push(x as f32 + m.w as f32 / 2.0);
+            }
+            x += m.w + gap;
+        }
+        let at = (mid - (all.w - gap) / 2, (top + if style == "alto" { 160.0 } else { 118.0 } * s) as i32 - all.h / 2);
+        let lens = Lens { tint, opacity, bend: 20.0 * s, shine: 1.2, radius: 0.0, air: 14.0 * s };
+        self.letters(&all, at, grow * s, bevel * s, if style == "rieles" { 2.7 * s } else { 0.0 }, (&slits, 2.6 * s), photo, (0.0, 0.0), &lens);
+    }
+
     /// Unas letras de cristal, engordadas `grow` píxeles: así quedan llenitas y sin esquinas.
-    pub fn letters(&mut self, m: &Mask, (x, y): (i32, i32), grow: f32, bevel: f32, photo: &Photo, origin: (f32, f32), l: &Lens) {
+    /// `rail`: si no es cero, solo su contorno, un tubo de ese radio. `slits`: cortes de arriba
+    /// abajo, por dónde pasan y la mitad de su ancho.
+    #[allow(clippy::too_many_arguments)]
+    fn letters(&mut self, m: &Mask, (x, y): (i32, i32), grow: f32, bevel: f32, rail: f32, (slits, half): (&[f32], f32), photo: &Photo, origin: (f32, f32), l: &Lens) {
         let edge = (grow + l.air).ceil() as i32 + 2;
         let (w, h) = ((m.w + 2 * edge) as usize, (m.h + 2 * edge) as usize);
-        let far = distance(m, edge, grow);
+        let mut far = distance(m, edge, grow);
+        if rail > 0.0 {
+            far.iter_mut().for_each(|d| *d = (*d + rail).abs() - rail);
+        }
+        for (i, d) in far.iter_mut().enumerate() {
+            let x = (i % w) as f32 + 0.5 - edge as f32;
+            slits.iter().for_each(|s| *d = d.max(half - (x - s).abs()));
+        }
         let at = |x: usize, y: usize| far[y.min(h - 1) * w + x.min(w - 1)];
         let (left, top) = (x - edge, y - edge);
         let side = |px: f32, py: f32| {
@@ -1196,5 +1312,15 @@ mod tests {
         }
         eprintln!("{:?}", t.elapsed());
         std::fs::write(format!("{}.sale", v[2]), px.iter().flat_map(|p| p.to_le_bytes()).collect::<Vec<_>>()).unwrap();
+    }
+
+    #[test]
+    fn colors_shift_and_return() {
+        for rgb in [0x0a84ff, 0xff375f, 0x28c840, 0x808080, 0xffffff, 0x000000, 0xfebc2e] {
+            assert_eq!(shifted(rgb, 0.0, 1.0, 1.0), rgb, "{rgb:06x}");
+            assert_eq!(shifted(rgb, 360.0, 1.0, 1.0), rgb, "{rgb:06x}");
+        }
+        assert_eq!((shifted(0xff0000, 120.0, 1.0, 1.0), shifted(0xff0000, -120.0, 1.0, 1.0)), (0x00ff00, 0x0000ff));
+        assert_eq!((shifted(0xff0000, 0.0, 0.0, 1.0), shifted(0xff0000, 0.0, 1.0, 0.0)), (0xffffff, 0x000000));
     }
 }

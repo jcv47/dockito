@@ -17,7 +17,7 @@ pub const NAMES: [([&str; 2], &str, [&str; 2]); BOARDS.len()] = [
 ];
 
 /// Medidas de cada uno, en el orden de `BOARDS`.
-const SIZES: [(f32, f32); BOARDS.len()] = [(230.0, 112.0), (560.0, 200.0), (COL, 152.0), (208.0, 208.0), (COL, 250.0), (COL, 132.0), (COL, 318.0), (232.0, 128.0)];
+const SIZES: [(f32, f32); BOARDS.len()] = [(230.0, 112.0), (560.0, 280.0), (COL, 152.0), (208.0, 208.0), (COL, 250.0), (COL, 132.0), (COL, 318.0), (232.0, 128.0)];
 /// Al soltarlos quedan alineados a esta cuadrícula.
 const GRID: f32 = 8.0;
 const PAST: usize = 60;
@@ -86,6 +86,19 @@ fn host() -> Option<HWND> {
     let mut h = HWND::default();
     let _ = unsafe { EnumWindows(Some(look), LPARAM(&raw mut h as isize)) };
     (!h.is_invalid()).then_some(h)
+}
+
+/// La hora sin "a. m.", como en el iPhone: con él no cabe.
+fn digits(time: &str) -> String {
+    let t: String = time.chars().filter(|c| c.is_ascii_digit() || ":.".contains(*c)).collect();
+    t.trim_matches('.').into()
+}
+
+/// Cómo es, en promedio, la parte de arriba de la foto: ahí va la fecha.
+fn top_shade(p: &Photo) -> u32 {
+    let (px, w, h) = p.grid();
+    let px = &px[..w * (h / 4).max(1).min(h)];
+    [16, 8, 0].iter().fold(0, |out, s| out << 8 | (px.iter().map(|p| (p >> s & 255) as u64).sum::<u64>() / px.len().max(1) as u64) as u32)
 }
 
 /// Lo más cerca posible, pero siempre dentro de la pantalla.
@@ -274,7 +287,7 @@ impl App {
         let today = shell::today();
         for b in &mut self.desktop.list {
             let said = match BOARDS[b.kind] {
-                "reloj" | "profundidad" => format!("{}", shell::minute()),
+                "reloj" | "profundidad" => format!("{}{}", shell::minute(), self.cfg.clock_style),
                 "musica" => song.map_or(String::new(), |s| format!("{}{}{}{}", s.title, s.artist, s.playing, s.position() as i32)),
                 "disco" => song.map_or(String::new(), |s| format!("{}{}", s.title, s.art.is_some())),
                 "clima" => format!("{:?}{}", self.gadgets.weather().map(|w| (w.now, w.code, w.day)), self.cfg.weather_unit),
@@ -310,7 +323,7 @@ impl App {
         for b in desk.list.iter_mut().filter(|b| b.pane.dirty && !b.base.is_empty()) {
             let (base, kind, behind) = (&b.base, b.kind, b.behind.as_ref());
             let deep = BOARDS[kind] == "profundidad";
-            b.pane.paint(&self.cfg, d, &mut desk.texts, if deep { ink(wall) } else { ink(tint) }, b.at, i32::MAX, |ui| {
+            b.pane.paint(&self.cfg, d, &mut desk.texts, if deep { ink(behind.map_or(wall, top_shade)) } else { ink(tint) }, b.at, i32::MAX, |ui| {
                 if deep {
                     ui.board(kind, &show);
                     ui.glass_clock(behind, glass);
@@ -507,26 +520,12 @@ impl Ui<'_> {
         }
     }
 
-    /// La hora en números llenitos de cristal, que doblan la foto de atrás.
+    /// La hora en números de cristal, que doblan la foto de atrás.
     fn glass_clock(&mut self, photo: Option<&Photo>, tint: u32) {
-        let (w, _) = SIZES[1];
-        let time = shell::clock().0;
-        let grow = 6.5 * self.s;
-        let gap = (grow * 1.1) as i32;
-        let parts: Vec<Rc<Mask>> = time.chars().map(|c| self.mask(c.encode_utf8(&mut [0; 4]), 150.0, 600)).collect();
-        // Cada número aparte: engordados, se tocarían.
-        let mut all = Mask { w: parts.iter().map(|m| m.w + gap).sum(), h: parts.iter().map(|m| m.h).max().unwrap_or(0), a: vec![] };
-        all.a = vec![0; (all.w * all.h) as usize];
-        let mut x = 0;
-        for m in &parts {
-            for (i, a) in m.a.iter().enumerate() {
-                all.a[(i as i32 / m.w * all.w + x + i as i32 % m.w) as usize] = *a;
-            }
-            x += m.w + gap;
-        }
-        let at = (((AIR + w / 2.0) * self.s) as i32 - (all.w - gap) / 2, ((AIR + 118.0) * self.s) as i32 - all.h / 2);
+        let mid = ((AIR + SIZES[1].0 / 2.0) * self.s) as i32;
+        let time = digits(&shell::clock().0);
         let plain = Photo::plain(tint);
-        self.c.letters(&all, at, grow, 16.0 * self.s, photo.unwrap_or(&plain), (0.0, 0.0), &Lens { tint, opacity: 0.32, bend: 20.0 * self.s, shine: 1.2, radius: 0.0, air: 14.0 * self.s });
+        self.c.clock(&time, &self.cfg.clock_style, self.s, mid, AIR * self.s, photo.unwrap_or(&plain), tint, |c, size, weight| shell::text(&[(c, size, weight)]));
     }
 
     /// Un vinilo con la carátula en el centro.
@@ -603,7 +602,7 @@ impl Ui<'_> {
 
     /// La página de ajustes.
     pub fn boards(&mut self) {
-        const ROW: f32 = 44.0;
+        const ROW: f32 = 38.0;
         self.title("Widgets");
         self.places(true);
         self.sheet(BOARDS.len() as f32 * ROW);
@@ -623,7 +622,8 @@ impl Ui<'_> {
             self.y += ROW;
         }
         self.y += 14.0;
-        self.card(2);
+        self.card(3);
+        self.segments(tr("Reloj de cristal", "Glass clock"), "reloj_estilo", &[(tr("Relleno", "Filled"), "lleno"), (tr("Plantilla", "Stencil"), "plantilla"), (tr("Rieles", "Rails"), "rieles"), (tr("Alto", "Tall"), "alto")]);
         self.segments(tr("Color", "Color"), "escritorio_color", &[(tr("Cristal", "Glass"), "cristal"), (tr("Del fondo", "Wallpaper"), "fondo"), (tr("Carátula", "Cover"), "caratula")]);
         self.slider(tr("Tamaño", "Size"), "escritorio_tamano", (0.6, 1.4, 0.05), |v| format!("{:.0} %", v * 100.0));
         self.text(tr("Arrástralos a donde quieras. Quedan debajo de tus ventanas y se van en los juegos.", "Drag them anywhere. They stay below your windows and leave during games."), SIDE + 24.0, H - 24.0, 0.0, 11.5, 400, self.dim());
@@ -645,6 +645,8 @@ mod tests {
             assert!(!taken.iter().any(|t: &Rect| x < t.x + t.w && t.x < x + w && y < t.y + t.h && t.y < y + h), "{x} {y}");
             taken.push(r);
         }
+        let hours = ["02:26 a. m.", "7:29 AM", "19:05", "9.45", "오후 2:26", "2:26 p.m."].map(digits);
+        assert_eq!(hours, ["02:26", "7:29", "19:05", "9.45", "2:26", "2:26"]);
         // Una pantalla más pequeña que el widget.
         assert_eq!(fit((50.0, 50.0), (900.0, 700.0), (800.0, 600.0)), (0.0, 0.0));
     }

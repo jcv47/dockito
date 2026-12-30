@@ -123,7 +123,14 @@ pub struct Config {
     /// Los del escritorio, y dónde está la esquina de cada uno.
     pub boards: Vec<(String, f32, f32)>,
     /// cristal, fondo o caratula.
+    /// El botón de inicio: `windows` o `cuadricula`; `normal`, `acento` o un color; y tono,
+    /// saturación, brillo, opacidad y tamaño.
+    pub start_shape: String,
+    pub start_color: String,
+    pub start_tune: [f32; 5],
     pub board_tint: String,
+    /// Los números del reloj de cristal: lleno, plantilla, rieles o alto.
+    pub clock_style: String,
     pub board_size: f32,
     /// Los punteros del mouse: windows, negro, blanco o acento.
     pub cursors: String,
@@ -141,6 +148,8 @@ pub struct Config {
     pub night: bool,
     /// La píldora de volumen en vez del cuadro de Windows.
     pub volume: bool,
+    /// Dónde salen los avisos de cristal: arriba o abajo; o `windows`, los suyos.
+    pub toasts: String,
     /// Los toques que corrigen el recorte de la foto, y de qué foto son.
     pub cut: (Vec<crate::cut::Touch>, String),
     /// Cuánto mide cada punto de su dibujo.
@@ -239,7 +248,11 @@ impl Default for Config {
             widgets_small: false,
             pets: vec![],
             boards: vec![],
+            start_shape: "cuadricula".into(),
+            start_color: "normal".into(),
+            start_tune: [0.0, 1.0, 1.0, 1.0, 1.0],
             board_tint: "cristal".into(),
+            clock_style: "lleno".into(),
             board_size: 1.0,
             cursors: "windows".into(),
             cursor_size: 32.0,
@@ -250,6 +263,7 @@ impl Default for Config {
             lock_wall: false,
             night: false,
             volume: true,
+            toasts: "arriba".into(),
             cut: Default::default(),
             pet_size: 2.0,
             weather_place: String::new(),
@@ -298,6 +312,11 @@ impl Default for Config {
 }
 
 impl Config {
+    pub fn start_look(&self) -> crate::draw::StartLook {
+        let color = if self.start_color == "acento" { Some(self.accent) } else { color(&self.start_color) };
+        crate::draw::StartLook { logo: self.start_shape == "windows", color, tune: self.start_tune }
+    }
+
     pub fn parse(text: &str) -> Self {
         // Un archivo sin idioma es de cuando la app solo hablaba español: no cambia por actualizarse.
         let mut c = Self { lang: "es".into(), ..Self::default() };
@@ -395,6 +414,7 @@ impl Config {
                 };
                 self.cut = (list.split(',').filter_map(one).collect(), of.trim().into());
             }
+            "reloj_estilo" if ["lleno", "plantilla", "rieles", "alto"].contains(&v) => self.clock_style = v.into(),
             "escritorio_color" if ["cristal", "fondo", "caratula"].contains(&v) => self.board_tint = v.into(),
             "escritorio_tamano" => num(&mut self.board_size, v, 0.6, 1.4),
             "punteros" if ["windows", "negro", "blanco", "acento"].contains(&v) => self.cursors = v.into(),
@@ -405,6 +425,7 @@ impl Config {
             "sonidos" if ["windows", "suave", "nada"].contains(&v) => self.sounds = v.into(),
             "bloqueo" => flag(&mut self.lock_wall, v),
             "noche" => flag(&mut self.night, v),
+            "avisos" if ["windows", "arriba", "abajo"].contains(&v) => self.toasts = v.into(),
             "volumen" => flag(&mut self.volume, v),
             "mascotas_tamano" => num(&mut self.pet_size, v, 1.5, 3.0),
             "widgets_compactos" => flag(&mut self.widgets_small, v),
@@ -440,6 +461,13 @@ impl Config {
             "cristal_redondeo" => num(&mut self.glass_radius, v, 0.0, 40.0),
             "cristal_ajustes" => flag(&mut self.glass_settings, v),
             "menu" => flag(&mut self.menu, v),
+            "inicio_dibujo" if ["cuadricula", "windows"].contains(&v) => self.start_shape = v.into(),
+            "inicio_color" if ["normal", "acento"].contains(&v) || color(v).is_some() => self.start_color = v.into(),
+            "inicio_tono" => num(&mut self.start_tune[0], v, -180.0, 180.0),
+            "inicio_saturacion" => num(&mut self.start_tune[1], v, 0.0, 2.0),
+            "inicio_brillo" => num(&mut self.start_tune[2], v, 0.3, 1.7),
+            "inicio_opacidad" => num(&mut self.start_tune[3], v, 0.2, 1.0),
+            "inicio_tamano" => num(&mut self.start_tune[4], v, 0.5, 1.1),
             "menu_tecla" => flag(&mut self.menu_key, v),
             "menu_diseno" if ["panel", "tarjetas", "apps"].contains(&v) => self.menu_design = v.into(),
             "menu_lugar" if ["dock", "centro", "esquina"].contains(&v) => self.menu_place = v.into(),
@@ -519,8 +547,8 @@ impl Config {
              widgets = {}\nwidgets_compactos = {}\nclima_lugar = {}\nclima_unidad = {}\n\
              # gato, perro, conejo, pato, dino, fantasma\nmascotas = {}\nmascotas_tamano = {}\n\
              # Sueltos en el escritorio, con su lugar: reloj 40 60, musica 40 190. Color: cristal | fondo | caratula\n\
-             escritorio_widgets = {}\nescritorio_color = {}\nescritorio_tamano = {}\n\
-             punteros = {}\npunteros_tamano = {}\nacento_windows = {}\nbordes_windows = {}\niconos_windows = {}\nsonidos = {}\nbloqueo = {}\nnoche = {}\nvolumen = {}\nrecorte = {} | {}\n\
+             escritorio_widgets = {}\nescritorio_color = {}\nreloj_estilo = {}\nescritorio_tamano = {}\n\
+             punteros = {}\npunteros_tamano = {}\nacento_windows = {}\nbordes_windows = {}\niconos_windows = {}\nsonidos = {}\nbloqueo = {}\nnoche = {}\nvolumen = {}\navisos = {}\nrecorte = {} | {}\n\
              # Minutos antes de cada evento; 0 = sin aviso\naviso_eventos = {}\n\n\
              # Fondo de pantalla: la imagen original y sus efectos\n\
              fondo = {}\nfondo_desenfoque = {}\nfondo_luz = {}\nfondo_color = {}\nfondo_tinte = {}\n\
@@ -535,7 +563,8 @@ impl Config {
              cristal_redondeo = {}\ncristal_ajustes = {}\n\n\
              # Menú Inicio propio. menu_diseno: panel | tarjetas | apps. menu_lugar: dock | centro | esquina\n\
              menu = {}\nmenu_tecla = {}\nmenu_diseno = {}\nmenu_lugar = {}\nmenu_columnas = {}\nmenu_filas = {}\n\
-             menu_iconos = {}\nmenu_fichas = {}\nmenu_recientes = {}\n\n\
+             menu_iconos = {}\nmenu_fichas = {}\nmenu_recientes = {}\n\
+             inicio_dibujo = {}\ninicio_color = {}\ninicio_tono = {}\ninicio_saturacion = {}\ninicio_brillo = {}\ninicio_opacidad = {}\ninicio_tamano = {}\n\n\
              # Panel de notificaciones propio\n\
              panel = {}\npanel_columnas = {}\npanel_musica = {}\npanel_accesos = {}\npanel_notificaciones = {}\n\
              panel_calendario = {}\npanel_botones = {}\n\n\
@@ -548,13 +577,14 @@ impl Config {
             self.effect, self.top, b(self.search_key), b(self.look), b(self.switch), b(self.slide), b(self.finder), b(self.control),
             self.accent, self.skin, self.skin_tint, b(self.plate),
             self.widgets.join(","), b(self.widgets_small), self.weather_place, self.weather_unit, self.pets.join(","), self.pet_size,
-            self.boards.iter().map(|b| format!("{} {} {}", b.0, b.1, b.2)).collect::<Vec<_>>().join(", "), self.board_tint, self.board_size,
-            self.cursors, self.cursor_size, b(self.win_accent), b(self.win_borders), self.win_icons, self.sounds, b(self.lock_wall), b(self.night), b(self.volume),
+            self.boards.iter().map(|b| format!("{} {} {}", b.0, b.1, b.2)).collect::<Vec<_>>().join(", "), self.board_tint, self.clock_style, self.board_size,
+            self.cursors, self.cursor_size, b(self.win_accent), b(self.win_borders), self.win_icons, self.sounds, b(self.lock_wall), b(self.night), b(self.volume), self.toasts,
             self.cut.0.iter().map(|t| format!("{:.3} {:.3} {}", t.0, t.1, t.2 as u8)).collect::<Vec<_>>().join(", "), self.cut.1, self.remind,
             self.wall, self.wall_blur, self.wall_light, self.wall_color, self.wall_tint, self.wall_fit, self.wall_dir, self.wall_every,
             self.live, self.live_speed, self.live_force, self.live_fps, b(self.live_battery),
             self.glass[0], self.glass[1], self.glass[2], self.glass[3], self.glass_radius, b(self.glass_settings),
             b(self.menu), b(self.menu_key), self.menu_design, self.menu_place, self.menu_cols, self.menu_rows, self.menu_icon, b(self.menu_plates), b(self.menu_recent),
+            self.start_shape, self.start_color, self.start_tune[0], self.start_tune[1], self.start_tune[2], self.start_tune[3], self.start_tune[4],
             b(self.panel), self.panel_cols, b(self.panel_music), b(self.panel_quick), b(self.panel_notes), b(self.panel_calendar), self.tiles.join(","),
             self.lang, b(self.update), self.news,
         );
@@ -597,7 +627,7 @@ mod tests {
         for (k, v) in [("posicion", "izquierda"), ("color", "#00ff10"), ("desenfoque", "si"), ("tamano", "48"), ("nada", "")] {
             assert_eq!(c.get(k), v);
         }
-        for (k, v) in [("cristal", "esmerilado"), ("panel_botones", "zona,wifi,nada"), ("menu_app", r"C:\x.lnk"), ("acento", "#ff0000"), ("acento", "rojo"), ("iconos", "tenido"), ("iconos_tinte", "#00ff00"), ("iconos_tinte", "azul"), ("widgets", "clima, nada,calendario,clima"), ("clima_lugar", "4.61,-74.08 Bogotá D.C."), ("clima_lugar", "x"), ("recorte", r"0.5 0.25 1, 2 1 1, 0.1 0.2 0 | C:\a.jpg"), ("escritorio_widgets", "reloj 40 60.5, nada 1 2, musica 3, reloj 1 1, disco 8 9"), ("calendario", "#ff0000 | Trabajo | https://x.com/a|b.ics"), ("calendario", "#ff0000 | Malo | file:///c:/x")] {
+        for (k, v) in [("cristal", "esmerilado"), ("panel_botones", "zona,wifi,nada"), ("menu_app", r"C:\x.lnk"), ("acento", "#ff0000"), ("acento", "rojo"), ("iconos", "tenido"), ("iconos_tinte", "#00ff00"), ("iconos_tinte", "azul"), ("widgets", "clima, nada,calendario,clima"), ("clima_lugar", "4.61,-74.08 Bogotá D.C."), ("clima_lugar", "x"), ("recorte", r"0.5 0.25 1, 2 1 1, 0.1 0.2 0 | C:\a.jpg"), ("escritorio_widgets", "reloj 40 60.5, nada 1 2, musica 3, reloj 1 1, disco 8 9"), ("calendario", "#ff0000 | Trabajo | https://x.com/a|b.ics"), ("calendario", "#ff0000 | Malo | file:///c:/x"), ("inicio_color", "rojo"), ("inicio_dibujo", "windows"), ("inicio_tono", "-40"), ("reloj_estilo", "alto")] {
             c.set(k, v);
         }
         assert_eq!((c.get("cristal").as_str(), c.get("cristal_desenfoque").as_str(), c.get("panel_botones").as_str(), c.accent), ("esmerilado", "40", "wifi,zona", 0xff0000));

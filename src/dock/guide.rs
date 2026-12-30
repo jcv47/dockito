@@ -52,7 +52,7 @@ const TOPICS: [Topic; 10] = [
             (["Altavoz", "Speaker"], ["Volumen y por dónde suena: altavoces, audífonos… La rueda encima también lo cambia.", "Volume and where it plays: speakers, headphones… Scrolling over it works too."], Do::Nothing),
             (["Botón junto a la hora", "Button next to the clock"], ["Volumen, brillo y accesos rápidos.", "Volume, brightness and quick settings."], Do::Nothing),
             (["Fecha y hora", "Date and time"], ["Abre el panel de notificaciones.", "Opens the notification panel."], Do::Guide(Some(3))),
-            (["Notch", "Notch"], ["Pasa el mouse para pausar o cambiar de canción. La rueda cambia el volumen.", "Hover to pause or change the song. The mouse wheel changes the volume."], Do::Nothing),
+            (["Notch", "Notch"], ["Pasa el mouse para pausar, cambiar de canción y mover el volumen. También con la rueda.", "Hover to pause, change the song and set the volume. The mouse wheel works too."], Do::Nothing),
         ],
     },
     Topic {
@@ -62,6 +62,8 @@ const TOPICS: [Topic; 10] = [
             (["Escribir con el menú abierto", "Type with the menu open"], ["Busca apps y archivos al momento.", "Finds apps and files right away."], Do::Nothing),
             (["Clic derecho en una app", "Right-click an app"], ["La fija en el menú o en el dock.", "Pins it to the menu or the dock."], Do::Nothing),
             (["Cambiar el diseño del menú", "Change the menu layout"], ["Panel, tarjetas o apps; columnas, filas e iconos.", "Panel, cards or apps; columns, rows and icons."], Do::Tab(START)),
+            (["Cambiar el botón de Inicio", "Change the Start button"], ["Logo, color, efectos y tamaño, en la pestaña Botón.", "Logo, color, effects and size, in the Button tab."], Do::Tab(START)),
+            (["Avisos que llegan", "Incoming notifications"], ["En una tarjeta de cristal. Con botones para responder, salen los de Windows.", "On a glass card. Those with reply buttons use the Windows one."], Do::Tab(PANEL)),
             (["Panel de notificaciones", "Notification panel"], ["Haz clic en la hora. Trae música, botones y calendario.", "Click the clock. It has music, buttons and a calendar."], Do::Notices),
             (["Elegir qué lleva el panel", "Choose what the panel has"], ["Quita partes o cambia sus botones.", "Remove parts or change its buttons."], Do::Tab(PANEL)),
             (["Cambiar el cristal", "Change the glass"], ["Desenfoque, color, refracción y brillo.", "Blur, color, refraction and shine."], Do::Tab(GLASS)),
@@ -111,6 +113,7 @@ const TOPICS: [Topic; 10] = [
             (["Elegir los widgets", "Choose your widgets"], ["Calendario, clima, sistema, tiempo en pantalla, música y más.", "Calendar, weather, system, screen time, music and more."], Do::Tab(GADGETS)),
             (["En el escritorio", "On the desktop"], ["Reloj, música, vinilo y más, sueltos. Arrástralos a donde quieras.", "Clock, music, record and more. Drag them anywhere."], Do::Tab(GADGETS)),
             (["Reloj con profundidad", "Depth clock"], ["Queda detrás de lo que hay en tu foto. En “Recorte…” lo corriges.", "Sits behind the subject of your photo. Fix it in “Cutout…”."], Do::Tab(GADGETS)),
+            (["Números del reloj de cristal", "Glass clock numbers"], ["Relleno, plantilla, rieles o alto, en “En el escritorio”.", "Filled, stencil, rails or tall, in “On the desktop”."], Do::Tab(GADGETS)),
             (["Clic en un widget", "Click a widget"], ["Abre su tarjeta. Clic derecho para quitarlo.", "Opens its card. Right-click to remove it."], Do::Nothing),
             (["Añadir un evento", "Add an event"], ["En el calendario, escribe “10:30 Dentista” o “Gym 7 pm cada semana”.", "In the calendar, type “10:30 Dentist” or “Gym 7 pm every week”."], Do::Nothing),
             (["Cambiar o borrar uno tuyo", "Change or delete yours"], ["Clic en él para cambiarlo. Pasa el mouse para ver la papelera.", "Click it to change it. Hover over it to see the bin."], Do::Nothing),
@@ -136,6 +139,7 @@ const TOPICS: [Topic; 10] = [
         name: ["Ajustes y dudas", "Settings and help"], hint: ["Personalizar, actualizar, salir o desinstalar.", "Customize, update, quit or uninstall."], glyph: "\u{e713}", rgb: 0x30b158, try_it: None,
         rows: &[
             (["Configurar Windows", "Set up Windows"], ["En Mi PC: Wi-Fi, sonido, fondo, mouse… También con Win + I.", "In My PC: Wi-Fi, sound, background, mouse… Also with Win + I."], Do::Tab(super::control::PC)),
+            (["Mejorar el sonido", "Improve the sound"], ["Más graves y volumen parejo, si tu salida usa las mejoras de Windows.", "Bass boost and even volume, if your output uses the Windows enhancements."], Do::Tab(super::control::SOUND)),
             (["Cambiar colores, tamaño y zoom", "Change colors, size and zoom"], ["En Apariencia.", "In Appearance."], Do::Tab(0)),
             (["Mover u ocultar el dock", "Move or hide the dock"], ["En Comportamiento.", "In Behavior."], Do::Tab(BEHAVIOR)),
             (["Quitar lo que no uses", "Turn off what you don't use"], ["En Elementos.", "In Items."], Do::Tab(ITEMS)),
@@ -153,18 +157,18 @@ const TOPICS: [Topic; 10] = [
 
 impl Ui<'_> {
     /// Fila con título y explicación. `left`: espacio para el dibujo de la izquierda.
-    fn tip(&mut self, (what, why, act): &Row, left: f32) {
+    fn tip(&mut self, (what, why, act): &Row, left: f32, tall: f32) {
         let lang = lang::en() as usize;
-        let (x, cy) = (SIDE + 40.0 + left, self.y + ROW / 2.0);
+        let (x, cy) = (SIDE + 40.0 + left, self.y + tall / 2.0);
         if !matches!(act, Do::Nothing) {
-            if self.zone(SIDE + 24.0, self.y, W - SIDE - 48.0, ROW, act.clone()) {
-                self.fill(SIDE + 24.0, self.y, W - SIDE - 48.0, ROW, 10.0, self.fg, 0.06);
+            if self.zone(SIDE + 24.0, self.y, W - SIDE - 48.0, tall, act.clone()) {
+                self.fill(SIDE + 24.0, self.y, W - SIDE - 48.0, tall, 10.0, self.fg, 0.06);
             }
             self.text("\u{e76c}", W - 40.0, cy, 1.0, 11.0, 400, self.dim());
         }
-        self.text(what[lang], x, cy - 8.0, 0.0, 14.0, 400, self.fg);
-        self.text(why[lang], x, cy + 10.0, 0.0, 11.5, 400, self.dim());
-        self.y += ROW;
+        self.text(what[lang], x, cy - tall / 6.0, 0.0, 14.0, 400, self.fg);
+        self.text(why[lang], x, cy + tall / 6.0 + 2.0, 0.0, 11.5, 400, self.dim());
+        self.y += tall;
     }
 
     pub fn guide(&mut self, page: Option<usize>) {
@@ -175,7 +179,7 @@ impl Ui<'_> {
             self.card(TOPICS.len());
             for (i, t) in TOPICS.iter().enumerate() {
                 let cy = self.y + ROW / 2.0;
-                self.tip(&(t.name, t.hint, Do::Guide(Some(i))), 40.0);
+                self.tip(&(t.name, t.hint, Do::Guide(Some(i))), 40.0, ROW);
                 self.fill(SIDE + 38.0, cy - 14.0, 28.0, 28.0, 7.0, t.rgb, 1.0);
                 self.text(t.glyph, SIDE + 52.0, cy, 0.5, 14.0, 400, 0xffffff);
             }
@@ -189,10 +193,16 @@ impl Ui<'_> {
         if n == 0 {
             self.map();
         }
-        self.card(t.rows.len());
+        // Hasta los botones de abajo, con sitio para el ajuste: si son muchas, más bajas.
+        let own = if (1..7).contains(&n) { ROW } else { 0.0 };
+        let tall = ((H - 60.0 - 12.0 - own - self.y) / t.rows.len() as f32).min(ROW);
+        self.sheet(t.rows.len() as f32 * tall);
+        for i in 1..t.rows.len() {
+            self.fill(SIDE + 40.0, self.y + i as f32 * tall, W - SIDE - 80.0, 1.0 / self.s, 0.0, self.fg, 0.1);
+        }
         for (i, row) in t.rows.iter().enumerate() {
-            let cy = self.y + ROW / 2.0;
-            self.tip(row, if n == 0 { 36.0 } else { 0.0 });
+            let cy = self.y + tall / 2.0;
+            self.tip(row, if n == 0 { 36.0 } else { 0.0 }, tall);
             if n == 0 {
                 self.badge(i, SIDE + 52.0, cy);
             }

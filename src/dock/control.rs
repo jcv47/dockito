@@ -8,7 +8,7 @@ use crate::{pc, query, quick::{Cmd, Quick, State}, tune::Tune};
 pub const PC: usize = 100;
 const NET: usize = PC + 1;
 const DEVICES: usize = PC + 2;
-const SOUND: usize = PC + 3;
+pub const SOUND: usize = PC + 3;
 const SCREEN: usize = PC + 4;
 const LOOK: usize = PC + 5;
 const SYSTEM: usize = PC + 6;
@@ -449,10 +449,24 @@ impl Ui<'_> {
                 self.own(tr("Mouse para zurdos", "Left-handed mouse"), tr("Cambia el botón izquierdo por el derecho.", "Swaps the left and right buttons."), "pc_zurdo");
             }
             SOUND => {
-                self.card(1 + s.volume.is_some() as usize);
+                self.card(1 + s.volume.is_some() as usize * 2 + s.extras.is_some() as usize);
                 self.volume_row(s);
                 if let Some((_, quiet)) = s.volume {
                     self.switch(tr("Silencio", "Mute"), "", quiet, Do::Flip("pc_silencio"));
+                    match s.extras {
+                        Some((db, even)) => {
+                            self.track(tr("Más graves", "Bass boost"), db as f32, "pc_graves", (0.0, 24.0, 3.0), |v| if v > 0.0 { format!("{v:.0} dB") } else { tr("No", "Off").into() });
+                            self.switch(tr("Volumen parejo", "Even volume"), tr("Sube lo que suena bajito y frena lo muy fuerte.", "Raises quiet sounds and tames very loud ones."), even, Do::Flip("pc_parejo"));
+                        }
+                        // Sin inventar controles que no harían nada.
+                        None => {
+                            let cy = self.y + ROW / 2.0;
+                            self.text(tr("Mejoras de sonido", "Sound enhancements"), SIDE + 40.0, cy - 8.0, 0.0, 14.0, 400, self.fg);
+                            self.text(tr("El controlador de esta salida no usa las de Windows.", "This output's driver does not use the Windows ones."), SIDE + 40.0, cy + 10.0, 0.0, 11.5, 400, self.dim());
+                            self.button(tr("Ver opciones", "Options"), W - 40.0 - 110.0, cy, 110.0, self.fg, Do::Open("ms-settings:sound-defaultoutputproperties"));
+                            self.y += ROW;
+                        }
+                    }
                 }
                 let all = s.outputs.as_deref().unwrap_or_default();
                 let first = first.min(all.len().saturating_sub(OUTPUTS));
@@ -605,6 +619,8 @@ impl App {
         match key {
             "pc_volumen" => s.volume.map_or(0.0, |v| v.0),
             "pc_silencio" => flag(s.volume.map(|v| v.1)),
+            "pc_graves" => s.extras.map_or(0.0, |e| e.0 as f32),
+            "pc_parejo" => flag(s.extras.map(|e| e.1)),
             "pc_brillo" => s.light.unwrap_or(0.0),
             "pc_wifi" => flag(s.radios[0]),
             "pc_bluetooth" => flag(s.radios[1]),
@@ -618,6 +634,8 @@ impl App {
         match key {
             "pc_volumen" => p.quick.send(Cmd::Volume(v)),
             "pc_silencio" => p.quick.send(Cmd::Mute(on)),
+            "pc_graves" => p.quick.send(Cmd::Bass(v as i32)),
+            "pc_parejo" => p.quick.send(Cmd::Even(on)),
             "pc_brillo" => p.quick.send(Cmd::Light(v)),
             "pc_wifi" => p.quick.send(Cmd::Radio(0, on)),
             "pc_bluetooth" => p.quick.send(Cmd::Radio(1, on)),
