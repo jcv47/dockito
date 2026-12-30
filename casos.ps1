@@ -73,32 +73,18 @@ $hay = { param($c) (& $win $c) -ne $z }
 
 
 
-$url = 'https://raw.githubusercontent.com/jcv47/dockito/prueba/prueba.ics'
-$xs = 715,740,690,765,665
-$n = { (Get-Content "$cfg\eventos.txt").Count }
-$fin = { param($m) & $log "$m : abierto $(& $hay 'DockitoCalendario'), eventos $(& $n)" }
-& $conf ''
-$tar = { foreach ($x in $xs) { & $clic $x 864 700; if (& $hay 'DockitoCalendario') { return $x } ; & $k '{ESC}' 200 }; & $log 'NO abre'; 0 }
-$cx = & $tar
-& $clic $cx 864 700; & $log "otro clic en el widget lo cierra: $(-not (& $hay 'DockitoCalendario'))"; & $clic $cx 864 700
-& $k '11:45 pm Cena{ENTER}' 500; & $k 'Comprar tiquetes' 300; & $cal 840 546 600; & $fin 'boton agregar'
-& $cal 435 269 600; & $k 'Cita el 17{ENTER}' 600; [T]::Save('k-dia'); & $cal 840 62 500; [T]::Save('k-sig'); & $cal 803 62 300; & $cal 803 62 500; [T]::Save('k-ant'); & $cal 750 62 500
-[T]::Move(($r = & $rect 'DockitoCalendario').L + 700, $r.T + 197); Start-Sleep -m 500; [T]::Save('k-encima')
-& $cal 740 197 600; [T]::Save('k-cambia'); & $k '^a' 200; & $k '11:50 pm Cena familiar{ENTER}' 600; [T]::Save('k-cambiado'); & $fin 'cambiado'
-& $cal 871 197 600; [T]::Save('k-borra1'); & $fin 'un clic en la papelera'; & $cal 852 197 700; [T]::Save('k-borra2'); & $fin 'confirmado'
-& $cal 662 62 700; [T]::Save('k-enlaces'); & $k 'hola{ENTER}' 500; [T]::Save('k-malo'); & $k '^a' 200; & $k "$url{ENTER}" 4000
-& $cal 70 219 600; [T]::Save('k-color'); & $cal 795 62 600; [T]::Save('k-mes')
-& $cal 662 62 700; & $cal 843 219 600; [T]::Save('k-quita'); & $cal 795 62 500; & $cal 879 62 600; & $fin 'la x'
-& $clic $cx 864 700; & $clic 60 600 700; & $fin 'clic fuera'
-Get-Content "$cfg\eventos.txt" -Encoding utf8 | % { & $log "  $_" }; Get-Content "$cfg\config.ini" -Encoding utf8 | Select-String '^calendario' | % { & $log "  $_" }
-& $mem 'con calendario'
-# el panel de la hora: clic en un dia
-[T]::Move(1330, 14); Start-Sleep -m 300; [T]::Click(); Start-Sleep 2; & $clic 1320 368 900; [T]::Save('k-panel'); & $fin 'dia del panel'; & $k '{ESC}' 500
-# manual: boton para abrirlo
-& $der 5 700; & $k '{ESC}'; & $der $cx 864; & $k '{UP}{UP}{ENTER}' 2500; & $at 480 (68 + 48 * 7 + 24) 700; & $at 254 582 1200; [T]::Save('k-manual'); & $fin 'boton del manual'; & $k '{ESC}' 300; & $cierra
-# aviso: un evento en 3 minutos, avisa al cambiar el minuto
-& $clic $cx 864 700; & $k "$((Get-Date).AddMinutes(3).ToString('HH:mm')) Llamar al banco{ENTER}" 500; & $k '{ESC}' 300; [T]::Move(700, 300)
-Start-Sleep (61 - (Get-Date).Second); 1..7 | % { [T]::Save("v-$_"); Start-Sleep -m 900 }
-# en ingles
-& $conf "idioma = en`ncalendario = #30b158 | Work | $url"; Start-Sleep 3; & $clic $cx 864 900; [T]::Save('k-en'); & $cal 662 62 700; [T]::Save('k-en2'); & $k '{ESC}' 300; & $k '{ESC}' 500
-& $mem 'fin'
+
+Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int s);' -Name Q -Namespace X
+$est = { param($m) $s = 0; [void][X.Q]::SHQueryUserNotificationState([ref]$s); & $log "$m estado $s, ToastEnabled $((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications' -ea 0).ToastEnabled), politica $((Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer','HKCU:\SOFTWARE\Policies\Microsoft\Windows\Explorer' -ea 0) | Out-String)"; & $log "$((Get-Service 'WpnUserService*','WpnService' | % { "$($_.Name)=$($_.Status)" }) -join ' ')" }
+& $est 'con dockito'
+$ni = New-Object System.Windows.Forms.NotifyIcon; $ni.Icon = [System.Drawing.SystemIcons]::Information; $ni.Visible = $true
+$ni.ShowBalloonTip(5000, 'Control', 'aviso normal de Windows', 'Info'); 1..4 | % { Start-Sleep 1; [T]::Save("c1-$_") }; $ni.Visible = $false
+$cfgm = "$((Get-Date).AddMinutes(3).ToString('yyyy-MM-dd HH:mm')) 60 | Llamar al banco"; & $log $cfgm
+Set-Content "$cfg\eventos.txt" $cfgm -Encoding ascii
+Stop-Process $p -Force; Start-Sleep 1; Start-Process ./target/release/dockito.exe; Start-Sleep 3
+Start-Sleep (61 - (Get-Date).Second); 1..6 | % { [T]::Save("v-$_"); Start-Sleep -m 900 }
+# sin dockito: el mismo control
+Get-Process dockito | Stop-Process -Force; Start-Process ./target/release/dockito.exe '--restaurar' -Wait; Start-Sleep 2
+& $est 'sin dockito'
+$ni.Visible = $true; $ni.ShowBalloonTip(5000, 'Control 2', 'sin dockito', 'Info'); 1..4 | % { Start-Sleep 1; [T]::Save("c2-$_") }
+Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings' -ea 0 | % { & $log "  $($_.PSChildName) $((Get-ItemProperty $_.PSPath).Enabled)" }
