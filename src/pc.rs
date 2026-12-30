@@ -110,6 +110,12 @@ pub fn set(key: &str, v: f32) {
     }
 }
 
+pub fn current_wallpaper() -> String {
+    let mut b = [0u16; 520];
+    let _ = unsafe { SystemParametersInfoW(SPI_GETDESKWALLPAPER, b.len() as u32, Some(b.as_mut_ptr().cast()), Default::default()) };
+    shell::text_of(&b)
+}
+
 pub fn set_wallpaper(path: &str) {
     let path = wide(path);
     let _ = unsafe { SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, Some(path.as_ptr() as *mut _), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE) };

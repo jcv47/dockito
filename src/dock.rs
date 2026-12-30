@@ -1,5 +1,6 @@
 //! El dock: estado, entrada, animación y menús.
 
+use panel::Part;
 use crate::{config::{Config, Edge, Pin}, desk, draw::*, glass::Glass, install, lang::{self, tr}, shell::{self, wide}, update};
 mod control;
 pub mod finder;
@@ -8,6 +9,10 @@ mod liquid;
 mod look;
 mod motion;
 mod panel;
+pub mod pop;
+mod calendar;
+mod gadget;
+mod wall;
 mod settings;
 mod spot;
 mod start;
@@ -31,6 +36,8 @@ const WM_UPDATE: u32 = WM_APP + 3;
 const WM_MEDIA: u32 = WM_APP + 4;
 const WM_FOUND: u32 = WM_APP + 5;
 const WM_QUICK: u32 = WM_APP + 6;
+/// Llegaron eventos, el clima o un clic en un aviso.
+const WM_NEWS: u32 = WM_APP + 7;
 
 enum Ev {
     Move(i32, i32),
@@ -62,6 +69,10 @@ enum Ev {
     Spot(u32, WPARAM, LPARAM),
     /// Mensaje del panel de notificaciones, tal cual.
     Panel(u32, WPARAM, LPARAM),
+    /// Mensaje del calendario, tal cual.
+    Calendar(u32, WPARAM, LPARAM),
+    /// Llegó algo de internet; con `true`, se pulsó un aviso.
+    News(bool),
     /// La búsqueda de actualizaciones terminó.
     Updated,
     /// Mensaje de la ventana de ajustes, tal cual.
@@ -78,6 +89,8 @@ enum Kind {
     App,
     Sep,
     Trash,
+    /// Su `path` dice cuál (ver `gadget`).
+    Widget,
     Clock,
 }
 
@@ -103,6 +116,8 @@ enum Act {
     EmptyTrash,
     Notices,
     Quick,
+    Calendar,
+    Widgets,
     Background,
     Settings,
     Guide,
@@ -120,6 +135,9 @@ struct App {
     cfg_time: Option<SystemTime>,
     items: Vec<Item>,
     icons: HashMap<String, Option<Rc<Img>>>,
+    /// Con qué estilo se cargaron, y el color del fondo de escritorio.
+    dressed: (Skin, bool),
+    wall_tint: std::cell::Cell<Option<u32>>,
     icon_px: i32,
     names: HashMap<String, String>,
     targets: HashMap<String, String>,
@@ -165,6 +183,11 @@ struct App {
     top_made: Option<(String, bool, f32, RECT)>,
     spot: Option<spot::Spot>,
     panel: Option<panel::Panel>,
+    book: calendar::Book,
+    cal: Option<calendar::Cal>,
+    gadgets: gadget::Gadgets,
+    /// Último minuto en que se miró la agenda.
+    minute: i64,
     switch: Option<switch::Switch>,
     keys: switch::Keys,
     /// Aviso de Windows cuando el Explorador abre una carpeta.
@@ -207,6 +230,7 @@ impl App {
             .map(|i| match i.kind {
                 Kind::Sep => (self.dpi.max(1.0), false),
                 Kind::Clock => (clock.max(1.0), false),
+                Kind::Widget => (self.gadget_len(&i.path), false),
                 _ => (self.icon, true),
             })
             .collect()
@@ -281,6 +305,10 @@ impl App {
             "oscuro" => false,
             _ => shell::light_theme(),
         };
+        let now = (self.skin_like(&self.cfg.skin), self.cfg.plate);
+        if std::mem::replace(&mut self.dressed, now) != now {
+            self.icons.clear();
+        }
         if self.docked.is_none_or(|d| d.2 != self.cfg.hide_taskbar) {
             desk::hold();
         }
@@ -316,6 +344,8 @@ impl App {
     /// Reconstruye la lista de elementos a partir de lo fijado y las ventanas abiertas.
     fn refresh(&mut self) {
         let fg = unsafe { GetForegroundWindow() };
+        let before = self.lens();
+        self.stock_gadgets();
         let wins = shell::windows();
         self.track(&wins);
         self.owners.retain(|h, _| wins.iter().any(|w| w.0 as isize == *h));
@@ -347,20 +377,23 @@ impl App {
         if items.len() > pinned && pinned > first {
             items.insert(pinned, simple(Kind::Sep, ""));
         }
-        if self.cfg.trash || self.cfg.clock {
+        if self.cfg.trash || self.cfg.clock || !self.gadgets.faces.is_empty() {
             items.push(simple(Kind::Sep, ""));
         }
+        items.extend(self.gadgets.faces.iter().map(|f| simple(Kind::Widget, f.id())));
         if self.cfg.trash {
             items.push(simple(Kind::Trash, shell::TRASH));
         }
         if self.cfg.clock {
             items.push(simple(Kind::Clock, ""));
         }
-        let clock_moved = self.cfg.clock && self.update_clock();
+        if self.cfg.clock {
+            self.update_clock();
+        }
         let same = items.len() == self.items.len()
             && items.iter().zip(&self.items).all(|(a, b)| a.kind == b.kind && a.path == b.path && a.wins.len() == b.wins.len());
         // `active` = última ventana ajena al dock que tuvo el foco.
-        let ours = self.spot.as_ref().map(|s| s.pane.hwnd).or(self.panel.as_ref().map(|p| p.pane.hwnd));
+        let ours = self.spot.as_ref().map(|s| s.pane.hwnd).or(self.panel.as_ref().map(|p| p.pane.hwnd)).or(self.cal.as_ref().map(|c| c.pane.hwnd));
         if fg != self.hwnd && fg != self.active && ours != Some(fg) {
             self.active = fg;
             self.dirty = true;
@@ -369,7 +402,6 @@ impl App {
             let opened = items.iter().any(|i| i.path == b.0 && !i.wins.is_empty());
             !opened && b.1.elapsed() < Duration::from_secs(5)
         });
-        let resized = clock_moved || items.len() != self.items.len();
         self.items = items;
         if !same {
             self.dirty = true;
@@ -378,20 +410,18 @@ impl App {
             let live: Vec<String> = self.items.iter().map(|i| i.path.to_lowercase()).collect();
             self.icons.retain(|k, _| live.contains(k));
         }
-        if resized {
+        if self.lens() != before {
             self.relayout();
         }
         self.check_top();
         self.check_full();
     }
 
-    /// Devuelve si cambió de tamaño.
-    fn update_clock(&mut self) -> bool {
+    fn update_clock(&mut self) {
         let now = shell::clock();
         if now == self.clock_text {
-            return false;
+            return;
         }
-        let w = self.clock_mask.w;
         let make = |s: f32| shell::text(&[(&now.0, s * 0.31, 600), (&now.1, s * 0.23, 400)]);
         self.clock_mask = make(self.icon);
         // De lado, el ancho de la barra manda sobre el tamaño del texto.
@@ -401,7 +431,25 @@ impl App {
         }
         self.clock_text = now;
         self.dirty = true;
-        self.clock_mask.w != w
+    }
+
+    /// El estilo de iconos con ese nombre, con los colores de ahora.
+    fn skin_like(&self, name: &str) -> Skin {
+        let wall = || {
+            let c = self.wall_tint.get().or_else(|| Some(shell::wallpaper(Self::screen(), 16)?.tint())).unwrap_or(self.cfg.accent);
+            self.wall_tint.set(Some(c));
+            c
+        };
+        match name {
+            "oscuro" => Skin::Dark,
+            "transparente" => Skin::Clear(ink(self.background())),
+            "tenido" => Skin::Tinted(match &*self.cfg.skin_tint {
+                "acento" => self.cfg.accent,
+                "fondo" => wall(),
+                c => crate::config::color(c).unwrap_or(self.cfg.accent),
+            }),
+            _ => Skin::Plain,
+        }
     }
 
     fn icon_of(&mut self, i: usize) -> Option<Rc<Img>> {
@@ -423,7 +471,7 @@ impl App {
                 .or_else(|| shell::exe_icon(&shell::target(&it.path), n))
                 .or_else(|| shell::window_icon(*it.wins.first()?, n))
         };
-        let img = img.map(Rc::new);
+        let img = img.map(|i| Rc::new(if self.dressed == (Skin::Plain, false) { i } else { i.dressed(self.dressed.0, self.dressed.1) }));
         self.icons.insert(key, img.clone());
         img
     }
@@ -432,6 +480,7 @@ impl App {
         match self.items[i].kind {
             Kind::Start => tr("Inicio", "Start").into(),
             Kind::Trash => tr("Papelera", "Recycle Bin").into(),
+            Kind::Widget => self.gadget_name(&self.items[i].path),
             Kind::App => {
                 let path = self.items[i].path.clone();
                 self.name_at(&path)
@@ -588,7 +637,7 @@ impl App {
         }
         // Lo que habla con el shell va antes de tocar el lienzo.
         let icons: Vec<_> = (0..self.items.len())
-            .map(|i| if matches!(self.items[i].kind, Kind::Sep | Kind::Clock) { None } else { self.icon_of(i) })
+            .map(|i| if matches!(self.items[i].kind, Kind::Sep | Kind::Clock | Kind::Widget) { None } else { self.icon_of(i) })
             .collect();
         let hovered = if self.hover && self.cfg.labels && !self.dragging { self.hit() } else { None };
         if let Some(i) = hovered {
@@ -606,6 +655,7 @@ impl App {
         let (start, len, spots) = self.place();
         let (thick, margin, dpi) = (self.thick(), self.margin(), self.dpi);
         let slide = self.slide();
+        let mut texts = std::mem::take(&mut self.gadgets.texts);
         let map = |p, plen, q, qlen| self.map(p, plen, q, qlen);
         let bg = self.background();
         let fg = ink(bg);
@@ -630,6 +680,10 @@ impl App {
                     let q = if self.vertical() { m.w } else { m.h } as f32;
                     let r = map(p, l, margin + (thick - q) / 2.0, q);
                     c.text(m, r.x.round() as i32, r.y.round() as i32, fg, 1.0);
+                }
+                Kind::Widget => {
+                    let r = map(p, l, base, self.icon);
+                    self.draw_gadget(&mut c, &mut texts, r, &it.path, fg);
                 }
                 _ => {
                     let jump = self.bounce.iter().find(|b| b.0 == it.path).map_or(0.0, |b| {
@@ -659,6 +713,7 @@ impl App {
             c.text(m, (r.x + 10.0 * dpi) as i32, (r.y + 4.0 * dpi) as i32, fg, 1.0);
         }
 
+        self.gadgets.texts = texts;
         update_layered(self.hwnd, self.pos, self.size, dc, 1.0);
         if let Some(g) = &self.glass {
             g.place(self.hwnd, Rect { x: bar.x + self.pos.x as f32, y: bar.y + self.pos.y as f32, ..bar }, radius);
@@ -768,13 +823,16 @@ impl App {
                     update::check(self.hwnd, WM_UPDATE);
                 }
                 // La versión nueva entra cuando nadie está usando el dock.
-                let idle = !self.hover && self.settings.is_none() && self.spot.is_none() && self.panel.is_none() && self.flights.is_empty();
+                let idle = !self.hover && self.settings.is_none() && self.spot.is_none() && self.panel.is_none() && self.cal.is_none() && self.flights.is_empty();
                 if idle && matches!(update::state(), update::State::Ready(_)) {
                     self.restart_updated(false);
                 }
                 if self.cfg.hide_taskbar {
                     shell::hide_taskbar();
                 }
+                self.turn_wall();
+                self.each_minute();
+                self.tick_gadgets();
                 let time = fs::metadata(&self.cfg_file).and_then(|m| m.modified()).ok();
                 if time.is_some() && time != self.cfg_time {
                     self.load_config();
@@ -788,11 +846,13 @@ impl App {
                 self.check_full();
             }
             Ev::Theme => {
+                self.wall_tint.set(None);
                 self.apply();
                 self.settings_photo();
                 self.touch_top();
             }
             Ev::Relayout => {
+                self.wall_tint.set(None);
                 self.docked = None;
                 self.top_made = None;
                 self.apply();
@@ -825,6 +885,14 @@ impl App {
             Ev::Switch(msg, lp) => self.switch_event(msg, lp),
             Ev::Spot(msg, wp, lp) => self.spot_event(msg, wp, lp),
             Ev::Panel(msg, wp, lp) => self.panel_event(msg, wp, lp),
+            Ev::Calendar(msg, wp, lp) => self.calendar_event(msg, wp, lp),
+            Ev::News(true) => {
+                shell::untoast(self.hwnd);
+                if self.cal.is_none() {
+                    self.toggle_calendar(None);
+                }
+            }
+            Ev::News(_) => self.news(),
             Ev::Top(h, msg, wp, lp) => self.top_event(h, msg, wp, lp),
             Ev::Settings(msg, wp, lp) => self.settings_event(msg, wp, lp),
         }
@@ -872,8 +940,11 @@ impl App {
     /// Las teclas de la búsqueda pasan por aquí: unas mueven la selección y el
     /// resto llega al campo de texto, que luego se vuelve a dibujar.
     fn dispatch(&self, msg: &MSG) {
-        if msg.message == WM_KEYDOWN && self.spot.as_ref().is_some_and(|s| s.edit == msg.hwnd) {
-            QUEUE.with_borrow_mut(|q| q.push(Ev::Spot(msg.message, msg.wParam, msg.lParam)));
+        let spot = self.spot.as_ref().is_some_and(|s| s.edit == msg.hwnd);
+        let cal = self.cal.as_ref().is_some_and(|c| c.edit == msg.hwnd);
+        if msg.message == WM_KEYDOWN && (spot || cal || self.panel.as_ref().is_some_and(|p| p.typing(msg.hwnd))) {
+            let ev = if spot { Ev::Spot } else if cal { Ev::Calendar } else { Ev::Panel };
+            QUEUE.with_borrow_mut(|q| q.push(ev(msg.message, msg.wParam, msg.lParam)));
             // El campo no trae Ctrl+A.
             if VIRTUAL_KEY(msg.wParam.0 as u16) == VK_A && unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0 {
                 unsafe { SendMessageW(msg.hwnd, windows::Win32::UI::Controls::EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1))) };
@@ -891,6 +962,24 @@ impl App {
             let _ = TranslateMessage(msg);
             DispatchMessageW(msg);
         }
+    }
+
+    fn each_minute(&mut self) {
+        let now = shell::minute();
+        if now == std::mem::replace(&mut self.minute, now) {
+            return;
+        }
+        self.remind();
+        if self.game.is_none() {
+            self.book.sync(&self.cfg.feeds, self.hwnd, false);
+        }
+        self.news();
+    }
+
+    fn news(&mut self) {
+        self.calendar_news();
+        self.city_found();
+        self.refresh();
     }
 
     fn restart_updated(&mut self, show_settings: bool) {
@@ -925,6 +1014,10 @@ impl App {
                 }
             }
             Kind::Clock => self.act(Act::Notices),
+            Kind::Widget => {
+                let id = it.path.clone();
+                self.gadget_click(&id);
+            }
             Kind::Sep => {}
             Kind::App => {
                 let fg = unsafe { GetForegroundWindow() };
@@ -977,6 +1070,9 @@ impl App {
                 }
                 self.save_config();
                 self.apply();
+                if key.starts_with("fondo") && key != "fondo_carpeta" {
+                    self.put_wall();
+                }
             }
             Act::EmptyTrash => {
                 // Windows pide confirmación.
@@ -997,6 +1093,8 @@ impl App {
             Act::Notices | Act::Quick if self.cfg.panel => self.toggle_panel(),
             Act::Notices => shell::notifications(),
             Act::Quick => shell::quick_settings(),
+            Act::Calendar => self.toggle_calendar(None),
+            Act::Widgets => self.open_settings(Some(settings::GADGETS)),
             Act::Background => {
                 self.open_settings(Some(settings::BACK));
             }
@@ -1044,9 +1142,16 @@ impl App {
         } else if hit.is_some_and(|i| self.items[i].kind == Kind::Trash) {
             m.add(root, tr("Vaciar papelera", "Empty Recycle Bin"), false, Act::EmptyTrash);
             m.sep(root);
+        } else if let Some(i) = hit.filter(|&i| self.items[i].kind == Kind::Widget) {
+            let id = &self.items[i].path;
+            let rest: Vec<_> = self.cfg.widgets.iter().filter(|w| *w != id).cloned().collect();
+            m.add(root, tr("Quitar widget", "Remove Widget"), false, Act::Set("widgets", rest.join(",")));
+            m.add(root, tr("Personalizar widgets…", "Customize Widgets…"), false, Act::Widgets);
+            m.sep(root);
         }
         m.add(root, tr("Wi-Fi, volumen y batería", "Wi-Fi, Volume and Battery"), false, Act::Quick);
         m.add(root, tr("Notificaciones", "Notifications"), false, Act::Notices);
+        m.add(root, tr("Calendario", "Calendar"), false, Act::Calendar);
         m.add(root, tr("Apps en segundo plano…", "Background Apps…"), false, Act::Background);
         m.sep(root);
 
@@ -1054,19 +1159,23 @@ impl App {
         m.add(root, tr("Manual de uso", "User Guide"), false, Act::Guide);
         m.add(root, tr("Salir de Dockito", "Quit Dockito"), false, Act::Quit);
 
-        self.choose(m, root, self.hwnd);
+        // Encima del dock y no sobre él, como en el Mac.
+        let mut p = POINT::default();
+        let _ = unsafe { GetCursorPos(&mut p) };
+        let (w, out) = (self.win, (self.margin() + self.pad + self.icon * self.cfg.zoom + 8.0 * self.dpi) as i32);
+        let spot = match self.cfg.edge {
+            Edge::Bottom => (POINT { y: w.bottom - out, ..p }, 0.5, 1.0),
+            Edge::Left => (POINT { x: w.left + out, ..p }, 0.0, 0.5),
+            Edge::Right => (POINT { x: w.right - out, ..p }, 1.0, 0.5),
+        };
+        self.choose(m, root, self.hwnd, Some(spot));
     }
 
     /// Muestra el menú junto al mouse y hace lo que se elija.
-    fn choose(&mut self, mut m: Menu, root: HMENU, owner: HWND) {
+    fn choose(&mut self, mut m: Menu, root: HMENU, owner: HWND, spot: Option<pop::Spot>) {
         let chosen = unsafe {
-            let mut p = POINT::default();
-            let _ = GetCursorPos(&mut p);
             let previous = GetForegroundWindow();
-            // Sin foco, el menú no se cierra al hacer clic fuera.
-            let _ = SetForegroundWindow(owner);
-            let flags = TPM_RETURNCMD | TPM_NONOTIFY | TPM_BOTTOMALIGN;
-            let id = TrackPopupMenu(root, flags, p.x, p.y, None, owner, None).0;
+            let id = pop::track(root, owner, spot);
             let _ = SetForegroundWindow(previous);
             let _ = DestroyMenu(root);
             id
@@ -1155,7 +1264,7 @@ fn dropped(wp: WPARAM) -> Vec<String> {
 extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let push = |e| QUEUE.with_borrow_mut(|q| q.push(e));
     unsafe {
-        let mut class = [0u16; 16];
+        let mut class = [0u16; 32];
         let n = GetClassNameW(h, &mut class) as usize;
         if class[..n] == *w!("DockitoAjustes").as_wide() {
             match msg {
@@ -1181,6 +1290,10 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             }
             push(Ev::Settings(msg, wp, lp));
             return LRESULT(0);
+        }
+        if class[..n] == *w!("DockitoMenu").as_wide() {
+            // Sus mensajes los atiende `pop` antes de que lleguen aquí.
+            return if msg == WM_MOUSEACTIVATE { LRESULT(MA_NOACTIVATE as isize) } else { DefWindowProcW(h, msg, wp, lp) };
         }
         if class[..n] == *w!("DockitoEsquina").as_wide() {
             match msg {
@@ -1211,10 +1324,19 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             push(Ev::Switch(msg, lp));
             return LRESULT(0);
         }
+        if class[..n] == *w!("DockitoCalendario").as_wide() {
+            match msg {
+                WM_MOUSEMOVE => track_leave(h),
+                WM_MOUSELEAVE | WM_LBUTTONUP | WM_MOUSEWHEEL | WM_KEYDOWN | WM_ACTIVATE | WM_TIMER | WM_COMMAND => {}
+                _ => return DefWindowProcW(h, msg, wp, lp),
+            }
+            push(Ev::Calendar(msg, wp, lp));
+            return LRESULT(0);
+        }
         if class[..n] == *w!("DockitoPanel").as_wide() {
             match msg {
                 WM_MOUSEMOVE => track_leave(h),
-                WM_MOUSELEAVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_MOUSEWHEEL | WM_KEYDOWN | WM_ACTIVATE | WM_QUICK | WM_MEDIA => {}
+                WM_MOUSELEAVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_MOUSEWHEEL | WM_KEYDOWN | WM_ACTIVATE | WM_QUICK | WM_MEDIA | WM_TIMER | WM_COMMAND => {}
                 _ => return DefWindowProcW(h, msg, wp, lp),
             }
             push(Ev::Panel(msg, wp, lp));
@@ -1253,12 +1375,14 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             }
             WM_TIMER => push(Ev::Tick),
             WM_DISPLAYCHANGE | WM_DPICHANGED => push(Ev::Relayout),
+            WM_SETTINGCHANGE if wp.0 as u32 == SPI_SETDESKWALLPAPER.0 => push(Ev::Theme),
             // Solo el cambio de tema: reservar espacio también dispara este mensaje.
             WM_SETTINGCHANGE if lp.0 != 0 && PCWSTR(lp.0 as *const u16).as_wide() == w!("ImmersiveColorSet").as_wide() => push(Ev::Theme),
             WM_SETTINGS => push(Ev::OpenSettings(wp.0 == 1)),
             WM_UPDATE => push(Ev::Updated),
             WM_HOTKEY => push(Ev::Hotkey(wp.0)),
             WM_FOUND => push(Ev::Spot(msg, wp, lp)),
+            WM_NEWS => push(Ev::News([NIN_BALLOONUSERCLICK, WM_LBUTTONUP].contains(&(lp.0 as u32 & 0xffff)))),
             WM_APPBAR if wp.0 as u32 == ABN_FULLSCREENAPP => push(Ev::Fullscreen(lp.0 != 0)),
             // Al apagar no hay más bucle de mensajes: se restaura aquí mismo.
             WM_QUERYENDSESSION => {
@@ -1319,9 +1443,9 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, switch: None, keys: Default::default(), folders: Default::default(), finder: None,
+            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, gadgets: Default::default(), minute: 0, switch: None, keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
-            items: vec![], icons: HashMap::new(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
+            items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
             dpi: 1.0, icon: 48.0, pad: 8.0, room: 0.0, win: App::screen(), pos: POINT::default(), size: SIZE::default(), surface: None,
             mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, fullscreen: false, told_full: false, game: None, probe: (HWND::default(), 0), bounce: vec![],
@@ -1366,10 +1490,11 @@ pub fn run() {
             }
             let dt = last.elapsed().as_secs_f32().min(0.05);
             last = Instant::now();
-            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_switch(dt);
+            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_switch(dt);
             app.draw_top();
             app.draw_spot();
             app.draw_panel();
+            app.draw_calendar();
             app.draw_switch();
             if app.dirty {
                 app.render();
@@ -1387,6 +1512,8 @@ pub fn run() {
         }
 
         app.uncalm();
+        app.gadgets.save();
+        shell::untoast(hwnd);
         desk::hold();
         app.top = None;
         let mut d = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: hwnd, ..Default::default() };

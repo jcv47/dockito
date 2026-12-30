@@ -286,7 +286,7 @@ fn kind(path: &str, page: u32, (w, h): (u32, u32)) -> Kind {
         PERCEIVED_TYPE_TEXT => return read(path).map_or(Kind::Info, Kind::Text),
         _ => {}
     }
-    if let Ok(s) = media::picture(path, (w, h)) {
+    if let Ok(s) = media::picture(path, (w, h), false) {
         return Kind::Picture(s);
     }
     let id = registered(&ext, ASSOCSTR_SHELLEXTENSION, w!("{8895b1c6-b41f-4c1c-a562-0d564250836f}"));

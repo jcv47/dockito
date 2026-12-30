@@ -19,6 +19,18 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   cambiar desde fuera abre su página. Se apaga en Ajustes > Elementos.
 - **Panel de notificaciones**: clic en la hora. Música, accesos rápidos, volumen, brillo,
   avisos y calendario; cada parte se puede quitar.
+- **Widgets** en el dock: calendario, clima, sistema, tiempo en pantalla, música y batería. Se
+  eligen y ordenan en Ajustes > Widgets, y cada uno abre su tarjeta. El clima viene de
+  [Open-Meteo](https://open-meteo.com), que solo recibe las coordenadas de la ciudad; el tiempo en pantalla no
+  sale del PC.
+- **Calendario**: el mes, la agenda del día y tus eventos, que se escriben como se dicen:
+  `10:30 Dentista`, `Gym a las 7 pm cada semana`. Los de Google, Outlook e iCloud se leen con
+  su enlace iCal, sin dar la cuenta. Avisa antes de cada evento.
+- **Iconos**: normales, oscuros, transparentes o teñidos con el acento o el fondo.
+- **Fondo de pantalla**: colores propios, los de Windows o tus fotos, con desenfoque, brillo,
+  color y tinte, y cambio automático. La foto original no se toca.
+- **Wi-Fi**: las redes, la contraseña y la conexión, en una tarjeta de cristal.
+- **Menús** de clic derecho de cristal, en el dock, el menú Inicio y Finder.
 - **Liquid glass**: desenfoque, color, refracción, brillo, esquinas y color de acento se
   ajustan, y la propia ventana de ajustes los usa.
 - **Vista previa**: Espacio sobre un archivo, en Finder, el escritorio o el Explorador, lo

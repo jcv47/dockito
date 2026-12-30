@@ -183,10 +183,18 @@ fn read(s: &Session, playing: bool, n: u32) -> Result<Song> {
     })
 }
 
-/// Una imagen del disco, derecha y reducida hasta caber en `max`.
-pub fn picture(path: &str, max: (u32, u32)) -> Result<Shot> {
+/// Una imagen del disco, derecha y reducida hasta caber en `max`, o hasta
+/// cubrirlo si `cover`.
+pub fn picture(path: &str, max: (u32, u32), cover: bool) -> Result<Shot> {
     let file: IRandomAccessStream = unsafe { CreateRandomAccessStreamOnFile(&HSTRING::from(path), 0) }?;
-    decode(&file, max)
+    decode(&file, max, cover)
+}
+
+/// Su tamaño real, ya derecha.
+pub fn size(path: &str) -> Option<(i32, i32)> {
+    let file: IRandomAccessStream = unsafe { CreateRandomAccessStreamOnFile(&HSTRING::from(path), 0) }.ok()?;
+    let d = BitmapDecoder::CreateAsync(&file).ok()?.join().ok()?;
+    Some((d.OrientedPixelWidth().ok()? as i32, d.OrientedPixelHeight().ok()? as i32))
 }
 
 /// Una página de un PDF, y cuántas tiene.
@@ -202,16 +210,17 @@ pub fn page(path: &str, i: u32, max: (u32, u32)) -> Result<(Shot, u32)> {
     how.SetDestinationHeight((size.Height * k) as u32)?;
     let out = InMemoryRandomAccessStream::new()?;
     page.RenderWithOptionsToStreamAsync(&out, &how)?.join()?;
-    Ok((decode(&out.cast()?, max)?, all))
+    Ok((decode(&out.cast()?, max, false)?, all))
 }
 
-fn decode(from: &IRandomAccessStream, max: (u32, u32)) -> Result<Shot> {
+fn decode(from: &IRandomAccessStream, max: (u32, u32), cover: bool) -> Result<Shot> {
     let d = BitmapDecoder::CreateAsync(from)?.join()?;
     let (w, h) = (d.PixelWidth()?.max(1), d.PixelHeight()?.max(1));
     // Las fotos del celular pueden venir acostadas.
     let turned = d.OrientedPixelWidth()? != w;
     let (mw, mh) = if turned { (max.1, max.0) } else { max };
-    let k = (mw as f64 / w as f64).min(mh as f64 / h as f64).min(1.0);
+    let (a, b) = (mw as f64 / w as f64, mh as f64 / h as f64);
+    let k = if cover { a.max(b) } else { a.min(b) }.min(1.0);
     let (sw, sh) = (((w as f64 * k) as u32).max(1), ((h as f64 * k) as u32).max(1));
     let t = BitmapTransform::new()?;
     t.SetScaledWidth(sw)?;

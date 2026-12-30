@@ -4,6 +4,8 @@
 #[cfg_attr(not(windows), allow(dead_code, unused_macros))]
 mod lang;
 #[cfg_attr(not(windows), allow(dead_code))]
+mod agenda;
+#[cfg_attr(not(windows), allow(dead_code))]
 mod back;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod config;
@@ -33,6 +35,12 @@ mod shell;
 mod tidy;
 #[cfg(windows)]
 mod update;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod widget;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod wifi;
+#[cfg(windows)]
+mod wlan;
 
 fn main() {
     #[cfg(windows)]

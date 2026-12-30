@@ -1,7 +1,7 @@
 //! Ventana de ajustes. Se dibuja entera en cada cambio: al dibujar un control
 //! se anota su zona, y el mouse y el teclado actúan sobre esas zonas.
 
-use super::{control::{self, PC, Pc, SECTIONS}, liquid::Liquid, *};
+use super::{wall::{self, Wall}, control::{self, PC, Pc, SECTIONS}, liquid::Liquid, *};
 use crate::config::TILES;
 use windows::Win32::{Graphics::Dwm::DwmExtendFrameIntoClientArea, UI::Controls::MARGINS};
 
@@ -10,16 +10,23 @@ pub const H: f32 = 620.0;
 pub const SIDE: f32 = 200.0;
 pub const ROW: f32 = 48.0;
 /// Pestañas que se abren desde otras partes.
-pub const START: usize = 2;
-pub const PANEL: usize = 3;
-pub const BEHAVIOR: usize = 4;
-pub const ITEMS: usize = 5;
-pub const APPS: usize = 6;
-pub const BACK: usize = 7;
-pub const UPDATES: usize = 8;
-pub const GUIDE: usize = 9;
-pub const TABS: [([&str; 2], &str, u32); 10] = [
+pub const ICONS: usize = 1;
+pub const WALL: usize = 2;
+pub const GADGETS: usize = 3;
+pub const GLASS: usize = 4;
+pub const START: usize = 5;
+pub const PANEL: usize = 6;
+pub const BEHAVIOR: usize = 7;
+pub const ITEMS: usize = 8;
+pub const APPS: usize = 9;
+pub const BACK: usize = 10;
+pub const UPDATES: usize = 11;
+pub const GUIDE: usize = 12;
+pub const TABS: [([&str; 2], &str, u32); 13] = [
     (["Apariencia", "Appearance"], "\u{e790}", 0x0a84ff),
+    (["Iconos", "Icons"], "\u{ecaa}", 0xff2d92),
+    (["Fondo de pantalla", "Wallpaper"], "\u{e91b}", 0x30b0c7),
+    (["Widgets", "Widgets"], "\u{f246}", 0xffb340),
     (["Liquid glass", "Liquid Glass"], "\u{eb42}", 0x64d2ff),
     (["Menú Inicio", "Start Menu"], "\u{e71d}", 0x5e5ce6),
     (["Notificaciones", "Notifications"], "\u{e7e7}", 0xff453a),
@@ -49,6 +56,12 @@ pub enum Do {
     Search,
     /// Redes Wi-Fi.
     Network,
+    /// Una de ellas: abrirla para escribir la contraseña, y entrar o salir.
+    Net(String),
+    Join,
+    Leave,
+    /// Ver u ocultar la contraseña.
+    Eye,
     /// Resultado de la búsqueda (ver `spot`).
     Hit(usize),
     /// Del menú Inicio (ver `start`): una app, un archivo reciente y cambiar de vista.
@@ -72,6 +85,27 @@ pub enum Do {
     Clear,
     /// Elige una imagen para el fondo de escritorio.
     Wallpaper,
+    /// Del calendario (ver `calendar`): un día, un evento propio y sus botones.
+    Day(i64),
+    Event(usize),
+    Erase(usize),
+    Enter,
+    Sync,
+    /// Una videollamada.
+    Link(String),
+    Feeds,
+    FeedColor(usize),
+    Erased(usize),
+    /// Busca la ciudad escrita, borra el tiempo en pantalla y abre el Administrador de tareas.
+    City,
+    Forget,
+    Tasks,
+    /// Pone este fondo: una imagen o unos colores.
+    Wall(String),
+    WallColor,
+    WallDir,
+    /// Quita los retoques.
+    WallPlain,
     /// Botones de la ventana de archivos.
     Finder(super::finder::Cmd),
     Tab(usize),
@@ -109,7 +143,7 @@ struct Back {
 pub struct Settings {
     pub hwnd: HWND,
     pub dirty: bool,
-    s: f32,
+    pub s: f32,
     dc: HDC,
     bmp: HBITMAP,
     px: *mut u32,
@@ -121,6 +155,9 @@ pub struct Settings {
     pub pc: Option<Pc>,
     pub page: Option<usize>,
     back: Vec<Back>,
+    /// Iconos sin vestir, para la muestra de estilos.
+    samples: Vec<Img>,
+    pub wall: Option<Wall>,
     /// Cuándo se miraron por última vez las apps de fondo.
     looked: Option<Instant>,
     zones: Vec<(Rect, Do)>,
@@ -139,6 +176,11 @@ impl Settings {
     /// Si está a la vista la lista de apps de fondo, que cambia sola.
     pub fn watching(&self) -> bool {
         self.tab == BACK && !unsafe { IsIconic(self.hwnd) }.as_bool()
+    }
+
+    /// Borra lo escrito.
+    pub fn clear(&mut self) {
+        self.text.clear();
     }
 
     fn show(&mut self, tab: usize) {
@@ -253,6 +295,10 @@ impl Ui<'_> {
         let x = W - 40.0 - 42.0;
         // Toda la fila responde al clic, no solo el interruptor.
         self.zone(SIDE + 24.0, cy - ROW / 2.0, W - SIDE - 48.0, ROW, act);
+        self.toggle(x, cy, on);
+    }
+
+    pub fn toggle(&mut self, x: f32, cy: f32, on: bool) {
         self.fill(x, cy - 12.0, 42.0, 24.0, 12.0, if on { 0x30b158 } else { self.fg }, if on { 1.0 } else { 0.2 });
         self.fill(if on { x + 20.0 } else { x + 2.0 }, cy - 10.0, 20.0, 20.0, 10.0, 0xffffff, 1.0);
     }
@@ -262,7 +308,7 @@ impl Ui<'_> {
         self.switch(label, hint, on, Do::Flip(key));
     }
 
-    fn slider(&mut self, label: &str, key: &'static str, range: (f32, f32, f32), show: fn(f32) -> String) {
+    pub fn slider(&mut self, label: &str, key: &'static str, range: (f32, f32, f32), show: fn(f32) -> String) {
         self.track(label, self.cfg.get(key).parse().unwrap_or(range.0), key, range, show);
     }
 
@@ -343,7 +389,7 @@ impl Ui<'_> {
             let n = t.chars().count();
             self.text(&t.chars().skip(n.saturating_sub(20)).collect::<String>(), 40.0, 92.0, 0.0, 12.5, 400, rgb);
         }
-        let (list, first, top, step) = if mine { (&SECTIONS[..], PC, 114.0, 35.5) } else { (&TABS[..], 0, 84.0, 40.0) };
+        let (list, first, top, step) = if mine { (&SECTIONS[..], PC, 114.0, 35.5) } else { (&TABS[..], 0, 82.0, 37.0) };
         let tab = if mine && !text.trim().is_empty() { usize::MAX } else { tab };
         for (i, &(name, glyph, rgb)) in list.iter().enumerate() {
             let (i, y) = (i + first, top + i as f32 * step);
@@ -396,13 +442,52 @@ impl Ui<'_> {
         self.slider(tr("Esquinas redondeadas", "Rounded corners"), "redondeo", (0.0, 40.0, 1.0), |v| format!("{v:.0} px"));
         self.flag(tr("Efecto vidrio", "Glass effect"), tr("Desenfoca el fondo. Se nota más con poca opacidad.", "Blurs what is behind. Easier to see with low opacity."), "desenfoque");
         self.y += 16.0;
+        self.card(1);
+        self.segments(tr("Idioma", "Language"), "idioma", &[(tr("Automático", "Automatic"), "auto"), ("Español", "es"), ("English", "en")]);
+    }
+
+    /// `skins`: cómo queda cada estilo, para elegir viéndolo.
+    fn icons(&mut self, raw: &[Img], skins: [Skin; 4]) {
+        self.title(tr("Iconos", "Icons"));
+        self.sheet(158.0);
+        self.text(tr("Estilo", "Style"), SIDE + 40.0, self.y + 22.0, 0.0, 14.0, 400, self.fg);
+        let w = (W - SIDE - 48.0 - 32.0) / 4.0;
+        let names = [(tr("Normal", "Default"), "normal"), (tr("Oscuro", "Dark"), "oscuro"), (tr("Transparente", "Clear"), "transparente"), (tr("Teñido", "Tinted"), "tenido")];
+        for (i, (name, key)) in names.into_iter().enumerate() {
+            let (x, y) = (SIDE + 40.0 + i as f32 * w, self.y + 40.0);
+            let on = self.cfg.skin == key;
+            let hot = self.zone(x + 4.0, y, w - 8.0, 106.0, Do::Pick("iconos", key.into()));
+            self.fill(x + 4.0, y, w - 8.0, 80.0, 14.0, self.fg, if hot { 0.16 } else { 0.08 });
+            if on {
+                self.ring(x + 4.0, y, w - 8.0, 80.0, 14.0, accent(), 1.0, 2.5);
+            }
+            let step = 46.0;
+            let from = x + w / 2.0 - raw.len() as f32 * step / 2.0;
+            for (k, img) in raw.iter().enumerate() {
+                let r = self.px(from + k as f32 * step + 3.0, y + 20.0, 40.0, 40.0);
+                self.c.image(&img.dressed(skins[i], self.cfg.plate), r, 1.0);
+            }
+            self.text(name, x + w / 2.0, y + 94.0, 0.5, 12.5, if on { 600 } else { 400 }, self.fg);
+        }
+        self.y += 174.0;
+        self.card(2);
+        let own = crate::config::color(&self.cfg.skin_tint);
+        let cy = self.row(tr("Color al teñir", "Tint color"));
+        for (i, (t, v, on)) in [(tr("Acento", "Accent"), "acento", self.cfg.skin_tint == "acento"), (tr("Del fondo", "Wallpaper"), "fondo", self.cfg.skin_tint == "fondo"), (tr("Otro…", "Other…"), "", own.is_some())].into_iter().enumerate() {
+            let (x, w) = (W - 40.0 - 264.0 + i as f32 * 88.0, 88.0);
+            let act = if v.is_empty() { Do::MoreColors("iconos_tinte") } else { Do::Pick("iconos_tinte", v.into()) };
+            let hot = self.zone(x, cy - 14.0, w, 28.0, act);
+            let rgb = own.filter(|_| i == 2).unwrap_or(accent());
+            self.fill(x + 2.0, cy - 12.0, w - 4.0, 24.0, 12.0, if on { rgb } else { self.fg }, if on { 1.0 } else if hot { 0.18 } else { 0.1 });
+            self.text(t, x + w / 2.0, cy, 0.5, 12.5, 400, if on { ink(rgb) } else { self.fg });
+        }
+        self.flag(tr("Todos sobre una placa", "All on a plate"), tr("Un cuadrado redondeado detrás de los que no lo traen.", "A rounded square behind the ones that have none."), "iconos_placa");
+        self.y += 16.0;
         self.card(3);
         self.slider(tr("Tamaño de los iconos", "Icon size"), "tamano", (24.0, 96.0, 2.0), |v| format!("{v:.0} px"));
         self.slider(tr("Zoom al pasar el mouse", "Zoom on hover"), "zoom", (1.0, 2.0, 0.05), |v| if v <= 1.0 { tr("No", "Off").into() } else { percent(v) });
         self.slider(tr("Espacio entre iconos", "Space between icons"), "espaciado", (0.0, 40.0, 1.0), |v| format!("{v:.0} px"));
-        self.y += 16.0;
-        self.card(1);
-        self.segments(tr("Idioma", "Language"), "idioma", &[(tr("Automático", "Automatic"), "auto"), ("Español", "es"), ("English", "en")]);
+        self.text(tr("También cambia los del menú Inicio y los de Alt + Tab.", "It also changes the ones in the Start menu and in Alt + Tab."), SIDE + 24.0, H - 34.0, 0.0, 11.5, 400, self.dim());
     }
 
     /// El fondo de escritorio en pequeño.
@@ -691,7 +776,7 @@ impl App {
             // Que Windows vuelva a medir el marco, ahora sin título.
             SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)?;
             let mut s = Settings {
-                hwnd, dirty: true, s, dc, bmp, px, size: (w, h), tab, scroll: 0, text: String::new(), pc: None, page: None, back: vec![], looked: None, zones: vec![], mouse: (-1.0, -1.0),
+                hwnd, dirty: true, s, dc, bmp, px, size: (w, h), tab, scroll: 0, text: String::new(), pc: None, page: None, back: vec![], samples: vec![], wall: None, looked: None, zones: vec![], mouse: (-1.0, -1.0),
                 press: None, focus: None, texts: HashMap::new(), liquid: self.wallpaper(), grab: None,
             };
             // Pintada antes de mostrarse: nunca aparece vacía.
@@ -720,7 +805,17 @@ impl App {
             self.look_back(&mut s);
         }
         self.stock(&mut s);
+        if s.tab == ICONS && s.samples.is_empty() {
+            let n = (44.0 * s.s) as i32;
+            s.samples = std::iter::once(launchpad(n)).chain(self.cfg.pins.iter().rev().find_map(|p| shell::icon(&p.path, n, false))).collect();
+        }
+        if s.tab == WALL {
+            self.stock_wall(&mut s);
+        } else {
+            s.wall = None;
+        }
         let total = match (&s.pc, s.tab) {
+            (_, WALL) => wall::rows(&s) + 4,
             (Some(p), _) => p.quick.state().outputs.as_ref().map_or(0, Vec::len),
             (_, BACK) => s.back.len(),
             _ => self.cfg.pins.len(),
@@ -781,7 +876,10 @@ impl App {
         match s.tab {
             PC.. => s.pc.iter().for_each(|p| ui.control(s.tab, s.scroll, p, &s.text, &s.liquid.raw, lens)),
             0 => ui.appearance(),
-            1 => ui.glass(&s.liquid.raw, lens),
+            ICONS => ui.icons(&s.samples, ["normal", "oscuro", "transparente", "tenido"].map(|k| self.skin_like(k))),
+            WALL => s.wall.iter().for_each(|w| ui.wallpapers(s.page.unwrap_or(0), s.scroll, w, { let r = Self::screen(); (r.right - r.left, r.bottom - r.top) })),
+            GADGETS => ui.gadgets(&s.text, self.gadgets.city),
+            GLASS => ui.glass(&s.liquid.raw, lens),
             START => ui.start(),
             PANEL => ui.notices(),
             BEHAVIOR => ui.behavior(),
@@ -856,7 +954,7 @@ impl App {
                 self.end_slide();
             }
             WM_MOUSEWHEEL => s.scroll = if (wp.0 >> 16) as i16 > 0 { s.scroll.saturating_sub(1) } else { s.scroll + 1 },
-            WM_CHAR if s.tab >= PC => match char::from_u32(wp.0 as u32) {
+            WM_CHAR if s.tab >= PC || s.tab == GADGETS => match char::from_u32(wp.0 as u32) {
                 Some('\u{8}') => _ = s.text.pop(),
                 Some(c) if !c.is_control() && s.text.len() < 60 && !(c == ' ' && s.text.is_empty()) => {
                     s.text.push(c);
@@ -895,6 +993,9 @@ impl App {
                 }
             }
             VK_SPACE | VK_RETURN => {
+                if key == VK_RETURN && s.tab == GADGETS && !s.text.is_empty() {
+                    return self.run(Do::City);
+                }
                 let first = (key == VK_RETURN && !s.text.is_empty()).then(|| control::results(&s.text).into_iter().next().map(|h| h.4)).flatten();
                 if let Some(act) = current.or(first) {
                     self.run(act);
@@ -923,9 +1024,13 @@ impl App {
     }
 
     fn end_slide(&mut self) {
-        if self.sliding.take().is_some_and(|k| !k.starts_with("pc_")) {
+        let key = self.sliding.take().filter(|k| !k.starts_with("pc_"));
+        if let Some(key) = key {
             self.save_config();
             self.apply();
+            if key.starts_with("fondo") {
+                self.put_wall();
+            }
         }
     }
 
@@ -947,7 +1052,7 @@ impl App {
             Do::Tab(i) => {
                 self.settings.iter_mut().for_each(|s| s.show(i));
             }
-            Do::Guide(page) => self.settings.iter_mut().for_each(|s| s.page = page),
+            Do::Guide(page) => self.settings.iter_mut().for_each(|s| (s.page, s.scroll) = (page, 0)),
             Do::Quit(path, name) => {
                 let text = say!("¿Cerrar {name}?\n\nDejará de avisarte, sincronizar o sonar hasta que la vuelvas a abrir. Lo que no hayas guardado en ella se pierde.", "Close {name}?\n\nIt will stop notifying you, syncing or playing until you open it again. Anything you have not saved in it is lost.");
                 let ok = unsafe { MessageBoxW(owner, PCWSTR(wide(&text).as_ptr()), w!("Dockito"), MB_OKCANCEL | MB_ICONQUESTION) };
@@ -967,24 +1072,28 @@ impl App {
             }
             Do::Flip(key) if key.starts_with("pc_") => self.pc_set(key, 1.0 - self.pc_get(key)),
             Do::Open(page) => self.open_place(page),
+            Do::Network => self.open_panel(Some(Part::Wifi)),
             Do::Output(i) => {
                 let quick = self.settings.as_ref().and_then(|s| Some(&s.pc.as_ref()?.quick));
                 quick.iter().for_each(|q| q.pick(i));
             }
-            Do::Wallpaper => {
-                if let Some(f) = shell::pick_file(owner, true) {
-                    crate::pc::set_wallpaper(&f);
-                    self.settings_photo();
-                    self.touch_top();
-                }
-            }
+            Do::Wallpaper | Do::Wall(_) | Do::WallColor | Do::WallDir | Do::WallPlain => self.run_wall(act, owner),
             Do::Flip(key) => {
                 let v = if self.cfg.get(key) == "si" { "no" } else { "si" };
                 self.act(Act::Set(key, v.into()));
             }
             Do::Pick(key, v) => self.act(Act::Set(key, v)),
+            Do::Day(_) => self.toggle_calendar(None),
+            Do::City => {
+                let text = self.settings.as_ref().map(|s| s.text.clone()).unwrap_or_default();
+                self.find_city(&text);
+            }
             Do::MoreColors(key) => {
-                let now = if key == "color" { self.cfg.color.unwrap_or(0x1e1e2e) } else { self.cfg.accent };
+                let now = match key {
+                    "color" => self.cfg.color.unwrap_or(0x1e1e2e),
+                    "iconos_tinte" => crate::config::color(&self.cfg.skin_tint).unwrap_or(self.cfg.accent),
+                    _ => self.cfg.accent,
+                };
                 if let Some(c) = shell::pick_color(owner, now) {
                     self.act(Act::Set(key, format!("#{c:06x}")));
                 }
@@ -1008,7 +1117,7 @@ impl App {
             }
             Do::Icon(i) => {
                 let pin = &self.cfg.pins[i];
-                let icon = if pin.icon.is_some() { None } else { shell::pick_file(owner, true) };
+                let icon = if pin.icon.is_some() { None } else { shell::pick_file(owner, shell::Pick::Icon) };
                 if icon != pin.icon {
                     self.cfg.pins[i].icon = icon;
                     self.icons.clear();
@@ -1016,7 +1125,7 @@ impl App {
                 }
             }
             Do::Add => {
-                if let Some(f) = shell::pick_file(owner, false) {
+                if let Some(f) = shell::pick_file(owner, shell::Pick::App) {
                     self.act(Act::Pin(shell::resolve(&f)));
                 }
             }
@@ -1025,7 +1134,12 @@ impl App {
                     MessageBoxW(owner, &HSTRING::from(tr("¿Volver a los ajustes originales? Tus apps fijadas se conservan.", "Go back to the original settings? Your pinned apps are kept.")), w!("Dockito"), MB_OKCANCEL | MB_ICONQUESTION)
                 };
                 if ok == IDOK {
-                    self.cfg = Config { pins: std::mem::take(&mut self.cfg.pins), menu_apps: std::mem::take(&mut self.cfg.menu_apps), lang: self.cfg.lang.clone(), ..Default::default() };
+                    let old = std::mem::take(&mut self.cfg);
+                    // El fondo, los calendarios y la ciudad son del usuario, no ajustes de aspecto.
+                    self.cfg = Config {
+                        pins: old.pins, menu_apps: old.menu_apps, lang: old.lang, feeds: old.feeds, weather_place: old.weather_place, wall: old.wall, wall_blur: old.wall_blur, wall_light: old.wall_light,
+                        wall_color: old.wall_color, wall_tint: old.wall_tint, wall_fit: old.wall_fit, wall_dir: old.wall_dir, wall_every: old.wall_every, ..Default::default()
+                    };
                     self.save_config();
                     self.apply();
                 }

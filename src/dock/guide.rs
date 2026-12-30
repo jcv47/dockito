@@ -19,7 +19,7 @@ struct Topic {
     try_it: Option<(Both, Do)>,
 }
 
-const TOPICS: [Topic; 8] = [
+const TOPICS: [Topic; 10] = [
     Topic {
         name: ["Primeros pasos", "Getting started"], hint: ["Qué es cada cosa en tu pantalla.", "What everything on your screen is."], glyph: "\u{e80f}", rgb: 0x0a84ff, try_it: None,
         rows: &[
@@ -47,7 +47,7 @@ const TOPICS: [Topic; 8] = [
             (["Botón de la izquierda", "Button on the left"], ["Abre el menú Inicio.", "Opens the Start menu."], Do::Nothing),
             (["Pulso", "Pulse"], ["Muestra las apps en segundo plano y permite cerrarlas.", "Shows the apps running in the background and lets you close them."], Do::Tab(BACK)),
             (["Lupa", "Magnifying glass"], ["Busca apps y archivos.", "Finds apps and files."], Do::Guide(Some(4))),
-            (["Wi-Fi", "Wi-Fi"], ["Muestra las redes para conectarte.", "Shows the networks you can join."], Do::Nothing),
+            (["Wi-Fi", "Wi-Fi"], ["Elige una red, escribe la contraseña y listo. También desconecta.", "Choose a network, type its password and that's it. It disconnects too."], Do::Nothing),
             (["Altavoz", "Speaker"], ["Volumen y por dónde suena: altavoces, audífonos… La rueda encima también lo cambia.", "Volume and where it plays: speakers, headphones… Scrolling over it works too."], Do::Nothing),
             (["Botón junto a la hora", "Button next to the clock"], ["Volumen, brillo y accesos rápidos.", "Volume, brightness and quick settings."], Do::Nothing),
             (["Fecha y hora", "Date and time"], ["Abre el panel de notificaciones.", "Opens the notification panel."], Do::Guide(Some(3))),
@@ -63,7 +63,7 @@ const TOPICS: [Topic; 8] = [
             (["Cambiar el diseño del menú", "Change the menu layout"], ["Panel, tarjetas o apps; columnas, filas e iconos.", "Panel, cards or apps; columns, rows and icons."], Do::Tab(START)),
             (["Panel de notificaciones", "Notification panel"], ["Haz clic en la hora. Trae música, botones y calendario.", "Click the clock. It has music, buttons and a calendar."], Do::Notices),
             (["Elegir qué lleva el panel", "Choose what the panel has"], ["Quita partes o cambia sus botones.", "Remove parts or change its buttons."], Do::Tab(PANEL)),
-            (["Cambiar el cristal", "Change the glass"], ["Desenfoque, color, refracción y brillo.", "Blur, color, refraction and shine."], Do::Tab(1)),
+            (["Cambiar el cristal", "Change the glass"], ["Desenfoque, color, refracción y brillo.", "Blur, color, refraction and shine."], Do::Tab(GLASS)),
         ],
     },
     Topic {
@@ -100,6 +100,29 @@ const TOPICS: [Topic; 8] = [
             (["Con la fila abierta", "With the row open"], ["También sirven las flechas y el mouse. Esc cancela.", "The arrow keys and the mouse work too. Esc cancels."], Do::Nothing),
             (["Alt + la tecla encima de Tab", "Alt + the key above Tab"], ["Cambia entre las ventanas de una misma app.", "Switches between windows of the same app."], Do::Nothing),
             (["En juegos y a pantalla completa", "In games and full screen"], ["Queda el Alt + Tab normal de Windows.", "You get the regular Windows Alt + Tab."], Do::Nothing),
+        ],
+    },
+    Topic {
+        name: ["Widgets y calendario", "Widgets and calendar"], hint: ["El clima, tus eventos y más, en el dock.", "Weather, your events and more, on the dock."], glyph: "\u{e787}", rgb: 0xffb340, try_it: Some((["Abrir el calendario", "Open the calendar"], Do::Day(0))),
+        rows: &[
+            (["Elegir los widgets", "Choose your widgets"], ["Calendario, clima, sistema, tiempo en pantalla, música y batería.", "Calendar, weather, system, screen time, music and battery."], Do::Tab(GADGETS)),
+            (["Clic en un widget", "Click a widget"], ["Abre su tarjeta. Clic derecho para quitarlo.", "Opens its card. Right-click to remove it."], Do::Nothing),
+            (["Añadir un evento", "Add an event"], ["Abre el calendario, elige el día y escribe “10:30 Dentista”.", "Open the calendar, choose the day and type “10:30 Dentist”."], Do::Nothing),
+            (["Que se repita", "Make it repeat"], ["Termina con “cada día”, “cada semana”, “cada mes” o “cada año”.", "End it with “every day”, “every week”, “every month” or “every year”."], Do::Nothing),
+            (["Cambiar o borrar uno tuyo", "Change or delete yours"], ["Clic en él para cambiarlo. Pasa el mouse para ver la papelera.", "Click it to change it. Hover over it to see the bin."], Do::Nothing),
+            (["Ver Google, Outlook o iCloud", "See Google, Outlook or iCloud"], ["Pega su enlace iCal en Calendarios. Aquí solo se leen.", "Paste its iCal link in Calendars. They are read-only here."], Do::Nothing),
+            (["Videollamadas", "Video calls"], ["Si el evento trae el enlace, aparece el botón Unirse.", "If the event has the link, a Join button shows up."], Do::Nothing),
+            (["Avisos", "Reminders"], ["Dockito avisa minutos antes. Elige cuántos.", "Dockito reminds you minutes before. Choose how many."], Do::Tab(GADGETS)),
+        ],
+    },
+    Topic {
+        name: ["Iconos y fondo de pantalla", "Icons and wallpaper"], hint: ["Transparentes, teñidos, y tu foto a tu gusto.", "Clear, tinted, and your photo your way."], glyph: "\u{e790}", rgb: 0xff2d92, try_it: None,
+        rows: &[
+            (["Estilo de los iconos", "Icon style"], ["Normal, oscuro, transparente o teñido.", "Default, dark, clear or tinted."], Do::Tab(ICONS)),
+            (["De qué color teñirlos", "Which color to tint them"], ["El de acento, el de tu fondo de pantalla u otro.", "The accent, the one in your wallpaper or another."], Do::Tab(ICONS)),
+            (["Cambiar el fondo", "Change the wallpaper"], ["Colores de Dockito, los de Windows o tus fotos.", "Dockito colors, the Windows ones or your photos."], Do::Tab(WALL)),
+            (["Retocarlo", "Edit it"], ["Desenfoque, brillo, color y tinte. Tu foto original no se toca.", "Blur, brightness, color and tint. Your original photo is not touched."], Do::Tab(WALL)),
+            (["Que cambie solo", "Change it automatically"], ["En Retoques: cada 30 minutos, cada hora o cada día.", "In Edit: every 30 minutes, every hour or every day."], Do::Tab(WALL)),
         ],
     },
     Topic {

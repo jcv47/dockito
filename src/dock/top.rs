@@ -84,13 +84,13 @@ impl Pane {
         self.zones.iter().rfind(|(r, _)| inside(r, self.mouse)).cloned()
     }
 
-    pub fn paint(&mut self, app: &App, texts: &mut Texts, fg: u32, at: POINT, rows: i32, draw: impl FnOnce(&mut Ui)) {
+    pub fn paint(&mut self, cfg: &Config, dpi: f32, texts: &mut Texts, fg: u32, at: POINT, rows: i32, draw: impl FnOnce(&mut Ui)) {
         self.dirty = false;
         // Solo las primeras filas, si con eso basta: la ventana se ajusta a ellas.
         let (w, h) = (self.size.cx, rows.min(self.size.cy));
         let px = unsafe { std::slice::from_raw_parts_mut(self.px, (w * h) as usize) };
         px.fill(0);
-        let mut ui = Ui { c: Canvas { w, h, px }, s: app.dpi, texts, zones: vec![], mouse: self.mouse, cfg: &app.cfg, fg, card: 0, veil: 0.0, y: 0.0, a: 1.0 };
+        let mut ui = Ui { c: Canvas { w, h, px }, s: dpi, texts, zones: vec![], mouse: self.mouse, cfg, fg, card: 0, veil: 0.0, y: 0.0, a: 1.0 };
         draw(&mut ui);
         self.zones = ui.zones;
         self.show(at, rows);
@@ -338,13 +338,13 @@ impl App {
     }
 
     pub fn media(&self) -> Option<&Media> {
-        self.top.as_ref().map(|t| &t.media)
+        self.top.as_ref().map(|t| &t.media).or(self.gadgets.media.as_ref())
     }
 
-    /// Dónde cae el icono de sonido, en píxeles desde la izquierda.
-    pub fn sound_icon(&self) -> Option<f32> {
+    /// Dónde cae el icono que abre esa tarjeta, en píxeles desde la izquierda.
+    pub fn top_icon(&self, part: Part) -> Option<f32> {
         let zones = self.top.as_ref()?.bar.as_ref()?.zones();
-        zones.iter().find(|z| matches!(z.1, Do::Sound)).map(|(r, _)| r.x + r.w / 2.0)
+        zones.iter().find(|z| matches!((&z.1, part), (Do::Sound, Part::Sound) | (Do::Network, Part::Wifi))).map(|(r, _)| r.x + r.w / 2.0)
     }
 
     pub fn top_windows(&self) -> impl Iterator<Item = HWND> {
@@ -442,7 +442,7 @@ impl App {
             let (scr, bg) = (Self::screen(), self.background());
             if let Some(b) = t.bar.as_mut().filter(|b| b.dirty) {
                 let w = b.size.cx as f32 / self.dpi;
-                b.paint(self, &mut t.texts, ink(bg), POINT { x: scr.left, y: scr.top }, b.size.cy, |ui| ui.strip(w, &name, shell::battery(), t.net, bg));
+                b.paint(&self.cfg, self.dpi, &mut t.texts, ink(bg), POINT { x: scr.left, y: scr.top }, b.size.cy, |ui| ui.strip(w, &name, shell::battery(), t.net, bg));
                 if let Some(g) = &t.glass {
                     g.place(b.hwnd, Rect { x: scr.left as f32, y: scr.top as f32, w: b.size.cx as f32, h: b.size.cy as f32 }, 0.0);
                 }
@@ -452,7 +452,7 @@ impl App {
                 let at = POINT { x: (scr.left + scr.right - t.island.size.cx) / 2, y: scr.top };
                 let look = Look { open: t.open, width: t.width, level: t.level, fresh: t.fresh, secs: t.born.elapsed().as_secs_f64() };
                 let rows = if t.open == 0.0 { REST } else { AREA.1 };
-                t.island.paint(self, &mut t.texts, WHITE, at, (rows * self.dpi) as i32, |ui| ui.notch(t.shown.as_deref(), t.old.as_deref(), &look));
+                t.island.paint(&self.cfg, self.dpi, &mut t.texts, WHITE, at, (rows * self.dpi) as i32, |ui| ui.notch(t.shown.as_deref(), t.old.as_deref(), &look));
             }
         }
         self.top = Some(t);
@@ -482,9 +482,9 @@ impl App {
                 Some((_, Do::Tab(tab))) => {
                     self.open_settings(Some(tab));
                 }
-                Some((_, Do::Sound)) => self.open_panel(true),
+                Some((_, Do::Sound)) => self.open_panel(Some(Part::Sound)),
                 Some((_, Do::Search)) => self.toggle_search(),
-                Some((_, Do::Network)) => shell::open("ms-availablenetworks:", ""),
+                Some((_, Do::Network)) => self.open_panel(Some(Part::Wifi)),
                 _ => {}
             },
             WM_MEDIA => self.panel.iter_mut().for_each(|p| p.pane.dirty = true),

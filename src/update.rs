@@ -79,10 +79,10 @@ fn run() -> Result<State, String> {
     Ok(State::Ready(version))
 }
 
-fn download(url: &str, to: &Path) -> Result<(), String> {
+pub fn download(url: &str, to: &Path) -> Result<(), String> {
     let curl = Path::new(&std::env::var_os("WINDIR").unwrap_or("C:\\Windows".into())).join(r"System32\curl.exe");
     let ok = Command::new(curl)
-        .args(["-fsSL", "--proto", "=https", "--connect-timeout", "20", "--max-time", "180", "-o"])
+        .args(["-gfsSL", "--proto", "=https", "--proto-redir", "=https", "--max-filesize", "30000000", "--connect-timeout", "20", "--max-time", "180", "-o"])
         .arg(to)
         .arg(url)
         .creation_flags(CREATE_NO_WINDOW.0)

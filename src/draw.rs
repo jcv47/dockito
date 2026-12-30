@@ -14,6 +14,101 @@ pub struct Img {
     pub px: Vec<u32>,
 }
 
+/// Cómo se visten los iconos del dock: como son, oscuros, transparentes o de un color.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Skin {
+    Plain,
+    Dark,
+    /// Del color de la tinta de la barra.
+    Clear(u32),
+    Tinted(u32),
+}
+
+impl Img {
+    /// El icono con ese estilo. `plate`: sobre una placa redondeada, salvo que ya traiga la suya.
+    pub fn dressed(&self, skin: Skin, plate: bool) -> Img {
+        let n = self.n;
+        // Un cuadrado casi lleno, aunque deje un margen, ya es una placa.
+        let solid = |i: &i32| self.px[*i as usize] >> 24 > 200;
+        let (mut from, mut to, mut full) = (n, 0, 0usize);
+        for i in (0..n * n).filter(solid) {
+            (from, to, full) = (from.min(i % n).min(i / n), to.max(i % n).max(i / n), full + 1);
+        }
+        let side = (to + 1 - from).max(1) as f32;
+        let own = side > n as f32 * 0.8 && full as f32 > side * side * 0.9;
+        let parts = |p: u32| {
+            let a = (p >> 24).max(1) as f32;
+            [16, 8, 0].map(|s| ((p >> s & 255) as f32 / a).min(1.0))
+        };
+        let gray = |c: [f32; 3]| light(c);
+        let vivid = |c: [f32; 3]| c[0].max(c[1]).max(c[2]) - c[0].min(c[1]).min(c[2]);
+        let mut tones: Vec<f32> = self.px.iter().filter(|p| **p >> 24 > 128).map(|p| gray(parts(*p))).collect();
+        tones.sort_by(f32::total_cmp);
+        let at = |k: f32| tones.get((tones.len() as f32 * k) as usize).copied().unwrap_or(0.5);
+        let (low, high) = (at(0.04), at(0.96));
+        // De lo más oscuro del icono a lo más claro, aunque todo él sea apagado.
+        let tone = |v: f32| if high - low < 0.08 { 0.6 } else { ((v - low) / (high - low)).clamp(0.0, 1.0) };
+        // Un icono sobre blanco pasa a estar sobre negro; uno de color solo se apaga.
+        let pale = self.px.iter().filter(|p| **p >> 24 > 200 && gray(parts(**p)) > 0.8 && vivid(parts(**p)) < 0.15).count() * 5 > full * 2;
+        let split = |rgb: u32| [16, 8, 0].map(|s| (rgb >> s & 255) as f32 / 255.0);
+        let mix = |a: [f32; 3], b: [f32; 3], t: f32| [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t);
+        let pack = |c: [f32; 3], a: f32| premul(c.iter().fold(0, |v, x| v << 8 | (x.clamp(0.0, 1.0) * 255.0).round() as u32), a);
+        let paint = |p: &u32| {
+            if *p >> 24 == 0 {
+                return 0;
+            }
+            let (c, a) = (parts(*p), (*p >> 24) as f32 / 255.0);
+            match skin {
+                Skin::Plain => *p,
+                Skin::Dark if pale => {
+                    // Solo lo gris se invierte: los colores de la marca se quedan.
+                    let v = gray(c);
+                    pack(mix([0.13 + (1.0 - v) * 0.82; 3], c, (vivid(c) * 3.0).min(1.0)), a)
+                }
+                Skin::Dark => pack(mix([0.0; 3], c, 0.6 + 0.4 * tone(gray(c)).powi(2)), a),
+                // La tinta clara marca lo claro, y la oscura lo oscuro: así el dibujo no queda en negativo.
+                Skin::Clear(ink) => {
+                    let t = tone(gray(c));
+                    pack(split(ink), a * (0.2 + 0.75 * if ink > 0x808080 { t } else { 1.0 - t }.powf(1.4)))
+                }
+                Skin::Tinted(rgb) => {
+                    let (base, t) = (split(rgb), tone(gray(c)));
+                    let deep = mix([0.0; 3], base, 0.45);
+                    pack(if t < 0.55 { mix(deep, base, t / 0.55) } else { mix(base, [1.0; 3], (t - 0.55) / 0.45 * 0.92) }, a)
+                }
+            }
+        };
+        let art = Img { n, px: self.px.iter().map(paint).collect() };
+        if !plate {
+            return art;
+        }
+        let mut px = vec![0; self.px.len()];
+        let mut c = Canvas { w: n, h: n, px: &mut px };
+        let f = n as f32;
+        let r = Rect { x: f * 0.05, y: f * 0.05, w: f * 0.9, h: f * 0.9 };
+        if own {
+            // La suya, del mismo tamaño y con las mismas esquinas que las demás.
+            c.rrect(r, f * 0.2, 0, 1.0, 0.0);
+            let shape: Vec<u32> = c.px.iter().map(|p| p >> 24).collect();
+            c.px.fill(0);
+            let k = r.w / side;
+            c.image(&art, Rect { x: r.x - from as f32 * k, y: r.y - from as f32 * k, w: f * k, h: f * k }, 1.0);
+            c.px.iter_mut().zip(shape).for_each(|(p, k)| *p = scale(*p, k + k / 255));
+            return Img { n, px };
+        }
+        let (rgb, a) = match skin {
+            Skin::Plain => (0xf2f2f6, 1.0),
+            Skin::Dark => (0x2a2a2e, 1.0),
+            Skin::Clear(ink) => (ink, 0.16),
+            Skin::Tinted(rgb) => (pack(mix([0.06; 3], split(rgb), 0.16), 1.0) & 0xffffff, 1.0),
+        };
+        c.rrect(r, f * 0.2, rgb, a, 0.0);
+        c.rrect(r, f * 0.2, 0xffffff, 0.28, (f * 0.012).max(1.0));
+        c.image(&art, Rect { x: f * 0.145, y: f * 0.145, w: f * 0.71, h: f * 0.71 }, 1.0);
+        Img { n, px }
+    }
+}
+
 /// Texto como mapa de cobertura.
 #[derive(Default)]
 pub struct Mask {
@@ -161,10 +256,89 @@ impl Photo {
         Self { px, ..*self }
     }
 
-    /// La misma foto, ajustada al ancho de `r`.
+    /// La misma foto, llenando `r` sin deformarse.
     pub fn fit(&self, r: Rect) -> Self {
-        let k = r.w / self.w as f32;
-        Self { at: (r.x, r.y - (self.h as f32 * k - r.h) / 2.0), k, w: self.w, h: self.h, px: self.px.clone() }
+        let k = (r.w / self.w as f32).max(r.h / self.h as f32);
+        Self { at: (r.x - (self.w as f32 * k - r.w) / 2.0, r.y - (self.h as f32 * k - r.h) / 2.0), k, w: self.w, h: self.h, px: self.px.clone() }
+    }
+
+    /// Degradado suave entre varios colores repartidos por la pantalla, como los
+    /// fondos del Mac. Con uno solo queda liso.
+    pub fn mesh(colors: &[u32], w: i32, h: i32) -> Self {
+        const SPOTS: [(f32, f32); 6] = [(0.08, 0.1), (0.9, 0.85), (0.85, 0.1), (0.15, 0.9), (0.5, 0.45), (0.5, 1.0)];
+        let spots: Vec<_> = colors.iter().zip(SPOTS).map(|(c, (x, y))| ([16, 8, 0].map(|s| (c >> s & 255) as f32), x * w as f32, y * h as f32)).collect();
+        let (fw, fh, soft) = (w as f32, h as f32, (w * h) as f32 * 0.035);
+        let mut px = vec![0u32; (w * h) as usize];
+        rows(&mut px, w as usize, |y, row| {
+            // Un ruido mínimo evita que se vean escalones entre tonos.
+            let mut seed = (y as u32).wrapping_mul(0x9e3779b9) | 1;
+            for (x, p) in row.iter_mut().enumerate() {
+                let (mut sum, mut all) = ([0.0f32; 3], 0.0);
+                // Ondas largas, para que no se note la cuadrícula de colores.
+                let (u, v) = (x as f32 / fw, y as f32 / fh);
+                let (x, y) = (x as f32 + fw * 0.13 * (v * 5.2 + 0.6 + u * 1.7).sin(), y as f32 + fh * 0.16 * (u * 4.4 + v * 1.3).sin());
+                for (c, sx, sy) in &spots {
+                    let d = (x - sx).powi(2) + (y - sy).powi(2) + soft;
+                    let k = 1.0 / (d * d.sqrt());
+                    all += k;
+                    (0..3).for_each(|i| sum[i] += c[i] * k);
+                }
+                (seed ^= seed << 13, seed ^= seed >> 17, seed ^= seed << 5);
+                let noise = (seed & 255) as f32 / 256.0;
+                *p = sum.iter().fold(0, |v, c| v << 8 | (c / all + noise).min(255.0) as u32);
+            }
+        });
+        Self { at: (0.0, 0.0), k: 1.0, w, h, px }
+    }
+
+    pub fn wide(&self) -> f32 {
+        self.w as f32
+    }
+
+    pub fn tall(&self) -> f32 {
+        self.h as f32
+    }
+
+    /// Retoques: luz y color (1 = igual), y cuánto se tiñe de `rgb`.
+    pub fn graded(mut self, light_: f32, color: f32, tint: f32, rgb: u32) -> Self {
+        let to = [16, 8, 0].map(|s| (rgb >> s & 255) as f32 / 255.0);
+        let w = self.w as usize;
+        rows(&mut self.px, w, |_, row| {
+            for p in row {
+                let c = [16, 8, 0].map(|s| (*p >> s & 255) as f32);
+                let gray = light(c);
+                *p = [0, 1, 2].iter().fold(0, |v, &i| {
+                    let x = gray + (c[i] - gray) * color;
+                    // Teñido conserva las luces y las sombras.
+                    let x = x + (to[i] * (gray * 0.8 + 40.0) - x) * tint;
+                    v << 8 | (x * light_).clamp(0.0, 255.0) as u32
+                });
+            }
+        });
+        self
+    }
+
+    /// El color más vivo de la foto.
+    pub fn tint(&self) -> u32 {
+        let px: Vec<u32> = (0..1024).map(|i| self.px[((i / 32) * self.h / 32 * self.w + (i % 32) * self.w / 32) as usize]).collect();
+        palette(&px, 32).1
+    }
+
+    /// Como archivo de imagen. El BMP no necesita compresor, y Windows guarda su propia copia.
+    pub fn bmp(&self) -> Vec<u8> {
+        let row = (self.w as usize * 3).next_multiple_of(4);
+        let size = row * self.h as usize;
+        let mut out = Vec::with_capacity(54 + size);
+        out.extend(b"BM");
+        for v in [54 + size as u32, 0, 54, 40, self.w as u32, self.h as u32, 24 << 16 | 1, 0, size as u32, 3780, 3780, 0, 0] {
+            out.extend(v.to_le_bytes());
+        }
+        // De abajo hacia arriba.
+        for line in self.px.chunks(self.w as usize).rev() {
+            line.iter().for_each(|p| out.extend(&p.to_le_bytes()[..3]));
+            out.extend(&[0; 3][..row - self.w as usize * 3]);
+        }
+        out
     }
 
     /// Cuánto color necesita `l` para que el texto se lea en `r`.
@@ -212,6 +386,18 @@ fn sweep(px: &[u32], w: usize, h: usize, r: usize) -> Vec<u32> {
         }
     }
     out
+}
+
+/// Hace `f(y, fila)` con cada fila, repartidas entre núcleos.
+fn rows(px: &mut [u32], w: usize, f: impl Fn(usize, &mut [u32]) + Sync) {
+    let jobs = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+    let some = (px.len() / w).div_ceil(jobs).max(1);
+    let f = &f;
+    std::thread::scope(|scope| {
+        for (n, part) in px.chunks_mut(some * w).enumerate() {
+            scope.spawn(move || part.chunks_mut(w).enumerate().for_each(|(i, row)| f(n * some + i, row)));
+        }
+    });
 }
 
 /// Cómo es el cristal. Los largos, en píxeles.
@@ -279,21 +465,30 @@ impl Canvas<'_> {
             });
             over(dst, ((cover * 255.0) as u32) << 24 | c[0] << 16 | c[1] << 8 | c[2]);
         };
-        // Repartido entre núcleos, igual que `fly`.
-        let jobs = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
         let w = self.w as usize;
-        let rows = ((y1 - y0) as usize).div_ceil(jobs);
-        let paint = &paint;
-        std::thread::scope(|scope| {
-            for (n, part) in self.px[y0 as usize * w..y1 as usize * w].chunks_mut(rows * w).enumerate() {
-                scope.spawn(move || {
-                    for (i, row) in part.chunks_mut(w).enumerate() {
-                        let y = y0 as f32 + (n * rows + i) as f32 + 0.5;
-                        (x0..x1).for_each(|x| paint(x as f32 + 0.5, y, &mut row[x as usize]));
-                    }
-                });
-            }
+        rows(&mut self.px[y0 as usize * w..y1 as usize * w], w, |i, row| {
+            let y = (y0 as usize + i) as f32 + 0.5;
+            (x0..x1).for_each(|x| paint(x as f32 + 0.5, y, &mut row[x as usize]));
         });
+    }
+
+    /// La foto tal cual, llenando `r`, con las esquinas redondeadas.
+    pub fn photo(&mut self, r: Rect, photo: &Photo, radius: f32) {
+        self.placed(r, &photo.fit(r), radius);
+    }
+
+    /// La parte de la foto que cae en `r`, sin moverla.
+    pub fn placed(&mut self, r: Rect, photo: &Photo, radius: f32) {
+        let (x0, y0, x1, y1) = self.clip(r);
+        let mut shape = vec![0; ((x1 - x0).max(0) * (y1 - y0).max(0)) as usize];
+        let w = x1 - x0;
+        Canvas { w, h: y1 - y0, px: &mut shape }.rrect(Rect { x: r.x - x0 as f32, y: r.y - y0 as f32, ..r }, radius, 0, 1.0, 0.0);
+        for (i, k) in shape.iter().enumerate().filter(|(_, k)| **k > 0) {
+            let (x, y) = (x0 + i as i32 % w, y0 + i as i32 / w);
+            let c = photo.get(x as f32 + 0.5, y as f32 + 0.5).iter().fold(0xff, |v, c| v << 8 | *c as u32);
+            let k = k >> 24;
+            over(&mut self.px[(y * self.w + x) as usize], scale(c, k + k / 255));
+        }
     }
 
     fn clip(&self, r: Rect) -> (i32, i32, i32, i32) {
@@ -757,6 +952,85 @@ mod tests {
             assert!(mid >> 24 == 255 && if tint < 0x808080 { gray < 116.0 } else { gray > 160.0 }, "{tint:x} {gray}");
             assert_eq!((px[0], px[20 * 60 + 5]), (0, 0));
         }
+    }
+
+    #[test]
+    fn made_wallpapers() {
+        let one = Photo::mesh(&[0x204060], 40, 30);
+        assert!(one.px.iter().all(|p| [16, 8, 0].iter().all(|s| (p >> s & 255).abs_diff(0x204060 >> s & 255) <= 1)));
+        let two = Photo::mesh(&[0xff0000, 0x0000ff], 64, 40);
+        assert!(two.px[64 * 4 + 5] >> 16 > 200 && two.px[64 * 34 + 58] & 255 > 200);
+        let gray = Photo::mesh(&[0xc08040], 8, 8).graded(1.0, 0.0, 0.0, 0).px[9];
+        assert!((gray >> 16).abs_diff(gray & 255) <= 1);
+        let same = two.px.clone();
+        assert_eq!(Photo { px: same.clone(), ..two }.graded(1.0, 1.0, 0.0, 0xffffff).px.iter().zip(&same).filter(|(a, b)| a.abs_diff(**b) > 0x020202).count(), 0);
+        assert_eq!(Photo::mesh(&[0xffffff], 4, 4).graded(0.5, 1.0, 0.0, 0).px[0] & 255, 127);
+        // Filas de 5 píxeles: 15 bytes y uno de relleno.
+        let b = Photo::new(&[0x010203; 10], 5, 2, (0.0, 0.0), 1).bmp();
+        assert_eq!((b.len(), &b[..2], &b[54..57], b[69], &b[28..30]), (54 + 32, &b"BM"[..], &[3, 2, 1][..], 0, &[24, 0][..]));
+    }
+
+    /// Para verlos sin Windows: DOCKITO_FONDOS=archivo.bmp cargo test wallpapers_sample
+    #[test]
+    fn wallpapers_sample() {
+        let Ok(file) = std::env::var("DOCKITO_FONDOS") else { return };
+        let (w, h) = (1280, 720);
+        let mut px = vec![0xff000000; (w * h) as usize];
+        let mut c = Canvas { w, h, px: &mut px };
+        for (i, list) in crate::config::MESHES.iter().enumerate() {
+            let p = Photo::mesh(&crate::config::mesh(list).unwrap(), 640, 360);
+            let r = Rect { x: 10.0 + (i % 4) as f32 * 317.0, y: 10.0 + (i / 4) as f32 * 180.0, w: 300.0, h: 168.0 };
+            c.photo(r, &p, 12.0);
+        }
+        std::fs::write(file, Photo::new(&px, w, h, (0.0, 0.0), 1).bmp()).unwrap();
+    }
+
+    /// Vestidos, los iconos siguen premultiplicados, y cada estilo hace lo suyo.
+    #[test]
+    fn icons_get_dressed() {
+        let n = 32;
+        // Placa blanca con un punto azul, y una silueta suelta.
+        let mut card = vec![0; 1024];
+        Canvas { w: n, h: n, px: &mut card }.rrect(Rect { x: 1.0, y: 1.0, w: 30.0, h: 30.0 }, 6.0, 0xffffff, 1.0, 0.0);
+        Canvas { w: n, h: n, px: &mut card }.rrect(Rect { x: 12.0, y: 12.0, w: 8.0, h: 8.0 }, 4.0, 0x1060ff, 1.0, 0.0);
+        let card = Img { n, px: card };
+        let mut dot = vec![0; 1024];
+        Canvas { w: n, h: n, px: &mut dot }.rrect(Rect { x: 8.0, y: 8.0, w: 16.0, h: 16.0 }, 8.0, 0x20c040, 1.0, 0.0);
+        let dot = Img { n, px: dot };
+        for skin in [Skin::Plain, Skin::Dark, Skin::Clear(0xf5f5f7), Skin::Clear(0x1c1c1e), Skin::Tinted(0xff9500)] {
+            for plate in [false, true] {
+                for img in [&card, &dot] {
+                    let d = img.dressed(skin, plate);
+                    assert!(d.px.iter().all(|p| (0..3).all(|i| p >> (i * 8) & 255 <= p >> 24)), "{skin:?}");
+                    assert_eq!(d.px[0], 0);
+                }
+            }
+        }
+        let at = |i: &Img, x: usize, y: usize| i.px[y * 32 + x];
+        let dark = card.dressed(Skin::Dark, false);
+        assert!(at(&dark, 5, 5) & 255 < 60 && at(&dark, 16, 16) == at(&card, 16, 16), "fondo negro, marca igual");
+        let (clear, tint) = (card.dressed(Skin::Clear(0xf5f5f7), false), card.dressed(Skin::Tinted(0xff0000), false));
+        assert!(at(&clear, 16, 16) >> 24 < 80 && at(&clear, 5, 5) >> 24 > 200);
+        assert!(at(&tint, 16, 16) >> 16 & 255 > at(&tint, 16, 16) & 255);
+        // La silueta gana placa; la que ya la trae, solo se ajusta.
+        assert!(at(&dot, 3, 3) == 0 && at(&dot.dressed(Skin::Plain, true), 4, 6) != 0);
+        assert!(at(&card.dressed(Skin::Plain, true), 16, 16) & 255 > 250 && at(&card.dressed(Skin::Plain, true), 5, 16) & 255 > 250);
+    }
+
+    /// Para verlo sin Windows: DOCKITO_ICONOS=n,archivo.bgra (iconos de n×n en columna) cargo test icons_sample
+    #[test]
+    fn icons_sample() {
+        let Ok(v) = std::env::var("DOCKITO_ICONOS") else { return };
+        let (n, file) = v.split_once(',').unwrap();
+        let n: usize = n.parse().unwrap();
+        let all: Vec<u32> = std::fs::read(file).unwrap().as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect();
+        let mut out = vec![];
+        for (skin, plate) in [Skin::Plain, Skin::Dark, Skin::Clear(0xf5f5f7), Skin::Clear(0x1c1c1e), Skin::Tinted(0x0a84ff), Skin::Tinted(0xff9f7a)].into_iter().flat_map(|s| [(s, false), (s, true)]) {
+            for px in all.chunks(n * n) {
+                out.extend(Img { n: n as i32, px: px.to_vec() }.dressed(skin, plate).px.iter().flat_map(|p| p.to_le_bytes()));
+            }
+        }
+        std::fs::write(format!("{file}.sale"), out).unwrap();
     }
 
     /// Para verlo sin Windows: DOCKITO_FOTO=ancho,alto,archivo.bgra cargo test muestra

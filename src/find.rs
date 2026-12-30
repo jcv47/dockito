@@ -270,7 +270,7 @@ fn tidy_hit(place: &str, dir: &Path) -> Hit {
 }
 
 /// De una foto se muestra la foto.
-fn picture(path: &str) -> bool {
+pub fn picture(path: &str) -> bool {
     let ext = path.rsplit('.').next().unwrap_or("").to_lowercase();
     TYPES[0].2.split(' ').any(|e| e == ext)
 }
