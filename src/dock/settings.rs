@@ -98,12 +98,20 @@ pub enum Do {
     Erased(usize),
     /// Busca la ciudad escrita, borra el tiempo en pantalla y abre el Administrador de tareas.
     City,
+    /// Escribir en el campo de la ciudad.
+    TypeCity,
     Forget,
     Tasks,
+    /// Guarda el orden de los iconos del escritorio, o vuelve al guardado.
+    Keep,
+    PutBack,
     /// Pone este fondo: una imagen o unos colores.
     Wall(String),
     WallColor,
     WallDir,
+    /// Uno en movimiento, o un video por elegir.
+    Live(String),
+    LiveVideo,
     /// Quita los retoques.
     WallPlain,
     /// Botones de la ventana de archivos.
@@ -141,6 +149,8 @@ struct Back {
 }
 
 pub struct Settings {
+    /// Las que se están cerrando, y desde cuándo.
+    closing: Vec<(String, Instant)>,
     pub hwnd: HWND,
     pub dirty: bool,
     pub s: f32,
@@ -152,6 +162,8 @@ pub struct Settings {
     scroll: usize,
     /// Lo escrito en la búsqueda de "Mi PC".
     text: String,
+    /// El cursor está en el campo de la ciudad.
+    caret: bool,
     pub pc: Option<Pc>,
     pub page: Option<usize>,
     back: Vec<Back>,
@@ -180,12 +192,13 @@ impl Settings {
 
     /// Borra lo escrito.
     pub fn clear(&mut self) {
+        self.caret = false;
         self.text.clear();
     }
 
     fn show(&mut self, tab: usize) {
         (self.tab, self.scroll, self.page, self.dirty) = (tab, 0, None, true);
-        self.text.clear();
+        self.clear();
     }
 }
 
@@ -610,13 +623,23 @@ impl Ui<'_> {
             self.text(t, x + w / 2.0, y + h + 14.0, 0.5, 12.5, 400, self.fg);
         }
         self.y += 146.0;
-        self.card(6);
+        self.card(7);
         self.segments(tr("Animación al minimizar", "Minimize animation"), "animacion", &[("Genie", "genie"), (tr("Escala", "Scale"), "escala"), (tr("Ninguna", "None"), "no")]);
         self.slider(tr("Distancia al borde", "Distance from the edge"), "margen", (0.0, 60.0, 1.0), |v| format!("{v:.0} px"));
         self.flag(tr("Ocultar automáticamente", "Hide automatically"), tr("Aparece al llevar el mouse al borde de la pantalla.", "It shows up when the mouse reaches the edge of the screen."), "auto_ocultar");
         self.flag(tr("Reservar espacio", "Reserve space"), tr("Las ventanas maximizadas no quedan debajo del dock.", "Maximized windows do not go under the dock."), "reservar_espacio");
         self.flag(tr("Ocultar la barra de Windows", "Hide the Windows taskbar"), tr("Vuelve sola al salir de Dockito.", "It comes back when you quit Dockito."), "ocultar_barra_windows");
         self.switch(tr("Abrir al iniciar Windows", "Open when Windows starts"), "", shell::autostart(), Do::Autostart);
+        let cy = self.y + ROW / 2.0;
+        self.text(tr("Orden del escritorio", "Desktop layout"), SIDE + 40.0, cy - 8.0, 0.0, 14.0, 400, self.fg);
+        self.text(tr("Dockito lo cuida solo. Esto es por si acaso.", "Dockito looks after it. This is just in case."), SIDE + 40.0, cy + 10.0, 0.0, 11.5, 400, self.dim());
+        let mut x = W - 40.0 - 92.0;
+        if crate::desk::saved() {
+            self.button(tr("Restaurar", "Restore"), x, cy, 92.0, self.fg, Do::PutBack);
+            x -= 100.0;
+        }
+        self.button(tr("Guardar", "Save"), x, cy, 92.0, self.fg, Do::Keep);
+        self.y += ROW;
     }
 
     pub fn top_bar(&mut self) {
@@ -676,7 +699,7 @@ impl Ui<'_> {
         }
     }
 
-    fn background(&mut self, first: usize, all: &[Back]) {
+    fn background(&mut self, first: usize, all: &[Back], closing: &[(String, Instant)]) {
         self.title(tr("En segundo plano", "Running in the Background"));
         if all.is_empty() {
             self.card(1);
@@ -690,7 +713,11 @@ impl Ui<'_> {
             self.icon(b.icon.as_deref(), cy);
             self.fit(&b.name, SIDE + 80.0, cy - 8.0, 0.0, 14.0, 400, self.fg, 300.0);
             self.text(&megas(b.mem), SIDE + 80.0, cy + 10.0, 0.0, 11.5, 400, self.dim());
-            self.button(tr("Cerrar", "Close"), W - 40.0 - 80.0, cy, 80.0, 0xff453a, Do::Quit(b.path.clone(), b.name.clone()));
+            if closing.iter().any(|c| c.0 == b.path) {
+                self.text(tr("Cerrando…", "Closing…"), W - 80.0, cy, 0.5, 12.5, 400, self.dim());
+            } else {
+                self.button(tr("Cerrar", "Close"), W - 40.0 - 80.0, cy, 80.0, 0xff453a, Do::Quit(b.path.clone(), b.name.clone()));
+            }
             self.y += ROW;
         }
         self.scrollbar(top, first, all.len());
@@ -776,7 +803,7 @@ impl App {
             // Que Windows vuelva a medir el marco, ahora sin título.
             SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)?;
             let mut s = Settings {
-                hwnd, dirty: true, s, dc, bmp, px, size: (w, h), tab, scroll: 0, text: String::new(), pc: None, page: None, back: vec![], samples: vec![], wall: None, looked: None, zones: vec![], mouse: (-1.0, -1.0),
+                hwnd, dirty: true, s, dc, bmp, px, size: (w, h), tab, scroll: 0, text: String::new(), caret: false, closing: vec![], pc: None, page: None, back: vec![], samples: vec![], wall: None, looked: None, zones: vec![], mouse: (-1.0, -1.0),
                 press: None, focus: None, texts: HashMap::new(), liquid: self.wallpaper(), grab: None,
             };
             // Pintada antes de mostrarse: nunca aparece vacía.
@@ -848,6 +875,8 @@ impl App {
         }).collect();
         // Por nombre y no por memoria: así la fila no se mueve al ir a hacer clic.
         s.back.sort_by_cached_key(|b| (b.name.to_lowercase(), b.path.clone()));
+        // Si a los seis segundos sigue ahí, se puede volver a intentar.
+        s.closing.retain(|c| c.1.elapsed().as_secs() < 6 && s.back.iter().any(|b| b.path == c.0));
         s.looked = Some(Instant::now());
     }
 
@@ -877,15 +906,15 @@ impl App {
             PC.. => s.pc.iter().for_each(|p| ui.control(s.tab, s.scroll, p, &s.text, &s.liquid.raw, lens)),
             0 => ui.appearance(),
             ICONS => ui.icons(&s.samples, ["normal", "oscuro", "transparente", "tenido"].map(|k| self.skin_like(k))),
-            WALL => s.wall.iter().for_each(|w| ui.wallpapers(s.page.unwrap_or(0), s.scroll, w, { let r = Self::screen(); (r.right - r.left, r.bottom - r.top) })),
-            GADGETS => ui.gadgets(&s.text, self.gadgets.city),
+            WALL => s.wall.iter().for_each(|w| ui.wallpapers(s.page.unwrap_or(0), s.scroll, w, { let r = Self::screen(); (r.right - r.left, r.bottom - r.top) }, !self.live.bad.is_empty())),
+            GADGETS => ui.gadgets(&s.text, s.caret, self.gadgets.city, self.gadgets.offline),
             GLASS => ui.glass(&s.liquid.raw, lens),
             START => ui.start(),
             PANEL => ui.notices(),
             BEHAVIOR => ui.behavior(),
             ITEMS => ui.elements(),
             APPS => ui.apps(s.scroll, &rows),
-            BACK => ui.background(s.scroll, &s.back),
+            BACK => ui.background(s.scroll, &s.back, &s.closing),
             UPDATES => ui.updates(),
             _ => ui.guide(s.page),
         }
@@ -928,7 +957,9 @@ impl App {
             }
             WM_MOUSELEAVE => s.mouse = (-1.0, -1.0),
             WM_LBUTTONDOWN => {
-                s.focus = None;
+                // Tras un aviso encima, el primer clic puede llegar sin que el mouse se mueva.
+                s.mouse = ((lp.0 as i16) as f32, ((lp.0 >> 16) as i16) as f32);
+                (s.focus, s.caret) = (None, false);
                 s.press = at(s);
                 // Donde no hay nada que pulsar, se agarra la ventana.
                 s.grab = s.press.is_none().then(|| POINT { x: (lp.0 as i16) as i32, y: ((lp.0 >> 16) as i16) as i32 });
@@ -954,11 +985,24 @@ impl App {
                 self.end_slide();
             }
             WM_MOUSEWHEEL => s.scroll = if (wp.0 >> 16) as i16 > 0 { s.scroll.saturating_sub(1) } else { s.scroll + 1 },
+            // Pegar con Ctrl+V.
+            WM_CHAR if wp.0 == 0x16 && (s.tab >= PC || s.tab == GADGETS) => {
+                let new: String = shell::pasted(s.hwnd).chars().filter(|c| !c.is_control()).take(60).collect();
+                if s.tab == GADGETS {
+                    s.text.clear();
+                }
+                s.text.push_str(new.trim());
+                self.retype();
+            }
             WM_CHAR if s.tab >= PC || s.tab == GADGETS => match char::from_u32(wp.0 as u32) {
-                Some('\u{8}') => _ = s.text.pop(),
+                Some('\u{8}') => {
+                    s.text.pop();
+                    self.retype();
+                }
                 Some(c) if !c.is_control() && s.text.len() < 60 && !(c == ' ' && s.text.is_empty()) => {
                     s.text.push(c);
                     s.focus = None;
+                    self.retype();
                 }
                 _ => {}
             },
@@ -980,7 +1024,7 @@ impl App {
                     Some(f) => (f + 1) % n,
                 });
             }
-            VK_ESCAPE if !s.text.is_empty() => s.text.clear(),
+            VK_ESCAPE if !s.text.is_empty() || s.caret => s.clear(),
             VK_ESCAPE => self.settings_event(WM_CLOSE, WPARAM(0), LPARAM(0)),
             VK_UP => s.scroll = s.scroll.saturating_sub(1),
             VK_DOWN => s.scroll += 1,
@@ -1031,6 +1075,7 @@ impl App {
             if key.starts_with("fondo") {
                 self.put_wall();
             }
+            self.keep_live();
         }
     }
 
@@ -1057,9 +1102,10 @@ impl App {
                 let text = say!("¿Cerrar {name}?\n\nDejará de avisarte, sincronizar o sonar hasta que la vuelvas a abrir. Lo que no hayas guardado en ella se pierde.", "Close {name}?\n\nIt will stop notifying you, syncing or playing until you open it again. Anything you have not saved in it is lost.");
                 let ok = unsafe { MessageBoxW(owner, PCWSTR(wide(&text).as_ptr()), w!("Dockito"), MB_OKCANCEL | MB_ICONQUESTION) };
                 if ok == IDOK {
+                    self.settings.iter_mut().for_each(|s| s.closing.push((path.clone(), Instant::now())));
                     std::thread::spawn(move || {
                         if !shell::quit(&path) {
-                            install::ask(&say!("Windows no dejó cerrar {name}. Suele pasar si se abrió como administrador.", "Windows did not let {name} be closed. This usually happens if it was opened as administrator."), MB_ICONWARNING);
+                            install::ask(&say!("Windows no dejó cerrar {name}. Suele pasar si se abrió como administrador o si otro programa la vuelve a abrir.", "Windows did not let {name} be closed. This usually happens if it was opened as administrator or if another program opens it again."), MB_ICONWARNING);
                         }
                     });
                 }
@@ -1077,13 +1123,26 @@ impl App {
                 let quick = self.settings.as_ref().and_then(|s| Some(&s.pc.as_ref()?.quick));
                 quick.iter().for_each(|q| q.pick(i));
             }
-            Do::Wallpaper | Do::Wall(_) | Do::WallColor | Do::WallDir | Do::WallPlain => self.run_wall(act, owner),
+            Do::Wallpaper | Do::Wall(_) | Do::Live(_) | Do::LiveVideo | Do::WallColor | Do::WallDir | Do::WallPlain => self.run_wall(act, owner),
             Do::Flip(key) => {
                 let v = if self.cfg.get(key) == "si" { "no" } else { "si" };
                 self.act(Act::Set(key, v.into()));
             }
             Do::Pick(key, v) => self.act(Act::Set(key, v)),
+            Do::Keep => crate::desk::keep(),
+            Do::PutBack => crate::desk::put_back(),
             Do::Day(_) => self.toggle_calendar(None),
+            Do::TypeCity => {
+                owner.into_iter().for_each(shell::focus);
+                self.settings.iter_mut().for_each(|s| {
+                    // Tras una que no apareció, se escribe otra desde cero.
+                    if self.gadgets.city == Some(false) {
+                        s.text.clear();
+                    }
+                    s.caret = true;
+                });
+                self.gadgets.city = self.gadgets.city.filter(|b| *b);
+            }
             Do::City => {
                 let text = self.settings.as_ref().map(|s| s.text.clone()).unwrap_or_default();
                 self.find_city(&text);
@@ -1138,7 +1197,7 @@ impl App {
                     // El fondo, los calendarios y la ciudad son del usuario, no ajustes de aspecto.
                     self.cfg = Config {
                         pins: old.pins, menu_apps: old.menu_apps, lang: old.lang, feeds: old.feeds, weather_place: old.weather_place, wall: old.wall, wall_blur: old.wall_blur, wall_light: old.wall_light,
-                        wall_color: old.wall_color, wall_tint: old.wall_tint, wall_fit: old.wall_fit, wall_dir: old.wall_dir, wall_every: old.wall_every, ..Default::default()
+                        wall_color: old.wall_color, wall_tint: old.wall_tint, wall_fit: old.wall_fit, wall_dir: old.wall_dir, wall_every: old.wall_every, live: old.live, live_speed: old.live_speed, live_fps: old.live_fps, live_battery: old.live_battery, ..Default::default()
                     };
                     self.save_config();
                     self.apply();

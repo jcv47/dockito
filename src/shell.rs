@@ -10,7 +10,7 @@ use windows::{
         Graphics::{Dwm::*, Gdi::*},
         Storage::{EnhancedStorage::*, FileSystem::WIN32_FIND_DATAW, Packaging::Appx::GetApplicationUserModelId},
         Security::Authentication::Identity::{GetUserNameExW, NameDisplay},
-        System::{Com::*, Diagnostics::ToolHelp::*, Power::*, Shutdown::LockWorkStation, ProcessStatus::*, RemoteDesktop::ProcessIdToSessionId, Time::SystemTimeToTzSpecificLocalTime, LibraryLoader::GetModuleHandleW, Registry::*, SystemInformation::{GetLocalTime, GetSystemTimeAsFileTime}, Threading::*},
+        System::{Com::*, DataExchange::*, Memory::*, Diagnostics::ToolHelp::*, Power::*, Shutdown::LockWorkStation, ProcessStatus::*, RemoteDesktop::ProcessIdToSessionId, Time::SystemTimeToTzSpecificLocalTime, LibraryLoader::GetModuleHandleW, Registry::*, SystemInformation::{GetLocalTime, GetSystemTimeAsFileTime}, Threading::*},
         UI::{Controls::Dialogs::*, Input::KeyboardAndMouse::*, Shell::{Common::COMDLG_FILTERSPEC, PropertiesSystem::*, *}, WindowsAndMessaging::*},
     },
     core::*,
@@ -209,7 +209,7 @@ pub fn background() -> Vec<Group> {
 }
 
 /// Le pide a la app que se cierre y, si solo se esconde, la termina. Espera
-/// hasta dos segundos: va en su propio hilo. Devuelve si ya no queda nada.
+/// unos segundos: va en su propio hilo. Devuelve si ya no queda nada.
 pub fn quit(path: &str) -> bool {
     unsafe extern "system" fn each(h: HWND, pids: LPARAM) -> BOOL {
         unsafe {
@@ -221,23 +221,31 @@ pub fn quit(path: &str) -> bool {
         }
         true.into()
     }
-    // Se vuelve a mirar: desde que se dibujó la lista pudo abrir una ventana.
-    let Some(g) = background().into_iter().find(|g| g.path == path) else { return true };
-    unsafe {
-        // Con el proceso abierto, su número no se le puede dar a otro.
-        let open: Vec<_> = g.pids.iter().map(|&p| OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, p)).collect();
-        let _ = EnumWindows(Some(each), LPARAM(&raw const g.pids as isize));
-        let until = std::time::Instant::now() + std::time::Duration::from_millis(1500);
-        for p in open.iter().flatten() {
-            WaitForSingleObject(*p, until.saturating_duration_since(std::time::Instant::now()).as_millis() as u32);
+    // Muchas apps son varios procesos que se cuidan entre sí, y el que queda vuelve a
+    // abrir a los demás: se termina con todos de una vez, y se vuelve a mirar.
+    let left = || background().into_iter().find(|g| g.path == path);
+    for turn in 0..4 {
+        let Some(g) = left() else { return true };
+        unsafe {
+            // Con el proceso abierto, su número no se le puede dar a otro.
+            let open: Vec<_> = g.pids.iter().filter_map(|&p| OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, p).ok()).collect();
+            if turn == 0 {
+                let _ = EnumWindows(Some(each), LPARAM(&raw const g.pids as isize));
+                let until = std::time::Instant::now() + std::time::Duration::from_millis(1500);
+                for p in &open {
+                    WaitForSingleObject(*p, until.saturating_duration_since(std::time::Instant::now()).as_millis() as u32);
+                }
+            }
+            open.iter().for_each(|p| _ = TerminateProcess(*p, 0));
+            for p in open {
+                WaitForSingleObject(p, 500);
+                let _ = CloseHandle(p);
+            }
         }
-        for p in open.into_iter().flatten() {
-            let _ = TerminateProcess(p, 0);
-            WaitForSingleObject(p, 500);
-            let _ = CloseHandle(p);
-        }
+        // Lo que tarda en aparecer una que se abre sola.
+        std::thread::sleep(std::time::Duration::from_millis(250));
     }
-    !background().iter().any(|n| n.path == path && n.pids.iter().any(|p| g.pids.contains(p)))
+    left().is_none()
 }
 
 pub fn class_is(h: HWND, name: PCWSTR) -> bool {
@@ -254,6 +262,25 @@ pub fn title(h: HWND) -> String {
     let mut buf = [0u16; 80];
     let n = unsafe { GetWindowTextW(h, &mut buf) };
     String::from_utf16_lossy(&buf[..n as usize])
+}
+
+/// El texto del portapapeles.
+pub fn pasted(owner: HWND) -> String {
+    unsafe {
+        if OpenClipboard(Some(owner)).is_err() {
+            return String::new();
+        }
+        // 13 = CF_UNICODETEXT.
+        let text = GetClipboardData(13).ok().and_then(|h| {
+            let g = HGLOBAL(h.0);
+            let p = GlobalLock(g).cast::<u16>();
+            let t = (!p.is_null()).then(|| PCWSTR(p).to_string().unwrap_or_default());
+            let _ = GlobalUnlock(g);
+            t
+        });
+        let _ = CloseClipboard();
+        text.unwrap_or_default()
+    }
 }
 
 pub fn focus(h: HWND) {
@@ -290,18 +317,24 @@ thread_local!(static MENU: RefCell<Option<IContextMenu2>> = const { RefCell::new
 /// eliminar, propiedades… Devuelve si se eligió algo.
 pub fn file_menu(owner: HWND, after: HWND, path: &str) -> bool {
     let menu = item(path).and_then(|i| unsafe { i.BindToHandler::<_, IContextMenu>(None, &BHID_SFUIObject) }.ok());
-    menu.is_some_and(|m| context_menu(&m, owner, after, CMF_NORMAL, None, |_| false))
+    menu.is_some_and(|m| context_menu(&m, owner, after, CMF_NORMAL, None, None, |_| false))
 }
 
 /// Muestra un menú del Explorador. `own` recibe el nombre de lo elegido y dice
 /// si ya lo hizo.
-pub fn context_menu(menu: &IContextMenu, owner: HWND, after: HWND, flags: u32, spot: Option<crate::dock::pop::Spot>, own: impl FnOnce(&str) -> bool) -> bool {
+/// `extra`: una entrada nuestra, la segunda del menú; se elige con el nombre "extra".
+pub fn context_menu(menu: &IContextMenu, owner: HWND, after: HWND, flags: u32, spot: Option<crate::dock::pop::Spot>, extra: Option<&str>, own: impl FnOnce(&str) -> bool) -> bool {
     unsafe {
         let Ok(m) = CreatePopupMenu() else { return false };
         let _ = menu.QueryContextMenu(m, 0, 1, 0x7fff, flags);
+        if let Some(e) = extra {
+            let _ = InsertMenuW(m, 1, MF_BYPOSITION | MF_STRING, 0x8000, PCWSTR(wide(e).as_ptr()));
+        }
         MENU.set(menu.cast().ok());
         let id = crate::dock::pop::track(m, owner, spot);
-        if id > 0 {
+        if id == 0x8000 {
+            own("extra");
+        } else if id > 0 {
             let mut verb = [0u16; 64];
             // Lo que ponen otros programas puede no tener nombre.
             let _ = menu.GetCommandString((id - 1) as usize, GCS_VERBW, None, PSTR(verb.as_mut_ptr().cast()), verb.len() as u32 - 1);
@@ -518,7 +551,19 @@ fn bmi(w: i32, h: i32) -> BITMAPINFO {
     }
 }
 
-pub fn from_bitmap(bmp: HBITMAP, n: i32) -> Option<Img> {
+/// Un cuadro de un video, el mismo que muestra el Explorador.
+pub fn still(path: &str, w: i32, h: i32) -> Option<crate::draw::Photo> {
+    unsafe {
+        let f: IShellItemImageFactory = item(path)?.cast().ok()?;
+        let bmp = f.GetImage(SIZE { cx: w, cy: h }, SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK).ok()?;
+        let raw = pixels(bmp);
+        let _ = DeleteObject(bmp.into());
+        raw.map(|(px, w, h)| crate::draw::Photo::new(&px, w, h, (0.0, 0.0), 1))
+    }
+}
+
+/// De arriba abajo.
+fn pixels(bmp: HBITMAP) -> Option<(Vec<u32>, i32, i32)> {
     unsafe {
         let mut b = BITMAP::default();
         GetObjectW(bmp.into(), size_of::<BITMAP>() as i32, Some((&raw mut b).cast()));
@@ -530,18 +575,20 @@ pub fn from_bitmap(bmp: HBITMAP, n: i32) -> Option<Img> {
         let dc = CreateCompatibleDC(None);
         let got = GetDIBits(dc, bmp, 0, h as u32, Some(raw.as_mut_ptr().cast()), &mut bmi(w, h), DIB_RGB_COLORS);
         let _ = DeleteDC(dc);
-        if got == 0 {
-            return None;
-        }
-        // Centrar en un cuadrado (una foto como icono puede no ser cuadrada).
-        let n = n.max(w).max(h);
-        let mut px = vec![0u32; (n * n) as usize];
-        for y in 0..h {
-            let to = ((y + (n - h) / 2) * n + (n - w) / 2) as usize;
-            px[to..to + w as usize].copy_from_slice(&raw[(y * w) as usize..((y + 1) * w) as usize]);
-        }
-        finish(n, px)
+        (got != 0).then_some((raw, w, h))
     }
+}
+
+pub fn from_bitmap(bmp: HBITMAP, n: i32) -> Option<Img> {
+    let (raw, w, h) = pixels(bmp)?;
+    // Centrar en un cuadrado (una foto como icono puede no ser cuadrada).
+    let n = n.max(w).max(h);
+    let mut px = vec![0u32; (n * n) as usize];
+    for y in 0..h {
+        let to = ((y + (n - h) / 2) * n + (n - w) / 2) as usize;
+        px[to..to + w as usize].copy_from_slice(&raw[(y * w) as usize..((y + 1) * w) as usize]);
+    }
+    finish(n, px)
 }
 
 /// Windows entrega alpha premultiplicado, sin premultiplicar o ausente según
@@ -641,6 +688,7 @@ pub enum Pick {
     App,
     Icon,
     Photo,
+    Video,
     Folder,
 }
 
@@ -654,6 +702,9 @@ pub fn pick_file(owner: Option<HWND>, what: Pick) -> Option<String> {
             let _ = d.SetTitle(&HSTRING::from(tr("Elige una foto", "Choose a photo")));
             let kinds = wide(tr("Imágenes", "Images"));
             let _ = d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(kinds.as_ptr()), pszSpec: w!("*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.webp;*.heic;*.tif;*.tiff") }]);
+        } else if what == Pick::Video {
+            let _ = d.SetTitle(&HSTRING::from(tr("Elige un video", "Choose a video")));
+            let _ = d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Video"), pszSpec: w!("*.mp4;*.m4v;*.mov;*.wmv;*.avi;*.mkv;*.webm") }]);
         } else if what == Pick::Icon {
             let _ = d.SetTitle(&HSTRING::from(tr("Elige un icono", "Choose an icon")));
             let kinds = wide(tr("Imágenes e iconos", "Images and icons"));

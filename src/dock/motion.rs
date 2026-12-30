@@ -109,7 +109,12 @@ impl Flight {
 
 /// Aviso de Windows sobre otras ventanas (minimizar, pulsar un botón, cerrar).
 pub unsafe extern "system" fn notice(_: HWINEVENTHOOK, event: u32, h: HWND, object: i32, _: i32, _: u32, _: u32) {
-    if object == OBJID_WINDOW.0 || event == EVENT_SYSTEM_CAPTURESTART {
+    if event == EVENT_SYSTEM_CAPTUREEND {
+        // Quien suelta el mouse en el escritorio pudo mover un icono.
+        if unsafe { GetWindowThreadProcessId(h, None) == GetWindowThreadProcessId(GetShellWindow(), None) } {
+            crate::desk::look();
+        }
+    } else if object == OBJID_WINDOW.0 || event == EVENT_SYSTEM_CAPTURESTART {
         QUEUE.with_borrow_mut(|q| q.push(Ev::Notice(event, h)));
         // Llega sin que GetMessage retorne: hay que despertar al bucle.
         let _ = unsafe { PostThreadMessageW(windows::Win32::System::Threading::GetCurrentThreadId(), WM_NULL, WPARAM(0), LPARAM(0)) };
@@ -117,7 +122,7 @@ pub unsafe extern "system" fn notice(_: HWINEVENTHOOK, event: u32, h: HWND, obje
 }
 
 pub fn listen() {
-    for (from, to) in [(EVENT_SYSTEM_CAPTURESTART, EVENT_SYSTEM_CAPTURESTART), (EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND), (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND)] {
+    for (from, to) in [(EVENT_SYSTEM_CAPTURESTART, EVENT_SYSTEM_CAPTUREEND), (EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND), (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND)] {
         unsafe { SetWinEventHook(from, to, None, Some(notice), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS) };
     }
 }

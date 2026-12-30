@@ -29,6 +29,11 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Iconos**: normales, oscuros, transparentes o teñidos con el acento o el fondo.
 - **Fondo de pantalla**: colores propios, los de Windows o tus fotos, con desenfoque, brillo,
   color y tinte, y cambio automático. La foto original no se toca.
+- **Fondos en movimiento**: doce escenas que dibuja la tarjeta gráfica, o un video propio
+  (MP4 y los que Windows sepa leer). Corren en su propio proceso: se detienen detrás de una
+  ventana maximizada o con batería, y en los juegos se cierran del todo.
+- **Orden del escritorio**: cada icono vuelve a su lugar después de un juego, un cambio de
+  resolución o una actualización. También se puede guardar y restaurar a mano.
 - **Wi-Fi**: las redes, la contraseña y la conexión, en una tarjeta de cristal.
 - **Menús** de clic derecho de cristal, en el dock, el menú Inicio y Finder.
 - **Liquid glass**: desenfoque, color, refracción, brillo, esquinas y color de acento se
@@ -47,8 +52,9 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   elegir, Esc para cancelar. Alt + la tecla encima de Tab rota entre las ventanas de la
   misma app. En juegos y a pantalla completa queda el de Windows.
 - **Finder**: las carpetas se abren en una ventana estilo macOS, con barra lateral,
-  iconos, lista o galería (Ctrl + 1, 2, 3), búsqueda (Ctrl + F) y carpeta nueva
-  (Ctrl + Shift + N). La lista de archivos es la de Windows. Corre en su propio proceso,
+  iconos, lista o galería (Ctrl + 1, 2, 3), búsqueda (Ctrl + F), carpeta nueva
+  (Ctrl + Shift + N) y pestañas (Ctrl + T, Ctrl + W, Ctrl + Tab, o la rueda del mouse
+  sobre una carpeta). La lista de archivos es la de Windows. Corre en su propio proceso,
   que se va al cerrarla, y no cambia nada del sistema: sin Dockito, vuelve el Explorador.
 - **Segundo plano**: el pulso de la barra superior muestra las apps que siguen abiertas
   sin ventana, cuánta memoria usan, y permite cerrarlas. Lo que es de Windows no sale.

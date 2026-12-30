@@ -162,8 +162,9 @@ struct App {
     hide: f32,
     left_at: Instant,
     fullscreen: bool,
-    /// Lo que dice Windows sobre pantalla completa; no se entera de todos los juegos.
-    told_full: bool,
+    /// Lo que dice Windows sobre pantalla completa; no se entera de todos los juegos,
+    /// ni avisa siempre cuando se acaba: vale mientras siga la ventana de la que habló.
+    told_full: Option<HWND>,
     /// Juego abierto: sin barra superior hasta que se cierre o se minimice.
     game: Option<HWND>,
     /// Ventana en la que se busca un juego, y cuántas veces se miró.
@@ -204,6 +205,8 @@ struct App {
     sliding: Option<&'static str>,
     /// Lo último que se le pidió a Windows como barra (ver `appbar`).
     docked: Option<(Edge, bool, bool, i32)>,
+    /// El fondo en movimiento.
+    live: wall::Live,
 }
 
 impl App {
@@ -395,6 +398,10 @@ impl App {
         // `active` = última ventana ajena al dock que tuvo el foco.
         let ours = self.spot.as_ref().map(|s| s.pane.hwnd).or(self.panel.as_ref().map(|p| p.pane.hwnd)).or(self.cal.as_ref().map(|c| c.pane.hwnd));
         if fg != self.hwnd && fg != self.active && ours != Some(fg) {
+            // Quien sale del escritorio pudo mover iconos.
+            if shell::class_is(self.active, w!("Progman")) || shell::class_is(self.active, w!("WorkerW")) {
+                desk::look();
+            }
             self.active = fg;
             self.dirty = true;
         }
@@ -511,7 +518,9 @@ impl App {
     /// espacio si se pidió, y nos dice cuándo hay algo en pantalla completa.
     /// Deja en `win` el borde útil.
     fn appbar(&mut self) {
-        let t = (self.thick() + self.margin() * 1.5) as i32;
+        // El tamaño elegido y no el encogido: abrir o cerrar apps no cambia lo que se reserva.
+        let full = self.cfg.size * self.dpi;
+        let t = (full + 2.0 * (full * 0.17).round() + self.margin() * 1.5) as i32;
         let reserve = self.cfg.reserve && !self.cfg.auto_hide;
         // Repetirlo sin necesidad hace parpadear las ventanas maximizadas.
         let docked = Some((self.cfg.edge, reserve, self.cfg.hide_taskbar, t));
@@ -831,6 +840,7 @@ impl App {
                     shell::hide_taskbar();
                 }
                 self.turn_wall();
+                self.keep_live();
                 self.each_minute();
                 self.tick_gadgets();
                 let time = fs::metadata(&self.cfg_file).and_then(|m| m.modified()).ok();
@@ -842,7 +852,7 @@ impl App {
                 }
             }
             Ev::Fullscreen(on) => {
-                self.told_full = on;
+                self.told_full = on.then(|| unsafe { GetForegroundWindow() });
                 self.check_full();
             }
             Ev::Theme => {
@@ -916,8 +926,11 @@ impl App {
         if self.game != before {
             self.hotkeys();
             self.apply_top();
+            self.keep_live();
         }
-        let on = self.told_full || shell::covers(fg, Self::screen());
+        let desk = shell::class_is(fg, w!("Progman")) || shell::class_is(fg, w!("WorkerW"));
+        self.told_full.take_if(|h| desk || gone(*h));
+        let on = self.told_full.is_some() || shell::covers(fg, Self::screen());
         if on != self.fullscreen {
             self.fullscreen = on;
             self.dirty = true;
@@ -1073,6 +1086,7 @@ impl App {
                 if key.starts_with("fondo") && key != "fondo_carpeta" {
                     self.put_wall();
                 }
+                self.keep_live();
             }
             Act::EmptyTrash => {
                 // Windows pide confirmación.
@@ -1374,7 +1388,11 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
                 push(Ev::Drop(dropped(wp)));
             }
             WM_TIMER => push(Ev::Tick),
-            WM_DISPLAYCHANGE | WM_DPICHANGED => push(Ev::Relayout),
+            WM_DISPLAYCHANGE | WM_DPICHANGED => {
+                desk::shake();
+                push(Ev::Relayout);
+            }
+            WM_SETTINGCHANGE if wp.0 as u32 == SPI_SETWORKAREA.0 => desk::shake(),
             WM_SETTINGCHANGE if wp.0 as u32 == SPI_SETDESKWALLPAPER.0 => push(Ev::Theme),
             // Solo el cambio de tema: reservar espacio también dispara este mensaje.
             WM_SETTINGCHANGE if lp.0 != 0 && PCWSTR(lp.0 as *const u16).as_wide() == w!("ImmersiveColorSet").as_wide() => push(Ev::Theme),
@@ -1399,7 +1417,10 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
                 push(Ev::Windows);
             }
             // Explorer se reinició: hay que ocultar su barra nueva y registrarse otra vez.
-            _ if msg >= 0xC000 && msg == RegisterWindowMessageW(w!("TaskbarCreated")) => push(Ev::Relayout),
+            _ if msg >= 0xC000 && msg == RegisterWindowMessageW(w!("TaskbarCreated")) => {
+                desk::shake();
+                push(Ev::Relayout);
+            }
             _ => return DefWindowProcW(h, msg, wp, lp),
         }
         LRESULT(0)
@@ -1413,6 +1434,7 @@ pub fn run() {
         shell::speak(&shell::config());
         match std::env::args().nth(1).as_deref() {
             Some("--finder") => return finder::run(),
+            Some("--fondo") => return crate::live::run(std::env::args().nth(2).as_deref()),
             Some("--restaurar") => return shell::restore_taskbar(),
             Some("--desinstalar") => return install::uninstall(),
             Some("--inicio") => {}
@@ -1420,18 +1442,30 @@ pub fn run() {
                 install::finish_update();
                 // Que Windows termine de acomodar el escritorio al irse la versión anterior.
                 std::thread::sleep(Duration::from_millis(1200));
+                let start = Instant::now();
+                while FindWindowW(w!("Dockito"), None).is_ok() && start.elapsed() < Duration::from_secs(8) {
+                    std::thread::sleep(Duration::from_millis(100));
+                }
             }
             _ if install::offer() => return,
             _ => {}
         }
-        let _mutex = CreateMutexW(None, true, w!("Local\\Dockito"));
-        if GetLastError() == ERROR_ALREADY_EXISTS {
+        let start = Instant::now();
+        let mut mutex = CreateMutexW(None, true, w!("Local\\Dockito"));
+        while GetLastError() == ERROR_ALREADY_EXISTS {
             // Ya está abierto: volver a ejecutarlo abre los ajustes.
             let _ = AllowSetForegroundWindow(ASFW_ANY);
             if let Ok(h) = FindWindowW(w!("Dockito"), None) {
                 let _ = PostMessageW(Some(h), WM_SETTINGS, WPARAM(0), LPARAM(0));
+                return;
             }
-            return;
+            // Sin ventana, se está cerrando: se le espera.
+            if start.elapsed() > Duration::from_secs(8) {
+                return;
+            }
+            let _ = mutex.map(|m| CloseHandle(m));
+            std::thread::sleep(Duration::from_millis(100));
+            mutex = CreateMutexW(None, true, w!("Local\\Dockito"));
         }
         let _ = fs::create_dir_all(shell::dir());
         // Si algo falla, lo último que hace el proceso es devolver la barra de Windows.
@@ -1448,8 +1482,8 @@ pub fn run() {
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
             dpi: 1.0, icon: 48.0, pad: 8.0, room: 0.0, win: App::screen(), pos: POINT::default(), size: SIZE::default(), surface: None,
-            mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, fullscreen: false, told_full: false, game: None, probe: (HWND::default(), 0), bounce: vec![],
-            press: None, dragging: false, dirty: true, light: false, settings: None, sliding: None, docked: None,
+            mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, fullscreen: false, told_full: None, game: None, probe: (HWND::default(), 0), bounce: vec![],
+            live: Default::default(), press: None, dragging: false, dirty: true, light: false, settings: None, sliding: None, docked: None,
         };
         // Quien lo estrena empieza por el manual.
         let new = !app.cfg_file.exists();
@@ -1513,11 +1547,18 @@ pub fn run() {
 
         app.uncalm();
         app.gadgets.save();
+        app.live = Default::default();
         shell::untoast(hwnd);
         desk::hold();
         app.top = None;
         let mut d = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: hwnd, ..Default::default() };
         SHAppBarMessage(ABM_REMOVE, &mut d);
         shell::restore_taskbar();
+        // Que nadie le hable a una ventana que ya se va: así se sabe que hay que esperar.
+        let _ = DestroyWindow(hwnd);
+        // Al actualizarse, los acomoda la versión que llega.
+        if !update::leaving() {
+            desk::leave();
+        }
     }
 }

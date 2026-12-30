@@ -4,7 +4,7 @@
 //! dentro del dock, y cero memoria mientras no se usa.
 
 use crate::{config::newer, install};
-use std::{fs, os::windows::process::CommandExt, path::Path, process::Command, sync::Mutex, thread};
+use std::{fs, os::windows::process::CommandExt, path::Path, process::Command, sync::{Mutex, atomic::{AtomicBool, Ordering::Relaxed}}, thread};
 use windows::Win32::{Foundation::*, System::Threading::CREATE_NO_WINDOW, UI::WindowsAndMessaging::PostMessageW};
 
 /// `usuario/repo`. GitHub Actions lo define al compilar; una copia compilada a
@@ -22,6 +22,7 @@ pub enum State {
     Failed(String),
 }
 
+static LEAVING: AtomicBool = AtomicBool::new(false);
 static STATE: Mutex<State> = Mutex::new(State::Idle);
 
 pub fn state() -> State {
@@ -56,13 +57,13 @@ fn run() -> Result<State, String> {
     let exe = install::exe();
     let (new, old, info) = (exe.with_extension("new"), exe.with_extension("old"), exe.with_extension("txt"));
     let base = format!("https://github.com/{}/releases", REPO.unwrap_or_default());
-    download(&format!("{base}/latest/download/version.txt"), &info)?;
+    download(&format!("{base}/latest/download/version.txt"), &info, 180)?;
     let version = fs::read_to_string(&info).unwrap_or_default().trim().to_string();
     let _ = fs::remove_file(&info);
     if !newer(&version, VERSION) {
         return Ok(State::Latest);
     }
-    download(&format!("{base}/download/v{version}/dockito.exe"), &new)?;
+    download(&format!("{base}/download/v{version}/dockito.exe"), &new, 180)?;
     // Una página de error o una descarga cortada nunca debe reemplazar al dock.
     let bytes = fs::read(&new).map_err(|e| e.to_string())?;
     if !bytes.starts_with(b"MZ") || bytes.len() < 100_000 {
@@ -79,10 +80,11 @@ fn run() -> Result<State, String> {
     Ok(State::Ready(version))
 }
 
-pub fn download(url: &str, to: &Path) -> Result<(), String> {
+/// `wait`: los segundos que se le dan, como mucho.
+pub fn download(url: &str, to: &Path, wait: u32) -> Result<(), String> {
     let curl = Path::new(&std::env::var_os("WINDIR").unwrap_or("C:\\Windows".into())).join(r"System32\curl.exe");
     let ok = Command::new(curl)
-        .args(["-gfsSL", "--proto", "=https", "--proto-redir", "=https", "--max-filesize", "30000000", "--connect-timeout", "20", "--max-time", "180", "-o"])
+        .args(["-gfsSL", "--proto", "=https", "--proto-redir", "=https", "--max-filesize", "30000000", "--connect-timeout", &wait.min(20).to_string(), "--max-time", &wait.to_string(), "-o"])
         .arg(to)
         .arg(url)
         .creation_flags(CREATE_NO_WINDOW.0)
@@ -93,7 +95,13 @@ pub fn download(url: &str, to: &Path) -> Result<(), String> {
 }
 
 /// Abre la versión recién instalada, que espera a que esta se cierre.
+/// Si este proceso se va para que entre la versión nueva.
+pub fn leaving() -> bool {
+    LEAVING.load(Relaxed)
+}
+
 pub fn restart(show_settings: bool) {
+    LEAVING.store(true, Relaxed);
     let mut c = Command::new(install::exe());
     c.arg("--actualizado");
     if show_settings {
