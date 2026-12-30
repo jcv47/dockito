@@ -30,6 +30,13 @@ fn main() {
                 println!("mover {n} {:?}", v.SelectAndPositionItems(1, &(id as *const _), Some(&p), 0x80));
                 return;
             }
+            if args.first().map(|a| a.as_str()) == Some("donde") {
+                if n.starts_with(&args[1]) {
+                    println!("{} {} {} {} {} {}", at.x + sp.x / 2, at.y + 24, sp.x, sp.y, r.left, r.top);
+                    return;
+                }
+                continue;
+            }
             if args.first().map(|a| a.as_str()) == Some("poner") {
                 let f = std::fs::read_to_string(&args[1]).unwrap();
                 if let Some(l) = f.lines().find(|l| l.split(' ').next() == Some(n.as_str())) {
