@@ -388,12 +388,7 @@ fn behind() -> Option<(HWND, Option<HWND>, bool)> {
         if !back.is_invalid() {
             return Some((back, None, false));
         }
-        if let Ok(w) = FindWindowExW(Some(desk), None, w!("WorkerW"), None) {
-            return Some((w, None, false));
-        }
-        // Con el escritorio a la vista (Win + D) puede no haber otra: el fondo lo pinta
-        // Progman, y los iconos están en una ventana aparte, encima.
-        FindWindowExW(Some(desk), None, w!("SHELLDLL_DefView"), None).is_err().then_some((desk, None, false))
+        FindWindowExW(Some(desk), None, w!("WorkerW"), None).ok().map(|w| (w, None, false))
     }
 }
 
@@ -508,7 +503,12 @@ fn show(dock: HWND, cfg: &Config) -> Result<i32> {
             let show = match (config::motion(&cfg.live), config::live(&cfg.live)) {
                 (Some(name), _) => {
                     // La borraron o no se puede leer: queda la quieta.
-                    let Some(photo) = wall::photo(cfg, w, h) else { return Ok(UNREADABLE) };
+                    // Se lee en otro hilo: en este, Windows 10 se queda esperando para siempre.
+                    let read = || {
+                        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+                        wall::photo(cfg, w, h)
+                    };
+                    let Some(photo) = std::thread::scope(|s| s.spawn(read).join().ok().flatten()) else { return Ok(UNREADABLE) };
                     Show::Scene(Scene::new(hwnd, w, h, name, &[0], Some(photo))?)
                 }
                 (_, Some((name, colors))) => Show::Scene(Scene::new(hwnd, w, h, name, &colors, None)?),
