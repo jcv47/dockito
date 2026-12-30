@@ -18,6 +18,7 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 const NEWS: [(&str, &[Item]); 4] = [
     ("0.19.0", &[
         ("\u{e7f4}", 0x5e5ce6, ["Widgets en el escritorio", "Desktop widgets"], ["Reloj, música, vinilo, clima y más. Arrástralos a donde quieras.", "Clock, music, record, weather and more. Drag them anywhere."], GADGETS),
+        ("\u{e81e}", 0xff9f0a, ["Reloj con profundidad", "Depth clock"], ["Detrás de lo que hay en tu foto, como en el iPhone.", "Behind the subject of your photo, like on iPhone."], GADGETS),
     ]),
     ("0.18.0", &[
         ("\u{e76e}", 0xffa94d, ["Mascotas en el dock", "Pets on the dock"], ["Seis para elegir. Pasa el mouse para acariciarlas.", "Six to choose from. Hover to pet them."], PETS),

@@ -27,6 +27,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Widgets en el escritorio**: reloj, música, un vinilo que gira con la carátula, clima, gráfica del
   sistema, calendario y tus apps, en cristal o del color del fondo o de la canción. Se arrastran a
   cualquier parte y quedan siempre debajo de las ventanas.
+- **Reloj con profundidad**: grande y detrás de lo que hay en la foto, como en el iPhone. El recorte se
+  hace en el PC, sin internet, y se corrige con un clic en Ajustes > Widgets > En el escritorio.
 - **Calendario**: el mes, la agenda del día y tus eventos, que se escriben como se dicen:
   `10:30 Dentista`, `Gym a las 7 pm cada semana`. Los de Google, Outlook e iCloud se leen con
   su enlace iCal, sin dar la cuenta. Avisa antes de cada evento.

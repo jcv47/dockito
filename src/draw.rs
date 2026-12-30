@@ -238,6 +238,11 @@ impl Photo {
     }
 
     /// Sin foto: todo del mismo color.
+    /// Los puntos, y cuántos hay de ancho y de alto.
+    pub fn grid(&self) -> (&[u32], usize, usize) {
+        (&self.px, self.w as usize, self.h as usize)
+    }
+
     pub fn plain(rgb: u32) -> Self {
         Self::new(&[rgb], 1, 1, (0.0, 0.0), 1)
     }
@@ -564,6 +569,11 @@ impl Canvas<'_> {
                 over(&mut self.px[(y * self.w + x) as usize], scale(scale(top, 256 - fy) + scale(bot, fy), alpha));
             }
         }
+    }
+
+    /// Deja ver de cada punto solo lo que diga `keep`, de 0 a 256.
+    pub fn fade(&mut self, keep: &[u32]) {
+        self.px.iter_mut().zip(keep).for_each(|(p, k)| *p = scale(*p, *k));
     }
 
     /// Un vinilo que llena `r`, girado `turn` radianes, con la carátula en el centro.

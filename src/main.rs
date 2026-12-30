@@ -9,6 +9,7 @@ mod agenda;
 mod back;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod config;
+mod cut;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod desk;
 #[cfg_attr(not(windows), allow(dead_code))]

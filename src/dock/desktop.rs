@@ -2,11 +2,12 @@
 //! ventanas. Se arrastran a cualquier parte. Los datos son los mismos de los widgets del dock.
 
 use super::{liquid::{AIR, Liquid}, panel::COL, settings::*, top::Pane, *};
-use crate::{config::BOARDS, media::Song, query::days, widget::{self, Weather}};
+use crate::{config::BOARDS, cut, media::Song, query::days, widget::{self, Weather}};
 use std::collections::VecDeque;
 
 pub const NAMES: [([&str; 2], &str, [&str; 2]); BOARDS.len()] = [
     (["Reloj", "Clock"], "\u{e823}", ["La hora en grande y la fecha.", "The time, large, and the date."]),
+    (["Reloj con profundidad", "Depth clock"], "\u{e81e}", ["Grande, y detrás de lo que hay en tu foto, como en el iPhone.", "Large, and behind the subject of your photo, like on iPhone."]),
     (["Música", "Music"], "\u{e8d6}", ["Lo que suena, con sus controles.", "What is playing, with its controls."]),
     (["Disco", "Record"], "\u{e958}", ["Un vinilo con la carátula, que gira.", "A spinning record with the cover."]),
     (["Clima", "Weather"], "\u{e706}", ["Hoy y los próximos días.", "Today and the next days."]),
@@ -16,7 +17,7 @@ pub const NAMES: [([&str; 2], &str, [&str; 2]); BOARDS.len()] = [
 ];
 
 /// Medidas de cada uno, en el orden de `BOARDS`.
-const SIZES: [(f32, f32); BOARDS.len()] = [(230.0, 112.0), (COL, 152.0), (208.0, 208.0), (COL, 250.0), (COL, 132.0), (COL, 318.0), (232.0, 128.0)];
+const SIZES: [(f32, f32); BOARDS.len()] = [(230.0, 112.0), (560.0, 200.0), (COL, 152.0), (208.0, 208.0), (COL, 250.0), (COL, 132.0), (COL, 318.0), (232.0, 128.0)];
 /// Al soltarlos quedan alineados a esta cuadrícula.
 const GRID: f32 = 8.0;
 const PAST: usize = 60;
@@ -48,6 +49,25 @@ pub struct Desktop {
     angle: f32,
     turned: Option<Instant>,
     month: i64,
+    pub cut: Option<Cut>,
+    making: Option<std::thread::JoinHandle<Cut>>,
+    /// Los toques mandan atrás, en vez de adelante.
+    pub behind: bool,
+}
+
+/// Lo que está delante en el fondo de pantalla, en pequeño.
+pub struct Cut {
+    of: String,
+    photo: Photo,
+    mask: Vec<u8>,
+}
+
+impl Cut {
+    /// Cuánto tapa lo de delante un punto de la pantalla; `x`, `y` de 0 a 1.
+    fn over(&self, x: f32, y: f32, color: u32) -> f32 {
+        let (px, w, h) = self.photo.grid();
+        cut::refine(px, &self.mask, (w, h), (x, y), color)
+    }
 }
 
 /// La ventana que tiene los iconos del escritorio.
@@ -103,7 +123,7 @@ impl App {
                 let (x, y) = fit((b.1, b.2), (w, h), room);
                 Some(Rect { x, y, w, h })
             }).collect();
-            let (x, y) = spot(SIZES[kind], room, &taken);
+            let (x, y) = if id == "profundidad" { fit(((room.0 - SIZES[kind].0) / 2.0, 72.0), SIZES[kind], room) } else { spot(SIZES[kind], room, &taken) };
             self.cfg.boards.push((id.into(), x, y));
         }
         self.save_config();
@@ -136,7 +156,9 @@ impl App {
         };
         let (d, scr) = (self.board_scale(), Self::screen());
         let pins: String = self.cfg.pins.iter().map(|p| &*p.path).collect();
-        let look = format!("{d} {tint:?} {:?} {} {} {scr:?} {:?} {pins}", self.cfg.glass, self.cfg.glass_radius, self.background(), fs::metadata(crate::pc::current_wallpaper()).and_then(|m| m.modified()).ok());
+        self.keep_cut();
+        let cut = self.desktop.cut.as_ref().map_or("", |c| &c.of);
+        let look = format!("{cut} {d} {tint:?} {:?} {} {} {scr:?} {:?} {pins}", self.cfg.glass, self.cfg.glass_radius, self.background(), fs::metadata(crate::pc::current_wallpaper()).and_then(|m| m.modified()).ok());
         if self.desktop.look != look {
             self.desktop.list.iter_mut().for_each(|b| b.base.clear());
             self.desktop.icons.clear();
@@ -208,7 +230,7 @@ impl App {
 
     /// Hace los cristales que falten y marca los que cambiaron.
     fn renew_boards(&mut self, song: Option<&Song>, tint: Option<u32>) {
-        let d = self.board_scale();
+        let (d, scr) = (self.board_scale(), Self::screen());
         if self.desktop.list.iter().any(|b| b.base.is_empty()) {
             // El fondo se lee una vez para todos y se suelta: solo queda cada cristal.
             let photo = shell::wallpaper(Self::screen(), 4).unwrap_or_else(|| Photo::plain(self.background()));
@@ -218,6 +240,22 @@ impl App {
             for b in self.desktop.list.iter_mut().filter(|b| b.base.is_empty()) {
                 let (w, h) = SIZES[b.kind];
                 let size = b.pane.size;
+                if BOARDS[b.kind] == "profundidad" {
+                    // Sin cristal: solo qué parte del reloj deja ver la foto.
+                    b.base = vec![256; (size.cx * size.cy) as usize];
+                    let real = shell::wallpaper(scr, 1);
+                    if let (Some(c), Some((px, sw, sh))) = (&self.desktop.cut, real.as_ref().map(Photo::grid)) {
+                        for (i, k) in b.base.iter_mut().enumerate() {
+                            let (x, y) = (b.at.x - scr.left + i as i32 % size.cx, b.at.y - scr.top + i as i32 / size.cx);
+                            if (0..sw as i32).contains(&x) && (0..sh as i32).contains(&y) {
+                                let color = px[y as usize * sw + x as usize];
+                                *k = ((1.0 - c.over((x as f32 + 0.5) / sw as f32, (y as f32 + 0.5) / sh as f32, color)) * 256.0) as u32;
+                            }
+                        }
+                    }
+                    b.pane.dirty = true;
+                    continue;
+                }
                 b.base = vec![0; (size.cx * size.cy) as usize];
                 let mut c = Canvas { w: size.cx, h: size.cy, px: &mut b.base };
                 let card = Rect { x: (AIR * d).round(), y: (AIR * d).round(), w: (w * d).round(), h: (h * d).round() };
@@ -233,7 +271,7 @@ impl App {
         let today = shell::today();
         for b in &mut self.desktop.list {
             let said = match BOARDS[b.kind] {
-                "reloj" => format!("{}", shell::minute()),
+                "reloj" | "profundidad" => format!("{}", shell::minute()),
                 "musica" => song.map_or(String::new(), |s| format!("{}{}{}{}", s.title, s.artist, s.playing, s.position() as i32)),
                 "disco" => song.map_or(String::new(), |s| format!("{}{}", s.title, s.art.is_some())),
                 "clima" => format!("{:?}{}", self.gadgets.weather().map(|w| (w.now, w.code, w.day)), self.cfg.weather_unit),
@@ -262,10 +300,16 @@ impl App {
         }
         // Con un color propio, la letra se lee sobre él.
         let tint = match &*self.cfg.board_tint { "fondo" => self.wall_color(), "caratula" => song.as_ref().and_then(|s| Some(s.art.as_ref()?.tint)).unwrap_or(self.background()), _ => self.background() };
+        let wall = self.wall_color();
         let show = Show { song: song.as_deref(), weather: weather.as_ref(), past: &desk.past, icons: &desk.icons, angle: desk.angle, month: desk.month, busy: &busy };
         for b in desk.list.iter_mut().filter(|b| b.pane.dirty && !b.base.is_empty()) {
             let (base, kind) = (&b.base, b.kind);
-            b.pane.paint(&self.cfg, d, &mut desk.texts, ink(tint), b.at, i32::MAX, |ui| {
+            let deep = BOARDS[kind] == "profundidad";
+            b.pane.paint(&self.cfg, d, &mut desk.texts, if deep { ink(wall) } else { ink(tint) }, b.at, i32::MAX, |ui| {
+                if deep {
+                    ui.board(kind, &show);
+                    return ui.c.fade(base);
+                }
                 ui.c.px.copy_from_slice(base);
                 ui.board(kind, &show);
             });
@@ -279,6 +323,61 @@ impl App {
         let Some(t) = k.turned.replace(Instant::now()) else { return };
         k.angle = (k.angle + t.elapsed().as_secs_f32().min(0.2) * std::f32::consts::TAU / 6.0) % std::f32::consts::TAU;
         k.list.iter_mut().filter(|b| BOARDS[b.kind] == "disco").for_each(|b| b.pane.dirty = true);
+    }
+
+    /// De qué foto es el recorte.
+    fn cut_of(&self) -> String {
+        if self.cfg.wall.is_empty() { crate::pc::current_wallpaper() } else { self.cfg.wall.clone() }
+    }
+
+    /// Recorta la foto cuando cambia, en otro hilo: tarda hasta un segundo.
+    fn keep_cut(&mut self) {
+        let k = &mut self.desktop;
+        if k.making.as_ref().is_some_and(|t| t.is_finished()) {
+            k.cut = k.making.take().and_then(|t| t.join().ok());
+            self.settings.iter_mut().for_each(|s| s.dirty = true);
+        }
+        if !self.on_desktop("profundidad") {
+            self.desktop.cut = None;
+            return;
+        }
+        let (scr, name) = (Self::screen(), self.cut_of());
+        let touches = if self.cfg.cut.1 == name { self.cfg.cut.0.clone() } else { vec![] };
+        let of = format!("{touches:?} {scr:?} {:?}", fs::metadata(crate::pc::current_wallpaper()).and_then(|m| m.modified()).ok());
+        if self.desktop.making.is_some() || self.desktop.cut.as_ref().is_some_and(|c| c.of == of) {
+            return;
+        }
+        let Some(photo) = shell::wallpaper(scr, ((scr.right - scr.left) / 240).max(1)) else { return };
+        let me = self.hwnd.0 as isize;
+        self.desktop.making = Some(std::thread::spawn(move || {
+            let (px, w, h) = photo.grid();
+            let mask = cut::cut(px, w, h, &touches);
+            // Que se vea ya, sin esperar al próximo segundo.
+            let _ = unsafe { PostMessageW(Some(HWND(me as *mut _)), WM_TIMER, WPARAM(1), LPARAM(0)) };
+            Cut { of, photo, mask }
+        }));
+    }
+
+    pub fn fix_cut(&mut self, act: Do) {
+        let name = self.cut_of();
+        if self.cfg.cut.1 != name {
+            self.cfg.cut = (vec![], name);
+        }
+        match act {
+            Do::Side(behind) => self.desktop.behind = behind,
+            Do::Uncut => self.cfg.cut.0.clear(),
+            _ => {
+                let at = self.settings.as_ref().and_then(|s| {
+                    let r = s.zones().iter().find(|z| matches!(z.1, Do::Touch))?.0;
+                    Some(((s.mouse().0 - r.x) / r.w, (s.mouse().1 - r.y) / r.h))
+                });
+                if let Some((x, y)) = at.filter(|p| (0.0..1.0).contains(&p.0) && (0.0..1.0).contains(&p.1)) {
+                    self.cfg.cut.0.push((x, y, !self.desktop.behind));
+                }
+            }
+        }
+        self.save_config();
+        self.tick_desktop();
     }
 
     pub fn board_event(&mut self, h: HWND, msg: u32, lp: LPARAM) {
@@ -372,6 +471,10 @@ impl Ui<'_> {
                 self.text(&shell::clock().0, mid, r.y + 46.0, 0.5, 48.0, 300, self.fg);
                 self.text(&shell::day(shell::today(), w!("dddd, d MMMM")), mid, r.y + 88.0, 0.5, 13.0, 400, self.fg);
             }
+            "profundidad" => {
+                self.text(&shell::day(shell::today(), w!("dddd, d MMMM")), mid, r.y + 24.0, 0.5, 26.0, 600, self.fg);
+                self.text(&shell::clock().0, mid, r.y + 118.0, 0.5, 150.0, 600, self.fg);
+            }
             "musica" if s.song.is_some() => self.music(r, s.song),
             "musica" => {
                 self.text("\u{e8d6}", mid, r.y + 58.0, 0.5, 30.0, 400, self.dim());
@@ -427,6 +530,50 @@ impl Ui<'_> {
         }
     }
 
+    /// La foto con lo de atrás oscurecido; cada toque corrige el recorte.
+    pub fn depth(&mut self, photo: &Photo, cut: Option<&Cut>, behind: bool) {
+        self.title(tr("Recorte de la foto", "Photo cutout"));
+        let (x, w) = (SIDE + 24.0, W - SIDE - 48.0);
+        let (_, pw, ph) = photo.grid();
+        let tall = w * (ph as f32 / pw as f32).min(0.7);
+        let r = self.px(x, 68.0, w, tall);
+        self.c.photo(r, photo, 0.0);
+        if let Some(c) = cut {
+            let (_, cw, ch) = c.photo.grid();
+            let (px, wide) = (&mut self.c.px, self.c.w);
+            for y in r.y as i32..(r.y + r.h) as i32 {
+                for x in r.x as i32..(r.x + r.w) as i32 {
+                    let (u, v) = ((x as f32 - r.x) / r.w * cw as f32, (y as f32 - r.y) / r.h * ch as f32);
+                    if c.mask.get(v as usize * cw + (u as usize).min(cw - 1)).is_some_and(|m| *m < 128) {
+                        let p = &mut px[(y * wide + x) as usize];
+                        *p = 0xff000000 | (*p >> 2 & 0x3f3f3f) + 0x300048;
+                    }
+                }
+            }
+        }
+        self.zones.push((r, Do::Touch));
+        for &(u, v, front) in &self.cfg.cut.0 {
+            let (cx, cy) = (x + u * w, 68.0 + v * tall);
+            self.fill(cx - 6.0, cy - 6.0, 12.0, 12.0, 6.0, 0xffffff, 1.0);
+            self.fill(cx - 4.0, cy - 4.0, 8.0, 8.0, 4.0, if front { 0x30b158 } else { 0xff453a }, 1.0);
+        }
+        self.y = 68.0 + tall + 16.0;
+        let cy = self.y + 14.0;
+        self.fill(x, self.y, 220.0, 28.0, 14.0, self.fg, 0.1);
+        for (i, t) in [tr("Va delante", "In front"), tr("Va detrás", "Behind")].into_iter().enumerate() {
+            let (x, on) = (x + i as f32 * 110.0, behind == (i == 1));
+            self.zone(x, self.y, 110.0, 28.0, Do::Side(i == 1));
+            if on {
+                self.fill(x + 2.0, self.y + 2.0, 106.0, 24.0, 12.0, if i == 0 { 0x30b158 } else { 0xff453a }, 1.0);
+            }
+            self.text(t, x + 55.0, cy, 0.5, 12.5, 400, if on { 0xffffff } else { self.fg });
+        }
+        self.button(tr("Automático", "Automatic"), W - 24.0 - 212.0, cy, 104.0, self.fg, Do::Uncut);
+        self.button(tr("Listo", "Done"), W - 24.0 - 100.0, cy, 100.0, self.fg, Do::Guide(Some(1)));
+        self.text(tr("Lo que está en color tapa el reloj. Si algo no quedó bien, elige si va delante o detrás y tócalo.", "What is in color covers the clock. If something is wrong, choose in front or behind and click it."), x, cy + 34.0, 0.0, 12.0, 400, self.dim());
+        self.text(tr("Arrastra el reloj en el escritorio para que quede medio escondido.", "Drag the clock on the desktop so that it is half hidden."), x, cy + 52.0, 0.0, 12.0, 400, self.dim());
+    }
+
     /// La página de ajustes.
     pub fn boards(&mut self) {
         const ROW: f32 = 44.0;
@@ -442,6 +589,9 @@ impl Ui<'_> {
             self.text(name[en], SIDE + 78.0, cy - 8.0, 0.0, 14.0, 400, self.fg);
             self.text(hint[en], SIDE + 78.0, cy + 10.0, 0.0, 11.5, 400, self.dim());
             self.zone(W - 86.0, self.y, 50.0, ROW, Do::Board(i));
+            if lit && *id == "profundidad" {
+                self.button(tr("Recorte…", "Cutout…"), W - 188.0, cy, 88.0, self.fg, Do::Guide(Some(2)));
+            }
             self.toggle(W - 82.0, cy, lit);
             self.y += ROW;
         }

@@ -108,6 +108,10 @@ pub enum Do {
     Ai(usize),
     /// Pone o quita un widget del escritorio.
     Board(usize),
+    /// Un toque en la foto para corregir el recorte; `Side`: qué hacen los toques; `Uncut`: el automático.
+    Touch,
+    Side(bool),
+    Uncut,
     /// Guarda el orden de los iconos del escritorio, o vuelve al guardado.
     Keep,
     PutBack,
@@ -193,6 +197,14 @@ pub struct Settings {
 }
 
 impl Settings {
+    pub fn zones(&self) -> &[(Rect, Do)] {
+        &self.zones
+    }
+
+    pub fn mouse(&self) -> (f32, f32) {
+        self.mouse
+    }
+
     /// Si está a la vista la lista de apps de fondo, que cambia sola.
     pub fn watching(&self) -> bool {
         self.tab == BACK && !unsafe { IsIconic(self.hwnd) }.as_bool()
@@ -918,6 +930,7 @@ impl App {
             ICONS => ui.icons(&s.samples, ["normal", "oscuro", "transparente", "tenido"].map(|k| self.skin_like(k))),
             WALL => s.wall.iter().for_each(|w| ui.wallpapers(s.page.unwrap_or(0), s.scroll, w, { let r = Self::screen(); (r.right - r.left, r.bottom - r.top) }, !self.live.bad.is_empty())),
             GADGETS if s.page == Some(1) => ui.boards(),
+            GADGETS if s.page == Some(2) => ui.depth(&s.liquid.raw, self.desktop.cut.as_ref(), self.desktop.behind),
             GADGETS => ui.gadgets(&s.text, s.caret, self.gadgets.city, self.gadgets.offline),
             GLASS => ui.glass(&s.liquid.raw, lens),
             START => ui.start(),
@@ -1111,6 +1124,7 @@ impl App {
                 self.settings.iter_mut().for_each(|s| s.show(i));
             }
             Do::Board(i) => self.toggle_board(i),
+            Do::Touch | Do::Side(_) | Do::Uncut => self.fix_cut(act),
             Do::Guide(page) => self.settings.iter_mut().for_each(|s| (s.page, s.scroll) = (page, 0)),
             Do::Quit(path, name) => {
                 let text = say!("¿Cerrar {name}?\n\nDejará de avisarte, sincronizar o sonar hasta que la vuelvas a abrir. Lo que no hayas guardado en ella se pierde.", "Close {name}?\n\nIt will stop notifying you, syncing or playing until you open it again. Anything you have not saved in it is lost.");
