@@ -1211,7 +1211,7 @@ impl App {
             Do::Start => self.toggle_start(false),
             Do::Sweep(_) | Do::Bin | Do::Boot(_) => self.run_tune(act),
             Do::Space(act) => self.run_space(act, owner),
-            Do::Mode(_) | Do::Calm | Do::Shut(_) => self.run_modes(act, owner),
+            Do::Mode(_) | Do::Calm | Do::Shut(_) => self.run_modes(act),
             Do::Bulletin => self.open_bulletin(),
             Do::Notices => self.act(Act::Notices),
             Do::Close => self.settings_event(WM_CLOSE, WPARAM(0), LPARAM(0)),

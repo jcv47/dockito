@@ -38,23 +38,34 @@ impl App {
     }
 
     /// Cambia de modo. Lo que vaya a cerrar se muestra antes; con Cancelar no cambia nada.
-    pub fn enter_mode(&mut self, i: usize, owner: Option<HWND>) {
+    pub fn enter_mode(&mut self, i: usize) {
         let mode = MODES[i];
         if self.cfg.mode == mode {
             return;
         }
         let shut: Vec<_> = self.cfg.shut.iter().filter(|s| s.0 == mode).map(|s| s.1.clone()).collect();
         // Solo las que siguen sin ventana: una abierta puede tener algo sin guardar.
-        let mut close: Vec<String> = if shut.is_empty() { vec![] } else { shell::background().into_iter().map(|g| g.path).filter(|p| shut.contains(p)).collect() };
-        if !close.is_empty() {
-            let list = close.iter().map(|p| format!("•  {}", shell::name(p))).collect::<Vec<_>>().join("\n");
-            let me = name(i);
-            let text = say!("El modo {me} va a cerrar:\n\n{list}\n\nLo que no hayas guardado en ellas se pierde. ¿Cerrarlas?\nCon No, cambias de modo sin cerrar nada.", "{me} mode is about to close:\n\n{list}\n\nAnything you have not saved in them is lost. Close them?\nChoose No to change modes without closing anything.");
-            match unsafe { MessageBoxW(owner, &HSTRING::from(text), w!("Dockito"), MB_YESNOCANCEL | MB_ICONQUESTION | MB_TOPMOST | MB_SETFOREGROUND) } {
-                IDYES => {}
-                IDNO => close.clear(),
-                _ => return,
-            }
+        let close: Vec<String> = if shut.is_empty() { vec![] } else { shell::background().into_iter().map(|g| g.path).filter(|p| shut.contains(p)).collect() };
+        if close.is_empty() {
+            return self.go_mode(i, close);
+        }
+        let mut m = Menu { acts: vec![] };
+        let root = m.new();
+        let me = name(i);
+        m.note(root, &say!("El modo {me} va a cerrar:", "{me} mode is about to close:"));
+        close.iter().for_each(|p| m.note(root, &format!("•  {}", shell::name(p))));
+        m.note(root, tr("Lo que no hayas guardado en ellas se pierde.", "Anything you have not saved in them is lost."));
+        m.sep(root);
+        m.add(root, tr("Cerrarlas y entrar", "Close Them and Start"), false, Act::Enter(i, close));
+        m.add(root, tr("Entrar sin cerrar nada", "Start Without Closing"), false, Act::Enter(i, vec![]));
+        m.add(root, tr("Cancelar", "Cancel"), false, Act::Enter(index(&self.cfg.mode), vec![]));
+        self.choose(m, root, self.hwnd, None);
+    }
+
+    pub(super) fn go_mode(&mut self, i: usize, close: Vec<String>) {
+        let mode = MODES[i];
+        if self.cfg.mode == mode {
+            return;
         }
         self.own_wall();
         // El de Windows, para poder volver a él.
@@ -97,10 +108,10 @@ impl App {
     }
 
     /// Botones de la página de modos.
-    pub fn run_modes(&mut self, act: Do, owner: Option<HWND>) {
+    pub fn run_modes(&mut self, act: Do) {
         let mode = self.cfg.mode.clone();
         match act {
-            Do::Mode(i) => return self.enter_mode(i, owner),
+            Do::Mode(i) => return self.enter_mode(i),
             Do::Calm => match self.calm() {
                 true => self.cfg.calm.retain(|m| *m != mode),
                 false => self.cfg.calm.push(mode),
@@ -136,7 +147,7 @@ impl Ui<'_> {
         self.y += h + 16.0;
         self.card(1);
         let calm = self.cfg.calm.contains(&self.cfg.mode);
-        self.switch(tr("Sin avisos", "No notifications"), tr("No salen ni suenan; quedan en el panel. Los recordatorios de Dockito sí salen.", "They don't pop up or make sounds; they wait in the panel. Dockito reminders still show."), calm, Do::Calm);
+        self.switch(tr("Sin avisos", "No notifications"), tr("No salen ni suenan; quedan en el panel. Los recordatorios de Dockito sí salen.", "They don't pop up or make sounds; they wait in the panel. Dockito's still show."), calm, Do::Calm);
         self.y += 14.0;
         for t in [LOOKS[now].3[en], tr("Recuerda su dock y su fondo: cámbialos ahora y quedan en este modo.", "It remembers its dock and wallpaper: change them now and they stay in this mode.")] {
             self.text(t, SIDE + 24.0, self.y, 0.0, 11.5, 400, self.dim());
