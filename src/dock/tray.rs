@@ -198,7 +198,7 @@ fn history(hwnd: HWND, ask: Ask) {
     });
 }
 
-fn copy(owner: HWND, text: &str) -> bool {
+pub fn copy(owner: HWND, text: &str) -> bool {
     let w = wide(text);
     unsafe {
         let Ok(g) = GlobalAlloc(GMEM_MOVEABLE, w.len() * 2) else { return false };

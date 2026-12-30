@@ -16,7 +16,12 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 20] = [
+const NEWS: [(&str, &[Item]); 21] = [
+    ("0.36.0", &[
+        ("\u{e771}", 0xff2d92, ["Galería de estilos", "Style gallery"], ["Doce para cambiar todo con un clic, en Apariencia.", "Twelve to change it all in one click, in Appearance."], 0),
+        ("\u{e72d}", 0x0a84ff, ["Comparte el tuyo", "Share yours"], ["Como código para un chat, o en un archivo.", "As a code for a chat, or as a file."], 0),
+        ("\u{e7a7}", 0x30b158, ["Sin miedo a probar", "Try without fear"], ["Con «Deshacer» vuelve todo como estaba.", "“Undo” puts everything back as it was."], 0),
+    ]),
     ("0.35.0", &[
         ("\u{e8a9}", 0x0a84ff, ["Todas las ventanas, a la vista", "Every window, in view"], ["Deja el mouse en una app que tenga varias.", "Rest the mouse on an app that has several."], ITEMS),
         ("\u{e711}", 0xff453a, ["Entra o cierra desde ahí", "Open or close from there"], ["Se ven en vivo, sin abrir la app.", "They are live, without opening the app."], ITEMS),

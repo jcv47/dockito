@@ -13,6 +13,8 @@ mod beam;
 mod boost;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod config;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod style;
 mod cut;
 mod cursor;
 #[cfg_attr(not(windows), allow(dead_code))]

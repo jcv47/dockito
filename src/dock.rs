@@ -27,6 +27,7 @@ mod slide;
 mod spot;
 mod start;
 mod stage;
+mod styles;
 mod switch;
 mod top;
 mod tray;
