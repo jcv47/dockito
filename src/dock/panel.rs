@@ -193,7 +193,8 @@ impl App {
         let Some(p) = &mut self.panel else { return };
         p.pane.dirty = true;
         match msg {
-            WM_ACTIVATE if wp.0 as u32 & 0xffff == WA_INACTIVE => self.panel = None,
+            // El aviso puede ser de la tarjeta anterior, que esta acaba de reemplazar.
+            WM_ACTIVATE if wp.0 as u32 & 0xffff == WA_INACTIVE && unsafe { GetForegroundWindow() } != p.pane.hwnd => self.panel = None,
             WM_KEYDOWN => {
                 let n = p.pane.zones().len();
                 match VIRTUAL_KEY(wp.0 as u16) {

@@ -44,6 +44,8 @@ enum Ev {
     Tick,
     Fullscreen(bool),
     Relayout,
+    /// Windows cambió de claro a oscuro o de color.
+    Theme,
     OpenSettings,
     /// Suceso en la ventana de otra app.
     Notice(u32, HWND),
@@ -783,6 +785,11 @@ impl App {
                 self.told_full = on;
                 self.check_full();
             }
+            Ev::Theme => {
+                self.apply();
+                self.settings_photo();
+                self.touch_top();
+            }
             Ev::Relayout => {
                 self.docked = None;
                 self.top_made = None;
@@ -1245,7 +1252,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             WM_TIMER => push(Ev::Tick),
             WM_DISPLAYCHANGE | WM_DPICHANGED => push(Ev::Relayout),
             // Solo el cambio de tema: reservar espacio también dispara este mensaje.
-            WM_SETTINGCHANGE if lp.0 != 0 && PCWSTR(lp.0 as *const u16).as_wide() == w!("ImmersiveColorSet").as_wide() => push(Ev::Relayout),
+            WM_SETTINGCHANGE if lp.0 != 0 && PCWSTR(lp.0 as *const u16).as_wide() == w!("ImmersiveColorSet").as_wide() => push(Ev::Theme),
             WM_SETTINGS => push(Ev::OpenSettings),
             WM_UPDATE => push(Ev::Updated),
             WM_HOTKEY => push(Ev::Hotkey(wp.0)),
