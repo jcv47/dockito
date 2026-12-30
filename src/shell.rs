@@ -311,6 +311,16 @@ pub fn open(target: &str, args: &str) {
     unsafe { ShellExecuteW(None, w!("open"), PCWSTR(t.as_ptr()), PCWSTR(a.as_ptr()), None, SW_SHOWNORMAL) };
 }
 
+/// Una página en una ventana pequeña y sin pestañas. Sin Edge, en el navegador de siempre.
+pub fn small_window(url: &str) {
+    let args = wide(&format!("--app={url} --window-size=520,760"));
+    let done = unsafe { ShellExecuteW(None, w!("open"), w!("msedge.exe"), PCWSTR(args.as_ptr()), None, SW_SHOWNORMAL) };
+    // Hasta 32 son errores.
+    if done.0 as isize <= 32 {
+        open(url, "");
+    }
+}
+
 thread_local!(static MENU: RefCell<Option<IContextMenu2>> = const { RefCell::new(None) });
 
 /// El mismo menú de clic derecho que da el Explorador: abrir con, copiar,

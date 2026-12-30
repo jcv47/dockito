@@ -17,6 +17,15 @@ pub const INFO: [([&str; 2], &str, [&str; 2]); WIDGETS.len()] = [
     (["Tiempo en pantalla", "Screen time"], "\u{e823}", ["Cuánto llevas hoy y en qué apps.", "How long today and in which apps."]),
     (["Música", "Music"], "\u{e8d6}", ["Solo aparece cuando algo suena.", "Only shows up when something plays."]),
     (["Batería", "Battery"], "\u{e83f}", ["Solo en portátiles.", "Only on laptops."]),
+    (["Límites de IA", "AI limits"], "\u{ec4a}", ["Cuánto llevas usado en ChatGPT, Claude y Gemini.", "How much you have used in ChatGPT, Claude and Gemini."]),
+];
+
+/// La página de cada uno donde se ve el uso. Ninguno deja que otra app lo lea: se abre la
+/// suya, con la sesión del navegador, y Dockito nunca ve la cuenta ni la contraseña.
+pub const AIS: [(&str, u32, &str); 3] = [
+    ("ChatGPT", 0x10a37f, "https://chatgpt.com/#settings/Usage"),
+    ("Claude", 0xd97757, "https://claude.ai/settings/usage"),
+    ("Gemini", 0x4285f4, "https://gemini.google.com/usage"),
 ];
 
 /// Lo que traen los hilos que hablan con internet.
@@ -76,7 +85,7 @@ pub fn name(id: &str) -> &'static str {
 
 /// La tarjeta que abre.
 pub fn part(id: &str) -> Option<Part> {
-    Some(match id { "clima" => Part::Weather, "sistema" => Part::System, "tiempo" => Part::Usage, "musica" => Part::Song, _ => return None })
+    Some(match id { "clima" => Part::Weather, "sistema" => Part::System, "tiempo" => Part::Usage, "musica" => Part::Song, "ia" => Part::Ai, _ => return None })
 }
 
 pub fn degrees(c: f32, unit: &str) -> String {
@@ -316,6 +325,7 @@ impl App {
             },
             "sistema" => plain(format!("{:.0}", g.cpu * 100.0), format!("{:.0}", g.ram * 100.0)),
             "tiempo" => plain(span(g.usage.as_ref().map_or(0, |u| u.total(shell::minute().div_euclid(DAY)))), tr("en pantalla", "on screen").into()),
+            "ia" => plain(tr("Límites de IA", "AI limits").into(), tr("Ver mi uso", "See my usage").into()),
             "musica" => {
                 let s = self.song_now()?;
                 Some((s.title.clone(), s.artist.clone(), s.playing as u32))
@@ -411,6 +421,14 @@ impl Ui<'_> {
                 }
                 return;
             }
+            "ia" => {
+                // Un medidor por cada una.
+                for (i, (_, rgb, _)) in AIS.iter().enumerate() {
+                    let (h, x) = ([20.0, 28.0, 14.0][i], x + 11.0 + i as f32 * 10.0);
+                    self.fill(x, y + 10.0, 6.0, 28.0, 3.0, self.fg, 0.2);
+                    self.fill(x, y + 38.0 - h, 6.0, h, 3.0, *rgb, 1.0);
+                }
+            }
             "tiempo" => {
                 self.text("\u{e823}", x + 24.0, if wide { mid } else { y + 17.0 }, 0.5, if wide { 21.0 } else { 17.0 }, 400, self.fg);
                 if !wide {
@@ -492,7 +510,9 @@ impl Ui<'_> {
     /// La pestaña de ajustes.
     pub fn gadgets(&mut self, typed: &str, caret: bool, city: Option<bool>, offline: bool) {
         self.title("Widgets");
-        self.card(WIDGETS.len());
+        // Más bajas que las demás: así cabe todo en la página.
+        const ROW: f32 = 41.0;
+        self.sheet(WIDGETS.len() as f32 * ROW);
         let on = &self.cfg.widgets;
         let list: Vec<&str> = on.iter().map(String::as_str).chain(WIDGETS.into_iter().filter(|w| !on.iter().any(|o| o == w))).collect();
         for (i, id) in list.iter().enumerate() {
@@ -571,6 +591,22 @@ impl Ui<'_> {
             self.text(&degrees(*min, &unit), x, r.y + 217.0, 0.5, 12.0, 400, self.dim());
         }
         self.text("Open-Meteo.com", r.x + r.w - 16.0, r.y + r.h - 12.0, 1.0, 9.5, 400, self.dim());
+    }
+
+    pub fn ai_card(&mut self, r: Rect) {
+        self.text(tr("Límites de IA", "AI Limits"), r.x + 20.0, r.y + 27.0, 0.0, 15.0, 600, self.fg);
+        for (i, (name, rgb, _)) in AIS.iter().enumerate() {
+            let q = Rect { x: r.x + 14.0, y: r.y + 48.0 + i as f32 * 50.0, w: r.w - 28.0, h: 44.0 };
+            let hot = self.zone(q.x, q.y, q.w, q.h, Do::Ai(i));
+            self.fill(q.x, q.y, q.w, q.h, 12.0, self.fg, if hot { 0.18 } else { 0.08 });
+            self.fill(q.x + 8.0, q.y + 8.0, 28.0, 28.0, 8.0, *rgb, 1.0);
+            self.text(&name[..1], q.x + 22.0, q.y + 22.0, 0.5, 14.0, 600, 0xffffff);
+            self.text(name, q.x + 48.0, q.y + 22.0, 0.0, 14.0, 600, self.fg);
+            self.text(tr("Ver mi uso", "See my usage"), q.x + q.w - 28.0, q.y + 22.0, 1.0, 12.5, 400, self.dim());
+            self.text("\u{e76c}", q.x + q.w - 16.0, q.y + 22.0, 0.5, 9.0, 400, self.dim());
+        }
+        self.text(tr("La primera vez, inicia sesión en su página.", "The first time, sign in on its page."), r.x + 20.0, r.y + 212.0, 0.0, 12.0, 400, self.dim());
+        self.text(tr("Dockito no ve tu cuenta ni tu contraseña.", "Dockito never sees your account or password."), r.x + 20.0, r.y + 229.0, 0.0, 12.0, 400, self.dim());
     }
 
     pub fn system_card(&mut self, r: Rect, cpu: f32) {
