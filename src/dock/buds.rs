@@ -71,7 +71,8 @@ impl App {
 
     pub fn step_buds(&mut self, dt: f32) -> bool {
         let Some(c) = &mut self.buds else { return false };
-        if c.pane.hit().is_some() {
+        // Al irse baja, y Windows avisa de que el mouse "se movió" sobre ella: ya no cuenta.
+        if Instant::now() < c.until && c.pane.hit().is_some() {
             c.until = c.until.max(Instant::now() + Duration::from_secs(2));
         }
         let go = Instant::now() >= c.until;
@@ -107,8 +108,8 @@ impl App {
         let Some(c) = &mut self.buds else { return };
         c.pane.mouse = if msg == WM_MOUSELEAVE { (-1.0, -1.0) } else { ((lp.0 as i16) as f32, ((lp.0 >> 16) as i16) as f32) };
         if msg == WM_LBUTTONUP {
-            // Un toque la recoge. Que el mouse encima no la retenga.
-            (c.until, c.pane.mouse) = (Instant::now(), (-1.0, -1.0));
+            // Un toque la recoge.
+            c.until = Instant::now();
         }
     }
 }
