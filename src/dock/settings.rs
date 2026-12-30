@@ -1083,6 +1083,7 @@ impl App {
                 self.act(Act::Set(key, v.into()));
             }
             Do::Pick(key, v) => self.act(Act::Set(key, v)),
+            Do::Day(_) => self.toggle_calendar(None),
             Do::City => {
                 let text = self.settings.as_ref().map(|s| s.text.clone()).unwrap_or_default();
                 self.find_city(&text);
