@@ -23,6 +23,7 @@ const CONTROL: usize = 8;
 /// Silenciar, bajar y subir el volumen, en el orden de sus teclas.
 const MUTE: usize = 9;
 const NOTICES: usize = 12;
+pub const SNAP: usize = 13;
 
 /// Windows no cede Alt + Tab como atajo normal: hay que tomar la tecla antes de
 /// que le llegue. Va en su propio hilo, que duerme: así escribir nunca espera
@@ -41,6 +42,8 @@ static VOLUME: AtomicBool = AtomicBool::new(false);
 static WIN_I: AtomicBool = AtomicBool::new(false);
 /// Windows + N y Windows + A: los dos paneles que reemplaza el de Dockito.
 static WIN_N: AtomicBool = AtomicBool::new(false);
+/// Windows + Mayús + S: la captura.
+static WIN_S: AtomicBool = AtomicBool::new(false);
 /// Cuándo se escribió la última letra.
 static WROTE: AtomicU32 = AtomicU32::new(0);
 /// Espacio sigue pulsado: repetirse no cuenta.
@@ -126,11 +129,12 @@ unsafe extern "system" fn pressed(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT 
         let own = match VIRTUAL_KEY(k.vkCode as u16) {
             VK_I if WIN_I.load(Relaxed) => CONTROL,
             VK_N | VK_A if WIN_N.load(Relaxed) => NOTICES,
+            VK_S if WIN_S.load(Relaxed) => SNAP,
             _ => 0,
         };
         if code >= 0 && down && own != 0 && k.dwExtraInfo != shell::OURS {
             let held = |keys: &[VIRTUAL_KEY]| keys.iter().any(|k| GetAsyncKeyState(k.0 as i32) < 0);
-            if held(&[VK_LWIN, VK_RWIN]) && !held(&[VK_CONTROL, VK_MENU, VK_SHIFT]) {
+            if held(&[VK_LWIN, VK_RWIN]) && !held(&[VK_CONTROL, VK_MENU]) && held(&[VK_SHIFT]) == (own == SNAP) {
                 let _ = PostMessageW(Some(HWND(DOCK.load(Relaxed) as *mut _)), WM_HOTKEY, WPARAM(own), LPARAM(0));
                 return LRESULT(1);
             }
@@ -200,13 +204,16 @@ impl App {
         let control = free && self.cfg.control;
         let volume = free && self.cfg.volume;
         let notices = free && self.cfg.panel;
+        // Grabando un juego sigue siendo la forma de parar.
+        let snap = self.cfg.snap && free || self.tray.rec.is_some();
+        WIN_S.store(snap, Relaxed);
         WIN_N.store(notices, Relaxed);
         VOLUME.store(volume, Relaxed);
         WIN_I.store(control, Relaxed);
         LOOKS.store(look, Relaxed);
         TABS.store(tabs, Relaxed);
         WIN.store(win, Relaxed);
-        self.keys.set(self.hwnd, tabs || win || look || control || volume || notices);
+        self.keys.set(self.hwnd, tabs || win || look || control || volume || notices || snap);
     }
 
     pub fn hotkey(&mut self, id: usize) {

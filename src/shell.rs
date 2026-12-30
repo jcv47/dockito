@@ -95,6 +95,10 @@ pub fn covers(h: HWND, scr: RECT) -> bool {
     if r.left > scr.left || r.top > scr.top || r.right < scr.right || r.bottom < scr.bottom {
         return false;
     }
+    // Tampoco la captura de Dockito, que solo está un momento.
+    if unsafe { FindWindowW(w!("DockitoCaptura"), None) }.is_ok_and(|c| c == h) {
+        return false;
+    }
     let windir = std::env::var("WINDIR").unwrap_or(r"C:\Windows".into()).to_lowercase();
     exe_of(h).is_some_and(|e| {
         let e = e.to_lowercase();

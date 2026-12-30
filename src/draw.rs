@@ -858,6 +858,59 @@ impl Canvas<'_> {
         }
     }
 
+    /// Un trazo de puntas redondas.
+    pub fn line(&mut self, a: (f32, f32), b: (f32, f32), wide: f32, rgb: u32) {
+        let r = wide / 2.0;
+        let (x0, y0, x1, y1) = self.clip(Rect { x: a.0.min(b.0) - r - 1.0, y: a.1.min(b.1) - r - 1.0, w: (a.0 - b.0).abs() + wide + 2.0, h: (a.1 - b.1).abs() + wide + 2.0 });
+        let (ex, ey) = (b.0 - a.0, b.1 - a.1);
+        let long = (ex * ex + ey * ey).max(0.001);
+        let solid = premul(rgb, 1.0);
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let (px, py) = (x as f32 + 0.5 - a.0, y as f32 + 0.5 - a.1);
+                let t = ((px * ex + py * ey) / long).clamp(0.0, 1.0);
+                let cov = (0.5 + r - (px - ex * t).hypot(py - ey * t)).clamp(0.0, 1.0);
+                if cov > 0.0 {
+                    over(&mut self.px[(y * self.w + x) as usize], scale(solid, (cov * 256.0) as u32));
+                }
+            }
+        }
+    }
+
+    /// Una flecha que señala `b`.
+    pub fn arrow(&mut self, a: (f32, f32), b: (f32, f32), wide: f32, rgb: u32) {
+        let (dx, dy) = (a.0 - b.0, a.1 - b.1);
+        let long = dx.hypot(dy);
+        self.line(a, b, wide, rgb);
+        if long > wide {
+            let k = (wide * 5.0).min(long) / long;
+            for (sin, cos) in [0.5f32.sin_cos(), (-0.5f32).sin_cos()] {
+                self.line(b, (b.0 + (dx * cos - dy * sin) * k, b.1 + (dx * sin + dy * cos) * k), wide, rgb);
+            }
+        }
+    }
+
+    /// Lo tapa con cuadros grandes de un solo color: lo que había no se puede adivinar.
+    pub fn blocks(&mut self, r: Rect, n: i32) {
+        let (x0, y0, x1, y1) = self.clip(r);
+        for y in (y0..y1).step_by(n as usize) {
+            for x in (x0..x1).step_by(n as usize) {
+                let (xe, ye) = ((x + n).min(x1), (y + n).min(y1));
+                let (mut sum, mut all) = ([0u32; 3], 0);
+                for i in (y..ye).flat_map(|y| (x..xe).map(move |x| (x, y))) {
+                    let p = self.px[(i.1 * self.w + i.0) as usize];
+                    sum = [sum[0] + (p >> 16 & 255), sum[1] + (p >> 8 & 255), sum[2] + (p & 255)];
+                    all += 1;
+                }
+                // En pocos tonos: con el promedio exacto, un texto corto se podría reconstruir probando.
+                let [a, b, c] = sum.map(|v| (v / all + 16) / 32 * 32).map(|v| v.min(255));
+                for y in y..ye {
+                    self.px[(y * self.w + x) as usize..(y * self.w + xe) as usize].fill(0xff00_0000 | a << 16 | b << 8 | c);
+                }
+            }
+        }
+    }
+
     /// Borra lo que se haya salido de `r`.
     pub fn crop(&mut self, r: Rect) {
         let (x0, y0, x1, y1) = self.clip(r);
@@ -1162,6 +1215,24 @@ mod tests {
             }
         }
         assert_eq!(shot.half().px.len(), 40 * 30);
+    }
+
+    #[test]
+    fn marks_on_a_screenshot() {
+        let mut px = vec![0xffff_ffffu32; 100 * 60];
+        for (i, p) in px.iter_mut().enumerate() {
+            if i % 100 > 50 && i % 3 == 0 {
+                *p = 0xff00_0000;
+            }
+        }
+        let mut c = Canvas { w: 100, h: 60, px: &mut px };
+        c.arrow((5.0, 30.0), (40.0, 30.0), 4.0, 0xff0000);
+        c.line((-20.0, -20.0), (300.0, -20.0), 4.0, 0xff0000);
+        c.blocks(Rect { x: 60.0, y: 10.0, w: 80.0, h: 20.0 }, 10);
+        assert_eq!((px[30 * 100 + 20], px[24 * 100 + 30] & 0xff00_ffff), (0xffff_0000, 0xff00_0000), "la línea y su punta");
+        assert_eq!(px[50 * 100 + 20], 0xffff_ffff);
+        assert!((60..70).all(|x| px[15 * 100 + x] == px[1060]), "un cuadro es de un solo color");
+        assert_eq!(px[5 * 100 + 63], 0xffff_ffff, "lo de afuera sigue igual");
     }
 
     #[test]
