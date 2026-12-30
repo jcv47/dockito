@@ -45,7 +45,7 @@ $z = [IntPtr]::Zero; $null_ = [NullString]::Value
 $win = { param($c = 'DockitoAjustes') [T]::FindWindow($c, $null_) }
 $rect = { param($c) $r = New-Object T+R; [void][T]::GetWindowRect((& $win $c), [ref]$r); $r }
 $at = { param($x, $y, $ms = 450) $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + $x, $r.T + $y); [T]::Click(); Start-Sleep -Milliseconds $ms }
-$tab = { param($i) & $at 100 (100 + 38 * $i) }
+$tab = { param($i) & $at 100 (99 + 37 * $i) }
 $shot = { param($n) [T]::Move(5, 500); Start-Sleep -Milliseconds 350; [T]::Save($n) }
 $mem = { param($n) $p.Refresh(); & $log "$n : vivo $(-not $p.HasExited), privada $([int]($p.PrivateMemorySize64/1MB)) MB, $([X.K]::Fg())" }
 $cierra = { [void][T]::PostMessage((& $win), 0x10, $z, $z); Start-Sleep -Milliseconds 600 }
@@ -62,29 +62,64 @@ $sec = { param($i, $ms = 450) & $at 100 ([int](131 + 35.5 * $i)) $ms }
 $wini = { [X.K]::Down(0x5B); [X.K]::Tap(0x49); [X.K]::Up(0x5B); Start-Sleep 2 }
 $reg = { param($n) $q = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'; & $log "$n | oscuro $(1-$q.AppsUseLightTheme) transp $($q.EnableTransparency) juego $((Get-ItemProperty 'HKCU:\Software\Microsoft\GameBar' -ErrorAction SilentlyContinue).AutoGameModeEnabled) mouse $((Get-ItemProperty 'HKCU:\Control Panel\Mouse').MouseSensitivity) rueda $((Get-ItemProperty 'HKCU:\Control Panel\Desktop').WheelScrollLines) fondo $((Get-ItemProperty 'HKCU:\Control Panel\Desktop').WallPaper)" }
 foreach ($t in 'Performance Options','System Properties') { $q = [T]::FindWindow('#32770', $t); if ($q -ne $z) { [void][T]::PostMessage($q, 0x10, $z, $z); Start-Sleep 1 } }
+
 Add-Type -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,int x,int y,int d,IntPtr e); public static void Right(){ mouse_event(8,0,0,0,IntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(16,0,0,0,IntPtr.Zero); }' -Name M -Namespace X
 $der = { param($x, $y, $ms = 900) [T]::Move($x, $y); Start-Sleep -m 350; [X.M]::Right(); Start-Sleep -m $ms }
 $menu = { (& $win 'DockitoMenu') -ne $z }
-$conf = { param($t) Set-Content "$cfg\config.ini" ("app = C:\Windows\explorer.exe`napp = C:\Windows\System32\notepad.exe`napp = C:\Windows\regedit.exe`napp = C:\Windows\System32\cmd.exe`ntema = oscuro`n" + $t) -Encoding utf8; Start-Sleep 2 }
-& $conf ''
-# --- menus
-& $der 500 700 300; & $log "fuera del dock no hay menu: $(-not (& $menu))"; & $k '{ESC}'
-& $der 640 864; & $log "menu del dock: $(& $menu)"; [T]::Save('m-dock'); & $k '{DOWN}{DOWN}' 300; [T]::Save('m-teclas'); & $k '{ESC}' 400; & $log "Esc cierra: $(-not (& $menu))"
-& $der 640 864; [T]::Move(400, 300); Start-Sleep -m 100; [T]::Click(); Start-Sleep -m 500; & $log "clic fuera cierra: $(-not (& $menu))"
-& $der 640 864; & $k '{UP}{UP}{UP}{ENTER}' 2500; & $log "Ajustes desde el menu: $((& $win) -ne $z) menu $(& $menu)"; & $cierra
-[X.K]::Tap(0x5B); Start-Sleep 2; & $der 560 330; [T]::Save('m-inicio'); & $k '{ESC}' 400; [T]::Save('m-inicio2'); & $k '{ESC}' 500
-$q = Start-Process ./target/release/dockito.exe "--finder `"$d`"" -PassThru; Start-Sleep 4; $r = & $rect 'DockitoFinder'; & $log "finder $($r.L),$($r.T) $($r.R),$($r.B)"
-[T]::Save('f-0'); & $der ($r.L + 270) ($r.T + 110) 1500; & $log "menu en archivo: $(& $menu)"; [T]::Save('f-archivo')
-& $k '{DOWN}{DOWN}{DOWN}{DOWN}' 300; [T]::Save('f-baja'); & $k '{ESC}' 500; & $log "cerrado: $(-not (& $menu))"
-& $der ($r.R - 60) ($r.B - 60) 1500; [T]::Save('f-fondo'); & $k '{DOWN}{RIGHT}' 1200; [T]::Save('f-sub'); & $k '{ESC}' 300; & $k '{ESC}' 500; & $log "cerrado: $(-not (& $menu))"
-# abrir una carpeta desde el menu, en la misma ventana
-& $der ($r.L + 270) ($r.T + 110) 1500; & $k '{DOWN}{ENTER}' 2500; [T]::Save('f-abre'); & $log "ventanas: $([X.K]::Wins())"
-$q.Refresh(); & $log "finder vivo $(-not $q.HasExited) $([int]($q.PrivateMemorySize64/1MB)) MB"; [void][T]::PostMessage((& $win 'DockitoFinder'), 0x10, $z, $z); Start-Sleep 1
-& $mem 'tras menus'
-# --- iconos
-$i = 0; foreach ($t in "iconos = oscuro","iconos = transparente","iconos = tenido`niconos_tinte = acento","iconos = tenido`niconos_tinte = fondo","iconos = tenido`niconos_tinte = ff2d55","iconos_placa = si","iconos = transparente`niconos_placa = si`ntema = claro") { $i++; & $conf $t; & $shot "i-$i" }
-[X.K]::Tap(0x5B); Start-Sleep 2; [T]::Save('i-inicio'); & $k '{ESC}' 500
-& $conf ''; & $wini; & $cierra
-& $der 640 864; & $k '{UP}{UP}{UP}{ENTER}' 2500; & $tab 1; [T]::Save('i-tab'); & $at 550 190 900; [T]::Save('i-tab2'); & $at 420 278 900; [T]::Save('i-tab3'); & $tab 0; [T]::Save('i-tab0'); & $cierra
-Get-Content "$cfg\config.ini" | Select-String icono | % { & $log "  $_" }
+$conf = { param($t) Set-Content "$cfg\config.ini" ("app = C:\Windows\explorer.exe`napp = C:\Windows\System32\notepad.exe`ntema = oscuro`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$clic = { param($x, $y, $ms = 900) [T]::Move($x, $y); Start-Sleep -m 300; [T]::Click(); Start-Sleep -m $ms }
+$cal = { param($x, $y, $ms = 700) $r = & $rect 'DockitoCalendario'; & $clic ($r.L + $x) ($r.T + $y) $ms }
+$hay = { param($c) (& $win $c) -ne $z }
+
+$url = 'https://raw.githubusercontent.com/jcv47/dockito/prueba/prueba.ics'
+$h = Get-Date; $pron = $h.AddMinutes(12).ToString('HH:mm')
+# --- calendario
+& $conf ''; & $shot 'w-0'
+& $der 640 864; [T]::Save('w-menu'); & $k '{ESC}'
+# el primer widget: justo después de los iconos (se busca con el menú)
+$xs = 715,740,690,765,665
+$tar = { param($clase, $n) foreach ($x in $xs) { & $clic $x 864 700; if (& $hay $clase) { & $log "$n abre desde x=$x"; return $x } ; & $k '{ESC}' 200 }; & $log "$n NO abre"; 0 }
+$cx = & $tar 'DockitoCalendario' 'calendario'
+[T]::Save('c-vacio'); $r = & $rect 'DockitoCalendario'; & $log "calendario $($r.L),$($r.T) $($r.Rr),$($r.B)"
+& $k "$pron Dentista" 500; [T]::Save('c-escribe'); & $k '{ENTER}' 600
+& $k 'Comprar tiquetes{ENTER}' 500; & $k 'Gym a las 7 pm cada semana{ENTER}' 500; & $k '9:00-10:30 Clase de inglés{ENTER}' 700; & $shot 'c-propios'
+Get-Content "$cfg\eventos.txt" -Encoding utf8 | % { & $log "  $_" }
+& $k '{PGDN}' 500; & $shot 'c-mes'; & $k '{PGUP}' 400
+# calendarios de internet
+$r = & $rect 'DockitoCalendario'; $q = $r.Rr - $r.L
+& $cal ($q - 30 - 38 - 38 - 68 - 60 - 20) 52 900; [T]::Save('c-enlaces')
+& $k 'hola{ENTER}' 500; [T]::Save('c-malo'); & $k '^a' 200; & $k "$url{ENTER}" 4000; [T]::Save('c-agregado'); & $k '{ESC}' 700; & $shot 'c-todos'
+[T]::Move($r.Rr - 160, $r.T + 160); Start-Sleep -m 500; [T]::Save('c-encima')
+& $mem 'con calendario'
+& $k '{RIGHT}' 500; & $shot 'c-otro'; & $k '{ESC}' 500; & $log "Esc cierra: $(-not (& $hay 'DockitoCalendario'))"
+Start-Sleep 2; & $shot 'w-1'
+& $log "archivos: $((Get-ChildItem $cfg | % Name) -join ' ')"
+# --- los demas widgets
+Set-Content "$cfg\simula.txt" 2; Set-Content "$cfg\cancion.txt" 1
+& $conf "widgets = calendario,clima,sistema,tiempo,musica,bateria`nclima_lugar = 4.610,-74.082 Bogotá`ncalendario = #30b158 | Trabajo | $url"
+Start-Sleep 6; & $shot 'w-todos'; [T]::Move($cx, 864); Start-Sleep 1; [T]::Save('w-encima')
+$xs = 8..26 | % { $_ * 45 }
+$i = 0; foreach ($x in $xs) { & $clic $x 864 900; if (& $hay 'DockitoPanel') { $i++; [T]::Save("t-$i"); & $log "tarjeta $i en x=$x"; & $k '{ESC}' 300 } elseif (& $hay 'DockitoCalendario') { & $k '{ESC}' 300 } }
+& $mem 'con todos'
+& $der 700 864; [T]::Save('w-menu2'); & $k '{ESC}'
+& $conf "widgets = calendario,clima,sistema,tiempo,musica,bateria`nwidgets_compactos = si`nclima_lugar = 4.610,-74.082 Bogotá"; Start-Sleep 5; & $shot 'w-compactos'
+& $conf "widgets = calendario,clima,sistema,tiempo,bateria`nposicion = izquierda`nclima_lugar = 4.610,-74.082 Bogotá"; Start-Sleep 3; [T]::Move(900, 500); Start-Sleep -m 500; [T]::Save('w-lado')
+& $conf "widgets = calendario,clima,sistema,tiempo,musica,bateria`ntema = claro`nclima_unidad = f`nclima_lugar = 4.610,-74.082 Bogotá"; Start-Sleep 4; & $shot 'w-claro'
+# --- ajustes: widgets
+& $conf ''; Remove-Item "$cfg\cancion.txt"
+Start-Process ./target/release/dockito.exe ajustes; Start-Sleep 3; & $tab 3; & $shot 'a-widgets'
+$r = & $rect 'DockitoAjustes'; & $k 'bogota' 300; [T]::Save('a-ciudad'); & $k '{ENTER}' 4000; [T]::Save('a-ciudad2')
+& $at 700 (68 + 48 * 3 + 24) 900; [T]::Save('a-tiempo')
+Get-Content "$cfg\config.ini" -Encoding utf8 | Select-String '^(widgets|clima)' | % { & $log "  $_" }
+# --- fondo
+& $tab 2; Start-Sleep 2; & $shot 'g-0'
+foreach ($n in 1,2) { & $at (272 + 96 * $n) 270 3500; [T]::Save("g-p$n") }
+& $at (272 + 96) 270 2500; & $at 284 330 3500; [T]::Save('g-puesto')
+& $at (272 + 288) 270 900; & $at 560 368 2500; & $at 520 416 2500; [T]::Save('g-retoques'); & $log "fondo: $((Get-ItemProperty 'HKCU:\Control Panel\Desktop').WallPaper)"
+& $at 272 270 900; & $at 420 330 3000; [T]::Save('g-colores'); & $mem 'con fondo'; & $cierra; [T]::Save('g-final')
+Get-Content "$cfg\config.ini" -Encoding utf8 | Select-String '^fondo' | % { & $log "  $_" }
+# --- fondo de una carpeta en el Finder
+$q = Start-Process ./target/release/dockito.exe "--finder `"$d`"" -PassThru; Start-Sleep 4; $r = & $rect 'DockitoFinder'
+& $der ($r.Rr - 90) ($r.B - 90) 1500; & $log "menu en el fondo: $(& $menu)"; [T]::Save('f-fondo'); & $k '{DOWN}{RIGHT}' 1200; [T]::Save('f-sub'); & $k '{ESC}' 300; & $k '{ESC}' 500; & $log "cerrado: $(-not (& $menu))"
+& $der ($r.L + 270) ($r.T + 110) 1500; [T]::Save('f-archivo'); & $k '{ESC}' 400; [void][T]::PostMessage((& $win 'DockitoFinder'), 0x10, $z, $z); Start-Sleep 1
 & $mem 'fin'
