@@ -231,17 +231,87 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-# ---------- clips de 0.36.0 ----------
-$solo = @(); $script:turno = -1; Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
-$lupa = { param($t, $w = 1500) Cam 960 420 1100; Key 'Alt + Espacio' 'Alt + Space' @(0x12,0x20) 900; Typ $t; W8 $w }
-$fuera = { [X.K]::Tap(0x1B); W8 250; [X.K]::Tap(0x1B); W8 500 }
-Clip '8.12' { Mira; Ajustes; W8 400; En 681 38 900; Mini g0; En 415 105 2600; Mini g1; En 284 209 2600; En 415 313 2600; Mini g2; En 458 570 2600; & $cierraV 'DockitoAjustes'; W8 500 } $null $null
-Clip '8.13' { Mira; Ajustes; W8 400; En 681 38 700; En 546 105 2400; En 240 522 300; Typ (L 'Mi tema' 'My theme'); W8 300; En 458 522 1200; Mini g3; En 564 522 1500; En 284 209 2400; En 564 570 2600; Mini g4; & $cierraV 'DockitoAjustes'; W8 500 } $null $null
-Clip '4.7' { & $lupa (L '5 km a millas' '5 km to miles') 1700; Mini p0; & $fuera; & $lupa (L '100 usd a cop' '100 usd to eur') 2600; Mini p1; & $fuera } $null { [T]::Move((Bar 2), 13); [T]::Click(); W8 700; Typ '1 usd to eur'; W8 7000; & $fuera }
-Clip '4.8' { & $lupa (L 'temporizador 10' 'timer 10') 1200; Mini p2; Key 'Enter' 'Enter' @(0x0D) 1200; Cam 960 0 760; Go 960 12; W8 1800; Mini p3; Go 960 600; W8 600; & $lupa (L 'apagar' 'shut down') 1200; Mini p4; & $fuera } $null $null
-Clip '4.9' { & $lupa (L 'impresoras' 'printers') 1500; Mini p5; & $fuera; & $lupa (L 'duplicados' 'duplicate') 1300; Key 'Enter' 'Enter' @(0x0D) 2400; Mini p6; & $cierraV 'DockitoAjustes'; W8 500 } $null $null
-Clip '2.9' { Cam 960 760 1100; Set-Content $cfg\audifonos.txt 'AirPods Pro|0|' -Encoding ascii; & $pod 0; W8 1000; & $pod 1 (0x20 + 0x8900 + 0x170000); W8 3000; Mini a0; W8 4200 } $null { $script:pod = { param($what, $more = 0) [void][T]::PostMessage([T]::FindWindow('Dockito', $null_), 0x800B, [IntPtr]$what, [IntPtr]$more) } }
-Clip '10.8' { Mezcla; W8 900; Mini v0; Go 1072 72; W8 300; Drag 1010 72; W8 400; Go 790 140; W8 300; Cl 1100; Go 1000 106; foreach ($n in 1..6) { [G]::Wheel(120); W8 90 }; W8 900; Mini v1; Go 960 700; W8 700 } $null { Set-Content $cfg\cancion.txt x; Set-Content $cfg\voces.txt 5; W8 3000 }
+# ---------- cuánta CPU gasta ----------
+Get-Process notepad,mspaint,win32calc,chrome,firefox -ea 0 | Stop-Process -Force -ea 0
+Add-Type -Namespace C -Name Y -MemberDefinition '[DllImport("kernel32.dll")] public static extern bool QueryProcessCycleTime(IntPtr h, out ulong c);'
+$mhz = (Get-CimInstance Win32_Processor | select -First 1).MaxClockSpeed
+$ciclos = { $s_ = 0.0; Get-Process dockito | % { [uint64]$c_ = 0; [void][C.Y]::QueryProcessCycleTime($_.Handle, [ref]$c_); $s_ += $c_ }; $s_ }
+$mide = { param($n, $conf_ = '', $s = 10) & $conf $conf_; [T]::SetCursorPos(900, 500) | Out-Null; W8 4000
+  $a = & $ciclos; $t = [Diagnostics.Stopwatch]::StartNew(); W8 ($s * 1000); $b_ = & $ciclos
+  & $log ("cpu {0}: {1:n2} % de un nucleo (a {2} MHz)" -f $n, (100 * ($b_ - $a) / ($t.ElapsedMilliseconds * 1000.0 * $mhz)), $mhz) }
+if ([int]$env:PARTE -eq 0) {
+  Remove-Item $cfg\cancion.txt -ea 0; & $mide 'quieto'; & $mide 'sin widgets' 'widgets = '; & $mide 'sin actividades' 'actividades = no'
+  Set-Content $cfg\cancion.txt x; & $mide 'musica'; Set-Content $cfg\viejo.txt x; & $mide 'musica, como antes'; Remove-Item $cfg\viejo.txt
+}
+if ([int]$env:PARTE -eq 1) {
+  Set-Content $cfg\cancion.txt x; & $mide 'musica'; & $mide 'disco con musica' 'escritorio_widgets = disco 40 190'; Remove-Item $cfg\cancion.txt; & $mide 'mascota' 'mascotas = gato'; & $mide 'organizador' 'organizador = si'
+}
+if ([int]$env:PARTE -eq 2) {
+  Remove-Item $cfg\cancion.txt -ea 0; & $mide 'fondo vivo' 'vivo = aurora'; & $mide 'potenciador' 'potenciador = si'; & $mide 'quieto otra vez'
+}
+
+# ---------- esquinas y gestos ----------
+Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 1500
+$aj = { param($x, $y) $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + $x, $r.T + $y); W8 150; [T]::Click(); W8 500 }
+$ges = { param($i) [void][T]::PostMessage([T]::FindWindow('Dockito', $null_), 0x800C, [IntPtr]$i, [IntPtr]0) }
+$linea = { (Get-Content $cfg\config.ini -Encoding utf8 | ? { $_ -match '^(esquinas|gestos) = ' }) -join ' ; ' }
+if ([int]$env:PARTE -eq 0) {
+  PonAj 8; W8 400; [T]::Save('q-1'); & $aj 681 38; W8 500; [T]::Save('q-2')
+  & $aj 320 142; W8 700; [T]::Save('q-3'); [X.K]::Tap(0x28); [X.K]::Tap(0x28); [X.K]::Tap(0x28); [X.K]::Tap(0x28); [X.K]::Tap(0x0D); W8 900; [T]::Save('q-4'); & $log "tras elegir: $(& $linea)"
+  & $aj 600 290; W8 700; [T]::Save('q-5'); [X.K]::Tap(0x1B); W8 500; & $cierraV 'DockitoAjustes'
+}
+if ([int]$env:PARTE -eq 1) {
+  & $conf "esquinas = lupa,avisos,inicio,escritorio"; W8 1500; & $log "leida: $(& $linea)"
+  [void](Abre notepad 300 200 900 600)
+  [T]::Move(0, 0); W8 60; [T]::Move(300, 300); W8 700; & $log "de paso, nada: $(& $hay 'DockitoBuscar')"
+  [T]::Move(0, 0); W8 900; [T]::Save('q-6'); & $log "arriba izq, lupa: $(& $hay 'DockitoBuscar')"; [X.K]::Tap(0x1B); W8 1300; & $log "sin repetirse: $(& $hay 'DockitoBuscar')"
+  [T]::Move(600, 500); W8 1200; [T]::Move(1919, 0); W8 1500; [T]::Save('q-7'); [X.K]::Tap(0x1B); W8 600
+  [T]::Move(600, 500); W8 1200; [T]::Move(0, 1079); W8 1500; [T]::Save('q-8'); [X.K]::Tap(0x1B); W8 600
+  [T]::Move(600, 500); W8 1200; [T]::Move(1919, 1079); W8 1800; [T]::Save('q-9'); [T]::Move(600, 500); W8 1200; [T]::Move(1919, 1079); W8 1800; [T]::Save('q-10'); [T]::Move(600, 500)
+  & $conf; W8 1200; [T]::Move(0, 0); W8 900; & $log "apagadas: $(& $hay 'DockitoBuscar')"; Get-Process notepad -ea 0 | Stop-Process -Force
+}
+if ([int]$env:PARTE -eq 2) {
+  & $conf "gestos = lupa,avisos,escritorio_anterior,escritorio_siguiente,inicio"; W8 1500; & $log "gestos: $(& $linea) hilos $((Get-Process dockito).Threads.Count)"
+  & $ges 0; W8 900; [T]::Save('q-11'); & $log "arriba, lupa: $(& $hay 'DockitoBuscar')"; [X.K]::Tap(0x1B); W8 600
+  & $ges 1; W8 1200; [T]::Save('q-12'); [X.K]::Tap(0x1B); W8 600; & $ges 4; W8 1200; [T]::Save('q-13'); [X.K]::Tap(0x1B); W8 600; & $ges 9; W8 300
+  & $conf; W8 1500; & $log "apagados, hilos $((Get-Process dockito).Threads.Count)"; & $ges 0; W8 700; & $log "nada: $(& $hay 'DockitoBuscar') vivo $((Get-Process dockito).Id)"
+}
+
+# ---------- pilas en el escritorio ----------
+Remove-Item $cfg\cancion.txt -ea 0
+Add-Type -Namespace X -Name D -MemberDefinition @'
+[DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p,IntPtr a,string c,string t);
+[DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+public static string Ico(){ foreach(var k in new[]{"Progman","WorkerW"}){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,k,null))!=IntPtr.Zero){ var v=FindWindowEx(h,IntPtr.Zero,"SHELLDLL_DefView",null); if(v!=IntPtr.Zero) return IsWindowVisible(FindWindowEx(v,IntPtr.Zero,"SysListView32",null))?"a la vista":"escondidos"; } } return "no hay"; }
+'@
+$iex = './target/release/examples/iconos.exe'; $ref = "$env:TEMP\pil.txt"; $dk = [Environment]::GetFolderPath('Desktop')
+$est = { param($n) & $log "$n | iconos $([X.D]::Ico()) | $(& $iex ver $ref) | archivos $(@(Get-ChildItem $dk -Force).Count) marca $(Test-Path $cfg\escritorio-escondido)" }
+$on = 'escritorio_widgets = pilas 700 200'; $p1 = { param($i) $x = 712 + 84 * ($i % 4) + 42; $y = 210 + 100 * [math]::Floor($i / 4) + 45; [T]::Move($x, $y); W8 250; [T]::Click(); W8 1500 }
+& $conf; W8 1000
+New-Item -ItemType Directory "$dk\Viajes","$dk\Trabajo" -Force | Out-Null
+foreach ($n in 1..27) { Set-Content "$dk\Nota $('{0:d2}' -f $n).txt" $n }; foreach ($n in 'Tema.mp3','Clip.mp4','Copia.zip','raro.xyz') { Set-Content "$dk\$n" x }
+Add-Type -AssemblyName System.Drawing; foreach ($n in 1..4) { $im = New-Object Drawing.Bitmap 400, 260; $g_ = [Drawing.Graphics]::FromImage($im); $g_.Clear([Drawing.Color]::FromArgb(255, 60 * $n, 220 - 45 * $n, 120)); $g_.FillEllipse([Drawing.Brushes]::Gold, 40 * $n, 40, 120, 120); $im.Save("$dk\Foto $n.png"); $g_.Dispose(); $im.Dispose() }
+$ws = New-Object -ComObject WScript.Shell; foreach ($n in 'Bloc','Calculo') { $l_ = $ws.CreateShortcut("$dk\$n.lnk"); $l_.TargetPath = if ($n -eq 'Bloc') { 'C:\Windows\System32\notepad.exe' } else { 'C:\Windows\System32\win32calc.exe' }; $l_.Save() }
+W8 3000; & $iex mover Viajes 12 5; & $iex mover Foto 15 2; W8 2500; & $iex ref $ref | Out-Null; & $est 'antes'; [T]::Move(900, 700); W8 500; [T]::Save('pi-1')
+& $conf $on; W8 3000; & $est 'con pilas'; [T]::Save('pi-2')
+if ([int]$env:PARTE -eq 0) {
+  & $p1 2; W8 1500; [T]::Save('pi-3'); [T]::Wheel(-120); W8 300; [T]::Wheel(-120); W8 600; [T]::Save('pi-4'); [X.K]::Tap(0x1B); W8 600; & $log "Esc la cierra: $(& $hay 'DockitoPila')"
+  & $p1 1; W8 800; [T]::Save('pi-5'); $r = & $rect 'DockitoPila'; & $log "pila en $($r.L),$($r.T)"; [T]::Move($r.L + 100, $r.T + 130); W8 300; [X.M]::Right(); W8 1500; [T]::Save('pi-6'); [X.K]::Tap(0x1B); W8 700; & $log "tras el menu: $(& $hay 'DockitoPila')"
+  & $p1 1; W8 300; if (-not (& $hay 'DockitoPila')) { & $p1 1 }; [T]::Move(400, 900); W8 200; [T]::Click(); W8 900; & $log "clic fuera la cierra: $(& $hay 'DockitoPila')"
+  & $p1 5; $r = & $rect 'DockitoPila'; [T]::Move($r.L + 100, $r.T + 130); W8 300; [T]::Click(); W8 2500; & $log "abre: $([X.K]::Fg())"; [T]::Save('pi-7'); Get-Process notepad,win32calc -ea 0 | Stop-Process -Force
+  Set-Content "$dk\Nuevo.pdf" x; W8 3500; [T]::Save('pi-8'); Remove-Item "$dk\Nuevo.pdf"; W8 2500; & $est 'tras un archivo nuevo'
+}
+if ([int]$env:PARTE -eq 1) {
+  & $conf; W8 2500; & $est 'quitadas'; [T]::Save('pi-9'); & $conf $on; W8 2500; & $est 'otra vez'
+  & $sale 964; W8 5000; & $log "vivo: $(@(Get-Process dockito -ea 0).Count)"; & $est 'al salir'; Start-Process ./target/release/dockito.exe '--inicio'; W8 6000; & $est 'al volver a abrir'
+  Get-Process dockito | Stop-Process -Force; W8 1500; & $est 'muerto de golpe'; Start-Process ./target/release/dockito.exe '--restaurar'; W8 1500; & $est 'restaurar'; Start-Process ./target/release/dockito.exe '--inicio'; W8 5000; & $est 'de vuelta'; & $conf; W8 2500; & $est 'quitadas al final'
+}
+if ([int]$env:PARTE -eq 2) {
+  Get-Process explorer | Stop-Process -Force; W8 9000; if (-not (Get-Process explorer -ea 0)) { Start-Process explorer; W8 6000 }; & $est 'tras reiniciarse el explorador'; [T]::Save('pi-10')
+  & $conf; W8 3000; & $est 'quitadas'; [T]::Save('pi-11'); PonAj 3; W8 400; & $aj 681 38; W8 700; [T]::Save('pi-12'); & $cierraV 'DockitoAjustes'
+}
+& $conf; W8 1500; & $est 'final'
+Get-ChildItem $dk | ? { $_.Name -match '^(Nota |Foto |Viajes$|Trabajo$|Tema|Clip|Copia|raro|Bloc|Calculo)' } | Remove-Item -Recurse -Force
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
 [IO.File]::WriteAllText("$pwd\out\pasos.txt", [G]::L.ToString()); & $log "clips $($script:hechos)"
