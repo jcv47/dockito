@@ -110,7 +110,7 @@ pub fn from(before: &str) -> &str {
 }
 
 pub struct Bulletin {
-    pane: Pane,
+    pub pane: Pane,
     liquid: Liquid,
     texts: Texts,
     at: POINT,
@@ -139,6 +139,7 @@ impl App {
         let at = POINT { x: far(scr.right, x, size.cx), y: far(scr.bottom, y, size.cy) };
         let liquid = self.behind(at, size);
         let Some(mut pane) = Pane::new(w!("DockitoNovedades"), size.cx as f32, size.cy as f32) else { return };
+        (pane.fades, pane.lingers) = (true, true);
         pane.alpha = 0.0;
         self.bulletin = Some(Bulletin { pane, liquid, texts: Texts::new(), at, list, shown: 0.0 });
     }

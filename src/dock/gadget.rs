@@ -360,7 +360,7 @@ impl App {
     pub fn draw_gadget(&self, c: &mut Canvas, texts: &mut Texts, r: Rect, id: &str, fg: u32) {
         let Some(f) = self.gadgets.faces.iter().find(|f| f.id == id) else { return };
         let s = self.icon / TALL;
-        let mut ui = Ui { c: Canvas { w: c.w, h: c.h, px: &mut *c.px }, s, texts, zones: vec![], mouse: (-1.0, -1.0), cfg: &self.cfg, fg, card: 0, veil: 1.0, y: 0.0, a: 1.0 };
+        let mut ui = Ui { c: Canvas { w: c.w, h: c.h, px: &mut *c.px }, s, texts, zones: vec![], mouse: (-1.0, -1.0), cfg: &self.cfg, fg, card: 0, veil: 1.0, y: 0.0, a: 1.0, press: None, deep: None };
         let (x, y, w) = (r.x / s, r.y / s, r.w / s);
         ui.fill(x, y + 1.0, w, TALL - 2.0, 12.0, fg, 0.1);
         ui.gadget(f, self, x, y, w > TALL + 1.0);

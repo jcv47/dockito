@@ -224,7 +224,8 @@ impl App {
         let at = POINT { x: scr.left + ((x - AIR) * d) as i32, y: scr.top + ((y - AIR) * d) as i32 };
         let size = SIZE { cx: ((w + 2.0 * AIR) * d) as i32, cy: ((h + 2.0 * AIR) * d) as i32 };
         let liquid = self.behind(at, size);
-        let Some(pane) = Pane::new(w!("DockitoPanel"), size.cx as f32, size.cy as f32) else { return };
+        let Some(mut pane) = Pane::new(w!("DockitoPanel"), size.cx as f32, size.cy as f32) else { return };
+        (pane.fades, pane.lingers) = (true, true);
         let hwnd = pane.hwnd;
         unsafe {
             // Con el foco se cierra sola al hacer clic en otra parte.
@@ -243,6 +244,10 @@ impl App {
 
     /// Cierra los paneles abiertos: el nuevo no debe fotografiarlos.
     pub fn close_panels(&mut self) {
+        self.panel.iter_mut().for_each(|p| p.pane.lingers = false);
+        self.spot.iter_mut().for_each(|p| p.pane.lingers = false);
+        self.cal.iter_mut().for_each(|p| p.pane.lingers = false);
+        top::vanish();
         let any = self.panel.take().is_some() | self.spot.take().is_some() | self.cal.take().is_some();
         if any {
             let _ = unsafe { DwmFlush() };
@@ -507,6 +512,7 @@ impl App {
             "compartir" => "ms-settings:crossdevice",
             other => {
                 // Que el panel no salga en la captura.
+                top::vanish();
                 let _ = unsafe { DwmFlush() };
                 return shell::keys(match other {
                     "proyectar" => &[VK_LWIN, VK_P],

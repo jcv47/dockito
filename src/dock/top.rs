@@ -4,7 +4,7 @@
 use crate::quick::{Cmd as Loud, Quick};
 use super::{settings::*, *};
 use crate::media::{Cmd, Media, Song};
-use std::sync::Arc;
+use std::sync::{Arc, atomic::{AtomicUsize, Ordering::Relaxed}};
 
 pub const BAR: f32 = 28.0;
 /// Lienzo del notch: lo transparente deja pasar los clics.
@@ -27,6 +27,112 @@ pub struct Pane {
     pub dirty: bool,
     /// Para aparecer y desaparecer sin volver a dibujar.
     pub alpha: f32,
+    /// Los cambios bajo el mouse se funden en vez de saltar. Quien lo pide llama a `ease`.
+    pub fades: bool,
+    /// Al cerrarse se desvanece.
+    pub lingers: bool,
+    fade: Fade,
+    last: std::cell::Cell<(POINT, i32)>,
+}
+
+/// Funde lo que se veía con lo recién dibujado cuando el mouse entra, sale o pulsa algo.
+/// Fuera de esos instantes no guarda nada.
+#[derive(Default)]
+pub struct Fade {
+    old: Vec<u32>,
+    new: Vec<u32>,
+    from: Option<Instant>,
+    hot: Option<[i32; 2]>,
+    down: bool,
+}
+
+const MELT: f32 = 0.12;
+
+impl Fade {
+    /// Antes de volver a dibujar: `hot` es lo que está bajo el mouse.
+    pub fn before(&mut self, px: &[u32], hot: Option<Rect>) -> bool {
+        let hot = hot.map(|r| [r.x as i32, r.y as i32]);
+        let down = hot.is_some() && unsafe { GetKeyState(VK_LBUTTON.0 as i32) } < 0;
+        // Arrastrando algo, el rastro estorbaría.
+        if down != self.down || (!down && hot != self.hot) {
+            self.old = px.to_vec();
+            self.from = Some(Instant::now());
+        }
+        (self.hot, self.down) = (hot, down);
+        down
+    }
+
+    /// Lo recién dibujado es a donde hay que llegar.
+    pub fn after(&mut self, px: &mut [u32]) {
+        if self.from.is_some() {
+            self.new = px.to_vec();
+            self.step(px);
+        }
+    }
+
+    /// Un cuadro más. Devuelve si cambió algo.
+    pub fn step(&mut self, px: &mut [u32]) -> bool {
+        let Some(from) = self.from else { return false };
+        let t = from.elapsed().as_secs_f32() / MELT;
+        // La ventana cambió de tamaño: no hay de dónde venir.
+        if t >= 1.0 || self.old.len() != self.new.len() || self.new.len() != px.len() {
+            if self.new.len() == px.len() {
+                px.copy_from_slice(&self.new);
+            }
+            (self.from, self.old, self.new) = (None, vec![], vec![]);
+            return true;
+        }
+        crate::draw::melt(px, &self.old, &self.new, t * (2.0 - t));
+        true
+    }
+}
+
+/// Cuántos paneles se están desvaneciendo, y el aviso para que se vayan ya.
+static GHOSTS: AtomicUsize = AtomicUsize::new(0);
+static HASTE: AtomicUsize = AtomicUsize::new(0);
+
+/// Que no quede nada a medio irse: se va a fotografiar la pantalla.
+pub fn vanish() {
+    HASTE.fetch_add(1, Relaxed);
+    let from = Instant::now();
+    while GHOSTS.load(Relaxed) > 0 && from.elapsed() < Duration::from_millis(60) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+/// El panel ya se cerró y soltó el foco; una copia que no recibe clics se desvanece en su sitio.
+/// En su propio hilo, para que abrir lo elegido no la deje a medias.
+fn linger(dc: HDC, bmp: HBITMAP, (at, rows): (POINT, i32), wide: i32, alpha: f32) {
+    let (dc, bmp, haste) = (dc.0 as isize, bmp.0 as isize, HASTE.load(Relaxed));
+    let (tell, shown) = std::sync::mpsc::channel();
+    GHOSTS.fetch_add(1, Relaxed);
+    std::thread::spawn(move || {
+        let (dc, bmp) = (HDC(dc as *mut _), HBITMAP(bmp as *mut _));
+        if let Ok(h) = create_window(w!("DockitoFantasma"), WS_EX_LAYERED | WS_EX_TRANSPARENT) {
+            let (from, size) = (Instant::now(), SIZE { cx: wide, cy: rows });
+            update_layered(h, at, size, dc, alpha);
+            let _ = unsafe { ShowWindow(h, SW_SHOWNOACTIVATE) };
+            let _ = tell.send(());
+            while HASTE.load(Relaxed) == haste {
+                let t = from.elapsed().as_secs_f32() / MELT;
+                if t >= 1.0 {
+                    break;
+                }
+                update_layered(h, at, size, dc, alpha * (1.0 - t * t));
+                if unsafe { DwmFlush() }.is_err() {
+                    std::thread::sleep(Duration::from_millis(8));
+                }
+            }
+            let _ = unsafe { DestroyWindow(h) };
+        }
+        unsafe {
+            let _ = DeleteDC(dc);
+            let _ = DeleteObject(bmp.into());
+        }
+        GHOSTS.fetch_sub(1, Relaxed);
+    });
+    // Hasta que la copia tape el sitio, para que no parpadee.
+    let _ = shown.recv_timeout(Duration::from_millis(30));
 }
 
 pub struct Top {
@@ -93,7 +199,7 @@ impl Pane {
             let _ = unsafe { DestroyWindow(hwnd) };
             return None;
         };
-        Some(Self { hwnd, dc, bmp, px, size, zones: vec![], mouse: (-1.0, -1.0), dirty: true, alpha: 1.0 })
+        Some(Self { hwnd, dc, bmp, px, size, zones: vec![], mouse: (-1.0, -1.0), dirty: true, alpha: 1.0, fades: false, lingers: false, fade: Fade::default(), last: Default::default() })
     }
 
     pub fn zones(&self) -> &[(Rect, Do)] {
@@ -109,14 +215,30 @@ impl Pane {
         // Solo las primeras filas, si con eso basta: la ventana se ajusta a ellas.
         let (w, h) = (self.size.cx, rows.min(self.size.cy));
         let px = unsafe { std::slice::from_raw_parts_mut(self.px, (w * h) as usize) };
+        let hot = if self.fades { self.hit().filter(|(_, d)| !matches!(d, Do::Nothing | Do::Seek | Do::Slide(..))).map(|(r, _)| r) } else { None };
+        let down = self.fades && self.fade.before(px, hot);
         px.fill(0);
-        let mut ui = Ui { c: Canvas { w, h, px }, s: dpi, texts, zones: vec![], mouse: self.mouse, cfg, fg, card: 0, veil: 0.0, y: 0.0, a: 1.0 };
+        let mut ui = Ui { c: Canvas { w, h, px }, s: dpi, texts, zones: vec![], mouse: self.mouse, cfg, fg, card: 0, veil: 0.0, y: 0.0, a: 1.0, press: hot.filter(|_| down), deep: None };
         draw(&mut ui);
         self.zones = ui.zones;
+        self.fade.after(px);
         self.show(at, rows);
     }
 
+    /// Avanza el fundido, sin volver a dibujar. Devuelve si hay que seguir.
+    pub fn ease(&mut self) -> bool {
+        if self.fade.from.is_none() {
+            return false;
+        }
+        let (at, rows) = self.last.get();
+        let px = unsafe { std::slice::from_raw_parts_mut(self.px, (self.size.cx * rows.min(self.size.cy)) as usize) };
+        self.fade.step(px);
+        self.show(at, rows);
+        true
+    }
+
     pub fn show(&self, at: POINT, rows: i32) {
+        self.last.set((at, rows));
         update_layered(self.hwnd, at, SIZE { cx: self.size.cx, cy: rows.min(self.size.cy) }, self.dc, self.alpha);
         let _ = unsafe { ShowWindow(self.hwnd, SW_SHOWNOACTIVATE) };
     }
@@ -128,6 +250,12 @@ impl Drop for Pane {
             // Libera el espacio reservado, si lo había.
             let mut d = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: self.hwnd, ..Default::default() };
             SHAppBarMessage(ABM_REMOVE, &mut d);
+            let (at, rows) = self.last.get();
+            if self.lingers && self.alpha > 0.3 && rows > 0 {
+                linger(self.dc, self.bmp, (at, rows.min(self.size.cy)), self.size.cx, self.alpha);
+                let _ = DestroyWindow(self.hwnd);
+                return;
+            }
             let _ = DestroyWindow(self.hwnd);
             let _ = DeleteDC(self.dc);
             let _ = DeleteObject(self.bmp.into());
@@ -406,7 +534,7 @@ impl App {
         if mode == "no" {
             return;
         }
-        let bar = if mode == "completa" { Pane::new(w!("DockitoBarra"), (scr.right - scr.left) as f32, BAR * s) } else { None };
+        let mut bar = if mode == "completa" { Pane::new(w!("DockitoBarra"), (scr.right - scr.left) as f32, BAR * s) } else { None };
         if let Some(b) = &bar {
             let rc = RECT { bottom: scr.top + b.size.cy, ..scr };
             let mut d = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: b.hwnd, uEdge: ABE_TOP, rc, ..Default::default() };
@@ -416,7 +544,8 @@ impl App {
             }
         }
         // Después de la franja: entre ventanas siempre visibles, la última queda encima.
-        let Some(island) = Pane::new(w!("DockitoBarra"), AREA.0 * s, AREA.1 * s) else { return };
+        let Some(mut island) = Pane::new(w!("DockitoBarra"), AREA.0 * s, AREA.1 * s) else { return };
+        bar.iter_mut().chain([&mut island]).for_each(|p| p.fades = true);
         let glass = if bar.is_some() && self.cfg.blur { Glass::new().ok() } else { None };
         // Múltiplo de 4: la versión pequeña es un cuarto.
         let media = Media::new(island.hwnd, WM_MEDIA, (24.0 * s).ceil() as u32 * 4);
@@ -463,6 +592,18 @@ impl App {
         if t.hover && t.drag.is_none() && !self.tray.pinned() && !shell::under_mouse(t.island.hwnd) {
             t.hover = false;
         }
+    }
+
+    /// Los fundidos de todo lo que esté a la vista.
+    pub fn step_fades(&mut self) -> bool {
+        let mut panes: Vec<&mut Pane> = vec![];
+        panes.extend(self.top.iter_mut().flat_map(|t| t.bar.iter_mut().chain([&mut t.island])));
+        panes.extend(self.panel.iter_mut().map(|p| &mut p.pane));
+        panes.extend(self.cal.iter_mut().map(|p| &mut p.pane));
+        panes.extend(self.spot.iter_mut().map(|p| &mut p.pane));
+        panes.extend(self.bulletin.iter_mut().map(|p| &mut p.pane));
+        let busy = panes.into_iter().fold(false, |b, p| p.ease() | b);
+        busy | self.settings.as_mut().is_some_and(|s| s.ease())
     }
 
     /// Todo se vuelve a dibujar en el próximo cuadro.
@@ -529,8 +670,8 @@ impl App {
             (t.open, t.speed, t.width, t.tall) = (goal, 0.0, wide, tall);
         }
         t.level = if playing { (t.level + dt / 0.5).min(1.0) } else { (t.level - dt / 0.35).max(0.0) };
-        // En un monitor de 144 Hz o más basta con uno de cada dos cuadros.
-        if (busy || playing) && t.drawn.elapsed() > Duration::from_millis(12) {
+        // El ecualizador, en un monitor de 144 Hz o más, tiene con uno de cada dos cuadros.
+        if busy || playing && t.drawn.elapsed() > Duration::from_millis(12) {
             t.island.dirty = true;
         }
         busy || playing

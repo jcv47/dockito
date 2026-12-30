@@ -245,6 +245,7 @@ impl App {
         let at = POINT { x: scr.left + (sw / 2.0) as i32 - size.cx / 2, y: scr.top + (y - AIR * d) as i32 };
         let liquid = self.behind(at, size);
         let Some(mut pane) = Pane::new(w!("DockitoCalendario"), size.cx as f32, size.cy as f32) else { return };
+        (pane.fades, pane.lingers) = (true, true);
         let Some(edit) = field(pane.hwnd, 250) else { return };
         let hwnd = pane.hwnd;
         unsafe {

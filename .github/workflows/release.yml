@@ -4,26 +4,45 @@ name: Publicar
 on:
   push:
     branches: [main]
-permissions:
-  contents: write
+permissions: {}
 concurrency: publicar
 jobs:
   publicar:
     runs-on: windows-latest
+    # Lo justo: publicar, y dejar constancia firmada de qué código salió cada .exe.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     defaults:
       run:
         shell: bash
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      # Fijadas a un cambio exacto: una etiqueta se puede mover, esto no.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: cargo test --locked
       - run: cargo build --release --locked
-      - run: |
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
           v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           if gh release view "v$v" >/dev/null 2>&1; then
             echo "La versión $v ya está publicada."
-            exit 0
+          else
+            echo "nueva=$v" >> "$GITHUB_OUTPUT"
           fi
-          echo "$v" > version.txt
-          gh release create "v$v" target/release/dockito.exe version.txt --target "$GITHUB_SHA" --title "Dockito $v" --generate-notes
+      - if: steps.v.outputs.nueva
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: target/release/dockito.exe
+      - if: steps.v.outputs.nueva
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.nueva }}
+        run: |
+          echo "$V" > version.txt
+          (cd target/release && sha256sum --binary dockito.exe) > dockito.exe.sha256
+          gh release create "v$V" target/release/dockito.exe dockito.exe.sha256 version.txt --target "$GITHUB_SHA" --title "Dockito $V" --generate-notes

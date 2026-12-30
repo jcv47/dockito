@@ -64,9 +64,11 @@ fn run() -> Result<State, String> {
         return Ok(State::Latest);
     }
     download(&format!("{base}/download/v{version}/dockito.exe"), &new, 180)?;
-    // Una página de error o una descarga cortada nunca debe reemplazar al dock.
+    // Ni una página de error, ni una descarga cortada, ni un archivo que no sea el que se publicó.
+    let sum = download(&format!("{base}/download/v{version}/dockito.exe.sha256"), &info, 60).map(|_| fs::read_to_string(&info).unwrap_or_default());
+    let _ = fs::remove_file(&info);
     let bytes = fs::read(&new).map_err(|e| e.to_string())?;
-    if !bytes.starts_with(b"MZ") || bytes.len() < 100_000 {
+    if !bytes.starts_with(b"MZ") || !matches(&sum.unwrap_or_default(), &bytes) {
         let _ = fs::remove_file(&new);
         return Err(crate::lang::tr("la descarga llegó dañada", "the download was damaged").into());
     }
@@ -78,6 +80,15 @@ fn run() -> Result<State, String> {
         return Err(e.to_string());
     }
     Ok(State::Ready(version))
+}
+
+/// Si `bytes` es lo que dice el resumen, en el formato de `sha256sum`.
+fn matches(sum: &str, bytes: &[u8]) -> bool {
+    use windows::Win32::Security::Cryptography::*;
+    let mut h = [0u8; 32];
+    let ok = unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, bytes, &mut h) }.is_ok();
+    let hex: String = h.iter().map(|b| format!("{b:02x}")).collect();
+    ok && sum.split_whitespace().next().is_some_and(|s| s.eq_ignore_ascii_case(&hex))
 }
 
 /// `wait`: los segundos que se le dan, como mucho.
@@ -108,4 +119,14 @@ pub fn restart(show_settings: bool) {
         c.arg("ajustes");
     }
     let _ = c.spawn();
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_what_was_published() {
+        let sum = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  dockito.exe\n";
+        assert!(super::matches(sum, b"abc"));
+        assert!(!super::matches(sum, b"abd") && !super::matches("", b"abc") && !super::matches("Not Found", b"abc"));
+    }
 }
