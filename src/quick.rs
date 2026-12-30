@@ -128,6 +128,7 @@ impl Quick {
 
 static RAD: Mutex<[Option<bool>; 2]> = Mutex::new([Some(true), Some(false)]);
 static LIT: Mutex<Option<f32>> = Mutex::new(Some(0.7));
+static EXT: Mutex<(i32, bool)> = Mutex::new((6, false));
 static NOW: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static VOL: Mutex<(f32, bool)> = Mutex::new((0.4, false));
 fn dir() -> std::path::PathBuf { std::path::PathBuf::from(std::env::var("APPDATA").unwrap()).join("Dockito") }
@@ -166,7 +167,9 @@ fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: Option<i32>, wifi: bool, tell
         }
         let nets = wlan.as_mut().map_or(Wifi { ready: true, ..Default::default() }, Wlan::look);
         let playing = outputs.iter().find(|o| o.on).map(|o| o.id.clone());
-        let extras = playing.as_deref().and_then(extras);
+        let extras = if fake().is_some_and(|n| n > 0) { (!dir().join("sin-mejoras.txt").exists()).then(|| *EXT.lock().unwrap()) } else { playing.as_deref().and_then(extras) };
+        let volume = if fake().is_some_and(|n| n > 0) { Some(*VOL.lock().unwrap()) } else { volume };
+        let (on, lit, network) = if fake().is_some_and(|n| n > 0) { (*RAD.lock().unwrap(), LIT.lock().unwrap().map(|v| (v * 100.0) as i32), "Casa 5G".to_string()) } else { (on, lit, network) };
         if let Ok(mut s) = out.lock() {
             (s.wifi, s.extras) = (nets, extras);
             (s.volume, s.radios, s.network, s.outputs) = (volume, on, network, Some(outputs));
@@ -225,6 +228,8 @@ fn obey(c: &Cmd, a: Option<&IAudioEndpointVolume>, b: Option<&IDispatch>, d: &[O
         Cmd::Volume(v) => *VOL.lock().unwrap() = (*v, false),
         Cmd::Radio(i, on) => { RAD.lock().unwrap()[*i] = Some(*on); note(format!("radio {i} {on}")); }
         Cmd::Light(v) => *LIT.lock().unwrap() = Some(*v),
+        Cmd::Bass(v) => { EXT.lock().unwrap().0 = *v; note(format!("graves {v}")); }
+        Cmd::Even(v) => { EXT.lock().unwrap().1 = *v; note(format!("parejo {v}")); }
         Cmd::Mute(m) => VOL.lock().unwrap().1 = *m,
         Cmd::Output(id) => { NOW.store(id.parse().unwrap_or(0), std::sync::atomic::Ordering::Relaxed); note(format!("salida {id}: Windows responde {:?}", sound_through(id))); }
         _ => {}
