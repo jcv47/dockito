@@ -15,6 +15,7 @@ mod calendar;
 mod cinema;
 pub use cinema::TYPES as VIDEOS;
 mod gadget;
+mod glance;
 pub mod wall;
 mod bulletin;
 mod toast;
@@ -99,6 +100,7 @@ enum Ev {
     /// Mensaje del calendario, tal cual.
     Calendar(u32, WPARAM, LPARAM),
     Bulletin(u32, LPARAM),
+    Glance(u32, LPARAM),
     /// Mensaje de la tarjeta de un aviso, tal cual.
     Toast(u32, LPARAM),
     ToastNews,
@@ -244,6 +246,9 @@ struct App {
     book: calendar::Book,
     cal: Option<calendar::Cal>,
     bulletin: Option<bulletin::Bulletin>,
+    glance: Option<glance::Glance>,
+    /// Sobre qué app descansa el mouse y desde cuándo; sin hora, ya no hay que mostrar nada.
+    dwell: (String, Option<Instant>),
     toast: Option<toast::Toast>,
     /// La ventana donde Windows muestra los avisos, desde que se conoce.
     toast_window: Option<HWND>,
@@ -728,7 +733,7 @@ impl App {
     // ------------------------------------------------------------ animación y dibujo
 
     fn hidden_goal(&self) -> bool {
-        self.cfg.auto_hide && !self.hover && self.press.is_none() && self.sliding.is_none()
+        self.cfg.auto_hide && !self.hover && !self.glancing() && self.press.is_none() && self.sliding.is_none()
     }
 
     /// Avanza la animación. Devuelve si hay que seguir dibujando cuadros.
@@ -756,7 +761,7 @@ impl App {
             self.push.0 = i;
         }
         busy |= toward(&mut self.push.1, if pushed.is_some() { 1.0 } else { 0.0 }, if pushed.is_some() { 0.06 } else { 0.16 });
-        let named = self.hover && self.cfg.labels && !self.dragging && self.hit().is_some();
+        let named = self.hover && self.cfg.labels && !self.dragging && !self.glancing() && self.hit().is_some();
         busy |= toward(&mut self.tag, if named { 1.0 } else { 0.0 }, if named { 0.12 } else { 0.001 });
         if self.glide.as_ref().is_some_and(|g| g.from.elapsed().as_secs_f32() > GLIDE) {
             (self.glide, busy) = (None, true);
@@ -775,7 +780,7 @@ impl App {
         let icons: Vec<_> = (0..self.items.len())
             .map(|i| if matches!(self.items[i].kind, Kind::Sep | Kind::Clock | Kind::Widget) { None } else { self.icon_of(i) })
             .collect();
-        let hovered = if self.hover && self.cfg.labels && !self.dragging { self.hit() } else { None };
+        let hovered = if self.hover && self.cfg.labels && !self.dragging && !self.glancing() { self.hit() } else { None };
         if let Some(i) = hovered {
             let name = self.name_of(i);
             if self.label.0 != name {
@@ -922,6 +927,7 @@ impl App {
             Ev::Leave => {}
             Ev::Down => {
                 self.press = self.hit().map(|i| (i, self.mouse));
+                self.hide_glance();
                 unsafe { SetCapture(self.hwnd) };
             }
             Ev::Up => {
@@ -940,6 +946,7 @@ impl App {
                 }
             }
             Ev::Menu => {
+                self.hide_glance();
                 self.menu();
                 self.check_hover();
             }
@@ -978,6 +985,7 @@ impl App {
                 self.turn_wall();
                 self.keep_live();
                 self.tick_bulletin();
+                self.tick_glance();
                 self.tick_pets();
                 self.each_minute();
                 self.tick_gadgets();
@@ -1048,6 +1056,7 @@ impl App {
             Ev::Toast(msg, lp) => self.toast_event(msg, lp),
             Ev::ToastNews => self.toast_news(),
             Ev::Bulletin(msg, lp) => self.bulletin_event(msg, lp),
+            Ev::Glance(msg, lp) => self.glance_event(msg, lp),
             Ev::Volume => self.volume_news(),
             Ev::Calendar(msg, wp, lp) => self.calendar_event(msg, wp, lp),
             Ev::News(true) => {
@@ -1526,14 +1535,15 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             return LRESULT(0);
         }
         let toast = class[..n] == *w!("DockitoAviso").as_wide();
-        if toast || class[..n] == *w!("DockitoNovedades").as_wide() {
+        let glance = class[..n] == *w!("DockitoVistas").as_wide();
+        if toast || glance || class[..n] == *w!("DockitoNovedades").as_wide() {
             match msg {
                 WM_MOUSEMOVE => track_leave(h),
                 WM_MOUSELEAVE | WM_LBUTTONUP => {}
                 WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
                 _ => return DefWindowProcW(h, msg, wp, lp),
             }
-            push(if toast { Ev::Toast(msg, lp) } else { Ev::Bulletin(msg, lp) });
+            push(if toast { Ev::Toast(msg, lp) } else if glance { Ev::Glance(msg, lp) } else { Ev::Bulletin(msg, lp) });
             return LRESULT(0);
         }
         if class[..n] == *w!("DockitoVolumen").as_wide() {
@@ -1724,7 +1734,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, switch: None, stage: None, keys: Default::default(), folders: Default::default(), finder: None,
+            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, switch: None, stage: None, keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
@@ -1777,12 +1787,13 @@ pub fn run() {
             }
             let dt = last.elapsed().as_secs_f32().min(0.05);
             last = Instant::now();
-            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_toast(dt) | app.step_volume(dt) | app.step_switch(dt) | app.step_slide() | app.step_stage(dt);
+            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_glance(dt) | app.step_toast(dt) | app.step_volume(dt) | app.step_switch(dt) | app.step_slide() | app.step_stage(dt);
             app.draw_top();
             app.draw_spot();
             app.draw_panel();
             app.draw_calendar();
             app.draw_bulletin();
+            app.draw_glance();
             app.draw_toast();
             app.draw_volume();
             app.draw_boards();

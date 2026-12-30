@@ -16,7 +16,11 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 19] = [
+const NEWS: [(&str, &[Item]); 20] = [
+    ("0.35.0", &[
+        ("\u{e8a9}", 0x0a84ff, ["Todas las ventanas, a la vista", "Every window, in view"], ["Deja el mouse en una app que tenga varias.", "Rest the mouse on an app that has several."], ITEMS),
+        ("\u{e711}", 0xff453a, ["Entra o cierra desde ahí", "Open or close from there"], ["Se ven en vivo, sin abrir la app.", "They are live, without opening the app."], ITEMS),
+    ]),
     ("0.34.0", &[
         ("\u{e722}", 0x64d2ff, ["Captura con flechas y texto", "Capture with arrows and text"], ["En el notch o con Windows + Mayús + S.", "On the notch or Windows + Shift + S."], ITEMS),
         ("\u{e714}", 0xff453a, ["Graba tu pantalla", "Record your screen"], ["Video con sonido, o un GIF para un chat.", "Video with sound, or a GIF for a chat."], ITEMS),

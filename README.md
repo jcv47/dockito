@@ -4,6 +4,7 @@ Dock estilo macOS para Windows 10/11, en Rust y Win32 puro: sin navegador
 embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 
 - **Clic**: abrir, enfocar o minimizar. Con varias ventanas, rota entre ellas.
+- **Dejar el mouse** en una app con varias ventanas: se ven todas en vivo, para entrar o cerrar la que sea.
 - **Clic central**: ventana nueva.
 - **Clic derecho**: ventanas de la app, fijar/quitar y **Ajustes…**
 - **Esquina inferior derecha**: mostrar el escritorio.
