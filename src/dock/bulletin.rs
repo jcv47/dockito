@@ -18,7 +18,8 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
 const NEWS: [(&str, &[Item]); 16] = [
     ("0.31.0", &[
-        ("\u{e9f5}", 0x0a84ff, ["Actividades en vivo", "Live activities"], ["Copias, descargas e instalaciones en el notch, mientras pasan.", "Copies, downloads and installs on the notch, as they happen."], ITEMS),
+        ("\u{e895}", 0x0a84ff, ["Actividades en vivo", "Live activities"], ["Copias, descargas e instalaciones en el notch, mientras pasan.", "Copies, downloads and installs on the notch, as they happen."], ITEMS),
+        ("\u{e72e}", 0x30d158, ["Dockito Drop, cifrado", "Dockito Drop, encrypted"], ["Lo que pasas al celular viaja cifrado, con una clave que solo está en el código QR.", "What you send to your phone travels encrypted, with a key that is only in the QR code."], ITEMS),
     ]),
     ("0.30.0", &[
         ("\u{e8ea}", 0x0a84ff, ["Dockito Drop", "Dockito Drop"], ["Pasa archivos entre el PC y el celular con un código QR, desde el notch.", "Move files between your PC and phone with a QR code, from the notch."], GUIDE),

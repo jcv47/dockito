@@ -151,7 +151,8 @@ impl Loads {
         let Some(dir) = &self.dir else { return vec![] };
         let stamp = fs::metadata(dir).and_then(|m| m.modified()).ok();
         if stamp != self.stamp {
-            self.stamp = stamp;
+            // Recién cambiada, algo más pudo entrar en el mismo instante: se vuelve a leer.
+            self.stamp = stamp.filter(|t| t.elapsed().is_ok_and(|e| e > Duration::from_secs(1)));
             self.scan(ended);
         }
         let mut out = vec![];
