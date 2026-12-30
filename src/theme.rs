@@ -2,9 +2,9 @@
 //! ajustes que Windows ofrece a cada usuario; ningún archivo suyo se toca. Antes de cambiar
 //! algo se guarda cómo estaba, y al apagarlo o desinstalar vuelve tal cual.
 
-use crate::{config::Config, cursor, pc, shell::{self, wide}};
+use crate::{config::Config, cursor, draw::ink, pc, shell::{self, wide}};
 use std::{fs, path::{Path, PathBuf}, sync::{Mutex, atomic::{AtomicU32, Ordering::Relaxed}}};
-use windows::{Foundation::Uri, Storage::StorageFile, System::UserProfile::LockScreen, Win32::{Foundation::*, Graphics::Gdi::{COLOR_HIGHLIGHT, COLOR_HOTLIGHT, GetSysColor, SetSysColors, SYS_COLOR_INDEX}, System::{Com::{COINIT_MULTITHREADED, CoInitializeEx}, Registry::*}, UI::WindowsAndMessaging::*}, core::*};
+use windows::{Foundation::Uri, Storage::StorageFile, System::UserProfile::LockScreen, Win32::{Foundation::*, Graphics::Gdi::{COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_HOTLIGHT, GetSysColor, SetSysColors, SYS_COLOR_INDEX}, System::{Com::{COINIT_MULTITHREADED, CoInitializeEx}, Registry::*}, UI::WindowsAndMessaging::*}, core::*};
 
 const CURSORS: &str = r"Control Panel\Cursors";
 const EVENTS: &str = r"AppEvents\Schemes\Apps\.Default";
@@ -167,7 +167,9 @@ fn wear(c: &Config, dir: &Path) {
     }
 
     let want = if c.win_accent { format!("{:06x} {}", c.accent, c.win_borders) } else { String::new() };
-    let before = [COLOR_HIGHLIGHT, COLOR_HOTLIGHT].map(|i| unsafe { GetSysColor(i) });
+    // Selección, su texto y los enlaces, con su nombre en el registro.
+    const PARTS: [(SYS_COLOR_INDEX, &str); 3] = [(COLOR_HIGHLIGHT, "Hilight"), (COLOR_HIGHLIGHTTEXT, "HilightText"), (COLOR_HOTLIGHT, "HotTrackingColor")];
+    let before = PARTS.map(|p| unsafe { GetSysColor(p.0) });
     if o.wear("color", &want, |o| {
         let shade = |k: f32| {
             let to = if k > 0.0 { 255.0 } else { 0.0 };
@@ -185,17 +187,17 @@ fn wear(c: &Config, dir: &Path) {
         o.number("color", DWM, "ColorPrevalence", c.win_borders as u32);
         // Que Windows no lo cambie por su cuenta según el fondo.
         o.number("color", r"Control Panel\Desktop", "AutoColorization", 0);
-        let [r, g, b] = shade(0.0);
-        o.text("color", COLORS, "Hilight", &format!("{r} {g} {b}"));
-        o.text("color", COLORS, "HotTrackingColor", &format!("{r} {g} {b}"));
+        for ((_, name), v) in PARTS.iter().zip([c.accent, ink(c.accent), c.accent]) {
+            o.text("color", COLORS, name, &format!("{} {} {}", v >> 16 & 255, v >> 8 & 255, v & 255));
+        }
     }) {
         let color = |name: &str, old: u32| {
             let t = read(COLORS, name).map_or(String::new(), |(_, b)| String::from_utf16_lossy(&b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>()));
             let v: Vec<u32> = t.trim_matches('\0').split(' ').filter_map(|n| n.parse().ok()).collect();
             COLORREF(if let [r, g, b] = v[..] { b << 16 | g << 8 | r } else { old })
         };
-        let new = [color("Hilight", before[0]), color("HotTrackingColor", before[1])];
-        let _ = unsafe { SetSysColors(2, [COLOR_HIGHLIGHT, COLOR_HOTLIGHT].map(|c: SYS_COLOR_INDEX| c.0).as_ptr(), new.as_ptr()) };
+        let new: [COLORREF; 3] = std::array::from_fn(|i| color(PARTS[i].1, before[i]));
+        let _ = unsafe { SetSysColors(3, PARTS.map(|p| p.0.0).as_ptr(), new.as_ptr()) };
         shell::recolor();
     }
 
