@@ -22,6 +22,8 @@ mod dock;
 #[cfg(windows)]
 mod find;
 #[cfg(windows)]
+mod film;
+#[cfg(windows)]
 mod glass;
 #[cfg(windows)]
 mod install;

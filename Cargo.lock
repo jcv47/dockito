@@ -8,6 +8,7 @@ version = "0.27.0"
 dependencies = [
  "windows",
  "windows-core",
+ "windows-future",
  "windows-numerics",
  "winresource",
 ]
