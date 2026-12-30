@@ -186,8 +186,13 @@ fn read(s: &Session, playing: bool, n: u32) -> Result<Song> {
 /// Una imagen del disco, derecha y reducida hasta caber en `max`, o hasta
 /// cubrirlo si `cover`.
 pub fn picture(path: &str, max: (u32, u32), cover: bool) -> Result<Shot> {
-    let file: IRandomAccessStream = unsafe { CreateRandomAccessStreamOnFile(&HSTRING::from(path), 0) }?;
-    decode(&file, max, cover)
+    // En un hilo aparte: en uno con ventanas, Windows 10 se queda esperando para siempre.
+    let read = || {
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        let file: IRandomAccessStream = unsafe { CreateRandomAccessStreamOnFile(&HSTRING::from(path), 0) }?;
+        decode(&file, max, cover)
+    };
+    std::thread::scope(|s| s.spawn(read).join()).unwrap_or(Err(E_FAIL.into()))
 }
 
 /// Su tamaño real, ya derecha.

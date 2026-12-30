@@ -14,6 +14,7 @@ mod calendar;
 mod gadget;
 pub mod wall;
 mod bulletin;
+mod pets;
 mod settings;
 mod spot;
 mod start;
@@ -73,6 +74,8 @@ enum Ev {
     /// Mensaje del calendario, tal cual.
     Calendar(u32, WPARAM, LPARAM),
     Bulletin(u32, LPARAM),
+    /// Un paso de las mascotas.
+    Pets,
     /// Llegó algo de internet; con `true`, se pulsó un aviso.
     News(bool),
     /// La búsqueda de actualizaciones terminó.
@@ -189,6 +192,7 @@ struct App {
     book: calendar::Book,
     cal: Option<calendar::Cal>,
     bulletin: Option<bulletin::Bulletin>,
+    pets: pets::Pets,
     gadgets: gadget::Gadgets,
     /// Último minuto en que se miró la agenda.
     minute: i64,
@@ -845,6 +849,7 @@ impl App {
                 self.turn_wall();
                 self.keep_live();
                 self.tick_bulletin();
+                self.tick_pets();
                 self.each_minute();
                 self.tick_gadgets();
                 let time = fs::metadata(&self.cfg_file).and_then(|m| m.modified()).ok();
@@ -900,6 +905,7 @@ impl App {
             Ev::Switch(msg, lp) => self.switch_event(msg, lp),
             Ev::Spot(msg, wp, lp) => self.spot_event(msg, wp, lp),
             Ev::Panel(msg, wp, lp) => self.panel_event(msg, wp, lp),
+            Ev::Pets => if self.pets_welcome() { self.step_pets() } else { self.tick_pets() },
             Ev::Bulletin(msg, lp) => self.bulletin_event(msg, lp),
             Ev::Calendar(msg, wp, lp) => self.calendar_event(msg, wp, lp),
             Ev::News(true) => {
@@ -1404,7 +1410,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             WM_DROPFILES => {
                 push(Ev::Drop(dropped(wp)));
             }
-            WM_TIMER => push(Ev::Tick),
+            WM_TIMER => push(if wp.0 == 2 { Ev::Pets } else { Ev::Tick }),
             WM_DISPLAYCHANGE | WM_DPICHANGED => {
                 desk::shake();
                 push(Ev::Relayout);
@@ -1496,7 +1502,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, gadgets: Default::default(), minute: 0, switch: None, keys: Default::default(), folders: Default::default(), finder: None,
+            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, pets: Default::default(), gadgets: Default::default(), minute: 0, switch: None, keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),

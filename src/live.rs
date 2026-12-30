@@ -388,12 +388,7 @@ fn behind() -> Option<(HWND, Option<HWND>, bool)> {
         if !back.is_invalid() {
             return Some((back, None, false));
         }
-        if let Ok(w) = FindWindowExW(Some(desk), None, w!("WorkerW"), None) {
-            return Some((w, None, false));
-        }
-        // Con el escritorio a la vista (Win + D) puede no haber otra: el fondo lo pinta
-        // Progman, y los iconos están en una ventana aparte, encima.
-        FindWindowExW(Some(desk), None, w!("SHELLDLL_DefView"), None).is_err().then_some((desk, None, false))
+        FindWindowExW(Some(desk), None, w!("WorkerW"), None).ok().map(|w| (w, None, false))
     }
 }
 

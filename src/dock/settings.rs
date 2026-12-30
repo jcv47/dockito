@@ -13,20 +13,22 @@ pub const ROW: f32 = 48.0;
 pub const ICONS: usize = 1;
 pub const WALL: usize = 2;
 pub const GADGETS: usize = 3;
-pub const GLASS: usize = 4;
-pub const START: usize = 5;
-pub const PANEL: usize = 6;
-pub const BEHAVIOR: usize = 7;
-pub const ITEMS: usize = 8;
-pub const APPS: usize = 9;
-pub const BACK: usize = 10;
-pub const UPDATES: usize = 11;
-pub const GUIDE: usize = 12;
-pub const TABS: [([&str; 2], &str, u32); 13] = [
+pub const PETS: usize = 4;
+pub const GLASS: usize = 5;
+pub const START: usize = 6;
+pub const PANEL: usize = 7;
+pub const BEHAVIOR: usize = 8;
+pub const ITEMS: usize = 9;
+pub const APPS: usize = 10;
+pub const BACK: usize = 11;
+pub const UPDATES: usize = 12;
+pub const GUIDE: usize = 13;
+pub const TABS: [([&str; 2], &str, u32); 14] = [
     (["Apariencia", "Appearance"], "\u{e790}", 0x0a84ff),
     (["Iconos", "Icons"], "\u{ecaa}", 0xff2d92),
     (["Fondo de pantalla", "Wallpaper"], "\u{e91b}", 0x30b0c7),
     (["Widgets", "Widgets"], "\u{f246}", 0xffb340),
+    (["Mascotas", "Pets"], "\u{e76e}", 0xffa94d),
     (["Liquid glass", "Liquid Glass"], "\u{eb42}", 0x64d2ff),
     (["Menú Inicio", "Start Menu"], "\u{e71d}", 0x5e5ce6),
     (["Notificaciones", "Notifications"], "\u{e7e7}", 0xff453a),
@@ -102,6 +104,8 @@ pub enum Do {
     TypeCity,
     Forget,
     Tasks,
+    /// La página de uso de una IA (ver `gadget::AIS`).
+    Ai(usize),
     /// Guarda el orden de los iconos del escritorio, o vuelve al guardado.
     Keep,
     PutBack,
@@ -404,7 +408,7 @@ impl Ui<'_> {
             let n = t.chars().count();
             self.text(&t.chars().skip(n.saturating_sub(20)).collect::<String>(), 40.0, 92.0, 0.0, 12.5, 400, rgb);
         }
-        let (list, first, top, step) = if mine { (&SECTIONS[..], PC, 114.0, 35.5) } else { (&TABS[..], 0, 82.0, 37.0) };
+        let (list, first, top, step) = if mine { (&SECTIONS[..], PC, 114.0, 35.5) } else { (&TABS[..], 0, 80.0, 35.5) };
         let tab = if mine && !text.trim().is_empty() { usize::MAX } else { tab };
         for (i, &(name, glyph, rgb)) in list.iter().enumerate() {
             let (i, y) = (i + first, top + i as f32 * step);
@@ -916,6 +920,7 @@ impl App {
             START => ui.start(),
             PANEL => ui.notices(),
             BEHAVIOR => ui.behavior(),
+            PETS => ui.pets(),
             ITEMS => ui.elements(),
             APPS => ui.apps(s.scroll, &rows),
             BACK => ui.background(s.scroll, &s.back, &s.closing),

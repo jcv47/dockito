@@ -17,7 +17,9 @@ pub struct Pin {
 pub const TILES: [&str; 13] = ["wifi", "bluetooth", "oscuro", "nocturna", "avion", "proyectar", "captura", "energia", "zona", "transmitir", "subtitulos", "accesibilidad", "compartir"];
 
 /// Widgets que puede llevar el dock.
-pub const WIDGETS: [&str; 6] = ["calendario", "clima", "sistema", "tiempo", "musica", "bateria"];
+/// Las mascotas del dock.
+pub const PETS: [&str; 6] = ["gato", "perro", "conejo", "pato", "dino", "fantasma"];
+pub const WIDGETS: [&str; 7] = ["calendario", "clima", "sistema", "tiempo", "musica", "bateria", "ia"];
 
 /// Fondos de pantalla que se dibujan solos, por sus colores.
 pub const MESHES: [&str; 15] = [
@@ -113,6 +115,9 @@ pub struct Config {
     /// Los elegidos, en orden.
     pub widgets: Vec<String>,
     pub widgets_small: bool,
+    pub pets: Vec<String>,
+    /// Cuánto mide cada punto de su dibujo.
+    pub pet_size: f32,
     /// `latitud,longitud nombre`.
     pub weather_place: String,
     pub weather_unit: String,
@@ -204,6 +209,8 @@ impl Default for Config {
             plate: false,
             widgets: ["calendario", "sistema"].iter().map(|t| t.to_string()).collect(),
             widgets_small: false,
+            pets: vec![],
+            pet_size: 2.0,
             weather_place: String::new(),
             weather_unit: "c".into(),
             feeds: vec![],
@@ -323,6 +330,10 @@ impl Config {
                     }
                 }
             }
+            "mascotas" => {
+                self.pets = PETS.iter().filter(|p| v.split(',').any(|w| w.trim() == **p)).map(|p| p.to_string()).collect();
+            }
+            "mascotas_tamano" => num(&mut self.pet_size, v, 1.5, 3.0),
             "widgets_compactos" => flag(&mut self.widgets_small, v),
             "clima_lugar" if v.is_empty() || crate::widget::spot(v).is_some() => self.weather_place = v.into(),
             "clima_unidad" if ["c", "f"].contains(&v) => self.weather_unit = v.into(),
@@ -433,6 +444,7 @@ impl Config {
              iconos = {}\niconos_tinte = {}\niconos_placa = {}\n\n\
              # Widgets del dock, en orden: calendario, clima, sistema, tiempo, musica, bateria\n\
              widgets = {}\nwidgets_compactos = {}\nclima_lugar = {}\nclima_unidad = {}\n\
+             # gato, perro, conejo, pato, dino, fantasma\nmascotas = {}\nmascotas_tamano = {}\n\
              # Minutos antes de cada evento; 0 = sin aviso\naviso_eventos = {}\n\n\
              # Fondo de pantalla: la imagen original y sus efectos\n\
              fondo = {}\nfondo_desenfoque = {}\nfondo_luz = {}\nfondo_color = {}\nfondo_tinte = {}\n\
@@ -459,7 +471,7 @@ impl Config {
             b(self.labels), b(self.start), b(self.trash), b(self.clock), b(self.desktop),
             self.effect, self.top, b(self.search_key), b(self.look), b(self.switch), b(self.finder), b(self.control),
             self.accent, self.skin, self.skin_tint, b(self.plate),
-            self.widgets.join(","), b(self.widgets_small), self.weather_place, self.weather_unit, self.remind,
+            self.widgets.join(","), b(self.widgets_small), self.weather_place, self.weather_unit, self.pets.join(","), self.pet_size, self.remind,
             self.wall, self.wall_blur, self.wall_light, self.wall_color, self.wall_tint, self.wall_fit, self.wall_dir, self.wall_every,
             self.live, self.live_speed, self.live_force, self.live_fps, b(self.live_battery),
             self.glass[0], self.glass[1], self.glass[2], self.glass[3], self.glass_radius, b(self.glass_settings),
