@@ -2,7 +2,7 @@
 //! Lo que Windows deja cambiar se cambia aquí; lo demás abre su página.
 
 use super::{settings::*, *};
-use crate::{pc, query, quick::{Cmd, Quick, State}};
+use crate::{pc, query, quick::{Cmd, Quick, State}, tune::Tune};
 
 /// Desde aquí, las pestañas son de Windows y no de Dockito.
 pub const PC: usize = 100;
@@ -19,7 +19,10 @@ const GAMES: usize = PC + 10;
 const ACCESS: usize = PC + 11;
 const WINDOWS: usize = PC + 13;
 pub const STYLE: usize = PC + 14;
-pub const SECTIONS: [([&str; 2], &str, u32); 15] = [
+pub const TUNE: usize = PC + 15;
+/// Apps de inicio que caben a la vez.
+const BOOTS: usize = 4;
+pub const SECTIONS: [([&str; 2], &str, u32); 16] = [
     (["Inicio", "Home"], "\u{e80f}", 0x0a84ff),
     (["Red e Internet", "Network"], "\u{e774}", 0x32ade6),
     (["Dispositivos", "Devices"], "\u{e702}", 0x0a84ff),
@@ -35,6 +38,7 @@ pub const SECTIONS: [([&str; 2], &str, u32); 15] = [
     (["Privacidad", "Privacy"], "\u{e72e}", 0x5e5ce6),
     (["Windows Update", "Windows Update"], "\u{e895}", 0xff9f0a),
     (["Estilo Dockito", "Dockito Style"], "\u{e790}", 0xff2d92),
+    (["Optimizar", "Optimize"], "\u{ec4a}", 0x30b158),
 ];
 
 /// Páginas de la Configuración de Windows: sección, nombre y dirección. Si una
@@ -130,13 +134,25 @@ const PAGES: [(usize, [&str; 2], &str); 87] = [
 ];
 
 /// Salidas de audio que caben a la vez.
-pub const OUTPUTS: usize = 5;
+const OUTPUTS: usize = 5;
 /// Ancho útil de la página.
 const IN: f32 = W - SIDE - 48.0;
 
 pub struct Pc {
     pub quick: Quick,
     facts: pc::Facts,
+    /// Solo mientras se ve Optimizar.
+    pub tune: Option<Tune>,
+}
+
+impl Pc {
+    /// Filas de la lista que se desliza, y cuántas caben.
+    pub fn list(&self) -> (usize, usize) {
+        match &self.tune {
+            Some(t) => (t.boot.len(), BOOTS),
+            None => (self.quick.state().outputs.as_ref().map_or(0, Vec::len), OUTPUTS),
+        }
+    }
 }
 
 /// Lo que coincide con lo escrito: nombre, dónde está, dibujo, color y a dónde lleva.
@@ -147,7 +163,7 @@ pub fn results(text: &str) -> Vec<Hit> {
     let sections = SECTIONS.iter().enumerate().map(|(i, s)| (s.0, tr("Mi PC", "My PC"), s, Do::Tab(PC + i)));
     let own = TABS.iter().enumerate().map(|(i, s)| (s.0, "Dockito", s, Do::Tab(i)));
     let pages = PAGES.iter().map(|&(i, name, page)| (name, SECTIONS[i].0[l], &SECTIONS[i], Do::Open(page)));
-    let mut out: Vec<(usize, Hit)> = sections.chain(own).chain(pages)
+    let mut out: Vec<(usize, Hit)> = sections.chain(own).chain(pages).chain([(["Borrar archivos temporales", "Delete temporary files"], SECTIONS[15].0[l], &SECTIONS[15], Do::Tab(TUNE))])
         // Vale en cualquiera de los dos idiomas: se ve el nombre en el de la app.
         .filter_map(|(name, place, s, act)| Some((name.iter().filter_map(|n| query::score(n, text)).min()?, (name[l], place, s.1, s.2, act))))
         .collect();
@@ -202,6 +218,51 @@ impl Ui<'_> {
     /// Un interruptor de Windows.
     fn own(&mut self, label: &str, hint: &str, key: &'static str) {
         self.switch(label, hint, pc::get(key) > 0.5, Do::Flip(key));
+    }
+
+    fn tune(&mut self, p: &Pc, first: usize) {
+        let Some(t) = &p.tune else { return };
+        let f = *t.found.lock().unwrap();
+        self.button(tr("Optimizar todo", "Optimize All"), W - 24.0 - 130.0, 38.0, 130.0, self.fg, Do::Sweep(true));
+        self.card(2);
+        let wait = tr("Calculando…", "Calculating…").to_string();
+        let temp = match (f.busy, f.freed, f.temp) {
+            (true, ..) | (_, _, None) => wait.clone(),
+            (_, Some(n), _) if n > 0 => say!("Listo: se liberaron {}.", "Done: {} freed.", query::bytes(n)),
+            (_, _, Some(0)) => tr("Todo limpio.", "All clean.").into(),
+            (_, _, Some(n)) => say!("{}. Solo lo que lleva más de un día sin usarse.", "{}. Only what has not been used for over a day.", query::bytes(n)),
+        };
+        let bin = f.bin.map_or(wait, |n| if n == 0 { tr("Vacía.", "Empty.").into() } else { query::bytes(n) });
+        for (name, hint, label, act) in [
+            (tr("Archivos temporales", "Temporary files"), temp, tr("Borrar", "Delete"), Do::Sweep(false)),
+            (tr("Papelera", "Recycle Bin"), bin, tr("Vaciar", "Empty"), Do::Bin),
+        ] {
+            let cy = self.y + ROW / 2.0;
+            self.text(name, SIDE + 40.0, cy - 8.0, 0.0, 14.0, 400, self.fg);
+            self.text(&hint, SIDE + 40.0, cy + 10.0, 0.0, 11.5, 400, self.dim());
+            self.button(label, W - 40.0 - 90.0, cy, 90.0, self.fg, act);
+            self.y += ROW;
+        }
+        self.y += 14.0;
+        self.card(3);
+        self.own(tr("Sugerencias y anuncios de Windows", "Windows suggestions and ads"), tr("Consejos, apps sugeridas y las que se instalan solas.", "Tips, suggested apps and the ones that install themselves."), "pc_sugerencias");
+        self.own(tr("Grabar siempre mientras juegas", "Always record while you play"), tr("Apagado, los juegos van más ligeros.", "When off, games run lighter."), "pc_grabar");
+        self.own(tr("Modo de juego", "Game Mode"), tr("Windows le da prioridad al juego que tengas abierto.", "Windows gives priority to the game you are playing."), "pc_juego");
+        self.y += 24.0;
+        self.text(tr("Abren al iniciar Windows", "Open when Windows starts"), SIDE + 40.0, self.y, 0.0, 12.0, 600, self.dim());
+        self.button(tr("Ver todas", "See All"), W - 24.0 - 90.0, self.y, 90.0, self.fg, Do::Open("ms-settings:startupapps"));
+        self.y += 20.0;
+        let first = first.min(t.boot.len().saturating_sub(BOOTS));
+        self.card(t.boot.len().clamp(1, BOOTS));
+        if t.boot.is_empty() {
+            self.row(tr("Ninguna app tuya abre sola.", "None of your apps opens by itself."));
+        }
+        let top = self.y;
+        for (i, b) in t.boot.iter().enumerate().skip(first).take(BOOTS) {
+            self.switch("", "", b.on, Do::Boot(i));
+            self.fit(b.label(), SIDE + 40.0, self.y - ROW / 2.0, 0.0, 14.0, 400, self.fg, IN - 100.0);
+        }
+        self.scrollbar(top, first, t.boot.len(), BOOTS);
     }
 
     /// Windows vestido de Dockito; lo pone `theme`.
@@ -468,6 +529,7 @@ impl Ui<'_> {
                 self.button(tr("Buscar actualizaciones", "Check for Updates"), W - 40.0 - 160.0, cy, 160.0, self.fg, Do::Open("ms-settings:windowsupdate-action"));
             }
             STYLE => return self.style(),
+            TUNE => return self.tune(p, first),
             _ => self.y -= 14.0,
         }
         self.pages(tab - PC);
@@ -492,7 +554,34 @@ impl App {
         if s.tab < PC {
             s.pc = None;
         } else if s.pc.is_none() {
-            s.pc = Some(Pc { quick: Quick::new(s.hwnd, WM_QUICK, Some(0), false), facts: pc::facts(s.hwnd, WM_QUICK, (60.0 * self.dpi) as i32) });
+            s.pc = Some(Pc { quick: Quick::new(s.hwnd, WM_QUICK, Some(0), false), facts: pc::facts(s.hwnd, WM_QUICK, (60.0 * self.dpi) as i32), tune: None });
+        }
+        let Some(p) = &mut s.pc else { return };
+        if s.tab != TUNE {
+            p.tune = None;
+        } else if p.tune.is_none() {
+            let t = Tune::new();
+            t.look(s.hwnd, WM_QUICK, false);
+            p.tune = Some(t);
+        }
+    }
+
+    /// Los botones de Optimizar.
+    pub fn run_tune(&mut self, act: Do) {
+        if matches!(act, Do::Bin) {
+            self.act(Act::EmptyTrash);
+        }
+        let Some(s) = &mut self.settings else { return };
+        let Some(t) = s.pc.as_mut().and_then(|p| p.tune.as_mut()) else { return };
+        match act {
+            Do::Boot(i) => t.boot.get_mut(i).into_iter().for_each(|b| b.set(!b.on)),
+            Do::Bin => t.look(s.hwnd, WM_QUICK, false),
+            _ => {
+                t.look(s.hwnd, WM_QUICK, true);
+                if matches!(act, Do::Sweep(true)) {
+                    [("pc_sugerencias", 0.0), ("pc_grabar", 0.0), ("pc_juego", 1.0)].iter().for_each(|(k, v)| pc::set(k, *v));
+                }
+            }
         }
     }
 
@@ -535,6 +624,7 @@ mod tests {
             assert!(matches!(results(text)[0].4, Do::Open(p) if p == page), "{text}");
         }
         assert!(matches!(results("sonido")[0].4, Do::Tab(SOUND)));
+        assert!(matches!(results("temporales")[0].4, Do::Tab(TUNE)));
         assert!(results("zzzz").is_empty());
     }
 }

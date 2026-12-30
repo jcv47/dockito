@@ -42,6 +42,8 @@ mod theme;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod tidy;
 #[cfg(windows)]
+mod tune;
+#[cfg(windows)]
 mod update;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod widget;
