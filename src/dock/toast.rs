@@ -78,17 +78,15 @@ fn away(h: HWND) {
     }
 }
 
-/// A donde Windows la había puesto; si no se alcanzó a ver, a su esquina de siempre.
-fn back(h: HWND, home: POINT) {
+/// A donde Windows la había puesto, contando desde abajo: el alto cambia de un aviso a otro. Si no se
+/// alcanzó a ver, a su esquina de siempre.
+fn back(h: HWND, home: RECT) {
     let (mut r, mut area) = (RECT::default(), RECT::default());
     unsafe {
         let _ = GetWindowRect(h, &mut r);
         let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some((&raw mut area).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
-        if MonitorFromPoint(home, MONITOR_DEFAULTTONULL).is_invalid() {
-            put(h, area.right - (r.right - r.left), area.bottom - (r.bottom - r.top));
-        } else {
-            put(h, home.x, home.y);
-        }
+        let at = if MonitorFromRect(&home, MONITOR_DEFAULTTONULL).is_invalid() { area } else { home };
+        put(h, at.right - (r.right - r.left), at.bottom - (r.bottom - r.top));
     }
 }
 
@@ -157,24 +155,23 @@ impl Eyes {
     }
 }
 
-/// Acompaña al aviso de Windows mientras está a la vista. `home`: dónde salió. `known`: esa ventana
-/// ya mostró otros, así que se le puede esperar más.
-fn watch(h: HWND, home: POINT, known: bool, dpi: f32, rx: &Receiver<(usize, bool)>, out: &Mutex<Vec<Card>>, tell: impl Fn()) {
+/// Acompaña a los avisos de Windows mientras su ventana está a la vista: pueden salir varios sin que
+/// se vaya. `home`: dónde salió. `known`: esa ventana ya mostró otros, así que se le espera más.
+fn watch(h: HWND, home: RECT, known: bool, dpi: f32, rx: &Receiver<(usize, bool)>, out: &Mutex<Vec<Card>>, tell: impl Fn()) {
     let show = |cards: Vec<Card>| {
         *out.lock().unwrap_or_else(|e| e.into_inner()) = cards;
         tell();
     };
-    let (mut seen, mut now, mut turn) = (Instant::now(), vec![], 0);
-    let eyes = Eyes::open();
+    let Ok(eyes) = Eyes::open() else { return back(h, home) };
+    // `theirs`: el que está a la vista es el de Windows, porque trae más de lo que aquí cabe.
+    let (mut seen, mut now, mut theirs, mut next) = (Instant::now(), vec![], false, Instant::now());
     while !cloaked(h) {
-        // Lo escrito cambia poco: con mirarlo dos veces por segundo basta.
-        if now.is_empty() || turn % 4 == 0 {
-            let all = eyes.as_ref().ok().and_then(|e| e.toasts(h).ok()?.iter().map(|t| e.read(t, dpi).ok()).collect::<Option<Vec<_>>>()).unwrap_or_default();
-            let plain: Option<Vec<Card>> = all.into_iter().collect();
-            match plain {
+        if next <= Instant::now() {
+            let all = eyes.toasts(h).ok().and_then(|t| t.iter().map(|t| eyes.read(t, dpi).ok()).collect::<Option<Vec<_>>>()).unwrap_or_default();
+            match all.into_iter().collect::<Option<Vec<Card>>>() {
                 Some(mut cards) if !cards.is_empty() => {
                     away(h);
-                    seen = Instant::now();
+                    (seen, theirs) = (Instant::now(), false);
                     if cards != now {
                         now = cards.clone();
                         show(cards.clone());
@@ -184,17 +181,22 @@ fn watch(h: HWND, home: POINT, known: bool, dpi: f32, rx: &Receiver<(usize, bool
                     }
                 }
                 // Entre un aviso y el siguiente pasa un momento sin ninguno.
-                Some(_) if seen.elapsed() < Duration::from_millis(if known || !now.is_empty() { 2500 } else { 700 }) => {}
-                // No es un aviso, o trae más de lo que aquí cabe: se queda el de Windows.
+                Some(_) if theirs || seen.elapsed() < Duration::from_millis(if known || !now.is_empty() { 2500 } else { 700 }) => {}
+                // Otra cosa de Windows, no un aviso.
+                Some(_) if !known && now.is_empty() => break,
                 _ => {
-                    back(h, home);
-                    break;
+                    if !theirs {
+                        back(h, home);
+                        show(vec![]);
+                    }
+                    (now, theirs) = (vec![], true);
                 }
             }
+            // Lo escrito cambia poco: con mirarlo dos veces por segundo basta.
+            next = Instant::now() + Duration::from_millis(if now.is_empty() && !theirs { 0 } else { 450 });
         }
-        turn += 1;
-        match rx.recv_timeout(Duration::from_millis(if now.is_empty() { 30 } else { 120 })) {
-            Ok((i, open)) => _ = eyes.as_ref().map(|e| e.press(h, i, open)),
+        match rx.recv_timeout(Duration::from_millis(if now.is_empty() && !theirs { 30 } else { 120 })) {
+            Ok((i, open)) => _ = eyes.press(h, i, open),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
@@ -222,7 +224,7 @@ impl App {
         let (list, dpi, window, me) = (cards.clone(), self.dpi, h.0 as isize, self.hwnd.0 as isize);
         std::thread::spawn(move || unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-            watch(HWND(window as *mut _), POINT { x: r.left, y: r.top }, known, dpi, &rx, &list, || {
+            watch(HWND(window as *mut _), r, known, dpi, &rx, &list, || {
                 let _ = PostMessageW(Some(HWND(me as *mut _)), WM_TOAST, WPARAM(0), LPARAM(0));
             });
             CoUninitialize();
@@ -235,11 +237,9 @@ impl App {
         let Some(mut t) = self.toast.take() else { return };
         let cards = t.cards.lock().unwrap_or_else(|e| e.into_inner()).clone();
         if cards.is_empty() {
-            // Sin cara, no era para nosotros.
-            if let Some(f) = &mut t.face {
-                f.gone = true;
-                self.toast = Some(t);
-            }
+            // Se guarda: mientras su ventana siga a la vista pueden llegar más.
+            t.face.iter_mut().for_each(|f| f.gone = true);
+            self.toast = Some(t);
             return;
         }
         self.toast_window = Some(t.window);
@@ -248,7 +248,7 @@ impl App {
         let h = cards.iter().map(|c| height(c.1.len()) + GAP).sum::<f32>() - GAP;
         let size = SIZE { cx: ((W + 2.0 * AIR) * d) as i32, cy: ((h + 2.0 * AIR) * d) as i32 };
         if let Some(f) = t.face.as_mut().filter(|f| f.pane.size == size) {
-            (f.cards, f.pane.dirty) = (cards, true);
+            (f.cards, f.pane.dirty, f.gone) = (cards, true, false);
         } else {
             let shown = t.face.take().map_or(0.0, |f| f.shown);
             let below = |e: Edge| if self.cfg.edge == e { self.thick() + self.margin() } else { 0.0 };
@@ -272,7 +272,7 @@ impl App {
         }
         f.shown = if f.gone { (f.shown - dt / 0.2).max(0.0) } else { (f.shown + dt / 0.28).min(1.0) };
         if f.gone && f.shown == 0.0 {
-            self.toast = None;
+            self.toast.iter_mut().for_each(|t| t.face = None);
             return false;
         }
         f.pane.alpha = f.shown;
