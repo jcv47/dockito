@@ -1007,6 +1007,7 @@ impl App {
             let edge = Lens { radius: 0.0, air: 0.0, ..lens };
             s.liquid.draw(&mut ui.c, POINT { x: r.left, y: r.top }, vec![Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 }], self.cfg.glass[0].max(12.0) * s.s, edge);
         }
+        let mut m0 = Instant::now(); // depura
         ui.sidebar(s.tab, &s.text);
         match s.tab {
             PC.. => s.pc.iter().for_each(|p| ui.control(s.tab, s.page.is_some(), s.scroll, p, &s.text, &s.liquid.raw, lens)),
@@ -1028,6 +1029,7 @@ impl App {
             UPDATES => ui.updates(),
             _ => ui.guide(s.page),
         }
+        if m0.elapsed().as_millis() > 8 { marca(&format!("ajustes tab {}", s.tab), &mut m0); } // depura
         if let Some((r, _)) = s.focus.and_then(|f| ui.zones.get(f)).cloned() {
             let o = 2.0 * s.s;
             ui.c.rrect(Rect { x: r.x - o, y: r.y - o, w: r.w + 2.0 * o, h: r.h + 2.0 * o }, 8.0 * s.s, accent(), 1.0, o);

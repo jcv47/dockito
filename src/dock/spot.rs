@@ -115,13 +115,18 @@ impl App {
     }
 
     pub fn open_spot(&mut self, at: POINT, size: SIZE, max: usize, home: Option<Home>) {
+        let mut m0 = Instant::now(); // depura
         let s = self.dpi;
         let before = self.spot.as_ref().map(|s| s.before).unwrap_or_else(|| unsafe { GetForegroundWindow() });
         self.close_panels();
+        marca("spot close_panels", &mut m0); // depura
         let liquid = self.behind(at, size);
+        marca("spot foto", &mut m0); // depura
         let Some(mut pane) = Pane::new(w!("DockitoBuscar"), size.cx as f32, size.cy as f32) else { return };
         (pane.fades, pane.lingers) = (true, true);
+        marca("spot pane", &mut m0); // depura
         let Some(edit) = field(pane.hwnd, 200) else { return };
+        marca("spot campo", &mut m0); // depura
         let mut cursor = POINT::default();
         unsafe {
             // Al revés que el dock, esta ventana sí necesita el teclado.
@@ -131,14 +136,18 @@ impl App {
             SetTimer(Some(pane.hwnd), 1, 530, None);
         }
         self.finder.get_or_insert_with(|| Finder::new(self.hwnd, WM_FOUND, (32.0 * s) as i32)).ask("");
+        marca("spot finder", &mut m0); // depura
         let hwnd = pane.hwnd;
         self.spot = Some(Spot {
             pane, liquid, at, home, max, edit, texts: Texts::new(), found: Found { done: true, ..Default::default() }, sel: 0, first: 0, enter: false,
             shown: 0.0, height: FIELD, caret: true, cursor, before,
         });
         self.draw_spot();
+        marca("spot dibujo", &mut m0); // depura
         shell::focus(hwnd);
+        marca("spot foco", &mut m0); // depura
         let _ = unsafe { SetFocus(Some(edit)) };
+        marca("spot setfocus", &mut m0); // depura
     }
 
     pub fn close_search(&mut self, give_back: bool) {
