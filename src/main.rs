@@ -36,6 +36,8 @@ mod pc;
 #[cfg(windows)]
 mod quick;
 #[cfg(windows)]
+mod space;
+#[cfg(windows)]
 mod shell;
 #[cfg(windows)]
 mod theme;

@@ -370,6 +370,9 @@ impl Ui<'_> {
         x -= 40.0;
         hover(self, x, 36.0, Do::Tab(BACK));
         self.text("\u{e9d9}", x + 18.0, cy, 0.5, 14.0, 400, self.fg);
+        x -= 40.0;
+        hover(self, x, 36.0, Do::Settings);
+        self.text("\u{e713}", x + 18.0, cy, 0.5, 14.0, 400, self.fg);
     }
 }
 
@@ -594,7 +597,7 @@ impl App {
             }
             WM_MOUSEWHEEL if island || matches!(p.hit(), Some((_, Do::Sound))) => shell::keys(&[if (wp.0 >> 16) as i16 > 0 { VK_VOLUME_UP } else { VK_VOLUME_DOWN }]),
             WM_LBUTTONUP => match p.hit() {
-                Some((_, act @ (Do::Page(_) | Do::Write | Do::Hit(_) | Do::Erase(_) | Do::Clear | Do::Minutes(_) | Do::Go | Do::Quiet | Do::Flip("portapapeles")))) => return self.tray_click(h, act),
+                Some((_, act @ (Do::Page(_) | Do::Write | Do::Hit(_) | Do::Erase(_) | Do::Clear | Do::Minutes(_) | Do::Go | Do::Quiet | Do::Sync | Do::Flip("portapapeles")))) => return self.tray_click(h, act),
                 Some((_, Do::Flip(_))) if island => {
                     if let Some(q) = &t.quick {
                         let quiet = q.state().volume.is_some_and(|v| v.1);
@@ -609,6 +612,7 @@ impl App {
                 Some((_, Do::Tab(tab))) => {
                     self.open_settings(Some(tab));
                 }
+                Some((_, Do::Settings)) => self.open_settings(None),
                 Some((_, Do::Sound)) => self.open_panel(Some(Part::Sound)),
                 Some((_, Do::Search)) => self.toggle_search(),
                 Some((_, Do::Network)) => self.open_panel(Some(Part::Wifi)),
