@@ -8,8 +8,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Clic derecho**: ventanas de la app, fijar/quitar y **Ajustes…**
 - **Esquina inferior derecha**: mostrar el escritorio.
 - **Barra superior**: inicio, app activa, Wi-Fi, ajustes rápidos y reloj. El notch del
-  centro muestra lo que suena; al pasar el mouse crece con los controles, y la rueda
-  cambia el volumen. Al abrir un juego la barra se quita sola y vuelve al cerrarlo.
+  centro muestra lo que suena; al pasar el mouse crece con los controles y el volumen, que
+  también cambia con la rueda. Al abrir un juego la barra se quita sola y vuelve al cerrarlo.
 - **Menú Inicio** propio, de cristal: se abre con la tecla Windows o desde el dock. Apps
   fijadas o todas, archivos recientes, búsqueda al escribir y apagado. Tres diseños.
   Su botón cambia de logo, color, tono, brillo, opacidad y tamaño.

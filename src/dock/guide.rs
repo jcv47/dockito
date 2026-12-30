@@ -52,7 +52,7 @@ const TOPICS: [Topic; 10] = [
             (["Altavoz", "Speaker"], ["Volumen y por dónde suena: altavoces, audífonos… La rueda encima también lo cambia.", "Volume and where it plays: speakers, headphones… Scrolling over it works too."], Do::Nothing),
             (["Botón junto a la hora", "Button next to the clock"], ["Volumen, brillo y accesos rápidos.", "Volume, brightness and quick settings."], Do::Nothing),
             (["Fecha y hora", "Date and time"], ["Abre el panel de notificaciones.", "Opens the notification panel."], Do::Guide(Some(3))),
-            (["Notch", "Notch"], ["Pasa el mouse para pausar o cambiar de canción. La rueda cambia el volumen.", "Hover to pause or change the song. The mouse wheel changes the volume."], Do::Nothing),
+            (["Notch", "Notch"], ["Pasa el mouse para pausar, cambiar de canción y mover el volumen. También con la rueda.", "Hover to pause, change the song and set the volume. The mouse wheel works too."], Do::Nothing),
         ],
     },
     Topic {
