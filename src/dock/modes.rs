@@ -57,6 +57,10 @@ impl App {
             }
         }
         self.own_wall();
+        // El de Windows, para poder volver a él.
+        if self.cfg.wall.is_empty() {
+            self.cfg.wall = super::wall::present();
+        }
         let wall = self.cfg.enter(mode);
         self.save_config();
         self.apply();
@@ -134,8 +138,11 @@ impl Ui<'_> {
         let calm = self.cfg.calm.contains(&self.cfg.mode);
         self.switch(tr("Sin avisos", "No notifications"), tr("No salen ni suenan; quedan en el panel. Los recordatorios de Dockito sí salen.", "They don't pop up or make sounds; they wait in the panel. Dockito reminders still show."), calm, Do::Calm);
         self.y += 14.0;
-        self.text(&say!("{}  Este modo recuerda su dock y su fondo: cámbialos ahora y quedan guardados en él.", "{}  This mode remembers its dock and wallpaper: change them now and they stay with it.", LOOKS[now].3[en]), SIDE + 24.0, self.y, 0.0, 11.5, 400, self.dim());
-        self.y += 26.0;
+        for t in [LOOKS[now].3[en], tr("Recuerda su dock y su fondo: cámbialos ahora y quedan en este modo.", "It remembers its dock and wallpaper: change them now and they stay in this mode.")] {
+            self.text(t, SIDE + 24.0, self.y, 0.0, 11.5, 400, self.dim());
+            self.y += 17.0;
+        }
+        self.y += 13.0;
         self.text(tr("Cerrar al entrar", "Close when it starts"), SIDE + 24.0, self.y, 0.0, 13.0, 600, self.fg);
         self.y += 18.0;
         if all.is_empty() {
