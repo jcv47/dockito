@@ -156,7 +156,10 @@ fn history(hwnd: HWND, ask: Ask) {
             }
             Ok((true, out))
         };
-        if let Ok((on, all)) = read() {
+        let said = read();
+        let other = std::thread::spawn(|| { let _ = unsafe { CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) }; format!("{:?} {:?}", Clipboard::IsHistoryEnabled(), Clipboard::GetHistoryItemsAsync().and_then(|a| a.join()).and_then(|r| r.Status())) }).join();
+        { use std::io::Write; if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(shell::dir().join("depura.txt")) { let _ = writeln!(f, "clips STA {said:?} | MTA {other:?} | STA {:?}", Clipboard::GetHistoryItemsAsync().and_then(|a| a.join()).and_then(|r| r.Status())); } }
+        if let Ok((on, all)) = said {
             *HISTORY.lock().unwrap() = Some((on, all, matches!(ask, Ask::Read(true))));
             let _ = unsafe { PostMessageW(Some(HWND(hwnd as *mut _)), WM_CLIPS, WPARAM(0), LPARAM(0)) };
         }
