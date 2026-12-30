@@ -1382,7 +1382,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             WM_UPDATE => push(Ev::Updated),
             WM_HOTKEY => push(Ev::Hotkey(wp.0)),
             WM_FOUND => push(Ev::Spot(msg, wp, lp)),
-            WM_NEWS => push(Ev::News(lp.0 as u32 & 0xffff == NIN_BALLOONUSERCLICK)),
+            WM_NEWS => push(Ev::News([NIN_BALLOONUSERCLICK, WM_LBUTTONUP].contains(&(lp.0 as u32 & 0xffff)))),
             WM_APPBAR if wp.0 as u32 == ABN_FULLSCREENAPP => push(Ev::Fullscreen(lp.0 != 0)),
             // Al apagar no hay más bucle de mensajes: se restaura aquí mismo.
             WM_QUERYENDSESSION => {

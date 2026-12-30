@@ -394,7 +394,8 @@ impl App {
                 let _ = fs::remove_file(cache(&f.url));
                 self.feeds_changed();
             }
-            Do::Enter if c.feeds => {
+            // Un enlace pegado en el mes también es un calendario que añadir.
+            Do::Enter if c.feeds || { let t = read(c.edit).trim().to_lowercase(); link(&t).is_some() && (t.starts_with("webcal") || t.contains(".ics")) } => {
                 let text = read(c.edit);
                 let url = link(&text);
                 match url {
@@ -402,6 +403,7 @@ impl App {
                     Some(u) if self.cfg.feeds.iter().any(|f| f.url == u) => c.note = tr("Ya está en la lista", "It is already in the list"),
                     Some(url) => {
                         c.write("");
+                        c.feeds = true;
                         let rgb = COLORS[self.cfg.feeds.len() % COLORS.len()];
                         let name = url[8..].split('/').next().unwrap_or("").replace("calendar.google.com", "Google").replace("outlook.live.com", "Outlook").replace("outlook.office365.com", "Outlook");
                         let name = if name.ends_with("icloud.com") { "iCloud".into() } else { name.replace('|', "") };

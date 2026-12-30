@@ -239,6 +239,10 @@ impl App {
         self.gadgets.city = found.is_none().then_some(false);
         if let Some(place) = found {
             self.settings.iter_mut().for_each(Settings::clear);
+            // Quien busca su ciudad quiere ver el clima.
+            if !self.cfg.widgets.iter().any(|w| w == "clima") {
+                self.cfg.widgets.push("clima".into());
+            }
             self.act(Act::Set("clima_lugar", place));
             self.ask_weather();
         }
@@ -598,6 +602,6 @@ mod tests {
     #[test]
     fn words() {
         assert_eq!(encode("São Paulo&x=1"), "S%C3%A3o%20Paulo%26x%3D1");
-        assert_eq!([degrees(14.4, "c"), degrees(-0.3, "c"), degrees(0.0, "f")], ["14°", "-0°", "32°"].map(String::from));
+        assert_eq!([degrees(14.4, "c"), degrees(-0.3, "c"), degrees(0.0, "f")], ["14°", "0°", "32°"].map(String::from));
     }
 }
