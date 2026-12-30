@@ -151,7 +151,9 @@ fn render(path: &str, e: Edit, now: &Mutex<Now>, stop: &AtomicBool) -> Result<St
 }
 
 fn still(path: &str, t: f64, (w, h): (i32, i32)) -> Result<String> {
-    let (path, _, film) = load(path)?;
+    let (path, clip, film) = load(path)?;
+    // Justo al final ya no hay cuadro.
+    let t = t.min(clip.OriginalDuration()?.Duration as f64 / 1e7 - 0.1).max(0.0);
     let img = film.GetThumbnailAsync(span(t), w, h, VideoFramePrecision::NearestFrame)?.join()?;
     let n = img.Size()? as u32;
     let r = DataReader::CreateDataReader(&img.GetInputStreamAt(0)?)?;
