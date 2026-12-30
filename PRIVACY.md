@@ -22,6 +22,9 @@ solo en tus carpetas de Imágenes y Videos, y el micrófono se usa únicamente s
 
 Todas reciben tu dirección IP, como cualquier página que visitas.
 
+Al conectar unos audífonos Bluetooth, la tarjeta lee su batería. Con unos AirPods, y solo mientras se ve,
+escucha el anuncio Bluetooth que ellos emiten a su alrededor. Nada de eso se guarda ni se envía.
+
 **Dockito Drop** pasa archivos entre el PC y el celular por la red de la casa, cifrados con una clave
 que solo está en el código QR. No pasan por internet.
 
@@ -45,6 +48,9 @@ open-meteo.com (weather widget only; it receives the city you typed and its coor
 any iCal link you add, cdn.jsdelivr.net or currency-api.pages.dev (the daily exchange rate list, at most
 every 12 hours and only if you convert currencies in the search; they do not receive what you convert), and google.com in your own browser if you choose to search the web. Each of them
 sees your IP address, like any page you visit.
+
+When Bluetooth headphones connect, the card reads their battery. For AirPods, and only while the card shows,
+it listens to the Bluetooth announcement they broadcast nearby. None of that is stored or sent.
 
 **Dockito Drop** moves files between the PC and the phone over your home network, encrypted with a key that
 is only in the QR code. They never go through the internet.

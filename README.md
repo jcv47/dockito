@@ -19,6 +19,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Sonido**: el altavoz de la barra superior trae el volumen y las salidas de audio, para pasar
   de los altavoces a los audífonos con un clic. En Ajustes > Mi PC > Sonido, más graves y volumen
   parejo con las mejoras del propio Windows, si el controlador de la salida las usa.
+- **Audífonos**: al conectar unos Bluetooth sale una tarjeta con su nombre y su batería; en los AirPods, la de cada
+  uno y la del estuche. Se apaga en Ajustes > Elementos.
 - **Actividades en vivo**: mientras se copia, se descarga o se instala algo, el notch lo muestra. Las
   copias llevan su porcentaje; de una descarga se ve cuánto lleva y la velocidad, porque los
   navegadores no comparten el total. Mira la carpeta Descargas. Se apaga en Ajustes > Elementos.

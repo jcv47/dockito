@@ -135,6 +135,18 @@ fn linger(dc: HDC, bmp: HBITMAP, (at, rows): (POINT, i32), wide: i32, alpha: f32
     let _ = shown.recv_timeout(Duration::from_millis(30));
 }
 
+/// El reloj del ecualizador en la ventana del notch. El 1 es el del cursor de las notas.
+const BEAT: usize = 2;
+
+impl Top {
+    fn beat(&mut self, on: bool) {
+        if on != self.beating {
+            self.beating = on;
+            unsafe { if on { SetTimer(Some(self.island.hwnd), BEAT, 30, None); } else { _ = KillTimer(Some(self.island.hwnd), BEAT) } }
+        }
+    }
+}
+
 pub struct Top {
     /// La franja de lado a lado; sin ella solo queda el notch.
     bar: Option<Pane>,
@@ -148,6 +160,8 @@ pub struct Top {
     drag: Option<Rect>,
     /// La app cuyo volumen se arrastra; `None`, el general.
     held: Option<String>,
+    /// El reloj del ecualizador, con el notch cerrado.
+    beating: bool,
     hover: bool,
     /// 0 recogido, 1 abierto; lo mueve un resorte.
     open: f32,
@@ -556,7 +570,7 @@ impl App {
         let glass = if bar.is_some() && self.cfg.blur { Glass::new().ok() } else { None };
         // Múltiplo de 4: la versión pequeña es un cuarto.
         let media = Media::new(island.hwnd, WM_MEDIA, (24.0 * s).ceil() as u32 * 4);
-        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), quick: None, drag: None, held: None, hover: false, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, tall: 0.0, shown: None, old: None, fresh: 1.0, born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
+        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), quick: None, drag: None, held: None, beating: false, hover: false, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, tall: 0.0, shown: None, old: None, fresh: 1.0, born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
         if let Some(t) = &self.top {
             unsafe { DragAcceptFiles(t.island.hwnd, true) };
         }
@@ -642,7 +656,11 @@ impl App {
     /// Avanza las animaciones. Con música sonando va al ritmo del monitor.
     pub fn step_top(&mut self, dt: f32) -> bool {
         let dpi = self.dpi;
-        let Some(t) = self.top.as_mut().filter(|_| !self.fullscreen) else { return false };
+        let Some(t) = self.top.as_mut() else { return false };
+        if self.fullscreen {
+            t.beat(false);
+            return false;
+        }
         let song = t.media.song();
         let playing = song.as_ref().is_some_and(|s| s.playing);
         // La carátula a veces llega después que el título: también cuenta.
@@ -699,11 +717,15 @@ impl App {
             (t.open, t.speed, t.width, t.tall) = (goal, 0.0, wide, tall);
         }
         t.level = if playing { (t.level + dt / 0.5).min(1.0) } else { (t.level - dt / 0.35).max(0.0) };
-        // El ecualizador, en un monitor de 144 Hz o más, tiene con uno de cada dos cuadros.
-        if busy || playing && t.drawn.elapsed() > Duration::from_millis(12) {
+        // Abierto va al ritmo del monitor. Cerrado, el ecualizador mide 11 px: con 30 cuadros sobra,
+        // y entre uno y otro el programa duerme.
+        let wide = t.open > 0.0 || t.level < 1.0;
+        t.beat(playing && !busy && !wide);
+        // En un monitor de 144 Hz o más, tiene con uno de cada dos cuadros.
+        if busy || playing && wide && t.drawn.elapsed() > Duration::from_millis(12) {
             t.island.dirty = true;
         }
-        busy || playing
+        busy || playing && wide
     }
 
     pub fn draw_top(&mut self) {
@@ -751,6 +773,7 @@ impl App {
         }
         match msg {
             WM_ACTIVATE if wp.0 as u32 & 0xffff == WA_INACTIVE => return self.tray_quiet(),
+            WM_TIMER if wp.0 == BEAT => {}
             WM_TIMER if self.tray.edit.is_some() => self.tray.caret = !self.tray.caret,
             WM_TIMER => _ = unsafe { KillTimer(Some(h), 1) },
             WM_KEYDOWN => return self.tray_key(h, VIRTUAL_KEY(wp.0 as u16)),

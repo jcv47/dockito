@@ -58,6 +58,7 @@ const TOPICS: [Topic; 12] = [
             (["Fecha y hora", "Date and time"], ["Abre el panel de notificaciones.", "Opens the notification panel."], Do::Guide(Some(3))),
             (["Notch", "Notch"], ["Pasa el mouse para pausar, cambiar de canción y mover el volumen. También con la rueda.", "Hover to pause, change the song and set the volume. The mouse wheel works too."], Do::Guide(Some(10))),
             (["Modos", "Modes"], ["La luna: Estudio, Trabajo, Juego o Stream. Cada uno con su dock y su fondo, con o sin avisos.", "The moon: Study, Work, Gaming or Stream. Each with its own dock and wallpaper, with or without notifications."], Do::Tab(super::settings::MODE)),
+            (["Audífonos que se conectan", "Headphones that connect"], ["Una tarjeta con su nombre y su batería. En los AirPods, cada uno y el estuche.", "A card with their name and battery. For AirPods, each one and the case."], Do::Tab(ITEMS)),
         ],
     },
     Topic {
