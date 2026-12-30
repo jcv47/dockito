@@ -123,7 +123,7 @@ $xml = { param($t) Set-Content "$env:TEMP\t.xml" $t -Encoding utf8; powershell -
 Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);' -Name Z -Namespace X
 
 
-Add-Type -Namespace X -Name W -MemberDefinition '[DllImport("shell32.dll")] public static extern int DragQueryFile(IntPtr h,uint i,System.Text.StringBuilder b,int n);
+Add-Type -Namespace X -Name Sh -MemberDefinition '[DllImport("shell32.dll")] public static extern int DragQueryFile(IntPtr h,uint i,System.Text.StringBuilder b,int n);
 [DllImport("kernel32.dll")] static extern IntPtr GlobalAlloc(uint f,UIntPtr n); [DllImport("kernel32.dll")] static extern IntPtr GlobalLock(IntPtr h); [DllImport("kernel32.dll")] static extern bool GlobalUnlock(IntPtr h); [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
 [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p,IntPtr a,string c,string t);
 [StructLayout(LayoutKind.Sequential)] public struct R { public int L,T,Ri,B; } [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out R r);
@@ -139,7 +139,7 @@ $d = New-Object Windows.Forms.DataObject; $d.SetText('SECRETO123'); $d.SetData('
 & $clic 900 143 500; & $log "tras tocar la tercera: $(Get-Clipboard -Raw)"; [T]::Save('n-1b')
 # Bandeja
 'hola' | Set-Content "$env:TEMP\carta.txt"; Copy-Item "$env:WINDIR\Web\Wallpaper\Windows\img0.jpg" "$env:TEMP\foto.jpg" -ea 0
-[X.W]::Suelta([X.W]::Isla(), @("$env:TEMP\carta.txt","$env:TEMP\foto.jpg","C:\Windows")); Start-Sleep 1; [T]::Move(960, 150); Start-Sleep 1; & $tab2 2; [T]::Move(815, 90); Start-Sleep -m 600; [T]::Save('n-2')
+[X.Sh]::Suelta([X.Sh]::Isla(), @("$env:TEMP\carta.txt","$env:TEMP\foto.jpg","C:\Windows")); Start-Sleep 1; [T]::Move(960, 150); Start-Sleep 1; & $tab2 2; [T]::Move(815, 90); Start-Sleep -m 600; [T]::Save('n-2')
 & $log "bandeja: $((Get-Content "$cfg\bandeja.txt" -ea 0) -join ' ; ')"
 # Arrastrar a una ventana que recibe archivos
 Set-Content "$env:TEMP\recibe.ps1" "Add-Type -AssemblyName System.Windows.Forms; `$f=New-Object Windows.Forms.Form; `$f.Text='Recibe'; `$f.StartPosition='Manual'; `$f.Left=600; `$f.Top=500; `$f.Width=500; `$f.Height=300; `$f.AllowDrop=`$true; `$f.Add_DragEnter({ `$_.Effect='Copy' }); `$f.Add_DragDrop({ (`$_.Data.GetData('FileDrop')) -join ' ; ' | Set-Content '$env:TEMP\recibido.txt' }); [Windows.Forms.Application]::Run(`$f)"
@@ -157,7 +157,27 @@ Add-Type -Namespace X -Name M -MemberDefinition '[DllImport("user32.dll")] stati
 [T]::Move(960, 10); Start-Sleep 1; & $tab2 4; & $clic 990 84 1200; [T]::Save('n-6'); [T]::Move(400, 700); Start-Sleep 1; [T]::Save('n-7')
 [T]::Move(960, 10); Start-Sleep 1; & $clic 1000 176 1500; [T]::Save('n-8'); & $clic 1000 176 500; [T]::Move(400, 700)
 [T]::Rec('n-abre', 900, 5, 0.3, [Action]{ [T]::Move(960, 10) })
-[T]::Move(400, 700); Start-Sleep 62; [T]::Save('n-9'); & $log "quedan: $((Get-Content "$cfg\recordatorios.txt" -Encoding utf8 -ea 0) -join ' ; ')"; & $mem 'fin'; $p.Refresh(); & $log "salio $($p.HasExited) $(Get-Content "$cfg\error.txt" -ea 0)"
-# Cerrar y abrir enseguida, varias veces.
-foreach ($n in 1..4) { [void][T]::PostMessage([T]::FindWindow('Dockito', [NullString]::Value), 0x10, [IntPtr]::Zero, [IntPtr]::Zero); if ($n % 2) { $p.WaitForExit(9000) | Out-Null }; $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 4; $p.Refresh(); & $log "reabre $n | salio $($p.HasExited) ventana $([T]::FindWindow('Dockito',[NullString]::Value))" }
-& $clic 1570 13 1500; & $tab 10; [T]::Save('g-1')
+[T]::Move(400, 700); foreach ($i in 1..70) { if (-not (Select-String 'probar' "$cfg\recordatorios.txt" -Quiet)) { break }; Start-Sleep 1 }; Start-Sleep 2; & $log "recordatorio a los $i s"; [T]::Save('n-9'); & $log "quedan: $((Get-Content "$cfg\recordatorios.txt" -Encoding utf8 -ea 0) -join ' ; ')"; & $mem 'fin'; $p.Refresh(); & $log "salio $($p.HasExited) $(Get-Content "$cfg\error.txt" -ea 0)"
+
+# Panel: Windows + N y avisos difíciles
+Add-Type -AssemblyName System.Drawing
+$im = New-Object Drawing.Bitmap 600,300; $g = [Drawing.Graphics]::FromImage($im); $g.Clear('SeaGreen'); $im.Save("$env:TEMP\grande.png")
+$nt = { [X.N]::Core() | ? { [X.N]::One($_) -match 'ShellExperience.*cloak 0' } | % { [X.N]::One($_) } }
+$card = { if ((& $win 'DockitoAviso') -ne $z) { $r = & $rect 'DockitoAviso'; "tarjeta $($r.L),$($r.T) $($r.B-$r.T) alto" } else { 'SIN TARJETA' } }
+$crudo = { param($n, $x) & $xml "<toast launch=`"hola`"><visual><binding template=`"ToastGeneric`">$($x[0])</binding></visual>$($x[1])</toast>"; Start-Sleep -m 1800; & $log "aviso $n | $(& $card) | $(& $nt)"; [T]::Save("t-$n"); Start-Sleep 6 }
+& $conf "novedades = 0.25.0"
+& $crudo 'normal' @('<text>Primero</text><text>uno</text>', '')
+& $crudo 'normal2' @('<text>Segundo</text><text>dos</text>', '')
+$f = "file:///$($env:TEMP -replace '\\','/')/grande.png"
+& $crudo 'foto' @("<text>LOS REYES</text><text>Mira esta foto</text><image src=`"$f`"/>", '')
+& $crudo 'avatar' @("<text>LOS REYES</text><text>Con avatar</text><image placement=`"appLogoOverride`" hint-crop=`"circle`" src=`"$f`"/>", '<actions><input id="r" type="text" placeHolderContent="Responder"/><action content="Enviar" arguments="a" hint-inputId="r"/><action content="Marcar como visto" arguments="b"/></actions>')
+& $crudo 'avance' @('<text>Descarga</text><progress title="Archivo" value="0.6" status="Bajando"/>', '')
+& $crudo 'grupo' @('<text>Titulo</text><group><subgroup><text hint-style="base">Suki</text><text hint-style="captionSubtle">EVENTS</text></subgroup></group>', '')
+& $crudo 'soloimagen' @("<text></text><image src=`"$f`"/>", '')
+& $crudo 'lista' @('<text>Elige</text><text>una hora</text>', '<actions><input id="s" type="selection" defaultInput="1"><selection id="1" content="Uno"/><selection id="2" content="Dos"/></input><action content="Ok" arguments="a"/></actions>')
+& $log "avisos.txt: $((Get-Content "$cfg\avisos.txt" -ea 0) -join ' ; ')"
+[X.K]::Down(0x5B); [X.K]::Tap(0x4E); [X.K]::Up(0x5B); Start-Sleep 2; & $log "win+n | dockito $((& $win 'DockitoPanel') -ne $z) | $(& $nt)"; [T]::Save('p-1'); [X.K]::Tap(27); Start-Sleep 1
+[X.K]::Down(0x5B); [X.K]::Tap(0x41); [X.K]::Up(0x5B); Start-Sleep 2; & $log "win+a | dockito $((& $win 'DockitoPanel') -ne $z) | $(& $nt)"; [X.K]::Tap(27); Start-Sleep 1
+& $conf "novedades = 0.25.0`npanel_columnas = 2"; & $clic 1840 14 2000; [T]::Save('p-2'); [X.K]::Tap(27); Start-Sleep 1
+& $conf "novedades = 0.25.0`npanel = no"; [X.K]::Down(0x5B); [X.K]::Tap(0x4E); [X.K]::Up(0x5B); Start-Sleep 2; & $log "apagado, win+n | dockito $((& $win 'DockitoPanel') -ne $z) | $(& $nt)"; [X.K]::Tap(27); Start-Sleep 1
+& $conf "novedades = 0.25.0"; & $clic 1570 13 1500; & $tab 7; [T]::Save('p-3'); & $cierra
