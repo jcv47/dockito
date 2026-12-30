@@ -141,7 +141,7 @@ $rnd = New-Object Random 7; $haz = { param($p, $mb) $b = New-Object byte[] ([int
 $hay2 = { ("Vacaciones.mp4|$doc","Vacaciones (1).mp4|$des","Vacaciones - copia.mp4|$des","Informe.pdf|$doc","Informe (1).pdf|$des","Informe.pdf|$doc\Juego","Instalador.exe|$des" | % { $a = $_ -split '\|'; "$($a[0])=$([int](Test-Path "$($a[1])\$($a[0])"))" }) -join ' ' }
 & $clic 1539 13 1800; [T]::Save('s-0'); & $log "engranaje | ajustes $((& $win) -ne $z)"
 & $at 56 56; Start-Sleep -m 400; & $at 100 602; $t0 = Get-Date; Start-Sleep -m 900; [T]::Save('s-1')
-foreach ($i in 1..40) { Start-Sleep 1; if ((Get-Process dockito).CPU -eq $c0) { break }; $c0 = (Get-Process dockito).CPU }; & $log "escaneo ~$([int]((Get-Date)-$t0).TotalSeconds) s"; & $mem 'tras escanear'; [T]::Save('s-2')
+Start-Sleep 12; & $log 'listas listas'; & $mem 'tras escanear'; [T]::Save('s-2')
 $vista = { param($i, $n) & $at (288 + 128 * $i) 84; Start-Sleep -m 700; [T]::Save($n) }
 & $vista 1 's-3'; & $vista 2 's-4'; & $vista 3 's-5'; & $vista 1 's-6'
 $okis = { Start-Sleep 1; $m = & $win '#32770'; [T]::Save($args[0]); & $log "cuadro $($m -ne $z)"; [void][T]::PostMessage($m, 0x111, [IntPtr]1, $z); Start-Sleep 4 }
@@ -174,3 +174,6 @@ $script:ty = 112; [T]::Move(960, 10); Start-Sleep 1; & $tab2 1; $script:ty = 258
 [T]::Move(960, 10); Start-Sleep 1; [T]::Move(900, 71); Start-Sleep -m 500; [T]::Save('h-5'); & $clic 1122 71 1500; [T]::Save('h-6'); & $hist 'borrado el primero en el notch'
 & $clic 1110 31 1500; & $hist 'vaciado en el notch'; [T]::Save('h-7'); & $mem 'fin'
 & $conf "novedades = 0.27.0"; & $clic 1539 13 1500; & $at 100 (80+34.5*13+17); [T]::Save('g-1'); & $at 400 (68+48*10+24); [T]::Save('g-2')
+
+& $log "depura: $((Get-Content "$cfg\depura.txt" -ea 0 | Select-String clips) -join ' ## ')"
+& $clic 1539 13 1500; & $at 56 56; Start-Sleep -m 400; & $at 100 602; Start-Sleep 60; [T]::Save('s-20'); & $mem 'resumen'
