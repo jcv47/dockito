@@ -190,7 +190,7 @@ impl Level {
         let mut i = self.hot.map_or(if by > 0 { -1 } else { n }, |h| h as isize);
         for _ in 0..n {
             i = (i + by).rem_euclid(n);
-            if !self.list[i as usize].sep {
+            if !self.list[i as usize].sep && !self.list[i as usize].off {
                 break;
             }
         }
