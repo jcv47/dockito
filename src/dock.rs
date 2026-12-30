@@ -490,14 +490,17 @@ impl App {
 
     fn icon_of(&mut self, i: usize) -> Option<Rc<Img>> {
         let it = &self.items[i];
-        let key = it.path.to_lowercase();
+        let first = it.kind == Kind::Start;
+        // El de inicio cambia con sus ajustes, así que van en la clave.
+        let key = if first { format!("inicio|{:?}", self.cfg.start_look()) } else { it.path.to_lowercase() };
         if let Some(img) = self.icons.get(&key) {
             return img.clone();
         }
         let n = self.icon_px;
         let custom = self.cfg.pins.iter().find(|p| p.path == it.path).and_then(|p| p.icon.clone());
-        let img = if it.kind == Kind::Start {
-            Some(launchpad(n))
+        let img = if first {
+            self.icons.retain(|k, _| !k.starts_with("inicio|"));
+            Some(self.cfg.start_look().icon(n))
         } else if self.cfg.finder && custom.is_none() && is_explorer(&it.path) {
             Some(finder::icon(n))
         } else {
@@ -507,7 +510,8 @@ impl App {
                 .or_else(|| shell::exe_icon(&shell::target(&it.path), n))
                 .or_else(|| shell::window_icon(*it.wins.first()?, n))
         };
-        let img = img.map(|i| Rc::new(if self.dressed == (Skin::Plain, false) { i } else { i.dressed(self.dressed.0, self.dressed.1) }));
+        // Con un color elegido, manda ese.
+        let img = img.map(|i| Rc::new(if self.dressed == (Skin::Plain, false) || first && self.cfg.start_color != "normal" { i } else { i.dressed(self.dressed.0, self.dressed.1) }));
         self.icons.insert(key, img.clone());
         img
     }
@@ -1277,22 +1281,6 @@ impl Menu {
 
 fn is_explorer(path: &str) -> bool {
     path.to_lowercase().ends_with(r"\explorer.exe")
-}
-
-/// Icono del botón de inicio: cuadrícula de colores estilo Launchpad.
-fn launchpad(n: i32) -> Img {
-    let mut px = vec![0; (n * n) as usize];
-    let f = n as f32;
-    let mut c = Canvas { w: n, h: n, px: &mut px };
-    let m = f * 0.06;
-    c.rrect(Rect { x: m, y: m, w: f - 2.0 * m, h: f - 2.0 * m }, f * 0.2, 0xe8e8ee, 1.0, 0.0);
-    let colors = [0xff5f57, 0xfebc2e, 0x28c840, 0x0a84ff, 0xbf5af2, 0xff9f0a, 0x30d5c8, 0xff375f, 0x5e5ce6];
-    for (i, rgb) in colors.into_iter().enumerate() {
-        let (x, y) = ((i % 3) as f32, (i / 3) as f32);
-        let r = Rect { x: f * (0.2 + 0.225 * x), y: f * (0.2 + 0.225 * y), w: f * 0.15, h: f * 0.15 };
-        c.rrect(r, f * 0.04, rgb, 1.0, 0.0);
-    }
-    Img { n, px }
 }
 
 fn update_layered(hwnd: HWND, pos: POINT, size: SIZE, dc: HDC, alpha: f32) {

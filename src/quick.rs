@@ -11,7 +11,7 @@ use windows::{
     Win32::{
         Foundation::*,
         Media::Audio::{DEVICE_STATE_ACTIVE, ERole, Endpoints::IAudioEndpointVolume, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, eCommunications, eConsole, eMultimedia, eRender},
-        System::Com::*,
+        System::Com::{*, StructuredStorage::PROPVARIANT},
         UI::WindowsAndMessaging::PostMessageW,
     },
     core::*,
@@ -23,6 +23,10 @@ pub enum Cmd {
     Radio(usize, bool),
     Volume(f32),
     Mute(bool),
+    /// Cuánto se refuerzan los graves, en decibelios; cero, nada.
+    Bass(i32),
+    /// Que lo bajito y lo fuerte suenen parecido.
+    Even(bool),
     /// Por dónde suena: el id de la salida.
     Output(String),
     Light(f32),
@@ -61,6 +65,8 @@ pub struct State {
     pub network: String,
     pub wifi: Wifi,
     pub volume: Option<(f32, bool)>,
+    /// Graves y volumen parejo, si la salida trae las mejoras de Windows.
+    pub extras: Option<(i32, bool)>,
     /// Nada mientras no se sabe.
     pub outputs: Option<Vec<Output>>,
     pub light: Option<f32>,
@@ -107,6 +113,8 @@ impl Quick {
             Cmd::Radio(i, on) => s.radios[i] = Some(on),
             Cmd::Volume(v) => s.volume = Some((v, false)),
             Cmd::Mute(on) => s.volume = s.volume.map(|v| (v.0, on)),
+            Cmd::Bass(db) => s.extras = s.extras.map(|e| (db, e.1)),
+            Cmd::Even(on) => s.extras = s.extras.map(|e| (e.0, on)),
             Cmd::Output(ref id) => s.outputs.iter_mut().flatten().for_each(|o| o.on = o.id == *id),
             Cmd::Light(v) => s.light = Some(v),
             Cmd::Join(ref name, _) => (s.wifi.trying, s.wifi.failed) = (Some(name.clone()), None),
@@ -146,8 +154,10 @@ fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: Option<i32>, wifi: bool, tell
             wlan = wlan.or_else(Wlan::open);
         }
         let nets = wlan.as_mut().map_or(Wifi { ready: true, ..Default::default() }, Wlan::look);
+        let playing = outputs.iter().find(|o| o.on).map(|o| o.id.clone());
+        let extras = playing.as_deref().and_then(extras);
         if let Ok(mut s) = out.lock() {
-            s.wifi = nets;
+            (s.wifi, s.extras) = (nets, extras);
             (s.volume, s.radios, s.network, s.outputs) = (volume, on, network, Some(outputs));
             s.light = lit.map(|v| v as f32 / 100.0);
         }
@@ -173,7 +183,7 @@ fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: Option<i32>, wifi: bool, tell
         while let Some(mut c) = next.take() {
             // Al arrastrar llegan muchos seguidos: solo importa el último.
             while let Ok(b) = rx.try_recv() {
-                if !matches!((&b, &c), (Cmd::Volume(_), Cmd::Volume(_)) | (Cmd::Light(_), Cmd::Light(_))) {
+                if !matches!((&b, &c), (Cmd::Volume(_), Cmd::Volume(_)) | (Cmd::Bass(_), Cmd::Bass(_)) | (Cmd::Light(_), Cmd::Light(_))) {
                     next = Some(b);
                     break;
                 }
@@ -182,6 +192,11 @@ fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: Option<i32>, wifi: bool, tell
             match (&c, wlan.as_mut()) {
                 (Cmd::Join(name, key), Some(w)) => w.join(name, key.as_deref()),
                 (Cmd::Leave, Some(w)) => w.leave(),
+                _ => {}
+            }
+            match (&c, &playing) {
+                (Cmd::Bass(db), Some(id)) => _ = bass(id, *db),
+                (Cmd::Even(on), Some(id)) => _ = enhance(id, &EVEN, (*on).into()),
                 _ => {}
             }
             obey(&c, sound.as_ref(), screen.as_ref(), &radios, listener.as_ref());
@@ -207,7 +222,7 @@ fn obey(c: &Cmd, sound: Option<&IAudioEndpointVolume>, screen: Option<&IDispatch
             Cmd::Output(ref id) => _ = sound_through(id),
             Cmd::Light(v) => _ = screen.map(|s| call(s, w!("WmiSetBrightness"), vec![1i32.into(), ((v * 100.0).round() as i32).into()])),
             Cmd::Radio(i, on) => _ = radios[i].as_ref().map(|r| r.SetStateAsync(if on { RadioState::On } else { RadioState::Off }).and_then(|r| r.join())),
-            Cmd::Join(..) | Cmd::Leave => {}
+            Cmd::Join(..) | Cmd::Leave | Cmd::Bass(_) | Cmd::Even(_) => {}
             Cmd::Dismiss(id) => _ = listener.map(|l| l.RemoveNotification(id)),
             Cmd::Clear => _ = listener.map(|l| l.ClearNotifications()),
         }
@@ -246,7 +261,7 @@ fn outputs(all: &IMMDeviceEnumerator) -> Result<Vec<Output>> {
 }
 
 /// Windows no documenta cómo cambiar de salida. Esta interfaz es la que usa su
-/// propio panel, igual desde Windows 7; solo hace falta un método, el resto
+/// propio panel, igual desde Windows 7; solo hacen falta tres métodos, el resto
 /// guarda su sitio. Si algún día falta, no pasa nada al elegir.
 #[interface("f8679f50-850a-41cf-9c72-430f290290c8")]
 unsafe trait IPolicyConfig: IUnknown {
@@ -258,16 +273,61 @@ unsafe trait IPolicyConfig: IUnknown {
     unsafe fn set_period(&self) -> HRESULT;
     unsafe fn share_mode(&self) -> HRESULT;
     unsafe fn set_share_mode(&self) -> HRESULT;
-    unsafe fn property(&self) -> HRESULT;
-    unsafe fn set_property(&self) -> HRESULT;
+    /// `fx`: de las mejoras de sonido en vez de la salida.
+    unsafe fn property(&self, id: PCWSTR, fx: BOOL, key: *const PROPERTYKEY, v: *mut PROPVARIANT) -> HRESULT;
+    unsafe fn set_property(&self, id: PCWSTR, fx: BOOL, key: *const PROPERTYKEY, v: *const PROPVARIANT) -> HRESULT;
     unsafe fn set_default(&self, id: PCWSTR, role: ERole) -> HRESULT;
+}
+
+fn policy() -> Result<IPolicyConfig> {
+    unsafe { CoCreateInstance(&GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9), None, CLSCTX_ALL) }
+}
+
+// Las mejoras que Windows trae para las salidas, las de su pestaña "Mejoras". Sin documentar: las
+// claves son las que esa pestaña escribe.
+const TAB: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0xd04e05a6_594b_4fb6_a80d_01af5eed7d1d), pid: 3 };
+const BASS: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0x1864a4e0_efc1_45e6_a675_5786cbf3b9f0), pid: 4 };
+const BASS_DB: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0xae7f0b2a_96fc_493a_9247_a019f1f701e1), pid: 3 };
+const EVEN: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0xfc52a749_4be9_4510_896e_966ba6525980), pid: 3 };
+/// El que refuerza los graves entre los tratamientos de `BASS`.
+const BASS_ON: i32 = 2;
+
+fn enhancement(id: &str, key: &PROPERTYKEY) -> Result<PROPVARIANT> {
+    let (id, mut v) = (HSTRING::from(id), PROPVARIANT::default());
+    unsafe { policy()?.property(PCWSTR(id.as_ptr()), true.into(), key, &mut v) }.ok()?;
+    Ok(v)
+}
+
+fn enhance(id: &str, key: &PROPERTYKEY, v: PROPVARIANT) -> Result<()> {
+    let id = HSTRING::from(id);
+    unsafe { policy()?.set_property(PCWSTR(id.as_ptr()), true.into(), key, &v) }.ok()
+}
+
+/// Graves y volumen parejo de esa salida; nada si su controlador no usa las mejoras de Windows.
+fn extras(id: &str) -> Option<(i32, bool)> {
+    let tab = enhancement(id, &TAB).ok()?.to_string();
+    if !tab.eq_ignore_ascii_case("{5860E1C5-F95C-4A7A-8EC8-8AEF24F379A1}") {
+        return None;
+    }
+    let int = |k| enhancement(id, k).ok().and_then(|v| i32::try_from(&v).ok());
+    let on = int(&BASS).unwrap_or(0) & BASS_ON != 0;
+    let even = enhancement(id, &EVEN).ok().and_then(|v| bool::try_from(&v).ok());
+    Some((if on { int(&BASS_DB).unwrap_or(6) } else { 0 }, even.unwrap_or(false)))
+}
+
+fn bass(id: &str, db: i32) -> Result<()> {
+    let was = enhancement(id, &BASS).ok().and_then(|v| i32::try_from(&v).ok()).unwrap_or(0);
+    if db > 0 {
+        enhance(id, &BASS_DB, db.into())?;
+    }
+    enhance(id, &BASS, (if db > 0 { was | BASS_ON } else { was & !BASS_ON }).into())
 }
 
 /// Todo pasa a sonar por esa salida, también las llamadas.
 fn sound_through(id: &str) -> Result<()> {
     let id = HSTRING::from(id);
     unsafe {
-        let policy: IPolicyConfig = CoCreateInstance(&GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9), None, CLSCTX_ALL)?;
+        let policy = policy()?;
         [eConsole, eMultimedia, eCommunications].into_iter().try_for_each(|r| policy.set_default(PCWSTR(id.as_ptr()), r).ok())
     }
 }

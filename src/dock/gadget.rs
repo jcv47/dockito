@@ -492,9 +492,14 @@ impl Ui<'_> {
 
     /// De qué widgets son los ajustes: los del dock o los del escritorio.
     pub fn places(&mut self, desk: bool) {
+        self.halves([tr("En el dock", "On the dock"), tr("En el escritorio", "On the desktop")], desk);
+    }
+
+    /// Las dos mitades de una página, arriba a la derecha.
+    pub fn halves(&mut self, names: [&str; 2], desk: bool) {
         let (x, w) = (W - 24.0 - 220.0, 110.0);
         self.fill(x, 24.0, 2.0 * w, 28.0, 14.0, self.fg, 0.1);
-        for (i, t) in [tr("En el dock", "On the dock"), tr("En el escritorio", "On the desktop")].into_iter().enumerate() {
+        for (i, t) in names.into_iter().enumerate() {
             let (x, on) = (x + i as f32 * w, desk == (i == 1));
             self.zone(x, 24.0, w, 28.0, Do::Guide((i == 1).then_some(1)));
             if on {

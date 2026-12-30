@@ -203,6 +203,62 @@ pub fn palette(px: &[u32], n: usize) -> (Img, u32) {
 /// Color de acento de toda la app; lo elige el usuario.
 static ACCENT: AtomicU32 = AtomicU32::new(0x0a84ff);
 
+/// Ese color con otro tono (en grados), saturación y brillo; con 1 quedan igual.
+pub fn shifted(rgb: u32, hue: f32, vivid: f32, light: f32) -> u32 {
+    let c = [16, 8, 0].map(|s| (rgb >> s & 255) as f32 / 255.0);
+    let (max, min) = (c[0].max(c[1]).max(c[2]), c[0].min(c[1]).min(c[2]));
+    let d = (max - min).max(1e-6);
+    let h = if max == c[0] { (c[1] - c[2]) / d } else if max == c[1] { (c[2] - c[0]) / d + 2.0 } else { (c[0] - c[1]) / d + 4.0 };
+    let h = (h + hue / 60.0).rem_euclid(6.0);
+    let s = ((max - min) / max.max(1e-6) * vivid).min(1.0);
+    let v = (max * light.min(1.0)).min(1.0);
+    [5.0f32, 3.0, 1.0].iter().fold(0, |out, n| {
+        let k = (n + h).rem_euclid(6.0);
+        let x = v - v * s * k.min(4.0 - k).clamp(0.0, 1.0);
+        // Más brillo que el del propio color solo puede ser más blanco.
+        out << 8 | ((x + (1.0 - x) * (light - 1.0).max(0.0)) * 255.0).round() as u32
+    })
+}
+
+/// Cómo se ve el botón de inicio.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StartLook {
+    /// El logo de Windows en vez de la cuadrícula de colores.
+    pub logo: bool,
+    /// Ninguno: los suyos.
+    pub color: Option<u32>,
+    /// Tono, saturación, brillo, opacidad y tamaño.
+    pub tune: [f32; 5],
+}
+
+impl StartLook {
+    pub fn tinted(&self, rgb: u32) -> u32 {
+        shifted(rgb, self.tune[0], self.tune[1], self.tune[2])
+    }
+
+    pub fn icon(&self, n: i32) -> Img {
+        let mut px = vec![0; (n * n) as usize];
+        let (f, a) = (n as f32, self.tune[3]);
+        let mut c = Canvas { w: n, h: n, px: &mut px };
+        // De la hoja de 1 x 1 al icono, según el tamaño y desde el centro.
+        let at = |x: f32, y: f32, side: f32| Rect { x: f * (0.5 + (x - 0.5) * self.tune[4]), y: f * (0.5 + (y - 0.5) * self.tune[4]), w: f * side * self.tune[4], h: f * side * self.tune[4] };
+        let white = |rgb: u32, k: f32| [16, 8, 0].iter().fold(0, |out, s| { let v = (rgb >> s & 255) as f32; out << 8 | (v + (255.0 - v) * k) as u32 });
+        if self.logo {
+            for (x, y, k) in [(0, 0, 0.3), (1, 0, 0.16), (0, 1, 0.12), (1, 1, 0.0)] {
+                c.rrect(at(0.12 + 0.39 * x as f32, 0.12 + 0.39 * y as f32, 0.37), f * 0.03, white(self.tinted(self.color.unwrap_or(0x0a84ff)), k), a, 0.0);
+            }
+            return Img { n, px };
+        }
+        c.rrect(at(0.06, 0.06, 0.88), f * 0.2 * self.tune[4], 0xe8e8ee, a, 0.0);
+        let own = [0xff5f57, 0xfebc2e, 0x28c840, 0x0a84ff, 0xbf5af2, 0xff9f0a, 0x30d5c8, 0xff375f, 0x5e5ce6];
+        for (i, rgb) in own.into_iter().enumerate() {
+            let rgb = self.color.map_or(rgb, |c| white(c, [0.45, 0.3, 0.15, 0.3, 0.15, 0.08, 0.15, 0.08, 0.0][i]));
+            c.rrect(at(0.2 + 0.225 * (i % 3) as f32, 0.2 + 0.225 * (i / 3) as f32, 0.15), f * 0.04, self.tinted(rgb), a, 0.0);
+        }
+        Img { n, px }
+    }
+}
+
 pub fn accent() -> u32 {
     ACCENT.load(Relaxed)
 }
@@ -1256,5 +1312,15 @@ mod tests {
         }
         eprintln!("{:?}", t.elapsed());
         std::fs::write(format!("{}.sale", v[2]), px.iter().flat_map(|p| p.to_le_bytes()).collect::<Vec<_>>()).unwrap();
+    }
+
+    #[test]
+    fn colors_shift_and_return() {
+        for rgb in [0x0a84ff, 0xff375f, 0x28c840, 0x808080, 0xffffff, 0x000000, 0xfebc2e] {
+            assert_eq!(shifted(rgb, 0.0, 1.0, 1.0), rgb, "{rgb:06x}");
+            assert_eq!(shifted(rgb, 360.0, 1.0, 1.0), rgb, "{rgb:06x}");
+        }
+        assert_eq!((shifted(0xff0000, 120.0, 1.0, 1.0), shifted(0xff0000, -120.0, 1.0, 1.0)), (0x00ff00, 0x0000ff));
+        assert_eq!((shifted(0xff0000, 0.0, 0.0, 1.0), shifted(0xff0000, 0.0, 1.0, 0.0)), (0xffffff, 0x000000));
     }
 }

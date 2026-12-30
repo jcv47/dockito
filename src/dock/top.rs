@@ -264,8 +264,10 @@ impl Ui<'_> {
             }
         };
         hover(self, 8.0, 34.0, Do::Start);
+        let look = self.cfg.start_look();
         for (dx, dy) in [(0.0, 0.0), (6.5, 0.0), (0.0, 6.5), (6.5, 6.5)] {
-            self.fill(19.0 + dx, cy - 6.0 + dy, 5.5, 5.5, 1.0, self.fg, 1.0);
+            let k = look.tune[4];
+            self.fill(25.0 + (dx - 6.0) * k, cy + (dy - 6.0) * k, 5.5 * k, 5.5 * k, 1.0, look.color.map_or(self.fg, |c| look.tinted(c)), look.tune[3]);
         }
         self.fit(app, 54.0, cy, 0.0, 13.0, 600, self.fg, w / 2.0 - 220.0);
 

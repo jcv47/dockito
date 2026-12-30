@@ -40,6 +40,8 @@ pub const TABS: [([&str; 2], &str, u32); 14] = [
     (["Manual", "Guide"], "\u{e897}", 0xff375f),
 ];
 const COLORS: [u32; 8] = [0x000000, 0x1e1e2e, 0x0b2545, 0x12372a, 0x4a1d5c, 0x6b1a2a, 0xf5e6d3, 0xffffff];
+/// Rojo, naranja, amarillo, verde, turquesa, azul, morado y rosa.
+const LOGO: [u32; 8] = [0xe81a1a, 0xf07a10, 0xf0d010, 0x18d828, 0x18d8d0, 0x1478f0, 0x9020e8, 0xf0209a];
 const ACCENTS: [u32; 8] = [0x0a84ff, 0x5e5ce6, 0xbf5af2, 0xff375f, 0xff453a, 0xe8730c, 0x28a745, 0x8e8e93];
 /// Filas de apps que caben a la vez.
 const VISIBLE: usize = 8;
@@ -587,7 +589,8 @@ impl Ui<'_> {
 
     fn start(&mut self) {
         self.title(tr("Menú Inicio", "Start Menu"));
-        self.try_it(Do::Start);
+        self.halves([tr("Menú", "Menu"), tr("Botón", "Button")], false);
+        self.button(tr("Probar", "Try It"), W - 24.0 - 90.0, H - 34.0, 90.0, accent(), Do::Start);
         self.card(9);
         self.own_menu();
         self.flag(tr("Abrir con la tecla Windows", "Open with the Windows key"), tr("Win + otra tecla sigue igual. En los juegos no se usa.", "Win + another key works as always. Not used in games."), "menu_tecla");
@@ -599,6 +602,26 @@ impl Ui<'_> {
         self.flag(tr("Iconos sobre fichas", "Icons on tiles"), tr("Un cuadro redondeado detrás de cada icono.", "A rounded square behind every icon."), "menu_fichas");
         self.flag(tr("Archivos recientes", "Recent files"), tr("Lo último que abriste. No aparece en el diseño Apps.", "What you opened last. Not shown in the Apps layout."), "menu_recientes");
         self.text(tr("Clic derecho en una app del menú para fijarla o quitarla.", "Right-click an app in the menu to pin or remove it."), SIDE + 24.0, H - 34.0, 0.0, 11.5, 400, self.dim());
+    }
+
+    fn start_button(&mut self) {
+        self.title(tr("Botón de Inicio", "Start Button"));
+        self.halves([tr("Menú", "Menu"), tr("Botón", "Button")], true);
+        self.sheet(104.0);
+        let look = self.cfg.start_look();
+        let r = self.px((SIDE + W) / 2.0 - 40.0, self.y + 12.0, 80.0, 80.0);
+        let img = look.icon(r.w as i32);
+        self.c.image(&img, r, 1.0);
+        self.y += 118.0;
+        self.card(8);
+        self.segments(tr("Dibujo", "Picture"), "inicio_dibujo", &[(tr("Cuadrícula", "Grid"), "cuadricula"), ("Windows", "windows")]);
+        self.segments("Color", "inicio_color", &[("Original", "normal"), (tr("Acento", "Accent"), "acento")]);
+        self.colors(tr("O uno de estos", "Or one of these"), "inicio_color", LOGO, crate::config::color(&self.cfg.start_color), false);
+        self.slider(tr("Tono", "Hue"), "inicio_tono", (-180.0, 180.0, 5.0), |v| format!("{v:.0}°"));
+        self.slider(tr("Saturación", "Saturation"), "inicio_saturacion", (0.0, 2.0, 0.05), percent);
+        self.slider(tr("Brillo", "Brightness"), "inicio_brillo", (0.3, 1.7, 0.05), percent);
+        self.slider(tr("Opacidad", "Opacity"), "inicio_opacidad", (0.2, 1.0, 0.05), percent);
+        self.slider(tr("Tamaño", "Size"), "inicio_tamano", (0.5, 1.1, 0.05), percent);
     }
 
     fn notices(&mut self) {
@@ -863,7 +886,7 @@ impl App {
         self.stock(&mut s);
         if s.tab == ICONS && s.samples.is_empty() {
             let n = (44.0 * s.s) as i32;
-            s.samples = std::iter::once(launchpad(n)).chain(self.cfg.pins.iter().rev().find_map(|p| shell::icon(&p.path, n, false))).collect();
+            s.samples = std::iter::once(self.cfg.start_look().icon(n)).chain(self.cfg.pins.iter().rev().find_map(|p| shell::icon(&p.path, n, false))).collect();
         }
         if s.tab == WALL {
             self.stock_wall(&mut s);
@@ -940,6 +963,7 @@ impl App {
             GADGETS if s.page == Some(2) => ui.depth(&s.liquid.raw, self.desktop.cut.as_ref(), self.desktop.behind),
             GADGETS => ui.gadgets(&s.text, s.caret, self.gadgets.city, self.gadgets.offline),
             GLASS => ui.glass(&s.liquid.raw, lens),
+            START if s.page == Some(1) => ui.start_button(),
             START => ui.start(),
             PANEL => ui.notices(),
             BEHAVIOR => ui.behavior(),
@@ -1193,6 +1217,7 @@ impl App {
             Do::MoreColors(key) => {
                 let now = match key {
                     "color" => self.cfg.color.unwrap_or(0x1e1e2e),
+                    "inicio_color" => crate::config::color(&self.cfg.start_color).unwrap_or(self.cfg.accent),
                     "iconos_tinte" => crate::config::color(&self.cfg.skin_tint).unwrap_or(self.cfg.accent),
                     _ => self.cfg.accent,
                 };
