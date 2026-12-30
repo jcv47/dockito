@@ -54,10 +54,17 @@ $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Slee
 
 $dlg = [T]::FindWindow('#32770', 'System Properties'); if ($dlg -ne $z) { [void][T]::PostMessage($dlg, 0x10, $z, $z); Start-Sleep 1 }
 
-
-
-[IO.File]::WriteAllBytes("$d\informe.pdf", [Convert]::FromBase64String('JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUiA1IDAgUl0gL0NvdW50IDIgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgNzkyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNyAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA4MyA+PgpzdHJlYW0KQlQgL0YxIDM2IFRmIDcyIDcwMCBUZCAoSW5mb3JtZSBkZSBwcnVlYmEpIFRqIEVUIDAuMiAwLjUgMC45IHJnIDcyIDQwMCAzMDAgMjAwIHJlIGYKZW5kc3RyZWFtCmVuZG9iago1IDAgb2JqCjw8IC9UeXBlIC9QYWdlIC9QYXJlbnQgMiAwIFIgL01lZGlhQm94IFswIDAgNjEyIDc5Ml0gL0NvbnRlbnRzIDYgMCBSIC9SZXNvdXJjZXMgPDwgL0ZvbnQgPDwgL0YxIDcgMCBSID4+ID4+ID4+CmVuZG9iago2IDAgb2JqCjw8IC9MZW5ndGggODAgPj4Kc3RyZWFtCkJUIC9GMSAzNiBUZiA3MiA3MDAgVGQgKFNlZ3VuZGEgcGFnaW5hKSBUaiBFVCAwLjIgMC41IDAuOSByZyA3MiA0MDAgMzAwIDIwMCByZSBmCmVuZHN0cmVhbQplbmRvYmoKNyAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2EgPj4KZW5kb2JqCnhyZWYKMCA4CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMjEgMDAwMDAgbiAKMDAwMDAwMDI0NyAwMDAwMCBuIAowMDAwMDAwMzgwIDAwMDAwIG4gCjAwMDAwMDA1MDYgMDAwMDAgbiAKMDAwMDAwMDYzNiAwMDAwMCBuIAp0cmFpbGVyIDw8IC9TaXplIDggL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjcwNgolJUVPRg=='))
-$v = { param($f, $n, $ms = 2500) Start-Process ./target/release/dockito.exe '--finder','--ver',"`"$f`""; Start-Sleep 4; & $k ' ' $ms; [T]::Save($n); & $mem $n }
-& $v "$d\informe.pdf" 'v-pdf'; $r = & $rect 'DockitoVista'; [T]::Move($r.L+52, $r.T+25); [T]::Click(); Start-Sleep 3; [T]::Save('v-grande'); $r = & $rect 'DockitoVista'; & $log "maximizada $($r.L),$($r.T) $($r.Rr),$($r.B)"; [T]::Move($r.L+52, $r.T+30); [T]::Click(); Start-Sleep 2; [T]::Save('v-vuelve'); & $k ' ' 800; & $log "cerrada: $((& $win 'DockitoVista') -eq $z)"
-if ((& $win 'DockitoFinder') -ne $z) { & $k '^w' 800 }
-& $mem 'final'
+$own = { [T]::Move(1187, 14); Start-Sleep -m 300; [T]::Click(); Start-Sleep 2 }
+$sim = { param($n) Set-Content "$cfg\simula.txt" $n }
+& $own; & $mem 'sin salidas'; [T]::Save('s-nada'); [X.K]::Tap(27); Start-Sleep -m 500
+& $sim 3; & $own; & $mem 'sonido'; [T]::Save('s-tres'); $r = & $rect 'DockitoPanel'; & $log "tarjeta $($r.L),$($r.T) $($r.Rr-$r.L)x$($r.B-$r.T)"
+$cl = { param($x,$y,$ms=900) [T]::Move($r.L+30+$x, $r.T+30+$y); Start-Sleep -m 100; [T]::Click(); Start-Sleep -m $ms }
+& $cl 150 185 2200; [T]::Save('s-elige2')
+& $cl 120 65; [T]::Move($r.L+30+120, $r.T+95); [T]::Drag(130, 0); Start-Sleep -m 700; [T]::Save('s-arrastra'); & $cl 28 65; [T]::Save('s-mudo'); & $cl 28 65
+[X.K]::Tap(39); [X.K]::Tap(39); Start-Sleep -m 600
+& $sim 9; Start-Sleep 2; [T]::Move($r.L+150, $r.T+230); 1..2 | % { [T]::Wheel(-120); Start-Sleep -m 200 }; Start-Sleep -m 500; [T]::Save('s-nueve'); & $sim 3
+[T]::Move(1400, 14); [T]::Click(); Start-Sleep 3; [T]::Save('s-panel'); $r = & $rect 'DockitoPanel'; & $mem 'panel'
+& $cl 308 271 1500; [T]::Save('s-desde-panel')
+[T]::Move(1187, 14); [T]::Click(); Start-Sleep 1; & $log "se cierra: $((& $win 'DockitoPanel') -eq $z)"
+[T]::Move(1106, 14); [T]::Click(); Start-Sleep 2; & $tab 9; & $at 480 186 900; [T]::Save('s-manual'); & $cierra
+$c = Get-Content "$cfg\config.ini" -Encoding utf8; ($c -replace '^tema = .*','tema = claro' -replace '^idioma = .*','idioma = en') | Set-Content "$cfg\config.ini" -Encoding utf8; Start-Sleep 3; & $own; [T]::Save('s-claro'); [X.K]::Tap(27); Start-Sleep 2; & $mem 'final'
