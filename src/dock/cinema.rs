@@ -98,7 +98,8 @@ fn open(path: String) -> Option<()> {
         let bar = Pane::new(w!("DockitoMando"), BAR.0 * s, BAR.1 * s)?;
         let head = Pane::new(w!("DockitoMando"), HEAD.0 * s, HEAD.1 * s)?;
         let cfg = shell::config();
-        let glass: Vec<Glass> = (0..2).map_while(|_| Glass::new().ok()).collect();
+        // Solo si lo encendió: en algunos equipos ese desenfoque de Windows sale negro.
+        let glass: Vec<Glass> = if cfg.blur { (0..2).map_while(|_| Glass::new().ok()).collect() } else { vec![] };
         // De la ventana: siempre encima de ella y se esconden con ella, sin tapar a las demás apps.
         for h in glass.iter().map(|g| g.hwnd).chain([bar.hwnd, head.hwnd]) {
             SetWindowLongPtrW(h, GWLP_HWNDPARENT, hwnd.0 as isize);
@@ -521,7 +522,7 @@ impl Cinema {
 impl Ui<'_> {
     /// Una pastilla de cristal: la luz le da por arriba.
     fn pane(&mut self, w: f32, h: f32, r: f32, glazed: bool) {
-        self.fill(0.0, 0.0, w, h, r, 0x101014, if glazed { 0.3 } else { 0.72 });
+        self.fill(0.0, 0.0, w, h, r, 0x101014, if glazed { 0.3 } else { 0.6 });
         self.ring(0.5, 0.5, w - 1.0, h - 1.0, r, 0xffffff, 0.34, 1.0);
         self.fill(r, 1.0, w - 2.0 * r, 1.0, 0.5, 0xffffff, 0.35);
     }
