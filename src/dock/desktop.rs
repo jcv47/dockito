@@ -30,6 +30,8 @@ struct Board {
     at: POINT,
     /// El cristal ya dibujado; vacío si hay que hacerlo otra vez.
     base: Vec<u32>,
+    /// La foto que se ve a través del reloj de cristal.
+    behind: Option<Photo>,
     /// Lo que muestra: si no cambia, no se dibuja.
     said: String,
     /// Dónde se agarró, y si ya se movió.
@@ -181,7 +183,7 @@ impl App {
                 None => {
                     let Some(pane) = Pane::new(w!("DockitoEscritorio"), (w + 2.0 * AIR) * d, (h + 2.0 * AIR) * d) else { continue };
                     let _ = unsafe { SetWindowPos(pane.hwnd, Some(HWND_NOTOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
-                    self.desktop.list.push(Board { kind, pane, at, base: vec![], said: String::new(), grab: None });
+                    self.desktop.list.push(Board { kind, pane, at, base: vec![], said: String::new(), behind: None, grab: None });
                 }
             }
         }
@@ -253,6 +255,7 @@ impl App {
                             }
                         }
                     }
+                    b.behind = real.as_ref().map(|p| p.part((b.at.x - scr.left, b.at.y - scr.top), (size.cx, size.cy), 2).blurred(3.0 * d));
                     b.pane.dirty = true;
                     continue;
                 }
@@ -301,13 +304,16 @@ impl App {
         // Con un color propio, la letra se lee sobre él.
         let tint = match &*self.cfg.board_tint { "fondo" => self.wall_color(), "caratula" => song.as_ref().and_then(|s| Some(s.art.as_ref()?.tint)).unwrap_or(self.background()), _ => self.background() };
         let wall = self.wall_color();
+        // Blanco como en iOS, salvo que se quiera de color.
+        let glass = if self.cfg.board_tint == "cristal" { 0xffffff } else { tint };
         let show = Show { song: song.as_deref(), weather: weather.as_ref(), past: &desk.past, icons: &desk.icons, angle: desk.angle, month: desk.month, busy: &busy };
         for b in desk.list.iter_mut().filter(|b| b.pane.dirty && !b.base.is_empty()) {
-            let (base, kind) = (&b.base, b.kind);
+            let (base, kind, behind) = (&b.base, b.kind, b.behind.as_ref());
             let deep = BOARDS[kind] == "profundidad";
             b.pane.paint(&self.cfg, d, &mut desk.texts, if deep { ink(wall) } else { ink(tint) }, b.at, i32::MAX, |ui| {
                 if deep {
                     ui.board(kind, &show);
+                    ui.glass_clock(behind, glass);
                     return ui.c.fade(base);
                 }
                 ui.c.px.copy_from_slice(base);
@@ -473,7 +479,6 @@ impl Ui<'_> {
             }
             "profundidad" => {
                 self.text(&shell::day(shell::today(), w!("dddd, d MMMM")), mid, r.y + 24.0, 0.5, 26.0, 600, self.fg);
-                self.text(&shell::clock().0, mid, r.y + 118.0, 0.5, 150.0, 600, self.fg);
             }
             "musica" if s.song.is_some() => self.music(r, s.song),
             "musica" => {
@@ -500,6 +505,28 @@ impl Ui<'_> {
                 }
             }
         }
+    }
+
+    /// La hora en números llenitos de cristal, que doblan la foto de atrás.
+    fn glass_clock(&mut self, photo: Option<&Photo>, tint: u32) {
+        let (w, _) = SIZES[1];
+        let time = shell::clock().0;
+        let grow = 6.5 * self.s;
+        let gap = (grow * 1.1) as i32;
+        let parts: Vec<Rc<Mask>> = time.chars().map(|c| self.mask(c.encode_utf8(&mut [0; 4]), 150.0, 600)).collect();
+        // Cada número aparte: engordados, se tocarían.
+        let mut all = Mask { w: parts.iter().map(|m| m.w + gap).sum(), h: parts.iter().map(|m| m.h).max().unwrap_or(0), a: vec![] };
+        all.a = vec![0; (all.w * all.h) as usize];
+        let mut x = 0;
+        for m in &parts {
+            for (i, a) in m.a.iter().enumerate() {
+                all.a[(i as i32 / m.w * all.w + x + i as i32 % m.w) as usize] = *a;
+            }
+            x += m.w + gap;
+        }
+        let at = (((AIR + w / 2.0) * self.s) as i32 - (all.w - gap) / 2, ((AIR + 118.0) * self.s) as i32 - all.h / 2);
+        let plain = Photo::plain(tint);
+        self.c.letters(&all, at, grow, 16.0 * self.s, photo.unwrap_or(&plain), (0.0, 0.0), &Lens { tint, opacity: 0.32, bend: 20.0 * self.s, shine: 1.2, radius: 0.0, air: 14.0 * self.s });
     }
 
     /// Un vinilo con la carátula en el centro.

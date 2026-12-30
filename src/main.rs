@@ -12,6 +12,8 @@ mod config;
 mod cut;
 mod cursor;
 #[cfg_attr(not(windows), allow(dead_code))]
+mod icons;
+#[cfg_attr(not(windows), allow(dead_code))]
 mod desk;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod draw;

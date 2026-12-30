@@ -243,6 +243,12 @@ impl Photo {
         (&self.px, self.w as usize, self.h as usize)
     }
 
+    /// Un pedazo de una foto a tamaño real, reducido `k` veces y contado desde su esquina.
+    pub fn part(&self, (x, y): (i32, i32), (w, h): (i32, i32), k: i32) -> Self {
+        let get = |i: i32| self.px[((y + i / w).clamp(0, self.h - 1) * self.w + (x + i % w).clamp(0, self.w - 1)) as usize];
+        Self::new(&(0..w * h).map(get).collect::<Vec<_>>(), w, h, (0.0, 0.0), k)
+    }
+
     pub fn plain(rgb: u32) -> Self {
         Self::new(&[rgb], 1, 1, (0.0, 0.0), 1)
     }
@@ -426,6 +432,54 @@ fn rows(px: &mut [u32], w: usize, f: impl Fn(usize, &mut [u32]) + Sync) {
     });
 }
 
+/// Distancia de cada punto al borde de las letras, negativa por dentro, con `edge` puntos más por lado.
+fn distance(m: &Mask, edge: i32, grow: f32) -> Vec<f32> {
+    let (w, h) = ((m.w + 2 * edge) as usize, (m.h + 2 * edge) as usize);
+    let ink = |i: usize| {
+        let (x, y) = ((i % w) as i32 - edge, (i / w) as i32 - edge);
+        if x < 0 || y < 0 || x >= m.w || y >= m.h { 0.0 } else { m.a[(y * m.w + x) as usize] as f32 / 255.0 }
+    };
+    // Lo más cerca de lo contrario, en dos pasadas: por columnas y después por filas.
+    let reach = |inside: bool| {
+        let mut col = vec![1e4f32; w * h];
+        for i in 0..w * h {
+            // El gris del borde dice por qué parte del punto pasa la línea.
+            let v = if inside { 1.0 - ink(i) } else { ink(i) };
+            if v > 0.0 { col[i] = 1.0 - v; }
+            if i >= w { col[i] = col[i].min(col[i - w] + 1.0); }
+        }
+        for i in (0..w * (h - 1)).rev() {
+            col[i] = col[i].min(col[i + w] + 1.0);
+        }
+        let mut out = vec![0; w * h];
+        let much = (edge as f32 + 40.0) as usize;
+        rows(&mut out, w, |y, row| {
+            for (x, o) in row.iter_mut().enumerate() {
+                let line = &col[y * w..(y + 1) * w];
+                let mut best = line[x] * line[x];
+                for d in 1..much {
+                    let far = (d * d) as f32;
+                    if far >= best { break; }
+                    for v in [x.checked_sub(d), Some(x + d).filter(|v| *v < w)].into_iter().flatten() {
+                        best = best.min(far + line[v] * line[v]);
+                    }
+                }
+                *o = best.sqrt().to_bits();
+            }
+        });
+        out
+    };
+    let (out, inn) = (reach(false), reach(true));
+    let far: Vec<f32> = out.iter().zip(&inn).map(|(o, i)| f32::from_bits(*o) - f32::from_bits(*i) - grow).collect();
+    // Alisado, para que la luz no marque los escalones.
+    let soft = |v: &[f32], step: usize| (0..w * h).map(|i| {
+        let get = |k: usize| v.get(k).copied().unwrap_or(v[i]);
+        (get(i.wrapping_sub(2 * step)) + 4.0 * get(i.wrapping_sub(step)) + 6.0 * v[i] + 4.0 * get(i + step) + get(i + 2 * step)) / 16.0
+    }).collect::<Vec<f32>>();
+    let once = soft(&soft(&far, 1), w);
+    soft(&soft(&once, 1), w)
+}
+
 /// Cómo es el cristal. Los largos, en píxeles.
 #[derive(Clone, Copy, PartialEq)]
 pub struct Lens {
@@ -459,6 +513,12 @@ impl Canvas<'_> {
             }
             if qx > qy { (qx - rad, sx.signum(), 0.0) } else { (qy - rad, 0.0, sy.signum()) }
         };
+        self.molten(r, side, bevel, photo, origin, l);
+    }
+
+    /// Lo mismo con cualquier forma: `side` da la distancia al borde (negativa por dentro) y
+    /// hacia dónde queda; `bevel`, hasta dónde llega el canto.
+    fn molten(&mut self, r: Rect, side: impl Fn(f32, f32) -> (f32, f32, f32) + Sync, bevel: f32, photo: &Photo, origin: (f32, f32), l: &Lens) {
         let tint = [16, 8, 0].map(|s| (l.tint >> s & 255) as f32);
         let k = l.opacity;
         let drop = l.air * 0.22;
@@ -496,6 +556,25 @@ impl Canvas<'_> {
             let y = (y0 as usize + i) as f32 + 0.5;
             (x0..x1).for_each(|x| paint(x as f32 + 0.5, y, &mut row[x as usize]));
         });
+    }
+
+    /// Unas letras de cristal, engordadas `grow` píxeles: así quedan llenitas y sin esquinas.
+    pub fn letters(&mut self, m: &Mask, (x, y): (i32, i32), grow: f32, bevel: f32, photo: &Photo, origin: (f32, f32), l: &Lens) {
+        let edge = (grow + l.air).ceil() as i32 + 2;
+        let (w, h) = ((m.w + 2 * edge) as usize, (m.h + 2 * edge) as usize);
+        let far = distance(m, edge, grow);
+        let at = |x: usize, y: usize| far[y.min(h - 1) * w + x.min(w - 1)];
+        let (left, top) = (x - edge, y - edge);
+        let side = |px: f32, py: f32| {
+            let (i, j) = ((px as i32 - left).max(0) as usize, (py as i32 - top).max(0) as usize);
+            let (dx, dy) = (at(i + 2, j) - at(i.saturating_sub(2), j), at(i, j + 2) - at(i, j.saturating_sub(2)));
+            let n = dx.hypot(dy).max(1e-3);
+            // En el lomo no hay hacia dónde inclinarse: ahí se aplana.
+            let k = (n / 3.0).min(1.0) / n;
+            (at(i, j), dx * k, dy * k)
+        };
+        let r = Rect { x: (left as f32) + l.air, y: (top as f32) + l.air, w: w as f32 - 2.0 * l.air, h: h as f32 - 2.0 * l.air };
+        self.molten(r, side, bevel, photo, origin, l);
     }
 
     /// La foto tal cual, llenando `r`, con las esquinas redondeadas.
