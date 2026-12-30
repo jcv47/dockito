@@ -171,8 +171,9 @@ $tam = { param($n) & $log "$n | base $((Get-ItemProperty 'HKCU:\Control Panel\Cu
 & $cf "punteros = negro`npunteros_tamano = 96`nacento = #ffd60a`nacento_windows = si"; Start-Sleep 4; & $tam 'p-negro96'
 $np = Start-Process notepad -PassThru; Start-Sleep 3; [X.V]::ShowWindow($np.MainWindowHandle, 9) | Out-Null; & $k 'hola{HOME}+{END}' 500; $r = New-Object T+R; [void][T]::GetWindowRect($np.MainWindowHandle, [ref]$r); [T]::Move($r.L + 300, $r.T + 200); Start-Sleep 1; & $log "sobre el bloc: $([Raton]::Ver())"; [T]::Save('v-amarillo'); Stop-Process -Id $np.Id -Force
 & $log ("resaltado {0:x6} texto {1:x6}" -f [Raton]::GetSysColor(13), [Raton]::GetSysColor(14))
-[void][X.P2]::SystemParametersInfo(0x2029, 0, [IntPtr]128, 1); Start-Sleep 2; & $tam 'p-directo128'
-[void][X.P2]::SystemParametersInfo(0x2029, 0, [IntPtr]96, 1)
+& $cf "punteros_tamano = 48"; Start-Sleep 4; & $tam 'p-windows48'
+foreach ($i in 1..4) { & $cf "acento = #ffd60a`nacento_windows = si`nbordes_windows = si"; Start-Sleep 5; & $cf ''; Start-Sleep 6; & $dif "vuelta $i" $antes }
+& $cf "punteros = negro`npunteros_tamano = 96"; Start-Sleep 4; & $fuera; [void][X.P2]::SystemParametersInfo(0x57, 0, [IntPtr]::Zero, 0); & $tam 'p-reinicio'; & $abre $nuevo; & $tam 'p-reabierto'
 # cerrar y volver a abrir no pierde el original
 & $fuera; & $abre $nuevo; & $cf ''; Start-Sleep 7; & $raton 'p-vuelta'; & $dif 'todo apagado' $antes; & $log "bloqueo al volver $(powershell -NoProfile -Command $bloq)"; & $log "guardado: $((Get-Content "$cfg\windows-original.txt" -Raw -ea 0).Length) letras"
 Add-Content "$cfg\config.ini" 'novedades = 0.19.0'; Start-Sleep 5; [T]::Save('s-4'); & $ico 'despues'
