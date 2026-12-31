@@ -212,6 +212,8 @@ const TOPICS: [Topic; 13] = [
             (["Unir tu celular", "Link your phone"], ["Ajustes > Otros aparatos > Celular: escanea el código con la cámara, una sola vez.", "Settings > Devices > Phone: scan the code with your camera, just once."], Do::Tab(PHONES)),
             (["Música desde el celular", "Music from your phone"], ["Pausa, cambia de canción y mueve el volumen del PC, sin instalar nada.", "Pause, skip songs and change the PC volume, with nothing to install."], Do::Tab(PHONES)),
             (["Diapositivas desde el celular", "Slides from your phone"], ["Pasa las de PowerPoint, Google o un PDF, y bloquea o apaga el PC.", "Turn the pages of PowerPoint, Google or a PDF, and lock or shut down the PC."], Do::Tab(PHONES)),
+            (["Seguir un enlace en el PC", "Continue a link on the PC"], ["Pégalo en la página del celular: aparece en el dock y un clic lo abre.", "Paste it on the phone page: it shows up in the Dock and one click opens it."], Do::Tab(PHONES)),
+            (["Pasar texto entre los dos", "Share text between them"], ["Lo que envías queda listo para pegar, y también traes lo copiado en el PC.", "What you send is ready to paste, and you can get what the PC copied too."], Do::Tab(PHONES)),
         ],
     },
 ];

@@ -25,8 +25,8 @@ O compara `Get-FileHash dockito.exe` con el archivo `dockito.exe.sha256` de la m
   azar, que Windows guarda para tu usuario. Sin ella, nadie en la red puede conectarse.
 - El control desde el celular está apagado hasta que unes uno. Solo escucha en la red de la casa, cada código QR
   sirve una vez y dura cinco minutos, y cada celular tiene su clave, que puedes quitar. Solo entiende órdenes fijas:
-  música, volumen, cuatro teclas para diapositivas, y bloquear, suspender, reiniciar o apagar. Quien tenga ese
-  celular desbloqueado puede usarlas.
+  música, volumen, cuatro teclas para diapositivas, pasar texto, y bloquear, suspender, reiniciar o apagar. Un
+  enlace enviado no se abre solo: espera un clic. Quien tenga ese celular desbloqueado puede usarlas.
 
 ---
 
@@ -47,5 +47,6 @@ control is off until you link two PCs. A linked PC can use yours as if someone s
 you own. The code lasts ten minutes and is only used to agree on another, random key, which Windows keeps for your
 user. Without it, nobody on the network can connect. The phone remote is off until you link a phone. It listens on the
 home network only, each QR code works once and lasts five minutes, and each phone has its own key, which you can remove.
-It only understands fixed orders: music, volume, four keys for slides, and lock, sleep, restart or shut down. Anyone
+It only understands fixed orders: music, volume, four keys for slides, passing text, and lock, sleep, restart or shut down. A
+link sent from the phone never opens by itself: it waits for a click. Anyone
 holding that phone unlocked can use them.

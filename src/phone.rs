@@ -18,8 +18,8 @@ use std::{
 // ponytail: la dirección lleva el número del PC en la red; si el router se lo cambia, hay que escanear otra vez.
 pub const PORT: u16 = 47821;
 const MOST: usize = 12;
-/// Una orden es corta.
-const LONGEST: u64 = 4 << 10;
+/// Lo más largo que se manda: un texto.
+const LONGEST: u64 = 128 << 10;
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Phone {
@@ -31,8 +31,8 @@ pub struct Phone {
 pub enum News {
     /// Se unió uno: hay que guardarlo.
     Met(Phone),
-    /// Una orden, ya comprobada.
-    Do(String),
+    /// Una orden, ya comprobada, y de qué celular.
+    Do(String, String),
 }
 
 struct Known {
@@ -48,6 +48,8 @@ struct Shared {
     session: String,
     /// Lo que muestra la página.
     now: Mutex<String>,
+    /// Lo copiado en el PC, para el celular que lo pidió.
+    copied: Mutex<Option<String>>,
     /// La última vez que un celular miró.
     seen: Mutex<Option<Instant>>,
     chance: fn() -> Option<[u8; 32]>,
@@ -76,7 +78,7 @@ impl Host {
         let port = listener.local_addr()?.port();
         let session = base64(&chance().ok_or(io::ErrorKind::Other)?[..12]);
         let phones = phones.into_iter().map(|phone| Known { phone, last: 0 }).collect();
-        let shared = Arc::new(Shared { phones: Mutex::new(phones), code: Mutex::default(), session, now: Mutex::default(), seen: Mutex::default(), chance, tell: Box::new(tell), stop: AtomicBool::new(false), open: AtomicUsize::new(0) });
+        let shared = Arc::new(Shared { phones: Mutex::new(phones), code: Mutex::default(), session, now: Mutex::default(), copied: Mutex::default(), seen: Mutex::default(), chance, tell: Box::new(tell), stop: AtomicBool::new(false), open: AtomicUsize::new(0) });
         let s = shared.clone();
         std::thread::spawn(move || {
             while let Ok((c, from)) = listener.accept().or_else(|_| { std::thread::sleep(Duration::from_millis(200)); listener.accept() }) {
@@ -121,6 +123,11 @@ impl Host {
         self.shared.seen.lock().unwrap().is_some_and(|s| s.elapsed() < Duration::from_secs(5))
     }
 
+    /// Lo que pidió con `trae`. Se entrega una vez.
+    pub fn hand(&self, text: String) {
+        *self.shared.copied.lock().unwrap() = Some(text);
+    }
+
     /// Lo que se ve en la página, un dato por línea.
     pub fn show(&self, parts: &[&str]) {
         *self.shared.now.lock().unwrap() = parts.iter().map(|p| p.replace(['\n', '\r'], " ")).collect::<Vec<_>>().join("\n");
@@ -158,6 +165,11 @@ impl Shared {
                 let now = format!("{}\n{}", self.session, self.now.lock().unwrap());
                 return reply(&mut out, now.as_bytes());
             }
+            // Vacío mientras el dock no conteste.
+            ("GET", "copiado") if phone.is_some() => {
+                let text = self.copied.lock().unwrap().take().map_or(String::new(), |t| format!("={t}"));
+                return reply(&mut out, text.as_bytes());
+            }
             ("POST", "unir" | "haz") => {}
             _ => return none(&mut out),
         }
@@ -188,7 +200,8 @@ impl Shared {
             new
         });
         let Some(order) = order.filter(|_| fresh) else { return no(&mut out) };
-        (self.tell)(News::Do(order.into()));
+        let name = self.phones.lock().unwrap().iter().find(|k| k.phone.id == id).map(|k| k.phone.name.clone()).unwrap_or_default();
+        (self.tell)(News::Do(name, order.into()));
         reply(&mut out, b"ok")
     }
 }
@@ -200,6 +213,7 @@ fn page() -> String {
         ("$OFF", "Apagar", "Shut down"), ("$SURE", "¿Seguro?", "Sure?"), ("$LOST", "Sin conexión con el PC. ¿Está encendido y en el mismo Wi-Fi?", "No connection to the PC. Is it on and on the same Wi-Fi?"),
         ("$SCAN", "Este acceso ya no sirve. Escanea otra vez el código del PC.", "This access no longer works. Scan the code on the PC again."),
         ("$TIP", "Agrégala a tu pantalla de inicio para tenerla a mano.", "Add it to your home screen to keep it handy."), ("$PREV", "Anterior", "Previous"), ("$PLAY", "Reproducir o pausar", "Play or pause"), ("$NEXT", "Siguiente", "Next"), ("$MUTE", "Silenciar", "Mute"),
+        ("$SEND", "Enviar al PC", "Send to the PC"), ("$PASTE", "Pega un enlace o un texto", "Paste a link or some text"), ("$BRING", "Traer lo copiado en el PC", "Get what the PC copied"), ("$COPY", "Copiar en el celular", "Copy on the phone"), ("$SENT", "Enviado", "Sent"), ("$COPIED", "Copiado", "Copied"), ("$EMPTY", "En el PC no hay texto copiado", "No text copied on the PC"),
     ];
     words.iter().fold(PAGE.to_string(), |p, (k, es, en)| p.replace(k, tr(es, en))).replace("$CODE", include_str!("beam.js"))
 }
@@ -267,14 +281,19 @@ mod tests {
 
         let send = |key, n: u64, session: &str, t: &str| ask(port, "POST", &format!("/{}/haz", p.id), &seal(key, "haz", &format!("{session}\n{n}\n{t}"))).0;
         assert_eq!(send(p.key, 7, &session, "vol 40"), "200");
-        assert!(matches!(rx.recv().unwrap(), News::Do(t) if t == "vol 40"));
+        assert!(matches!(rx.recv().unwrap(), News::Do(who, t) if (&*who, &*t) == ("iPhone", "vol 40")));
         // Repetida, vieja, de otra sesión, con otra clave: no.
         for (key, n, s) in [(p.key, 7, &*session), (p.key, 6, &session), (p.key, 9, "otra"), (key, 9, &session)] {
             assert_eq!(send(key, n, s, "apagar"), "403");
         }
-        assert_eq!(ask(port, "POST", &format!("/{}/haz", p.id), &vec![0; 9000]).0, "413");
+        assert_eq!(ask(port, "POST", &format!("/{}/haz", p.id), &[0; 9]).0, "413");
         assert_eq!(send(p.key, 8, &session, "a\nb"), "200");
-        assert!(matches!(rx.recv().unwrap(), News::Do(t) if t == "a\nb"));
+        assert!(matches!(rx.recv().unwrap(), News::Do(_, t) if t == "a\nb"));
+        // Lo copiado se entrega una vez, y solo si se pidió.
+        let copied = || open(p.key, "copiado", &ask(port, "GET", &format!("/{}/copiado", p.id), b"").1);
+        assert_eq!(copied(), "");
+        h.hand("ñ\n2".into());
+        assert_eq!((copied(), copied()), ("=ñ\n2".into(), "".into()));
         // Quitado, ya no entra.
         h.forget(&p.id);
         assert_eq!(send(p.key, 10, &session, "apagar"), "404");

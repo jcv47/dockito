@@ -82,6 +82,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Celular como control remoto** (Ajustes > Otros aparatos > Celular): se escanea un código una sola vez y el navegador del celular
   maneja la música, el volumen, las diapositivas, y bloquea, suspende o apaga el PC. Sin instalar nada, en la misma red y cifrado.
   Viene apagado; cada celular unido se ve en la lista y se puede quitar.
+- **Seguir en el PC**: en esa misma página se pega un enlace y aparece como un icono en el dock, para abrirlo con un clic. Un texto
+  queda listo para pegar, y también se puede traer al celular lo copiado en el PC.
 - **Pilas en el escritorio**: tus archivos por tipo en una tarjeta de cristal; un clic abre cada grupo.
   Ningún archivo se mueve: al quitarla o cerrar Dockito, los iconos vuelven a su sitio.
 - **Esquinas activas**: lleva el mouse a una esquina para buscar, ver el escritorio, bloquear y más.
