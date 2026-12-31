@@ -152,9 +152,9 @@ struct Finder {
     picking: Option<(Pick, HWND)>,
     brush: HBRUSH,
     font: Cell<HFONT>,
-    /// La foto de fondo, ya mezclada con el color de la ventana, y la copia que tiene la lista.
+    /// La foto de fondo, ya mezclada con el color de la ventana, y el color liso que la lista cambia por ella.
     back: RefCell<Option<Photo>>,
-    under: Cell<HBITMAP>,
+    under: Cell<Option<u32>>,
     s: Cell<f32>,
     // Llamar a Windows puede volver a entrar aquí: nunca se retiene prestado
     // mientras se llama a algo que no sea dibujar.
@@ -592,28 +592,40 @@ impl Finder {
         });
     }
 
-    /// Le da a la lista de Windows el pedazo de la foto que le toca. Cada carpeta abre una lista nueva.
+    /// Pone la foto detrás de la lista de Windows, que no tiene cómo: se pinta sobre un color liso, y
+    /// `behind` lo cambia por la foto. Cada carpeta abre una lista nueva.
     fn lay(&self) {
-        let (Some(v), (w, h)) = (self.view(), self.client()) else { return };
-        let had = !self.under.get().is_invalid();
-        if self.back.borrow().is_none() && !had {
+        let Some(v) = self.view() else { return };
+        let had = self.under.get().is_some();
+        // El color medio de la foto: los bordes suaves de las letras y los iconos quedan bien sobre ella.
+        let base = self.back.borrow().as_ref().map(|p| average(p.grid().0));
+        if base.is_none() && !had {
             return;
         }
-        let (x, y, r, b) = self.room();
-        let (lw, lh) = (r - x, b - y);
-        let mut new = HBITMAP::default();
-        if let Some(p) = &*self.back.borrow() && lw > 0 && lh > 0 && let Some((dc, bmp, px)) = shell::dib(lw, lh) {
-            let px = unsafe { std::slice::from_raw_parts_mut(px, (lw * lh) as usize) };
-            spread(p, px, (x, y, lw), (w, h));
-            let _ = unsafe { DeleteDC(dc) };
-            new = bmp;
-        }
+        self.under.set(base);
         unsafe {
-            self.lay_test(&v, new, (lw, lh));
-            let old = self.under.replace(new);
-            if !old.is_invalid() {
-                let _ = DeleteObject(old.into());
+            let Ok(list) = v.cast::<IShellView>().and_then(|v| v.GetWindow()).and_then(|h| FindWindowExW(Some(h), None, w!("DirectUIHWND"), None)) else { return };
+            if let Ok(p) = v.cast::<IVisualProperties>() {
+                let _ = p.SetColor(VPCF_BACKGROUND, COLORREF(base.unwrap_or(self.paper()).swap_bytes() >> 8));
             }
+            let _ = SetWindowSubclass(list, Some(behind), 2, 0);
+            let _ = InvalidateRect(Some(list), None, false);
+        }
+    }
+
+    /// Cambia el color liso de la lista, ya pintada en `px`, por su pedazo de la foto. Solo en `r`.
+    fn reveal(&self, px: &mut [u32], w: i32, r: &RECT) {
+        let (Some(p), Some(mut base)) = (&*self.back.borrow(), self.under.get()) else { return };
+        let (x, y, ..) = self.room();
+        if !px.iter().any(|c| c & 0xffffff == base) {
+            // Windows no le hizo caso al color: es el del tema.
+            base = px.last().map_or(base, |c| c & 0xffffff);
+        }
+        let mut line = vec![0; (r.right - r.left).max(0) as usize];
+        for j in r.top..r.bottom {
+            spread(p, &mut line, (x + r.left, y + j, r.right - r.left), self.client());
+            let row = &mut px[(j * w + r.left) as usize..];
+            row.iter_mut().zip(&line).for_each(|(c, back)| *c = through(*c, base, *back));
         }
     }
 
@@ -622,38 +634,6 @@ impl Finder {
             let new = CreateFontW(-self.px(13.0), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, w!("Segoe UI"));
             SendMessageW(self.edit, WM_SETFONT, Some(WPARAM(new.0 as usize)), Some(LPARAM(1)));
             let _ = DeleteObject(self.font.replace(new).into());
-        }
-    }
-
-    unsafe fn lay_test(&self, v: &IFolderView2, bmp: HBITMAP, (lw, lh): (i32, i32)) {
-        use windows::Win32::UI::Controls::*;
-        unsafe {
-            let n = fv();
-            let Ok(view) = v.cast::<IShellView>().and_then(|v| v.GetWindow()) else { return };
-            let duis = FindWindowExW(Some(view), None, w!("DirectUIHWND"), None).unwrap_or_default();
-            let sys = FindWindowExW(Some(view), None, w!("SysListView32"), None).unwrap_or_default();
-            fvlog(format!("lay v{n} dui {} sys {} {lw}x{lh}", !duis.is_invalid(), !sys.is_invalid()));
-            match n {
-                1 | 2 => match v.cast::<IVisualProperties>() {
-                    Ok(p) => {
-                        fvlog(format!("  marca {:?}", p.SetWatermark(bmp, VPWF_ALPHABLEND)));
-                        if n == 2 {
-                            fvlog(format!("  color {:?}", p.SetColor(VPCF_BACKGROUND, COLORREF(0xffffffff))));
-                        }
-                    }
-                    e => fvlog(format!("  sin props {:?}", e.err())),
-                },
-                3 | 4 if !sys.is_invalid() => {
-                    let img = LVBKIMAGEW { ulFlags: if n == 3 { LVBKIF_TYPE_WATERMARK } else { LVBKIF_SOURCE_HBITMAP }, hbm: bmp, ..Default::default() };
-                    let r = SendMessageW(sys, LVM_SETBKIMAGEW, None, Some(LPARAM(&img as *const _ as isize)));
-                    SendMessageW(sys, LVM_SETTEXTBKCOLOR, None, Some(LPARAM(0xffffffff)));
-                    fvlog(format!("  fondo {}", r.0));
-                }
-                5 if !duis.is_invalid() => {
-                    let _ = windows::Win32::UI::Shell::SetWindowSubclass(duis, Some(over_photo), 77, bmp.0 as usize);
-                }
-                _ => {}
-            }
         }
     }
 
@@ -1618,6 +1598,23 @@ pub fn is_light(cfg: &Config) -> bool {
     }
 }
 
+fn average(px: &[u32]) -> u32 {
+    let n = px.len().max(1) as u64;
+    [16, 8, 0].iter().fold(0, |v, s| v | ((px.iter().map(|c| (c >> s & 255) as u64).sum::<u64>() / n) as u32) << s)
+}
+
+/// Un punto pintado sobre `base`, como si detrás estuviera `back`. Mientras más distinto de `base`, menos la deja ver.
+fn through(c: u32, base: u32, back: u32) -> u32 {
+    let c = c & 0xffffff;
+    if c == base {
+        return back;
+    }
+    let at = |v: u32, s: u32| (v >> s & 255) as i32;
+    let far = [16, 8, 0].iter().map(|&s| (at(c, s) - at(base, s)).abs()).max().unwrap_or(0);
+    let k = (96 - far).max(0);
+    [16, 8, 0].iter().fold(0xff, |v, &s| v << 8 | (at(c, s) + (at(back, s) - at(base, s)) * k / 96).clamp(0, 255) as u32)
+}
+
 /// Pone la foto en `px`, que empieza en (x, y) y tiene `wide` de ancho, como si la foto llenara `(w, h)`.
 fn spread(p: &Photo, px: &mut [u32], (x, y, wide): (i32, i32, i32), (w, h): (i32, i32)) {
     let (from, pw, ph) = p.grid();
@@ -1686,68 +1683,32 @@ fn copied(owner: HWND) -> Option<Vec<PathBuf>> {
     }
 }
 
-/// La lista de archivos de Windows, sin nada abierto todavía.
-fn fv() -> u32 {
-    std::fs::read_to_string("C:\\fv.txt").ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0)
-}
-
-fn fvlog(t: String) {
-    use std::io::Write;
-    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open("C:\\fv.log") {
-        let _ = writeln!(f, "{t}");
-    }
-}
-
-unsafe extern "system" fn over_photo(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: usize, bmp: usize) -> LRESULT {
-    use windows::Win32::UI::Shell::DefSubclassProc;
+/// La lista de Windows pinta primero aquí, y sale a la pantalla ya con la foto detrás.
+unsafe extern "system" fn behind(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: usize, _: usize) -> LRESULT {
     unsafe {
-        if msg != WM_PAINT || wp.0 != 0 {
-            return DefSubclassProc(h, msg, wp, lp);
-        }
-        let t = Instant::now();
+        let Some(f) = this().filter(|f| msg == WM_PAINT && f.under.get().is_some()) else { return DefSubclassProc(h, msg, wp, lp) };
+        let mut c = RECT::default();
+        let _ = GetClientRect(h, &mut c);
+        let Some((dc, bmp, px)) = shell::dib(c.right, c.bottom) else { return DefSubclassProc(h, msg, wp, lp) };
         let mut ps = PAINTSTRUCT::default();
-        let dc = BeginPaint(h, &mut ps);
-        let mut r = RECT::default();
-        let _ = GetClientRect(h, &mut r);
-        let (w, hh) = (r.right, r.bottom);
-        if let (Some((a, abmp, apx)), Some((b, bbmp, bpx))) = (shell::dib(w, hh), shell::dib(w, hh)) {
-            DefSubclassProc(h, WM_PRINTCLIENT, WPARAM(a.0 as usize), LPARAM(4 | 8));
-            let old = SelectObject(b, HGDIOBJ(bbmp.0));
-            let src = CreateCompatibleDC(None);
-            SelectObject(src, HGDIOBJ(bmp as *mut _));
-            let _ = BitBlt(b, 0, 0, w, hh, Some(src), 0, 0, SRCCOPY);
-            let _ = GdiFlush();
-            let n = (w * hh) as usize;
-            let (ap, bp) = (std::slice::from_raw_parts_mut(apx, n), std::slice::from_raw_parts(bpx, n));
-            let base = ap[n - 1] & 0xffffff;
-            for (c, p) in ap.iter_mut().zip(bp) {
-                let d = [16, 8, 0].iter().map(|s| ((*c >> s & 255) as i32 - (base >> s & 255) as i32).abs()).max().unwrap_or(0);
-                if d < 48 {
-                    *c = 0xff000000 | mixed(*p & 0xffffff, *c & 0xffffff, d as f32 / 48.0);
-                }
-            }
-            let _ = BitBlt(dc, 0, 0, w, hh, Some(a), 0, 0, SRCCOPY);
-            SelectObject(b, old);
-            for d in [src, a, b] {
-                let _ = DeleteDC(d);
-            }
-            let _ = DeleteObject(abmp.into());
-            let _ = DeleteObject(bbmp.into());
-            fvlog(format!("  pinta {}x{} base {base:06x} {:?}", w, hh, t.elapsed()));
-        }
+        let to = BeginPaint(h, &mut ps);
+        let r = ps.rcPaint;
+        DefSubclassProc(h, WM_PRINTCLIENT, WPARAM(dc.0 as usize), LPARAM((PRF_CLIENT | PRF_ERASEBKGND) as isize));
+        let _ = GdiFlush();
+        f.reveal(std::slice::from_raw_parts_mut(px, (c.right * c.bottom) as usize), c.right, &r);
+        let _ = BitBlt(to, r.left, r.top, r.right - r.left, r.bottom - r.top, Some(dc), r.left, r.top, SRCCOPY);
         let _ = EndPaint(h, &ps);
+        let _ = DeleteDC(dc);
+        let _ = DeleteObject(bmp.into());
         LRESULT(0)
     }
 }
 
+/// La lista de archivos de Windows, sin nada abierto todavía.
 fn viewer(hwnd: HWND, mode: usize) -> Result<IExplorerBrowser> {
     unsafe {
         let b: IExplorerBrowser = CoCreateInstance(&ExplorerBrowser, None, CLSCTX_INPROC_SERVER)?;
         b.SetOptions(EBO_NOBORDER | EBO_NOTRAVELLOG)?;
-        if matches!(fv(), 3 | 4) {
-            let r = b.cast::<IFolderViewOptions>().and_then(|o| o.SetFolderViewOptions(FVO_VISTALAYOUT, FVO_VISTALAYOUT));
-            fvlog(format!("clasica {r:?}"));
-        }
         let fs = FOLDERSETTINGS { ViewMode: MODES[mode].1.0 as u32, fFlags: (FWF_NOCLIENTEDGE.0 | FWF_SHOWSELALWAYS.0 | FWF_NOHEADERINALLVIEWS.0) as u32 };
         b.Initialize(hwnd, &RECT { right: 100, bottom: 100, ..Default::default() }, Some(&fs))?;
         let events: IExplorerBrowserEvents = Events.into();
@@ -2135,6 +2096,15 @@ impl Ui<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_photo_shows_only_where_the_list_is_empty() {
+        let (base, back) = (0x202020, 0xff503040);
+        assert_eq!(through(0xff202020, base, back), back);
+        assert_eq!(through(0xffffffff, base, back), 0xffffffff);
+        // Un borde suave queda entre los dos.
+        assert_eq!(through(0x00505050, base, back), 0xff685860);
+    }
 
     #[test]
     fn a_drive_arrives_with_its_quote() {
