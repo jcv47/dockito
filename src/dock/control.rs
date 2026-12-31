@@ -405,7 +405,7 @@ impl Ui<'_> {
         let page = page.min(specs::PAGES - 1);
         z.page.store(page, Relaxed);
         self.button(if z.copied.load(Relaxed) { tr("Copiado", "Copied") } else { tr("Copiar todo", "Copy All") }, W - 24.0 - 110.0, 38.0, 110.0, self.fg, Do::Report);
-        self.sorts(&[tr("Procesador", "Processor"), tr("Placa", "Board"), tr("Memoria", "Memory"), tr("Gráfica", "Graphics"), tr("Discos", "Disks")], page, |i| Do::Guide(Some(i)));
+        self.sorts(&specs::titles(), page, |i| Do::Guide(Some(i)));
         let all = &z.pages.lock().unwrap()[page];
         let first = first.min(all.len().saturating_sub(THIN));
         self.sheet(all.len().clamp(1, THIN) as f32 * LOW);
