@@ -663,6 +663,10 @@ impl App {
         if RIGHT.swap(side, Relaxed) != side && let Some(l) = &self.hands.link {
             l.voice().say(Msg::Side(!side));
         }
+        // Mientras se conocen, el puerto es de ellos.
+        if self.hands.pair.is_some() {
+            return;
+        }
         let bond = self.hands.bond.clone().filter(|_| self.cfg.hands);
         if bond.is_some() == self.hands.link.is_some() {
             return;
@@ -692,7 +696,10 @@ impl App {
                     post(dock, READY, 0);
                 });
             }
-            2 => self.hands.pair = None,
+            2 => {
+                self.hands.pair = None;
+                self.keep_hands();
+            }
             _ => {
                 if let Some(l) = self.hands.link.take() {
                     l.voice().say(Msg::Bye);
@@ -775,6 +782,7 @@ impl App {
             _ => {}
         }
     }
+
     /// Se unieron o se soltaron.
     fn hands_state(&mut self) {
         self.settings.iter_mut().for_each(|s| s.dirty = true);
@@ -891,6 +899,7 @@ impl App {
             self.paired();
         } else if p.since.elapsed() > VALID {
             self.hands.pair = None;
+            self.keep_hands();
         }
         self.settings.iter_mut().for_each(|s| s.dirty = true);
     }

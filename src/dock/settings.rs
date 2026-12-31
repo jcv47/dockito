@@ -1349,6 +1349,11 @@ impl App {
             Do::Saver => _ = std::env::current_exe().and_then(|e| std::process::Command::new(e).arg("/s").spawn()),
             Do::Keep => crate::desk::keep(),
             Do::Corner(i) => self.choose_move(i),
+            // Desde el manual: a su página.
+            Do::Pair(9) => {
+                self.run(Do::Tab(BEHAVIOR));
+                self.settings.iter_mut().for_each(|s| s.page = Some(2));
+            }
             Do::Pair(what) => self.run_hands(what),
             Do::Firewall => shell::open("control.exe", "/name Microsoft.WindowsFirewall /page pageConfigureApps"),
             Do::PutBack => crate::desk::put_back(),
