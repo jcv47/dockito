@@ -133,6 +133,7 @@ const TOPICS: [Topic; 12] = [
             (["Cambiar o borrar uno tuyo", "Change or delete yours"], ["Clic en él para cambiarlo. Pasa el mouse para ver la papelera.", "Click it to change it. Hover over it to see the bin."], Do::Nothing),
             (["Ver Google, Outlook o iCloud", "See Google, Outlook or iCloud"], ["Pega su enlace iCal en Calendarios. Aquí solo se leen.", "Paste its iCal link in Calendars. They are read-only here."], Do::Nothing),
             (["Avisos", "Reminders"], ["Minutos antes, y con el botón Unirse si es una videollamada.", "Minutes before, with a Join button if it is a video call."], Do::Tab(GADGETS)),
+            (["Pilas en el escritorio", "Desktop stacks"], ["Tus archivos por tipo, en una tarjeta. No mueve nada: al quitarla, los iconos vuelven a su sitio.", "Your files by kind, on one card. Nothing is moved: turn it off and the icons return to their place."], Do::Tab(GADGETS)),
         ],
     },
     Topic {

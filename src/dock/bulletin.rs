@@ -16,7 +16,12 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 21] = [
+const NEWS: [(&str, &[Item]); 22] = [
+    ("0.37.0", &[
+        ("\u{e8f1}", 0x0a84ff, ["Pilas en el escritorio", "Desktop stacks"], ["Tus archivos por tipo, sin mover ninguno.", "Your files by kind, without moving any."], GADGETS),
+        ("\u{e744}", 0x5e5ce6, ["Esquinas activas", "Hot corners"], ["Lleva el mouse a una esquina y pasa algo.", "Move the mouse to a corner to do something."], BEHAVIOR),
+        ("\u{e815}", 0x30b158, ["Gestos con tres dedos", "Three-finger gestures"], ["Para el panel táctil de un portátil.", "For the touchpad of a laptop."], BEHAVIOR),
+    ]),
     ("0.36.0", &[
         ("\u{e771}", 0xff2d92, ["Galería de estilos", "Style gallery"], ["Doce para cambiar todo con un clic, en Apariencia.", "Twelve to change it all in one click, in Appearance."], 0),
         ("\u{e72d}", 0x0a84ff, ["Comparte el tuyo", "Share yours"], ["Como código para un chat, o en un archivo.", "As a code for a chat, or as a file."], 0),

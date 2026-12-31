@@ -69,6 +69,10 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   en los dos sentidos desde el navegador del celular, sin instalar nada ni salir de la red de la casa. El PC solo escucha mientras se
   ve el código, que es distinto cada vez y se queda con el primer celular que lo abre. Todo va cifrado (XChaCha20-Poly1305) con una
   clave nueva cada vez que solo está en el código QR y nunca viaja por la red.
+- **Pilas en el escritorio**: tus archivos por tipo en una tarjeta de cristal; un clic abre cada grupo.
+  Ningún archivo se mueve: al quitarla o cerrar Dockito, los iconos vuelven a su sitio.
+- **Esquinas activas**: lleva el mouse a una esquina para buscar, ver el escritorio, bloquear y más.
+- **Gestos con tres dedos** en paneles táctiles de precisión: arriba, abajo, a los lados o un toque.
 - **Orden del escritorio**: cada icono vuelve a su lugar después de un juego, un cambio de
   resolución o una actualización. También se puede guardar y restaurar a mano.
 - **Wi-Fi**: las redes, la contraseña y la conexión, en una tarjeta de cristal.
