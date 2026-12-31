@@ -245,6 +245,7 @@ public static class Q {
   [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern bool SystemParametersInfo(uint a, uint n, ref NCM m, uint f);
   [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] public struct LF { public int h,w,e,o,wt; public byte i,u,s,c,op,cp,q,pf; [MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)] public string face; }
   [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] public struct NCM { public int cb, border, sw, sh, cw, ch; public LF cap; public int scw, sch; public LF sm; public int mw, mh; public LF menu, status, msg; public int pad; }
+  [DllImport("user32.dll")] static extern void mouse_event(uint f,int x,int y,uint d,IntPtr e); public static void Lleva(int x,int y,int X,int Y,int n){ for(int i=0;i<=n;i++){ mouse_event(0x8001,(int)((x+(X-x)*i/(double)n)*65536/1920)+1,(int)((y+(Y-y)*i/(double)n)*65536/1080)+1,0,IntPtr.Zero); System.Threading.Thread.Sleep(15); } }
   public static void Tap(byte k){ keybd_event(k,0,0,IntPtr.Zero); System.Threading.Thread.Sleep(40); keybd_event(k,0,2,IntPtr.Zero); }
   public static string Font(){ var m=new NCM(); m.cb=Marshal.SizeOf(typeof(NCM)); SystemParametersInfo(0x29,(uint)m.cb,ref m,0); return m.cap.face+"|"+m.menu.face+"|"+m.msg.face; }
   public static string Vis(string c){ var o=new List<string>(); EnumWindows((h,l)=>{ var s=new StringBuilder(200); GetClassName(h,s,200); if(IsWindowVisible(h)&&s.ToString()==c){ RR r; GetWindowRect(h,out r); o.Add(r.L+","+r.T+","+r.R+","+r.B+" medio "+((r.L+r.R)/2)); } return true; },IntPtr.Zero); return string.Join(" ; ",o.ToArray()); }
@@ -277,7 +278,7 @@ $primero = 40, 45
 # --- con Mayús, el de Windows
 [T]::Move(1200, 600); [X.K]::Down(16); [X.V]::B(8); W8 60; [X.V]::B(16); W8 60; [X.K]::Up(16); W8 1000; & $que 'mayus'; [T]::Save('e-06mayus'); [X.K]::Tap(27); W8 300; [X.K]::Tap(27); W8 400
 # --- arrastrar con el derecho
-[T]::Move($primero[0], $primero[1]); W8 250; [X.V]::B(8); W8 100; [G]::Go(700, 500, 700); W8 200; [X.V]::B(16); W8 1000; & $que 'arrastre'; [T]::Save('e-07arrastre'); [X.K]::Tap(27); W8 600
+[T]::Move($primero[0], $primero[1]); W8 250; [X.V]::B(8); W8 100; [Q]::Lleva($primero[0], $primero[1], 700, 500, 40); W8 300; [X.V]::B(16); W8 1000; & $que 'arrastre'; [T]::Save('e-07arrastre'); [X.K]::Tap(27); W8 600
 & $iconos 'después de los menús'
 # --- nueva carpeta: primera entrada
 $elige = { param($abajo) 1..$abajo | % { [X.K]::Tap(40); W8 60 }; [X.K]::Tap(13) }
