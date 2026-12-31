@@ -295,6 +295,7 @@ mod live {
     }
 
     fn firmware() -> Vec<u8> {
+        if let Ok(b) = std::fs::read(shell::dir().join("bios.bin")) { return b; }
         let kind = FIRMWARE_TABLE_PROVIDER(u32::from_be_bytes(*b"RSMB"));
         let mut raw = vec![0; unsafe { GetSystemFirmwareTable(kind, 0, None) } as usize];
         let n = unsafe { GetSystemFirmwareTable(kind, 0, Some(&mut raw)) } as usize;
