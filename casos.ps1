@@ -233,21 +233,10 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
 
-# ---------- el escaner de espacio ----------
-if ([int]$env:PARTE -ne 1) {
-  $pr_ = "$docs\prueba-espacio"; [void](New-Item $pr_ -ItemType Directory -Force); $rn_ = [Random]::new(7)
-  0..39 | % { [void](New-Item "$pr_\c$_" -ItemType Directory -Force) }
-  $b_ = [byte[]]::new(150KB); 1..500 | % { $rn_.NextBytes($b_); [IO.File]::WriteAllBytes("$pr_\c$($_ % 40)\foto $_.jpg", $b_); if ($_ % 4 -eq 0) { [IO.File]::WriteAllBytes("$pr_\c$(($_ + 7) % 40)\copia de foto $_.jpg", $b_) } }
-  $g_ = [byte[]]::new(60MB); 1..4 | % { $rn_.NextBytes($g_); [IO.File]::WriteAllBytes("$pr_\video $_.mp4", $g_); if ($_ -lt 4) { Copy-Item "$pr_\video $_.mp4" "$pr_\c$_\video $_ - copia.mp4" } }
-  Set-Content $cfg\mide.txt 1; & $conf; PonAj; MiPC; W8 1200; En 100 574 1500; [T]::Save('esp-1')
-  $t_ = [Diagnostics.Stopwatch]::StartNew(); while ($t_.ElapsedMilliseconds -lt 240000 -and -not ((Get-Content $cfg\medida.txt -ea 0) -match 'medida fin')) { W8 1000 }
-  Get-Content $cfg\medida.txt | % { & $log $_ }; Remove-Item $cfg\mide.txt
-  W8 8000; [T]::Save('esp-2'); & $cierraV 'DockitoAjustes'; W8 1000
-  # Ya sin medir: cuanto tarda a la vista, y la RAM.
-  & $conf; $p.Refresh(); $r0_ = $p.PrivateMemorySize64; PonAj; MiPC; W8 1200; En 100 574 0; 1..12 | % { W8 500; [T]::Save("esp-3-$('{0:d2}' -f $_)") }; W8 6000; $p.Refresh(); & $log "medida ram $([int]($r0_/1MB)) -> $([int]($p.PrivateMemorySize64/1MB)) MB"; [T]::Save('esp-4')
-}
-
-if ([int]$env:PARTE -eq 1) { & $conf; Fin; W8 900; [X.K]::Down(17); [X.K]::Tap(0x46); [X.K]::Up(17); W8 600; Typ (L 'fac' 'inv') 2500; [T]::Save('esp-finder'); & $cierraV 'DockitoFinder' }
+# ---------- el escaner en frio ----------
+Set-Content $cfg\mide.txt $(@('viejo', '8', '32')[[int]$env:PARTE]); & $conf; PonAj; MiPC; W8 800; En 100 574 1500
+$t_ = [Diagnostics.Stopwatch]::StartNew(); while ($t_.ElapsedMilliseconds -lt 150000 -and -not ((Get-Content $cfg\medida.txt -ea 0) -match 'medida fin')) { W8 1000 }
+Get-Content $cfg\medida.txt | % { & $log $_ }; Remove-Item $cfg\mide.txt; & $log "medida nucleos $([Environment]::ProcessorCount)"
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
