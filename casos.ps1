@@ -231,60 +231,12 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-# ---------- 0.45: Mission Control ----------
-Add-Type @"
-using System; using System.Text; using System.Runtime.InteropServices; using System.Collections.Generic;
-public static class QM {
-  [StructLayout(LayoutKind.Sequential)] public struct RR { public int L,T,R,B; }
-  delegate bool EP(IntPtr h, IntPtr l);
-  [DllImport("user32.dll")] static extern bool EnumWindows(EP f, IntPtr l);
-  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RR r);
-  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
-  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
-  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
-  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-  public static string Name(IntPtr h){ var a=new StringBuilder(200); GetClassName(h,a,200); var t=new StringBuilder(200); GetWindowText(h,t,200); return a+":"+t; }
-  public static string Fg(){ return Name(GetForegroundWindow()); }
-  public static string Vis(string c){ var o=new List<string>(); EnumWindows((h,l)=>{ var s=new StringBuilder(200); GetClassName(h,s,200); if(IsWindowVisible(h)&&s.ToString()==c){ RR r; GetWindowRect(h,out r); o.Add(r.L+","+r.T+","+r.R+","+r.B); } return true; },IntPtr.Zero); return string.Join(" ; ",o.ToArray()); }
-  public static string Where(IntPtr h){ RR r; GetWindowRect(h,out r); return (IsIconic(h)?"min ":"")+r.L+","+r.T+","+r.R+","+r.B; }
-}
-"@
-Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
-$pid0 = (Get-Process dockito | ? { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -notmatch '--otro|--finder|--fondo' } | select -First 1).Id
-(New-Object -ComObject Shell.Application).MinimizeAll(); W8 1200
-$va = @(); $va += Abre notepad 80 90 700 460; $va += Abre mspaint 900 120 900 640; $va += Abre notepad 500 420 620 420; $va += Abre charmap 1300 500 480 420
-$sitios = { ($va | % { $_.Refresh(); [QM]::Where($_.MainWindowHandle) }) -join ' | ' }
-$m = { param($n) & $log "mis: $n | capa '$([QM]::Vis('DockitoMision'))' delante $([QM]::Fg()) privada $([math]::Round((Get-Process -Id $pid0).PrivateMemorySize64/1MB,1))" }
-$abre = { [X.K]::Down(0x5B); [X.K]::Down(9); W8 60; [X.K]::Up(9); [X.K]::Up(0x5B) }
-& $log "mis: antes $(& $sitios)"; & $m 'antes'
-if ($env:PARTE -eq '1') {
-& $abre; W8 130; [T]::Save('i-01volando'); W8 900; & $m 'abierto'; [T]::Save('i-02abierto')
-[T]::Move(500, 500); W8 500; [T]::Save('i-03encima')
-[X.K]::Tap(27); W8 130; [T]::Save('i-04vuelve'); W8 900; & $m 'esc'; & $log "mis: tras esc $(& $sitios)"; [T]::Save('i-05cerrado')
-& $abre; W8 900; [X.K]::Tap(37); W8 350; [X.K]::Tap(37); W8 350; [T]::Save('i-06flechas'); [X.K]::Tap(38); W8 300; [T]::Save('i-07arriba'); [X.K]::Tap(13); W8 1300; & $m 'enter'; [T]::Save('i-08elegida')
-& $abre; W8 900; [T]::Move(960, 900); W8 200; [T]::Click(); W8 900; & $m 'clic en vacio'
-& $abre; W8 900; & $abre; W8 900; & $m 'dos veces'
-$q = Get-Process -Id $pid0; $c = $q.TotalProcessorTime.TotalMilliseconds; & $abre; W8 3000; $q.Refresh(); & $log "mis: cpu abierto 3 s $([int]($q.TotalProcessorTime.TotalMilliseconds - $c)) ms"
-Stop-Process -Id $va[3].Id -Force; W8 1800; & $m 'una cerrada'; [T]::Save('i-09tres'); [X.K]::Tap(27); W8 900
-1..6 | % { & $abre; W8 700; [X.K]::Tap(27); W8 700 }; & $m 'seis veces'
-} elseif ($env:PARTE -eq '2') {
-& $abre; W8 1000; [T]::Save('i-20escritorios'); [X.K]::Tap(27); W8 800
-$claves = { $k = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops' -ea 0; if (!$k.CurrentVirtualDesktop) { $k | Add-Member CurrentVirtualDesktop (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\SessionInfo\$((Get-Process -Id $PID).SessionId)\VirtualDesktops" -ea 0).CurrentVirtualDesktop -Force -ea 0 }; "ids $([int]($k.VirtualDesktopIDs.Length / 16)) ahora $(($k.CurrentVirtualDesktop | select -First 4 | % { '{0:x2}' -f $_ }) -join '')" }
-& $log "mis: $(& $claves)"
-& $abre; W8 1000; [T]::Move(1064, 84); W8 300; [T]::Save('i-21mas'); [T]::Click(); W8 2200; & $log "mis: tras crear $(& $claves)"; & $m 'nuevo escritorio'
-& $abre; W8 1000; [T]::Save('i-22dos'); [T]::Move(878, 84); W8 300; [T]::Click(); W8 2200; & $log "mis: tras ir al primero $(& $claves)"; [T]::Save('i-23primero')
-& $abre; W8 1000; [T]::Move(878, 84); W8 500; [T]::Save('i-24quitar'); [T]::Move(807, 45); W8 400; [T]::Click(); W8 2200; & $log "mis: tras cerrar $(& $claves)"; [T]::Save('i-25uno')
-& $conf 'esquinas = ventanas, no, no, no'; W8 2500; [T]::Move(600, 500); W8 400; [T]::Move(0, 0); W8 1500; & $m 'esquina'; [X.K]::Tap(27); W8 900
-& $conf 'ventanas = no'; W8 2500; & $abre; W8 1800; & $m 'apagado: el de Windows'; [T]::Save('i-26windows'); [X.K]::Tap(27); W8 900
-} else {
-& $conf 'organizador = si'; W8 4000; [T]::Save('i-30organizador'); & $abre; W8 1100; & $m 'organizador'; [T]::Save('i-31conorg'); [X.K]::Tap(37); W8 300; [X.K]::Tap(37); W8 300; [X.K]::Tap(13); W8 1800; & $m 'organizador enter'; [T]::Save('i-32tras')
-& $conf 'posicion = izquierda'; W8 3500; & $abre; W8 1100; [T]::Save('i-33izquierda'); [X.K]::Tap(27); W8 900
-& $conf; W8 2500; PonAj 8; W8 500; & $at 571 38 900; [T]::Save('i-34ajustes'); & $cierraV 'DockitoAjustes'; W8 500
-1..10 | % { $va += Abre notepad (60 + 90 * $_) (60 + 45 * $_) 640 420 }; & $abre; W8 1300; & $m 'catorce'; [T]::Save('i-35catorce'); [X.K]::Tap(27); W8 900
-}
-& $log "mis: al final $(& $sitios)"; & $m 'al final'
-$va | % { Stop-Process -Id $_.Id -Force -ea 0 }
+Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 1500
+$solo = @()
+$varias = { $script:v4 = @(); $script:v4 += Abre notepad 90 100 700 460; $script:v4 += Abre mspaint 880 110 900 620; $script:v4 += Abre charmap 1260 500 480 420; $script:v4 += Abre notepad 480 400 660 440 }
+$fuera = { $script:v4 | % { Stop-Process -Id $_.Id -Force -ea 0 } }
+Clip '6.7' { Cam 960 540 1920; W8 500; Key 'Windows + Tab' 'Windows + Tab' @(0x5B, 9) 1500; Mini todas; Go 1150 330; W8 900; Go 560 330; W8 700; Mini encima; Cl 1500; Key 'Windows + Tab' 'Windows + Tab' @(0x5B, 9) 1100; Go 1064 84; W8 500; Cl 1700; Key 'Windows + Tab' 'Windows + Tab' @(0x5B, 9) 1200; Mini dos; Go 878 84; W8 400; Cl 1700; & $fuera } '' $varias
+if ($env:PARTE -ne '0') { & $conf; W8 2000; PonAj 8; W8 500; & $at 680 38 900; [T]::Save('j-1esquinas'); & $cierraV 'DockitoAjustes'; W8 500 }
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
