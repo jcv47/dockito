@@ -254,6 +254,8 @@ public static class QS {
   [DllImport("user32.dll")] static extern int GetDisplayConfigBufferSizes(uint f, out uint p, out uint m);
   [DllImport("user32.dll")] static extern int QueryDisplayConfig(uint f, ref uint p, byte[] pp, ref uint m, byte[] mm, IntPtr z);
   public static string Escala(int paso){ uint p,m; GetDisplayConfigBufferSizes(2,out p,out m); var pp=new byte[p*72]; var mm=new byte[m*64]; int e=QueryDisplayConfig(2,ref p,pp,ref m,mm,IntPtr.Zero); var s=new SC(); s.type=-4; s.size=24; s.ad.lo=BitConverter.ToUInt32(pp,0); s.ad.hi=BitConverter.ToInt32(pp,4); s.id=BitConverter.ToUInt32(pp,8); s.rel=paso; return e+" "+DisplayConfigSetDeviceInfo(ref s); }
+  delegate bool EC(IntPtr h, IntPtr l); [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, EC f, IntPtr l);
+  public static string Hijas(IntPtr p){ var o=new List<string>(); RR w; GetWindowRect(p,out w); EnumChildWindows(p,(h,l)=>{ RR r; GetWindowRect(h,out r); if(IsWindowVisible(h)&&r.T-w.T<30&&r.B-r.T<130&&r.R-r.L<700){ var s=new StringBuilder(200); GetClassName(h,s,200); o.Add(s+" "+r.L+","+r.T+","+r.R+","+r.B); } return true; },IntPtr.Zero); return string.Join(" ; ",o.ToArray()); }
   public static string All(){ var o=new List<string>(); EnumWindows((h,l)=>{ if(!IsWindowVisible(h)) return true; var s=new StringBuilder(200); GetClassName(h,s,200); var t=new StringBuilder(200); GetWindowText(h,t,200); RR r; GetWindowRect(h,out r); int w=r.R-r.L, a=r.B-r.T; string c=s.ToString();
     if(c=="DockitoGlass"&&w>60&&w<400&&a>=16&&a<=60) o.Add("LUZ "+r.L+","+r.T+","+r.R+","+r.B);
     else if((GetWindowLong(h,-16)&0x00C00000)==0x00C00000&&w>200){ RR b; DwmGetWindowAttribute(h,5,out b,16); o.Add(c+" "+t+" botones "+(r.L+b.L)+","+(r.T+b.T)+","+(r.L+b.R)+","+(r.T+b.B)); } return true; },IntPtr.Zero); return string.Join("\n     ",o.ToArray()); }
@@ -266,11 +268,13 @@ if ($paso) { & $log "escala: $([QS]::Escala($paso))"; W8 4000 }
 Remove-Item $cfg\cancion.txt -ea 0; & $conf 'semaforo = si'; W8 2500
 (New-Object -ComObject Shell.Application).MinimizeAll(); W8 1200
 $ver = { param($n)
-  $h = [QS]::GetForegroundWindow(); & $log "sem2: $n dpi $([QS]::GetDpiForWindow($h))`n     $([QS]::All())"; [T]::Save("m-$n") }
+  $h = [QS]::GetForegroundWindow(); & $log "sem2: $n dpi $([QS]::GetDpiForWindow($h))`n     $([QS]::All())`n     hijas $([QS]::Hijas($h))"; [T]::Save("m-$n") }
+$mia = { [QS]::GetForegroundWindow() }
 $todo = { param($n)
-  & $ver "$n-normal"; $h = [QS]::GetForegroundWindow(); [void][QS]::ShowWindow($h, 3); W8 2500; [T]::Move(900, 600); W8 600; & $ver "$n-max"
+  $h = & $mia; [void][QS]::ShowWindow($h, 9); [void][T]::SetForegroundWindow($h); W8 1200
+  & $ver "$n-normal"; [void][QS]::ShowWindow($h, 3); W8 3500; [T]::Move(900, 600); W8 600; & $ver "$n-max"
   [T]::Move(1795, 50); W8 700; [T]::Save("m-$n-encima"); [T]::Move(900, 600); [void][QS]::ShowWindow($h, 9); W8 1500; & $ver "$n-vuelve"; [void][QS]::ShowWindow($h, 6); W8 800 }
-$ch = "${env:ProgramFiles}\Google\Chrome\Application\chrome.exe"; Start-Process $ch '--no-first-run --window-position=200,60 --window-size=1000,600 about:blank'; W8 6000; & $todo chrome
+$ch = "${env:ProgramFiles}\Google\Chrome\Application\chrome.exe"; Start-Process $ch '--no-first-run --window-position=200,60 --window-size=1000,600 about:blank'; W8 6000; $mia = { (Get-Process chrome | ? { $_.MainWindowHandle -ne 0 } | select -First 1).MainWindowHandle }; & $todo chrome; $mia = { [QS]::GetForegroundWindow() }
 Start-Process "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe" '--no-first-run about:blank'; W8 7000; & $todo edge
 Start-Process "${env:ProgramFiles}\Mozilla Firefox\firefox.exe" 'about:blank'; W8 8000; & $todo firefox
 & $conf "semaforo = si`nfinder = no"; W8 1500; Start-Process explorer.exe 'C:\Windows'; W8 4000; & $todo explorador
