@@ -67,10 +67,10 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   Edge de fondo, repartir actualizaciones, mapas y, si quieres, la impresión. Pide permiso una vez y anota cómo estaba, para volver con un
   botón o al desinstalar. No toca el antivirus, las actualizaciones ni la búsqueda.
 - **Estilo Dockito para Windows** (Ajustes > Mi PC): punteros, carpetas e iconos de sistema estilo Mac, color de acento en botones,
-  menús y bordes, sonidos suaves, tu fondo en la pantalla de bloqueo, modo oscuro de noche y una
-  píldora de volumen. Solo usa ajustes del usuario: al apagarlo o desinstalar, vuelve lo que había.
-- **Detalles de Windows** (Ajustes > Mi PC > Estilo Dockito > Detalles): consolas de cristal con tu color, cursor de texto más ancho,
-  salvapantallas con tu fondo y el reloj de cristal, nombres con su terminación, Explorador compacto y accesos directos sin flecha.
+  menús y bordes, sonidos suaves, tu fondo en la pantalla de bloqueo y modo oscuro de noche. «Todo Windows con tu estilo» lo pone
+  completo de un clic y sigue al estilo que elijas. El volumen, el brillo y Bloq Mayús avisan en una píldora de cristal, y las consolas también pueden ser de cristal con tu color. Solo usa ajustes del usuario: al apagarlo o desinstalar, vuelve lo que había.
+- **Detalles de Windows** (Ajustes > Mi PC > Estilo Dockito > Detalles): cursor de texto más ancho,
+  salvapantallas con tu fondo y el reloj de cristal, la letra de los menús y ventanas clásicas, nombres con su terminación, Explorador compacto y accesos directos sin flecha.
 - **Dockito Drop**: en la bandeja del notch, **Al celular** muestra un código QR. Se escanea con la cámara y los archivos pasan
   en los dos sentidos desde el navegador del celular, sin instalar nada ni salir de la red de la casa. El PC solo escucha mientras se
   ve el código, que es distinto cada vez y se queda con el primer celular que lo abre. Todo va cifrado (XChaCha20-Poly1305) con una
@@ -94,7 +94,7 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Orden del escritorio**: cada icono vuelve a su lugar después de un juego, un cambio de
   resolución o una actualización. También se puede guardar y restaurar a mano.
 - **Wi-Fi**: las redes, la contraseña y la conexión, en una tarjeta de cristal.
-- **Menús** de clic derecho de cristal, en el dock, el menú Inicio y Finder.
+- **Menús** de clic derecho de cristal, en el dock, el menú Inicio, Finder y el escritorio. Ahí, con Mayús sale el de Windows.
 - **Liquid glass**: desenfoque, color, refracción, brillo, esquinas y color de acento se
   ajustan, y la propia ventana de ajustes los usa.
 - **Vista previa**: Espacio sobre un archivo, en Finder, el escritorio o el Explorador, lo

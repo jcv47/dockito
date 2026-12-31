@@ -6,7 +6,7 @@ use super::{desktop::host, *};
 use std::sync::atomic::{AtomicI64, AtomicIsize, Ordering::Relaxed};
 use windows::Win32::{
     Foundation::PROPERTYKEY,
-    System::{Threading::{GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL}, Variant::VARIANT},
+    System::{Ole::OleInitialize, Variant::VARIANT},
     UI::{Accessibility::AccessibleObjectFromPoint, WindowsAndMessaging::STATE_SYSTEM_SELECTED, Shell::Common::ITEMIDLIST},
 };
 
@@ -31,8 +31,7 @@ fn unpack(v: i64) -> POINT {
 }
 
 /// Mirar cada clic solo hace falta cuando el escritorio se puede ver: así ni un juego ni una ventana
-/// maximizada pasan por aquí. ponytail: si Windows quita el gancho por lento, vuelve su menú hasta la
-/// próxima vez que se ponga.
+/// maximizada pasan por aquí.
 #[derive(Default)]
 pub struct Clicks(Option<u32>);
 
@@ -47,17 +46,7 @@ impl Clicks {
         }
         DOCK.store(dock.0 as isize, Relaxed);
         DOWN.store(NONE, Relaxed);
-        let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::spawn(move || unsafe {
-            let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
-            let hook = SetWindowsHookExW(WH_MOUSE_LL, Some(clicked), None, 0);
-            let _ = tx.send(hook.is_ok().then(|| GetCurrentThreadId()));
-            let Ok(hook) = hook else { return };
-            let mut msg = MSG::default();
-            while GetMessageW(&mut msg, None, 0, 0).as_bool() {}
-            let _ = UnhookWindowsHookEx(hook);
-        });
-        self.0 = rx.recv().ok().flatten();
+        self.0 = switch::listen(WH_MOUSE_LL, clicked, || ());
     }
 }
 
@@ -126,28 +115,16 @@ fn icon_at(p: POINT) -> Option<(i32, bool)> {
     }
 }
 
-fn called(i: &IShellItem) -> Result<String> {
+/// El menú de lo elegido, hecho aquí: el que da la ventana de Windows no se puede usar desde fuera.
+fn menu_of(v: &IFolderView2, owner: HWND) -> Result<IContextMenu> {
     unsafe {
-        let t = i.GetDisplayName(SIGDN_DESKTOPABSOLUTEPARSING)?;
-        let name = t.to_string().unwrap_or_default();
-        CoTaskMemFree(Some(t.0 as *const _));
-        Ok(name)
-    }
-}
-
-/// El menú de esos archivos, hecho aquí: el que da la ventana de Windows no se puede usar desde fuera.
-fn menu_of(names: &[String]) -> Result<IContextMenu> {
-    unsafe {
-        let mut ids: Vec<*mut ITEMIDLIST> = vec![];
-        for n in names {
-            let mut id = std::ptr::null_mut();
-            if SHParseDisplayName(PCWSTR(wide(n).as_ptr()), None, &mut id, 0, None).is_ok() {
-                ids.push(id);
-            }
+        let list: IEnumIDList = v.Items(SVGIO_SELECTION)?;
+        let mut ids: Vec<*const ITEMIDLIST> = vec![];
+        let mut one = [std::ptr::null_mut()];
+        while list.Next(&mut one, None) == S_OK {
+            ids.push(one[0]);
         }
-        let list: Vec<_> = ids.iter().map(|p| p.cast_const()).collect();
-        // Si falta alguno, no es lo que se eligió.
-        let menu = if ids.len() == names.len() && !ids.is_empty() { SHCreateShellItemArrayFromIDLists(&list).and_then(|a| a.BindToHandler(None, &BHID_SFUIObject)) } else { Err(E_FAIL.into()) };
+        let menu = if ids.is_empty() { Err(E_FAIL.into()) } else { SHGetDesktopFolder().and_then(|d| d.GetUIObjectOf(owner, &ids, None)) };
         ids.iter().for_each(|p| ILFree(Some(*p)));
         menu
     }
@@ -240,6 +217,8 @@ fn line(m: HMENU, at: u32) {
 
 impl App {
     pub fn desk_menu(&mut self) {
+        // Copiar y pegar pasan por aquí; pedirlo otra vez no cuesta nada.
+        let _ = unsafe { OleInitialize(None) };
         let p = unpack(LAST.load(Relaxed));
         let there = host().filter(|h| !unsafe { IsHungAppWindow(*h) }.as_bool()).and_then(|_| finder::desktop());
         let shown = there.ok_or(E_FAIL.into()).and_then(|v| unsafe {
@@ -267,9 +246,7 @@ impl App {
             if !chosen {
                 v.SelectItem(i, (SVSI_SELECT.0 | SVSI_DESELECTOTHERS.0 | SVSI_FOCUSED.0) as u32)?;
             }
-            let all = v.GetSelection(false)?;
-            let names = (0..all.GetCount()?).map(|n| called(&all.GetItemAt(n)?)).collect::<Result<Vec<_>>>()?;
-            let menu = menu_of(&names)?;
+            let menu = menu_of(v, self.hwnd)?;
             shell::focus(self.hwnd);
             shell::context_menu(&menu, self.hwnd, self.hwnd, CMF_CANRENAME, None, None, |verb| {
                 self.yield_desk();
