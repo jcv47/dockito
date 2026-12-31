@@ -810,56 +810,23 @@ impl Finder {
         Some(old)
     }
 
-    /// La lista de resultados no se entera del tema oscuro como las demás.
-    fn pasos(&self) {
-        thread_local!(static LAST: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) });
-        let t = fs::read_to_string(shell::dir().join("paso.txt")).unwrap_or_default().trim().to_string();
-        if t.is_empty() || LAST.with(|l| l.replace(t.clone()) == t) { return; }
-        unsafe {
-            let Some(v) = self.view() else { return };
-            let Ok(sv) = v.cast::<IShellView>() else { return };
-            let Ok(w) = sv.GetWindow() else { return };
-            let d = FindWindowExW(Some(w), None, w!("DirectUIHWND"), None).unwrap_or_default();
-            let p = v.cast::<IVisualProperties>();
-            let pinta = || if let Ok(p) = &p { for (k, c) in [(1u32, 0xffffffu32), (2, 0x191919), (4, 0xaaaaaa), (5, 0x191919)] { let _ = p.SetColor(VPCOLORFLAGS(k as _), COLORREF(c)); } };
-            let r = match &t[..] {
-                "a" => { if let Some(f) = shell::function(w!("uxtheme.dll"), PCSTR(std::ptr::without_provenance(133))) { let f = std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "system" fn(HWND, bool) -> bool>(f); f(w, true); f(d, true); } let _ = windows::Win32::UI::Controls::SetWindowTheme(d, w!("DarkMode_Explorer"), None); let _ = windows::Win32::UI::Controls::SetWindowTheme(w, w!("DarkMode_Explorer"), None); SendMessageW(w, WM_THEMECHANGED, None, None); SendMessageW(d, WM_THEMECHANGED, None, None); String::new() }
-                "b" => { pinta(); format!("{:?}", sv.Refresh()) }
-                "c" => { let r = p.as_ref().map(|p| p.SetTheme(w!("DarkMode_Explorer"), None)); pinta(); format!("{:?}", r.is_ok()) }
-                "d" => { let _ = v.SetCurrentViewMode(FVM_DETAILS.0 as u32); pinta(); self.shape(&v); String::new() }
-                "e" => { let r = p.as_ref().map(|p| p.SetTheme(w!("DarkMode"), None)); pinta(); let _ = sv.Refresh(); format!("{:?}", r.is_ok()) }
-                "f" => { for h in [w, d] { SendMessageW(h, WM_SETTINGCHANGE, None, Some(LPARAM(w!("ImmersiveColorSet").as_ptr() as isize))); } String::new() }
-                "g" => { let r = p.as_ref().map(|p| p.SetTheme(w!(""), None)); pinta(); format!("{:?}", r.is_ok()) }
-                "h" => { let f = v.GetCurrentFolderFlags().unwrap_or(0); let r = v.SetCurrentFolderFlags(FWF_TRANSPARENT.0 as u32, FWF_TRANSPARENT.0 as u32); format!("banderas {f:x} {r:?} {:x}", v.GetCurrentFolderFlags().unwrap_or(0)) }
-                _ => String::new(),
-            };
-            anota(&format!("paso {t}: {r}"));
-        }
-    }
-
+    /// La lista de resultados no se entera del tema oscuro como las demás: se le pone a ella y a lo que lleva dentro.
     fn darken(&self) {
-        unsafe {
-            let v = self.view();
-            let p = v.as_ref().map(|v| v.cast::<IVisualProperties>());
-            SetTimer(Some(self.hwnd), 98, 100, None);
-            anota(&format!("oscuro: vista {} propiedades {:?}", v.is_some(), p.as_ref().map(|p| p.as_ref().map(|_| ()).map_err(|e| e.code()))));
-            if let Some(Ok(p)) = &p {
-                anota(&format!("  color antes {:?} {:?}", p.GetColor(VPCF_BACKGROUND), p.GetColor(VPCF_TEXT)));
-                anota(&format!("  tema {:?} fondo {:?} texto {:?}", p.SetTheme(w!("DarkMode_ItemsView"), None), p.SetColor(VPCF_BACKGROUND, COLORREF(paper(false))), p.SetColor(VPCF_TEXT, COLORREF(0xffffff))));
-                anota(&format!("  color ahora {:?} {:?}", p.GetColor(VPCF_BACKGROUND), p.GetColor(VPCF_TEXT)));
-            }
-            if let Some(w) = v.and_then(|v| v.cast::<IShellView>().ok()).and_then(|v| v.GetWindow().ok()) {
-                let mut l: Vec<HWND> = vec![w];
-                let mut i = 0;
-                while i < l.len() { let mut c = None; while let Ok(n) = FindWindowExW(Some(l[i]), c, None, None) { l.push(n); c = Some(n); } i += 1; }
-                for w in l { let mut b = [0u16; 64]; let n = GetClassNameW(w, &mut b); anota(&format!("  ventana {}", String::from_utf16_lossy(&b[..n as usize]))); }
-            }
-        }
-        if !self.light && let Some(p) = self.view().and_then(|v| v.cast::<IVisualProperties>().ok()) {
+        unsafe extern "system" fn dark(h: HWND, _: LPARAM) -> BOOL {
             unsafe {
-                let _ = p.SetTheme(w!("DarkMode_ItemsView"), None);
-                let _ = p.SetColor(VPCF_BACKGROUND, COLORREF(paper(false)));
-                let _ = p.SetColor(VPCF_TEXT, COLORREF(0xffffff));
+                // `AllowDarkModeForWindow` tampoco tiene nombre público: es el 133.
+                if let Some(f) = shell::function(w!("uxtheme.dll"), PCSTR(std::ptr::without_provenance(133))) {
+                    std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "system" fn(HWND, bool) -> bool>(f)(h, true);
+                }
+                let _ = windows::Win32::UI::Controls::SetWindowTheme(h, w!("DarkMode_Explorer"), None);
+                SendMessageW(h, WM_THEMECHANGED, None, None);
+            }
+            true.into()
+        }
+        if !self.light && let Some(h) = self.view().and_then(|v| unsafe { v.cast::<IShellView>().ok()?.GetWindow() }.ok()) {
+            unsafe {
+                let _ = dark(h, LPARAM(0));
+                let _ = EnumChildWindows(Some(h), Some(dark), LPARAM(0));
             }
         }
     }
@@ -891,6 +858,7 @@ impl Finder {
                 match h.found.try_recv() {
                     Ok(p) if h.n < HUNTED => (h.folder.clone(), p),
                     Err(TryRecvError::Empty) => {
+                        drop(m);
                         self.count();
                         return;
                     }
