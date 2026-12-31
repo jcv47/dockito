@@ -54,7 +54,7 @@ $hd = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons
 foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c5-5595fe6b30ee}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}') { Set-ItemProperty $hd $g 0 -Type DWord }
 mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
 Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.51.0'
+Add-Content "$cfg\config.ini" 'novedades = 0.52.0'
 $in = 'HKCU:\Control Panel\International'; Set-ItemProperty $in sShortTime 'hh:mm tt'; Set-ItemProperty $in s1159 'a. m.'; Set-ItemProperty $in s2359 'p. m.'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
@@ -130,7 +130,7 @@ Add-Type -Namespace X -Name Sh -MemberDefinition '[DllImport("shell32.dll")] pub
 public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"DockitoBarra",null))!=IntPtr.Zero){ R r; GetWindowRect(h,out r); if(r.Ri-r.L<900) return h; } return h; }
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
-& $conf "novedades = 0.51.0"
+& $conf "novedades = 0.52.0"
 
 
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
@@ -156,7 +156,7 @@ $calc = "$env:WINDIR\System32\win32calc.exe"; $paint = "$env:WINDIR\System32\msp
 $apps = @("$env:WINDIR\explorer.exe","$env:WINDIR\System32\notepad.exe",$calc,$paint,$wp,"$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:ProgramFiles\Mozilla Firefox\firefox.exe") | ? { Test-Path $_ }
 & $log "apps $($apps -join ' | ')"
 $base = ($apps | % { "app = $_" }) -join "`n"
-$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.51.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.52.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
 & $sim 3; & $conf
 
 # ---------- grabar ----------
@@ -232,20 +232,90 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-# ---------- 0.51.0: mascotas ----------
-Add-Type -Namespace M -Name Q -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, IntPtr t); [DllImport("kernel32.dll")] public static extern bool QueryProcessCycleTime(IntPtr h, out ulong c); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);'
-$cuantas = { $n = 0; $h = $z; while (($h = [M.Q]::FindWindowEx($z, $h, 'DockitoMascota', $z)) -ne $z) { $n++ }; $n }
-$mhz = (Get-CimInstance Win32_Processor | select -First 1).MaxClockSpeed
-$ciclos = { $s_ = 0.0; Get-Process dockito | % { [uint64]$c_ = 0; [void][M.Q]::QueryProcessCycleTime($_.Handle, [ref]$c_); $s_ += $c_ }; $s_ }
-$mide = { param($n, $c) & $conf $c; [T]::Move(900, 500); W8 3500; $a = & $ciclos; $t = [Diagnostics.Stopwatch]::StartNew(); W8 9000; $b_ = & $ciclos; $p.Refresh()
-  & $log ("mas cpu {0}: {1:n2} % de un nucleo, {2} en pantalla, {3:n1} MB" -f $n, (100 * ($b_ - $a) / ($t.ElapsedMilliseconds * 1000.0 * $mhz)), (& $cuantas), ((Get-Process dockito | measure PrivateMemorySize64 -Sum).Sum / 1MB)) }
-$todas = 'mascotas = gato,perro,conejo,pato,dino,fantasma,buho,pinguino,capibara,rana,zorro,panda'
+# ---------- 0.52.0: Windows base y memoria ----------
+Add-Type -Namespace B -Name W -MemberDefinition @'
+delegate bool E(IntPtr h, IntPtr l);
+[DllImport("user32.dll")] static extern bool EnumWindows(E e, IntPtr l);
+[DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+[DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+[DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+[DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t);
+[DllImport("user32.dll")] static extern int SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);
+[DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint a, bool i, uint p);
+[DllImport("kernel32.dll")] static extern IntPtr VirtualAllocEx(IntPtr h, IntPtr a, IntPtr n, uint t, uint p);
+[DllImport("kernel32.dll")] static extern bool ReadProcessMemory(IntPtr h, IntPtr a, int[] b, IntPtr n, out IntPtr r);
+[DllImport("user32.dll")] static extern bool GetLayeredWindowAttributes(IntPtr h, IntPtr k, out byte a, IntPtr f);
+[DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+public static string Seen(uint pid){ string o=""; EnumWindows((h,l)=>{ uint p; GetWindowThreadProcessId(h,out p); if(p==pid && IsWindowVisible(h)){ var s=new System.Text.StringBuilder(80); GetClassName(h,s,80); o+=s+" "; } return true; },IntPtr.Zero); return o; }
+public static string Bar(){ var h=FindWindowEx(IntPtr.Zero,IntPtr.Zero,"Shell_TrayWnd",null); byte a=255; bool l=(GetWindowLong(h,-20)&0x80000)!=0; if(l) GetLayeredWindowAttributes(h,IntPtr.Zero,out a,IntPtr.Zero); return IsWindowVisible(h)+" alfa "+a+" fantasma "+((GetWindowLong(h,-20)&0x20)!=0); }
+public static string Icons(){
+  IntPtr v=IntPtr.Zero; EnumWindows((h,l)=>{ var d=FindWindowEx(h,IntPtr.Zero,"SHELLDLL_DefView",null); if(d!=IntPtr.Zero) v=FindWindowEx(d,IntPtr.Zero,"SysListView32",null); return true; },IntPtr.Zero);
+  int n=SendMessage(v,0x1004,IntPtr.Zero,IntPtr.Zero); uint p; GetWindowThreadProcessId(v,out p); var pr=OpenProcess(0x38,false,p); var m=VirtualAllocEx(pr,IntPtr.Zero,(IntPtr)8,0x3000,4); string o=n+":";
+  for(int i=0;i<n;i++){ SendMessage(v,0x1010,(IntPtr)i,m); var b=new int[2]; IntPtr r; ReadProcessMemory(pr,m,b,(IntPtr)8,out r); o+=b[0]+","+b[1]+" "; } return o; }
+'@
 Remove-Item $cfg\cancion.txt -ea 0
-Clip '1.7' { Cam 960 540 1180; Ajustes; Aj 4; W8 700; En 455 236 900; En 455 284 900; En 711 332 1300; Mini 'mas-ajustes'
-  & $log "mas config: $((Get-Content $cfg\config.ini | ? { $_ -like 'mascotas*' }) -join ' ; ') en pantalla $(& $cuantas)"
-  & $cierraV 'DockitoAjustes'; W8 500; Cam 960 960 760; Go 960 800 700; W8 5000; Mini 'mas-dock'
-  $h = & $win 'DockitoMascota'; foreach ($k in 1..2) { $r = & $rect 'DockitoMascota'; Go (($r.L + $r.Rr) / 2) ($r.B - 20) 700 }; W8 900; Mini 'mas-caricia'; W8 1500; Go 960 780 600; W8 3500 } "mascotas = gato`nmascotas_tamano = 3" { W8 1500 }
-if ([int]$env:PARTE -eq 2) { & $conf "tema = claro`n$todas"; PonAj 4; W8 700; [T]::Save('mas-claro'); & $log "mas ajustes $(& $hay 'DockitoAjustes')"; & $cierraV 'DockitoAjustes' }
+$mac = "barra_superior = completa`nocultar_barra_windows = si`nescritorio = si`nmenu = si`nmenu_tecla = si`npanel = si`navisos = arriba`nvolumen = si`nfinder = si`nconfiguracion = si`ncambiar_apps = si`norganizador = si`nventanas = si`nsemaforo = si`nindicadores = si`nclic_escritorio = si`nmascotas = buho,gato`nescritorio_widgets = reloj 40 60`nwidgets = calendario,sistema`ntema_windows = si`nreservar_espacio = si"
+$mira = { param($n) & $log "base $n ventanas: $([B.W]::Seen($p.Id))"; & $log "base $n barra: $([B.W]::Bar()) area $([Windows.Forms.Screen]::PrimaryScreen.WorkingArea)" }
+$ini = { Get-Content $cfg\config.ini -Encoding utf8 }
+$ciclos = { $s_ = 0.0; Get-Process dockito | % { [uint64]$c_ = 0; [void][X.Q]::QueryProcessCycleTime($_.Handle, [ref]$c_); $s_ += $c_ }; $s_ }
+Add-Type -Namespace X -Name Q -MemberDefinition '[DllImport("kernel32.dll")] public static extern bool QueryProcessCycleTime(IntPtr h, out ulong c);'
+$mhz = (Get-CimInstance Win32_Processor | select -First 1).MaxClockSpeed
+$gasta = { param($n) W8 2500; $a = & $ciclos; $t = [Diagnostics.Stopwatch]::StartNew(); W8 8000; $b_ = & $ciclos; & $log ("base cpu {0}: {1:n2} % de un nucleo, {2:n1} MB, {3} procesos" -f $n, (100 * ($b_ - $a) / ($t.ElapsedMilliseconds * 1000.0 * $mhz)), ((Get-Process dockito | measure PrivateMemorySize64 -Sum).Sum / 1MB), @(Get-Process dockito).Count) }
+$menu_ = { param($m) [void][T]::PostMessage([T]::FindWindow('Dockito', 'Dockito'), 0x800F, $z, [IntPtr]$m) }
+
+# Apps de mentira: gastan memoria, con o sin ventana.
+$pw = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+$app = { param($dir, $mb, $ver) mkdir $dir -Force | Out-Null; $e = "$dir\$(Split-Path $dir -Leaf).exe"; Copy-Item $pw $e -ea 0
+  $c = "`$a = New-Object byte[] ($mb * 1MB); for (`$i = 0; `$i -lt `$a.Length; `$i += 4096) { `$a[`$i] = 1 + `$i % 250 }; "
+  if ($ver) { $c += "Add-Type -A System.Windows.Forms; `$f = New-Object Windows.Forms.Form; `$f.Text = '$ver'; `$f.StartPosition = 'Manual'; `$f.SetBounds(300, 200, 700, 420); [void]`$f.ShowDialog()" } else { $c += 'Start-Sleep 600' }
+  Start-Process $e -ArgumentList '-NoProfile', '-EncodedCommand', ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($c))) -WindowStyle $(if ($ver) { 'Normal' } else { 'Hidden' }) -PassThru }
+$ws = { param($q) $q.Refresh(); if ($q.HasExited) { 'cerrada' } else { "$([int]($q.WorkingSet64 / 1MB)) MB" } }
+$libre = { "$([int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024)) MB libres" }
+
+if ([int]$env:PARTE -eq 0) {
+  $solo = @('9.10'); $script:turno = -1
+  Clip '9.10' { Cam 960 540 1920; W8 1800; Ajustes; Cam 960 540 1280; W8 900; En 699 396 1200; W8 2200; & $cierraV 'DockitoAjustes'; Cam 960 540 1920; W8 1200; Mini 'base-clip'; Go 960 1070 900; W8 2600; Ajustes; Cam 960 540 1280; W8 700; En 699 396 1500; W8 1500; & $cierraV 'DockitoAjustes'; Cam 960 540 1920; W8 2500 } "$mac" { W8 1500 }
+}
+if ([int]$env:PARTE -eq 1) {
+  # Va y vuelve: ventanas, barra, espacio, configuración e iconos del escritorio.
+  1..30 | % { "x" > "$desk\doc$('{0:d2}' -f $_).txt" }; W8 2500
+  & $conf "$mac`npotenciador = no`nnovedades = 0.52.0"; W8 5000
+  $antes = & $ini; $pos = [B.W]::Icons(); & $mira 'antes'; [T]::Save('base-1antes'); & $gasta 'con todo'
+  Ajustes; [T]::Save('base-2ajustes'); En 699 396 1500; W8 3500; [T]::Save('base-3puesto'); & $cierraV 'DockitoAjustes'; W8 1500; & $mira 'puesto'; & $log "base iconos iguales puesto: $($pos -eq [B.W]::Icons())"
+  & $log "base claves: $((& $ini | ? { $_ -match '^(windows_base|barra_superior|menu|finder|avisos|mascotas|modo_guarda = base . mascotas) ' }) -join ' ; ')"
+  [T]::Save('base-4escritorio'); & $gasta 'windows base'
+  # Las teclas vuelven a ser de Windows.
+  [X.K]::Tap(0x5B); W8 1800; [T]::Save('base-5inicio'); & $log "base inicio de windows: $([X.K]::Fg()) ; $([B.W]::Seen($p.Id))"; [X.K]::Tap(27); W8 900
+  [T]::Move(1500, 700); & $menu_ 0x205; W8 1200; & $log "base menu nativo: $([T]::FindWindow('#32768', $null_) -ne $z) de vidrio: $(& $hay 'DockitoMenu')"; [T]::Save('base-6menu'); [X.K]::Tap(27); W8 700
+  & $menu_ 0x202; W8 1700; & $log "base clic en el icono abre ajustes: $(& $hay 'DockitoAjustes')"; & $cierraV 'DockitoAjustes'; W8 700
+  # De vuelta, por el menú: la tercera desde abajo.
+  [T]::Move(1500, 700); & $menu_ 0x205; W8 1200; foreach ($n in 1..3) { [X.K]::Tap(38); W8 150 }; [X.K]::Tap(13); W8 6000
+  & $mira 'vuelta'; [T]::Save('base-7vuelta'); $des = & $ini; $dif = Compare-Object $antes $des; & $log "base config igual al volver: $($dif.Count) diferencias $(($dif | % { $_.SideIndicator + $_.InputObject }) -join ' ; ')"; & $log "base iconos iguales vuelta: $($pos -eq [B.W]::Icons())"
+  # Arrancar ya con el Windows base puesto.
+  & $conf "windows_base = si`nbarra_superior = no`nocultar_barra_windows = no"; W8 1500; & $menu_ 0x205; W8 900; foreach ($n in 1) { [X.K]::Tap(38); W8 150 }; [X.K]::Tap(13); W8 2500; $p.Refresh(); & $log "base salir por el icono: $($p.HasExited)"
+  $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; W8 6000; & $mira 'arrancado'; & $conf; W8 2500; & $mira 'normal'
+}
+if ([int]$env:PARTE -eq 2) {
+  $solo = @('10.11'); $script:turno = 1
+  $uno = & $app 'C:\Program Files\Uno' 500; $dos = & $app 'C:\Program Files\Dos' 700; $tres = & $app 'C:\Program Files\Tres' 300 'Tres'; W8 9000
+  Clip '10.11' { Cam 960 540 1280; Ajustes; MiPC; En 100 546 900; En 707 38 1200; W8 2200; Mini 'ram-pagina'; En 699 274 900; W8 600; En 675 140 300; W8 5500; Mini 'ram-libre'; En 699 188 900; W8 1600 } '' { W8 500 }
+  & $log "ram tras el clip: uno $(& $ws $uno), dos $(& $ws $dos), tres $(& $ws $tres)"; & $cierraV 'DockitoAjustes'
+  $uno, $dos, $tres | ? { -not $_.HasExited } | Stop-Process -Force
+  $uno = & $app 'C:\Program Files\Uno' 500; $dos = & $app 'C:\Program Files\Dos' 700; $tres = & $app 'C:\Program Files\Tres' 300 'Tres'; W8 9000
+  & $conf "ram_juegos = no`nmodo_cierra = juego | c:\program files\uno\uno.exe`nmodo_cierra = juego | c:\program files\tres\tres.exe"; W8 1500
+  & $log "ram antes: uno $(& $ws $uno), dos $(& $ws $dos), tres $(& $ws $tres), $(& $libre)"
+  $jue = & $app 'C:\steamapps\common\Juego' 400 'Juego'; W8 9000; [void][T]::SetForegroundWindow($jue.MainWindowHandle); W8 4000
+  & $log "ram con juego y apagado: uno $(& $ws $uno), dos $(& $ws $dos), tres $(& $ws $tres), juego $(& $ws $jue), $(& $libre)"
+  Stop-Process $jue -Force; W8 2500; & $conf "ram_juegos = si`nmodo_cierra = juego | c:\program files\uno\uno.exe`nmodo_cierra = juego | c:\program files\tres\tres.exe"; W8 1500
+  $jue = & $app 'C:\steamapps\common\Juego' 400 'Juego'; W8 9000; $jue.Refresh(); [void][T]::SetForegroundWindow($jue.MainWindowHandle); W8 9000
+  & $log "ram con juego y puesto: uno $(& $ws $uno), dos $(& $ws $dos), tres $(& $ws $tres), juego $(& $ws $jue), $(& $libre)"
+  & $log "ram dos sigue viva: $(-not $dos.HasExited), tres responde: $($tres.Responding)"
+  Stop-Process $jue -Force; W8 2500; & $conf "windows_base = si`nbarra_superior = no"; W8 1500; [T]::Move(1500, 700); & $menu_ 0x205; W8 900; [X.K]::Tap(40); W8 150; [X.K]::Tap(40); W8 150; [X.K]::Tap(13); W8 5000; [T]::Save('ram-globo')
+  & $conf 'tema = claro'; W8 1500; Ajustes; MiPC; En 100 546 900; W8 900; [T]::Save('ram-limpieza'); En 707 38 1500; [T]::Save('ram-claro'); En 100 274 100 | Out-Null; & $cierraV 'DockitoAjustes'
+  $dos, $tres | ? { -not $_.HasExited } | Stop-Process -Force
+  & $conf 'novedades = 0.51.0'; W8 3000; [T]::Save('b52-boletin'); & $conf; PonAj 15; W8 700
+  $r = & $rect 'DockitoAjustes'; foreach ($t_ in 9, 10) { & $tab 15; W8 700; En 450 (75 + 36 * $t_) 900; [T]::Save("b52-manual$t_") }; & $cierraV 'DockitoAjustes'
+}
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
