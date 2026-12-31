@@ -470,9 +470,9 @@ mod tests {
         for (i, x) in [20, 21, 21, 40].into_iter().enumerate() {
             g.frame(&sample(64, 40, x), i as f64 * 0.5).unwrap();
         }
-        g.finish(2.0).unwrap();
+        eprintln!("gif escrito"); g.finish(2.0).unwrap(); eprintln!("gif cerrado");
         let file: windows::Storage::Streams::IRandomAccessStream = unsafe { windows::Win32::System::WinRT::CreateRandomAccessStreamOnFile(&HSTRING::from(to.as_path()), 0) }.unwrap();
-        let d = BitmapDecoder::CreateAsync(&file).unwrap().join().unwrap();
+        let d = BitmapDecoder::CreateAsync(&file).unwrap(); eprintln!("gif pedido"); let d = d.join().unwrap(); eprintln!("gif leido");
         assert_eq!(d.FrameCount().unwrap(), 3, "el cuadro repetido no se guarda");
         drop((d, file));
         let b = fs::read(&to).unwrap();
