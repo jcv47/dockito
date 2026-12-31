@@ -441,6 +441,36 @@ impl IExplorerBrowserEvents_Impl for Events_Impl {
     }
 }
 
+/// Doble clic o Enter en una carpeta: se entra aquí mismo. Windows abriría otra ventana si las carpetas son de Dockito.
+#[windows::core::implement(IServiceProvider, ICommDlgBrowser)]
+struct Site;
+
+impl IServiceProvider_Impl for Site_Impl {
+    fn QueryService(&self, what: *const GUID, kind: *const GUID, out: *mut *mut std::ffi::c_void) -> Result<()> {
+        unsafe {
+            *out = std::ptr::null_mut();
+            if *what != ICommDlgBrowser::IID {
+                return Err(E_NOINTERFACE.into());
+            }
+            self.to_interface::<ICommDlgBrowser>().query(kind, out).ok()
+        }
+    }
+}
+
+impl ICommDlgBrowser_Impl for Site_Impl {
+    fn OnDefaultCommand(&self, _: Ref<IShellView>) -> Result<()> {
+        // Con S_FALSE sigue Windows: abre el archivo con su programa.
+        let folder = this().and_then(|f| f.chosen_folder().map(|i| (f, i)));
+        folder.map(|(f, i)| f.go(&i)).ok_or(S_FALSE.into())
+    }
+    fn OnStateChange(&self, _: Ref<IShellView>, _: u32) -> Result<()> {
+        Ok(())
+    }
+    fn IncludeObject(&self, _: Ref<IShellView>, _: *const ITEMIDLIST) -> Result<()> {
+        Ok(())
+    }
+}
+
 // ---------------------------------------------------------------- la ventana
 
 impl Finder {
@@ -541,16 +571,6 @@ impl Finder {
             // Un .zip también dice ser carpeta, y se abre igual.
             one.GetAttributes(SFGAO_FOLDER).is_ok_and(|a| a.0 != 0).then_some(one)
         }
-    }
-
-    /// Doble clic o Enter en una carpeta: se entra aquí mismo. Windows abriría otra ventana si las carpetas son de Dockito.
-    fn enter(&self, msg: &MSG) -> bool {
-        let plain = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) } >= 0;
-        let asks = msg.message == WM_LBUTTONDBLCLK || msg.message == WM_KEYDOWN && msg.wParam.0 == VK_RETURN.0 as usize;
-        let ours = asks && plain(VK_CONTROL) && plain(VK_SHIFT) && plain(VK_MENU) && shell::class_is(msg.hwnd, w!("DirectUIHWND")) && !look::owns(msg.hwnd);
-        let folder = ours.then(|| self.chosen_folder()).flatten();
-        folder.iter().for_each(|i| self.go(i));
-        folder.is_some()
     }
 
     fn open_tab(&self, item: &IShellItem) {
@@ -790,6 +810,17 @@ impl Finder {
         Some(old)
     }
 
+    /// La lista de resultados no se entera del tema oscuro como las demás.
+    fn darken(&self) {
+        if !self.light && let Some(p) = self.view().and_then(|v| v.cast::<IVisualProperties>().ok()) {
+            unsafe {
+                let _ = p.SetTheme(w!("DarkMode_ItemsView"), None);
+                let _ = p.SetColor(VPCF_BACKGROUND, COLORREF(paper(false)));
+                let _ = p.SetColor(VPCF_TEXT, COLORREF(0xffffff));
+            }
+        }
+    }
+
     /// Una lista vacía para los resultados. Windows solo la da en un visor que no haya abierto nada.
     fn blank(&self) -> Option<IResultsFolder> {
         let old = self.renew()?;
@@ -798,12 +829,7 @@ impl Finder {
             let folder = self.browser().FillFromObject(None, EBF_NODROPTARGET).ok().and_then(|_| self.view()?.GetFolder().ok());
             if folder.is_some() {
                 let _ = old.Destroy();
-                // Esta no se entera del tema oscuro como las demás.
-                if !self.light && let Some(p) = self.view().and_then(|v| v.cast::<IVisualProperties>().ok()) {
-                    let _ = p.SetTheme(w!("DarkMode_ItemsView"), None);
-                    let _ = p.SetColor(VPCF_BACKGROUND, COLORREF(paper(false)));
-                    let _ = p.SetColor(VPCF_TEXT, COLORREF(0xffffff));
-                }
+                self.darken();
             } else {
                 self.m.borrow_mut().asking = false;
                 let _ = self.browser.replace(old).Destroy();
@@ -1409,6 +1435,8 @@ fn viewer(hwnd: HWND, mode: usize) -> Result<IExplorerBrowser> {
         b.Initialize(hwnd, &RECT { right: 100, bottom: 100, ..Default::default() }, Some(&fs))?;
         let events: IExplorerBrowserEvents = Events.into();
         b.Advise(&events)?;
+        let site: IServiceProvider = Site.into();
+        b.cast::<IObjectWithSite>()?.SetSite(&site)?;
         Ok(b)
     }
 }
@@ -1469,6 +1497,7 @@ fn wanted(args: &[&str]) -> Option<Wanted> {
         [path, ..] => {
             // Windows pasa la raíz como "C:\", y esa comilla escapada llega como parte del nombre.
             let path = path.replace('"', "\\");
+            let path = path.trim();
             let item = parse(&path);
             if item.as_ref().is_some_and(is_panel) {
                 let _ = std::process::Command::new("explorer.exe").arg(path).spawn();
@@ -1494,7 +1523,7 @@ fn listen() {
             (msg.message, msg.wParam) = if up { (WM_LBUTTONUP, WPARAM(0)) } else { (WM_LBUTTONDOWN, WPARAM(1)) };
         }
         let key = (WM_KEYFIRST..=WM_KEYLAST).contains(&msg.message);
-        if !f.enter(&msg) && !(key && (look::key(&msg) || !look::owns(msg.hwnd) && f.key(&msg))) {
+        if !(key && (look::key(&msg) || !look::owns(msg.hwnd) && f.key(&msg))) {
             unsafe {
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
@@ -1744,7 +1773,7 @@ mod tests {
     #[test]
     fn a_drive_arrives_with_its_quote() {
         let _ = unsafe { OleInitialize(None) };
-        for (arg, is) in [("C:\"", "C:\\"), ("C:\\", "C:\\"), ("C:\\Windows", "C:\\Windows")] {
+        for (arg, is) in [("C:\"", "C:\\"), ("C:\" ", "C:\\"), ("C:\\", "C:\\"), ("C:\\Windows", "C:\\Windows")] {
             let (start, ..) = wanted(&[arg]).unwrap();
             assert_eq!(called(&start.unwrap(), SIGDN_FILESYSPATH), is, "{arg}");
         }
