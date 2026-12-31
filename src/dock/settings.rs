@@ -22,9 +22,10 @@ pub const MODE: usize = 9;
 pub const ITEMS: usize = 10;
 pub const APPS: usize = 11;
 pub const BACK: usize = 12;
-pub const UPDATES: usize = 13;
-pub const GUIDE: usize = 14;
-pub const TABS: [([&str; 2], &str, u32); 15] = [
+pub const DEVICES: usize = 13;
+pub const UPDATES: usize = 14;
+pub const GUIDE: usize = 15;
+pub const TABS: [([&str; 2], &str, u32); 16] = [
     (["Apariencia", "Appearance"], "\u{e790}", 0x0a84ff),
     (["Iconos", "Icons"], "\u{ecaa}", 0xff2d92),
     (["Fondo de pantalla", "Wallpaper"], "\u{e91b}", 0x30b0c7),
@@ -38,6 +39,7 @@ pub const TABS: [([&str; 2], &str, u32); 15] = [
     (["Elementos", "Items"], "\u{e8a9}", 0xff9f0a),
     (["Apps fijadas", "Pinned Apps"], "\u{e718}", 0x30b158),
     (["Segundo plano", "Background"], "\u{e9d9}", 0x32ade6),
+    (["Otros aparatos", "Devices"], "\u{e7f4}", 0x30d158),
     (["Actualizaciones", "Updates"], "\u{e895}", 0xbf5af2),
     (["Manual", "Guide"], "\u{e897}", 0xff375f),
 ];
@@ -279,7 +281,7 @@ impl Settings {
 
     /// La de unirse a otro PC: lo que se escribe es el código.
     fn linking(&self) -> bool {
-        self.tab == BEHAVIOR && self.page == Some(2)
+        self.tab == DEVICES
     }
 
     /// Si está a la vista la lista de apps de fondo, que cambia sola.
@@ -511,7 +513,7 @@ impl Ui<'_> {
             let n = t.chars().count();
             self.text(&t.chars().skip(n.saturating_sub(20)).collect::<String>(), 40.0, 92.0, 0.0, 12.5, 400, rgb);
         }
-        let (list, first, top, step) = if mine { (&SECTIONS[..], PC, 109.0, 29.9f32) } else { (&TABS[..], 0, 78.0, 32.6) };
+        let (list, first, top, step) = if mine { (&SECTIONS[..], PC, 109.0, 29.9f32) } else { (&TABS[..], 0, 78.0, 30.6) };
         let tab = if mine && !text.trim().is_empty() { usize::MAX } else { tab };
         let h = step.min(34.0);
         for (i, &(name, glyph, rgb)) in list.iter().enumerate() {
@@ -738,7 +740,7 @@ impl Ui<'_> {
 
     fn behavior(&mut self) {
         self.title(tr("Comportamiento", "Behavior"));
-        self.parts(&super::hands::behaviors(), 0);
+        self.halves([tr("General", "General"), tr("Esquinas", "Corners")], false);
         self.sheet(134.0);
         self.text(tr("Posición en la pantalla", "Position on screen"), SIDE + 40.0, self.y + 20.0, 0.0, 14.0, 400, self.fg);
         for (i, (t, v, e)) in [(tr("Izquierda", "Left"), "izquierda", Edge::Left), (tr("Abajo", "Bottom"), "abajo", Edge::Bottom), (tr("Derecha", "Right"), "derecha", Edge::Right)].into_iter().enumerate() {
@@ -1093,7 +1095,6 @@ impl App {
             START if s.page == Some(1) => ui.start_button(),
             START => ui.start(),
             PANEL => ui.notices(),
-            BEHAVIOR if s.page == Some(2) => ui.other_pc(&self.hands.view(), &s.text),
             BEHAVIOR if s.page.is_some() => ui.corners(),
             BEHAVIOR => ui.behavior(),
             MODE => ui.modes(s.scroll, &s.back),
@@ -1101,6 +1102,7 @@ impl App {
             ITEMS => ui.elements(s.page.unwrap_or(0)),
             APPS => ui.apps(s.scroll, &rows),
             BACK => ui.background(s.scroll, &s.back, &s.closing),
+            DEVICES => ui.other_pc(&self.hands.view(), &s.text),
             UPDATES => ui.updates(),
             _ => ui.guide(s.page),
         }

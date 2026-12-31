@@ -20,6 +20,9 @@ O compara `Get-FileHash dockito.exe` con el archivo `dockito.exe.sha256` de la m
 - Las actualizaciones bajan solo por HTTPS y se instalan si su huella SHA-256 es la publicada.
 - El programa carga sus DLL solo desde System32.
 - Dockito Drop cifra todo y solo escucha mientras se ve el código QR.
+- Control universal está apagado hasta que unes dos PC. Quien esté unido puede manejar tu PC como si estuviera
+  sentado frente a él: une solo PC tuyos. El código dura diez minutos y solo sirve para acordar otra clave, al
+  azar, que Windows guarda para tu usuario. Sin ella, nadie en la red puede conectarse.
 
 ---
 
@@ -35,4 +38,7 @@ the `dockito.exe.sha256` file of the same version.
 
 **What Dockito does:** it runs without administrator rights (a few Windows options need them, and Windows asks);
 updates come over HTTPS only and install only if their SHA-256 matches the published one; its DLLs load from
-System32 only; and Dockito Drop encrypts everything and listens only while the QR code is on screen.
+System32 only; and Dockito Drop encrypts everything and listens only while the QR code is on screen. Universal
+control is off until you link two PCs. A linked PC can use yours as if someone sat in front of it, so link only PCs
+you own. The code lasts ten minutes and is only used to agree on another, random key, which Windows keeps for your
+user. Without it, nobody on the network can connect.

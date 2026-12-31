@@ -1,6 +1,6 @@
 # Dockito: lo que hay y lo que viene
 
-Estado a la versión **0.39.1** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
+Estado a la versión **0.40.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
 este documento cuenta qué existe, cómo está hecho, qué se descartó y qué sigue.
 
 1. [Qué es](#1-qué-es)
@@ -98,6 +98,7 @@ El número es la versión en la que llegó.
 | Espacio: en qué se va el disco, duplicados y archivos pesados | 0.27 |
 | Potenciador de sonido propio, sin controladores (Windows 11) | 0.29 |
 | Windows ligero: apagar telemetría, widgets, Edge de fondo y más | 0.38 |
+| Control universal: un mouse, un teclado y lo copiado para dos PC, y archivos por el borde | 0.40 |
 
 ### Lo que ya cubre ideas que se volvieron a proponer
 
@@ -106,7 +107,7 @@ El número es la versión en la que llegó.
 | Vista rápida con la barra espaciadora | **Sí**, 0.12 | En Finder, el escritorio y el Explorador: fotos, PDF, texto, video y música |
 | Centro de control de cristal | **Sí**, 0.12 | Es el panel de la hora: Wi-Fi, Bluetooth, volumen y brillo. La concentración está en los Modos |
 | Fondos dinámicos | **Casi todo** | En movimiento, y se cierran en los juegos (0.16). También cambian cada tantos minutos (0.15). No existe elegir uno según la hora |
-| Portapapeles universal | **A medias** | Hay historial en el PC (0.25) y paso de archivos con el celular (0.30), pero no se pasa texto copiado |
+| Portapapeles universal | **Casi todo** | Entre dos PC, desde la 0.40. Con el celular pasan archivos (0.30), pero todavía no texto |
 | Atajos automáticos por reglas | **No** | Los Modos se cambian a mano. Lo único automático por hora es el modo oscuro |
 
 ## 3. Historia por versiones
@@ -139,6 +140,7 @@ El número es la versión en la que llegó.
 | 0.38 | Windows ligero |
 | 0.39 | Finder rápido, logo nuevo, selector de archivos y estilos que no pierden lo propio |
 | 0.39.1 | Arreglos del reloj con profundidad: se lee siempre, sigue al fondo y se arrastra sin tirones |
+| 0.40 | Control universal: un mouse y un teclado para dos PC |
 
 El detalle de cada una está en [Releases](https://github.com/jcv47/dockito/releases) y en el historial de `main`.
 
@@ -167,6 +169,7 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 | Búsqueda | `dock/spot.rs`, `dock/orders.rs`, `src/find.rs`, `src/query.rs`, `src/units.rs` |
 | Finder y vista previa | `dock/finder.rs`, `src/swift.rs`, `dock/look.rs` |
 | Dockito Drop | `src/beam.rs`, `src/beam.js` |
+| Control universal: el enlace cifrado y lo que se le pide a Windows | `src/link.rs`, `dock/hands.rs` |
 | Panel, avisos y calendario | `dock/panel.rs`, `src/quick.rs`, `dock/toast.rs`, `dock/calendar.rs`, `src/agenda.rs` |
 | Fondos y widgets | `dock/wall.rs`, `src/live.rs`, `src/cut.rs`, `dock/desktop.rs`, `dock/gadget.rs` |
 | Estilos y modos | `src/style.rs`, `dock/styles.rs`, `dock/modes.rs` |
@@ -183,7 +186,7 @@ sistema.
 ### Dependencias
 
 Fuera de los paquetes de Microsoft para llamar a Windows, solo dos: `qrcodegen` (el QR) y `chacha20poly1305` (el
-cifrado de Drop).
+cifrado de Drop y del control universal).
 
 ### Datos
 
@@ -209,6 +212,8 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 - Una actualización solo se instala si su SHA-256 es el publicado. Desde la 0.32, cada versión lleva una constancia
   firmada de qué código salió.
 - Drop cifra con XChaCha20-Poly1305. La clave solo está en el QR, y el PC escucha únicamente mientras se ve.
+- El control universal viene apagado. Los dos PC se unen con un código que dura diez minutos y acuerdan una clave al
+  azar, que Windows guarda para el usuario. Quien esté unido maneja el PC: es para PC propios.
 - Sin cuentas ni telemetría. Con quién se conecta y cuándo está en [PRIVACY.md](../PRIVACY.md).
 - Cómo comprobar una descarga o avisar de un problema está en [SECURITY.md](../SECURITY.md).
 
@@ -241,29 +246,19 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 - En tema oscuro, la barra de desplazamiento de los resultados de búsqueda del Finder sigue clara.
 - La copia rápida del Finder no se deshace con Ctrl + Z.
 - El potenciador necesita Windows 11 y añade unas centésimas de segundo de retraso.
+- El control universal une dos PC, no más. Windows no lo deja en la pantalla de bloqueo, en los avisos de permisos ni en
+  ventanas de administrador, y con una tableta gráfica o una máquina virtual no se cruza por el borde. La primera vez,
+  el firewall de Windows puede preguntar. Para tres o cuatro PC está
+  [Mouse Without Borders](https://learn.microsoft.com/windows/powertoys/mouse-without-borders), gratis.
 - Las actividades en vivo no muestran el porcentaje de una descarga: los navegadores no comparten el total.
-- No se puede probar en las máquinas de prueba, y depende de verlo en PC reales: celulares, audífonos Bluetooth,
+- No se puede probar en las máquinas de prueba, y depende de verlo en PC reales: dos PC unidos por la red, celulares, audífonos Bluetooth,
   paneles táctiles, batería, juegos, varios monitores y pantallas de alta frecuencia.
 
 ## 10. Lo que viene
 
-> Ninguna de las cuatro existe hoy en una versión publicada. **En marcha: el control universal.** Las otras tres son
-> una propuesta y no están empezadas.
+> Las tres están aprobadas y salen en este orden, una por versión.
 
-### 1.º Control universal
-
-**Qué:** un mouse y un teclado para dos PC con Dockito, pasando el cursor por el borde, con portapapeles y archivos.
-
-- **Ya está hecho:** el cifrado, el paso de archivos y el manejo del teclado y del mouse de Windows.
-- **Falta:** enlazar los dos PC con un código, ubicar las pantallas, y enviar el mouse y el teclado sin que se sienta
-  retraso.
-- **Límite:** Windows no deja que un programa normal maneje ventanas de administrador, el aviso de permisos ni la
-  pantalla de bloqueo. Siempre debe haber una tecla para volver, y tiene que quedarse quieto en los juegos.
-- **Ya existe gratis:** [Mouse Without Borders](https://learn.microsoft.com/windows/powertoys/mouse-without-borders), de
-  Microsoft, une hasta cuatro PC y pasa archivos de hasta 100 MB. Dockito tendría que ganar en facilidad, aspecto y
-  tamaño de archivos.
-
-### 2.º Celular como control remoto
+### 1.º Celular como control remoto
 
 **Qué:** desde el navegador del celular, manejar música, volumen y diapositivas, y apagar o bloquear el PC.
 
@@ -273,7 +268,7 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
   y preguntar antes de apagar. Apagado de fábrica.
 - **Límite:** misma red Wi-Fi, y no puede encender un PC apagado.
 
-### 3.º Handoff: seguir en el PC
+### 2.º Handoff: seguir en el PC
 
 **Qué:** lo que se tenía en el celular aparece en el dock, para seguir con un toque.
 
@@ -284,7 +279,7 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 - **Ya existe algo parecido:** Windows 11 trae [Reanudar](https://support.microsoft.com/en-us/windows/apps/phonelink/cross-device-resume-feature),
   que depende de cada app y de cada teléfono.
 
-### 4.º Celular o tablet como segunda pantalla
+### 3.º Celular o tablet como segunda pantalla
 
 **Qué:** abrir una página en el celular y verlo como pantalla del PC. Son dos cosas de dificultad muy distinta:
 
@@ -305,18 +300,17 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 
 | Versión | Qué trae |
 |---|---|
-| 0.40 | Control universal |
 | 0.41 | Celular como control remoto |
 | 0.42 | Handoff, con enlaces y texto |
-| 0.43 en adelante | Nada nuevo: solo arreglos de lo que aparezca al usarlo |
+| 0.43 | Celular o tablet como segunda pantalla, sin controlador |
+| 0.44 en adelante | Nada nuevo: solo arreglos de lo que aparezca al usarlo |
 | **1.0** | Cuando se cumpla la lista de abajo |
-| Después | Celular como segunda pantalla |
 
 Para llamarla 1.0:
 
 - [ ] Dos semanas seguidas de uso diario en tres PC distintos, uno de ellos portátil, sin cierres inesperados ni
       escritorio desordenado.
-- [ ] Probado con lo que las máquinas de prueba no tienen: celular, audífonos Bluetooth, panel táctil, dos monitores,
+- [ ] Probado con lo que las máquinas de prueba no tienen: dos PC unidos, celular, audífonos Bluetooth, panel táctil, dos monitores,
       batería y juegos.
 - [ ] Instalar, actualizar y desinstalar en un PC limpio deja Windows como estaba.
 - [ ] Sin errores conocidos que hagan perder archivos o ajustes.

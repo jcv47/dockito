@@ -22,7 +22,7 @@ struct Topic {
     try_it: Option<(Both, Do)>,
 }
 
-const TOPICS: [Topic; 12] = [
+const TOPICS: [Topic; 13] = [
     Topic {
         name: ["Primeros pasos", "Getting started"], hint: ["Qué es cada cosa en tu pantalla.", "What everything on your screen is."], glyph: "\u{e80f}", rgb: 0x0a84ff, try_it: None,
         rows: &[
@@ -202,6 +202,15 @@ const TOPICS: [Topic; 12] = [
             (["Hacer un GIF", "Make a GIF"], ["Hasta un minuto y sin sonido, listo para un chat.", "Up to a minute, with no sound, ready for a chat."], Do::Nothing),
         ],
     },
+    Topic {
+        name: ["Tus otros aparatos", "Your other devices"], hint: ["Un mouse y teclado para dos PC.", "One mouse and keyboard for two PCs."], glyph: "\u{e7f4}", rgb: 0x30b158, try_it: None,
+        rows: &[
+            (["Unir dos PC", "Link two PCs"], ["Ajustes > Otros aparatos: uno muestra un código y en el otro se escribe.", "Settings > Devices: one shows a code and you type it on the other."], Do::Tab(DEVICES)),
+            (["Pasar al otro PC", "Cross to the other PC"], ["Empuja el mouse contra el borde. Vuelve igual, o con Ctrl + Alt + Esc.", "Push the mouse against the edge. Come back the same way, or with Ctrl + Alt + Esc."], Do::Tab(DEVICES)),
+            (["Copiar aquí y pegar allá", "Copy here, paste there"], ["Textos, imágenes y archivos de hasta 200 MB viajan con el mouse.", "Texts, images and files of up to 200 MB travel with the mouse."], Do::Tab(DEVICES)),
+            (["Enviar archivos al otro PC", "Send files to the other PC"], ["Arrástralos hasta el borde y suéltalos en la tarjeta. Caen en Descargas.", "Drag them to the edge and drop them on the card. They land in Downloads."], Do::Tab(DEVICES)),
+        ],
+    },
 ];
 
 /// Las que no se pueden filmar: un juego, algo que se quita solo, y desinstalar.
@@ -268,10 +277,14 @@ impl Ui<'_> {
         let Some((n, t)) = page.and_then(|n| Some((n, TOPICS.get(n)?))) else {
             self.title(["Manual de uso", "User guide"][lang]);
             self.languages(W - 24.0);
-            self.card(TOPICS.len());
+            let tall = ((H - 14.0 - self.y) / TOPICS.len() as f32).min(ROW);
+            self.sheet(tall * TOPICS.len() as f32);
             for (i, t) in TOPICS.iter().enumerate() {
-                let cy = self.y + ROW / 2.0;
-                self.tip(&(t.name, t.hint, Do::Guide(Some(i))), 40.0, ROW, None);
+                let cy = self.y + tall / 2.0;
+                if i > 0 {
+                    self.fill(SIDE + 40.0, self.y, W - SIDE - 80.0, 1.0 / self.s, 0.0, self.fg, 0.1);
+                }
+                self.tip(&(t.name, t.hint, Do::Guide(Some(i))), 40.0, tall, None);
                 self.fill(SIDE + 38.0, cy - 14.0, 28.0, 28.0, 7.0, t.rgb, 1.0);
                 self.text(t.glyph, SIDE + 52.0, cy, 0.5, 14.0, 400, 0xffffff);
             }

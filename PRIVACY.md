@@ -28,6 +28,11 @@ escucha el anuncio Bluetooth que ellos emiten a su alrededor. Nada de eso se gua
 **Dockito Drop** pasa archivos entre el PC y el celular por la red de la casa, cifrados con una clave
 que solo está en el código QR. No pasan por internet.
 
+**Control universal** viene apagado. Al unir dos PC, el mouse, las teclas, lo que copias y los archivos que
+arrastras al borde van directo de uno a otro por tu red, cifrados con una clave que solo tienen los dos. Lo
+copiado viaja solo al cruzar, y no si un gestor lo marca como contraseña. Nada de eso se guarda, salvo los
+archivos que envías. «Olvidar» borra la clave.
+
 ## Borrar todo
 
 Desinstala Dockito desde Configuración > Aplicaciones y borra la carpeta `%APPDATA%\Dockito`.
@@ -54,5 +59,10 @@ it listens to the Bluetooth announcement they broadcast nearby. None of that is 
 
 **Dockito Drop** moves files between the PC and the phone over your home network, encrypted with a key that
 is only in the QR code. They never go through the internet.
+
+**Universal control** is off by default. When you link two PCs, the mouse, the keys, what you copy and the files
+you drag to the edge go straight from one to the other over your network, encrypted with a key only those two
+have. What you copy travels only when you cross, and not if a password manager marks it as a password. None of it
+is stored, except the files you send. “Forget” deletes the key.
 
 **Delete everything:** uninstall Dockito from Settings > Apps and delete the `%APPDATA%\Dockito` folder.

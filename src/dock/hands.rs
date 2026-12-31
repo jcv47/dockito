@@ -663,6 +663,10 @@ impl App {
         if RIGHT.swap(side, Relaxed) != side && let Some(l) = &self.hands.link {
             l.voice().say(Msg::Side(!side));
         }
+        // Mientras se conocen, el puerto es de ellos.
+        if self.hands.pair.is_some() {
+            return;
+        }
         let bond = self.hands.bond.clone().filter(|_| self.cfg.hands);
         if bond.is_some() == self.hands.link.is_some() {
             return;
@@ -692,7 +696,10 @@ impl App {
                     post(dock, READY, 0);
                 });
             }
-            2 => self.hands.pair = None,
+            2 => {
+                self.hands.pair = None;
+                self.keep_hands();
+            }
             _ => {
                 if let Some(l) = self.hands.link.take() {
                     l.voice().say(Msg::Bye);
@@ -775,6 +782,7 @@ impl App {
             _ => {}
         }
     }
+
     /// Se unieron o se soltaron.
     fn hands_state(&mut self) {
         self.settings.iter_mut().for_each(|s| s.dirty = true);
@@ -891,6 +899,7 @@ impl App {
             self.paired();
         } else if p.since.elapsed() > VALID {
             self.hands.pair = None;
+            self.keep_hands();
         }
         self.settings.iter_mut().for_each(|s| s.dirty = true);
     }
@@ -984,8 +993,7 @@ fn unpile(b: &[u8]) -> Vec<PathBuf> {
 
 impl Ui<'_> {
     pub fn other_pc(&mut self, v: &View, text: &str) {
-        self.title(tr("Comportamiento", "Behavior"));
-        self.parts(&behaviors(), 2);
+        self.title(tr("Otros aparatos", "Devices"));
         let (left, right, dim) = (SIDE + 40.0, W - 40.0, self.dim());
         if let Some(name) = &v.name {
             self.card(4);
@@ -1012,7 +1020,7 @@ impl Ui<'_> {
             return;
         }
         self.text(tr("Un solo mouse y teclado para dos PC", "One mouse and keyboard for two PCs"), SIDE + 24.0, self.y + 10.0, 0.0, 16.0, 600, self.fg);
-        self.text(tr("Lleva el mouse al borde de la pantalla y pasa al otro PC. Copia en uno y pega en el otro.", "Move the mouse to the edge of the screen and it crosses to the other PC. Copy on one, paste on the other."), SIDE + 24.0, self.y + 34.0, 0.0, 12.0, 400, dim);
+        self.text(tr("Lleva el mouse al borde de la pantalla y pasa al otro PC. Copia en uno y pega en el otro.", "Push the mouse against the edge and it crosses over. Copy on one PC, paste on the other."), SIDE + 24.0, self.y + 34.0, 0.0, 12.0, 400, dim);
         self.text(tr("Los dos con Dockito y en la misma red. Lo que pasa entre ellos va cifrado.", "Both with Dockito and on the same network. Everything between them is encrypted."), SIDE + 24.0, self.y + 52.0, 0.0, 12.0, 400, dim);
         self.y += 74.0;
         self.sheet(if v.code.is_some() { 132.0 } else { 64.0 });
@@ -1052,11 +1060,6 @@ impl Ui<'_> {
             self.button(tr("Firewall", "Firewall"), SIDE + 24.0, self.y + 40.0, 92.0, self.fg, Do::Firewall);
         }
     }
-}
-
-/// Las partes de Comportamiento.
-pub fn behaviors() -> [&'static str; 3] {
-    [tr("General", "General"), tr("Esquinas", "Corners"), tr("Otro PC", "Other PC")]
 }
 
 #[cfg(test)]
