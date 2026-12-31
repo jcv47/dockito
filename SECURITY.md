@@ -23,6 +23,14 @@ O compara `Get-FileHash dockito.exe` con el archivo `dockito.exe.sha256` de la m
 - Control universal está apagado hasta que unes dos PC. Quien esté unido puede manejar tu PC como si estuviera
   sentado frente a él: une solo PC tuyos. El código dura diez minutos y solo sirve para acordar otra clave, al
   azar, que Windows guarda para tu usuario. Sin ella, nadie en la red puede conectarse.
+- El control desde el celular está apagado hasta que unes uno. Solo escucha en la red de la casa, cada código QR
+  sirve una vez y dura cinco minutos, y cada celular tiene su clave, que puedes quitar. Solo entiende órdenes fijas:
+  música, volumen, cuatro teclas para diapositivas, pasar texto, y bloquear, suspender, reiniciar o apagar. Un
+  enlace enviado no se abre solo: espera un clic. Quien tenga ese celular desbloqueado puede usarlas.
+  Con «Ver y tocar la pantalla», que se activa aparte, ese celular ve y usa el PC como si estuviera sentado frente a él;
+  el notch avisa mientras alguien mira. Windows no le deja tocar ventanas de administrador ni la pantalla de bloqueo.
+  Las órdenes van cifradas, pero la página en sí llega por http, sin certificado: úsalo en la red de tu casa y no en un
+  Wi-Fi público, donde alguien podría hacerse pasar por tu PC.
 
 ---
 
@@ -41,4 +49,11 @@ updates come over HTTPS only and install only if their SHA-256 matches the publi
 System32 only; and Dockito Drop encrypts everything and listens only while the QR code is on screen. Universal
 control is off until you link two PCs. A linked PC can use yours as if someone sat in front of it, so link only PCs
 you own. The code lasts ten minutes and is only used to agree on another, random key, which Windows keeps for your
-user. Without it, nobody on the network can connect.
+user. Without it, nobody on the network can connect. The phone remote is off until you link a phone. It listens on the
+home network only, each QR code works once and lasts five minutes, and each phone has its own key, which you can remove.
+It only understands fixed orders: music, volume, four keys for slides, passing text, and lock, sleep, restart or shut down. A
+link sent from the phone never opens by itself: it waits for a click. Anyone
+holding that phone unlocked can use them. With “See and touch the screen”, a separate switch, that phone sees and uses the
+PC as if sitting in front of it; the notch says so while someone watches. Windows does not let it touch administrator
+windows or the lock screen. Commands are encrypted, but the page itself arrives over http, with no
+certificate: use it on your home network and not on public Wi-Fi, where someone could pose as your PC.

@@ -1,5 +1,5 @@
 //! Lo que sale de una captura: la foto en PNG, el video en MP4 y el GIF, y la grabación en sí.
-//! Todo lo comprimen los códecs de Windows. Solo vive en el proceso de la captura.
+//! Todo lo comprimen los códecs de Windows. Vive en el proceso de la captura, salvo la pantalla en el celular.
 
 use crate::{find::known_folder, lang::tr, shell};
 use std::{collections::VecDeque, fs, path::{Path, PathBuf}, sync::atomic::{AtomicBool, Ordering::Relaxed}, time::{Duration, Instant}};
@@ -8,8 +8,8 @@ use windows::{
         Foundation::{E_FAIL, GENERIC_WRITE, GlobalFree, HANDLE, HWND, RECT},
         Graphics::{Gdi::*, Imaging::*},
         Media::{Audio::*, MediaFoundation::*},
-        System::{Com::{CLSCTX_ALL, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, StructuredStorage::{InitPropVariantFromBuffer, PROPVARIANT}}, DataExchange::*, Memory::*, SystemInformation::GetLocalTime},
-        UI::{Shell::{FOLDERID_Screenshots, FOLDERID_Videos}, WindowsAndMessaging::*},
+        System::{Com::{CLSCTX_ALL, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, STREAM_SEEK_END, STREAM_SEEK_SET, StructuredStorage::{InitPropVariantFromBuffer, PROPBAG2, PROPVARIANT}}, DataExchange::*, Memory::*, SystemInformation::GetLocalTime, Variant::VARIANT},
+        UI::{Shell::{FOLDERID_Screenshots, FOLDERID_Videos, SHCreateMemStream}, WindowsAndMessaging::*},
     },
     core::*,
 };
@@ -48,6 +48,35 @@ pub fn png(to: &Path, px: &[u32], w: i32, h: i32) -> Result<()> {
         frame.WriteSource(&WICConvertBitmapSource(&kind, &picture(&f, px, w, h)?)?, std::ptr::null())?;
         frame.Commit()?;
         e.Commit()
+    }
+}
+
+/// En JPEG, para mandarla al celular.
+pub fn jpeg(px: &[u32], w: i32, h: i32) -> Result<Vec<u8>> {
+    unsafe {
+        let f = made()?;
+        let out = SHCreateMemStream(None).ok_or(E_FAIL)?;
+        let e = f.CreateEncoder(&GUID_ContainerFormatJpeg, std::ptr::null())?;
+        e.Initialize(&out, WICBitmapEncoderNoCache)?;
+        let (mut frame, mut set) = (None, None);
+        e.CreateNewFrame(&mut frame, &mut set)?;
+        let (frame, set) = (frame.ok_or(E_FAIL)?, set.ok_or(E_FAIL)?);
+        // Con menos, las letras se ven sucias.
+        let name = PROPBAG2 { pstrName: PWSTR(w!("ImageQuality").as_ptr().cast_mut()), ..Default::default() };
+        set.Write(1, &name, &VARIANT::from(0.72f32))?;
+        frame.Initialize(&set)?;
+        frame.SetSize(w as u32, h as u32)?;
+        let mut kind = GUID_WICPixelFormat24bppBGR;
+        frame.SetPixelFormat(&mut kind)?;
+        frame.WriteSource(&WICConvertBitmapSource(&kind, &picture(&f, px, w, h)?)?, std::ptr::null())?;
+        frame.Commit()?;
+        e.Commit()?;
+        let mut size = 0;
+        out.Seek(0, STREAM_SEEK_END, Some(&mut size))?;
+        out.Seek(0, STREAM_SEEK_SET, None)?;
+        let mut b = vec![0; size as usize];
+        out.Read(b.as_mut_ptr().cast(), size as u32, None).ok()?;
+        Ok(b)
     }
 }
 
@@ -104,7 +133,7 @@ pub fn place(kind: Kind) -> PathBuf {
 }
 
 /// El tamaño con que se guarda una zona: par, y dentro de lo que se puede.
-fn fit(w: i32, h: i32, most: (i32, i32)) -> (i32, i32) {
+pub fn fit(w: i32, h: i32, most: (i32, i32)) -> (i32, i32) {
     let k = (most.0 as f32 / w as f32).min(most.1 as f32 / h as f32).min(1.0);
     let even = |v: i32| ((v as f32 * k) as i32 / 2 * 2).max(2);
     (even(w), even(h))
@@ -338,7 +367,7 @@ fn mix<'a>(from: impl Iterator<Item = &'a mut VecDeque<[i16; 2]>>, n: usize) -> 
 }
 
 /// El puntero, donde esté.
-fn pointer(dc: HDC, r: RECT, k: f32) {
+pub fn pointer(dc: HDC, r: RECT, k: f32) {
     unsafe {
         let mut c = CURSORINFO { cbSize: size_of::<CURSORINFO>() as u32, ..Default::default() };
         let mut i = ICONINFO::default();

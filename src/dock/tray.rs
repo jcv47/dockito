@@ -115,7 +115,7 @@ fn flat(t: &str, most: usize) -> String {
 }
 
 /// Lo recién copiado, si es texto y no viene marcado como privado.
-fn copied(owner: HWND) -> Option<String> {
+pub fn copied(owner: HWND) -> Option<String> {
     let (_, text) = clip(owner, &[TEXT], LONGEST * 2)?;
     let text: Vec<u16> = text.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).take_while(|c| *c != 0).collect();
     Some(String::from_utf16_lossy(&text)).filter(|t| !t.trim().is_empty())
@@ -430,6 +430,7 @@ impl App {
         }
         let mut now = self.tray.watch.as_ref().map(Watch::list).unwrap_or_default();
         now.extend(self.hands_job().filter(|_| want));
+        now.extend(self.phone_job());
         // Con varias se turnan: hay que volver a dibujar aunque nada cambie.
         if now != self.tray.jobs || !now.is_empty() {
             if now.len() > self.tray.jobs.len() {
@@ -807,18 +808,23 @@ impl Ui<'_> {
     }
 
     /// El código QR y cómo va.
-    fn drop_card(&mut self, left: f32, right: f32, d: &Drop, said: Option<&str>, ready: bool) {
-        const BOX: f32 = 184.0;
-        self.fill(left, 22.0, BOX, BOX, 16.0, 0xffffff, 1.0);
+    /// Un código QR en un cuadro blanco.
+    pub fn qr(&mut self, code: &[Vec<bool>], left: f32, top: f32, size: f32) {
+        self.fill(left, top, size, size, 16.0, 0xffffff, 1.0);
         // Cuadritos de píxeles enteros: con bordes borrosos a la cámara le cuesta más.
-        let n = d.code.len() as f32;
-        let each = (BOX * self.s / (n + 8.0)).floor().max(1.0);
-        let (x0, y0) = (((left + BOX / 2.0) * self.s - each * n / 2.0).round(), ((22.0 + BOX / 2.0) * self.s - each * n / 2.0).round());
-        for (y, row) in d.code.iter().enumerate() {
+        let n = code.len() as f32;
+        let each = (size * self.s / (n + 8.0)).floor().max(1.0);
+        let (x0, y0) = (((left + size / 2.0) * self.s - each * n / 2.0).round(), ((top + size / 2.0) * self.s - each * n / 2.0).round());
+        for (y, row) in code.iter().enumerate() {
             for (x, _) in row.iter().enumerate().filter(|b| *b.1) {
                 self.c.rrect(Rect { x: x0 + x as f32 * each, y: y0 + y as f32 * each, w: each, h: each }, 0.0, 0x000000, self.a, 0.0);
             }
         }
+    }
+
+    fn drop_card(&mut self, left: f32, right: f32, d: &Drop, said: Option<&str>, ready: bool) {
+        const BOX: f32 = 184.0;
+        self.qr(&d.code, left, 22.0, BOX);
         let (x, w) = (left + BOX + 18.0, right - left - BOX - 18.0);
         self.text("Dockito Drop", x, 34.0, 0.0, 15.0, 600, WHITE);
         let (now, sent) = d.beam.state(|s| (s.now.clone(), s.sent));
@@ -886,6 +892,7 @@ fn face(j: &Job) -> (&'static str, u32) {
         Kind::Copy => ("\u{e8c8}", 0x0a84ff),
         Kind::Download => ("\u{e896}", 0x0a84ff),
         Kind::Install => ("\u{e74c}", 0xbf5af2),
+        Kind::Seen => ("\u{e7f4}", 0x30d158),
     }
 }
 

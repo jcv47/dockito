@@ -14,6 +14,8 @@ mod panel;
 pub mod pop;
 mod buds;
 pub mod hands;
+mod cast;
+mod phone;
 mod tips;
 mod piles;
 mod calendar;
@@ -67,6 +69,8 @@ const WM_PODS: u32 = WM_APP + 11;
 const WM_SWIPE: u32 = WM_APP + 12;
 /// Noticias del otro PC (ver `hands`).
 const WM_LINK: u32 = WM_APP + 13;
+/// Algo del celular (ver `phone`).
+const WM_PHONE: u32 = WM_APP + 14;
 /// Cambiaron los iconos de Windows.
 pub const WM_ICONS: u32 = WM_APP + 8;
 
@@ -118,6 +122,7 @@ enum Ev {
     Pods(usize, isize),
     /// Lo que pasa con el otro PC, y archivos soltados en el borde.
     Hands(usize, isize),
+    Phone,
     HandsDrop(Vec<String>),
     /// Mensaje de una esquina activa, y un gesto de tres dedos.
     Tip(HWND, u32),
@@ -156,6 +161,8 @@ enum Kind {
     /// Su `path` dice cuál (ver `gadget`).
     Widget,
     Clock,
+    /// Un enlace que llegó del celular (ver `phone`).
+    Link,
 }
 
 struct Item {
@@ -178,6 +185,7 @@ enum Act {
     Power(usize),
     Set(&'static str, String),
     EmptyTrash,
+    Link(phone::Take),
     Notices,
     Quick,
     Calendar,
@@ -275,6 +283,7 @@ struct App {
     glance: Option<glance::Glance>,
     buds: Option<buds::Card>,
     hands: hands::Hands,
+    phones: phone::Phones,
     /// Avisa cuando cambia la salida de sonido.
     ears: Option<crate::pods::Listener>,
     /// Los últimos audífonos que saludó, y cuándo.
@@ -493,6 +502,7 @@ impl App {
         self.apply_top();
         self.keep_tips();
         self.keep_hands();
+        self.keep_phones();
     }
 
     /// Reconstruye la lista de elementos a partir de lo fijado y las ventanas abiertas.
@@ -531,9 +541,10 @@ impl App {
         if items.len() > pinned && pinned > first {
             items.insert(pinned, simple(Kind::Sep, ""));
         }
-        if self.cfg.trash || self.cfg.clock || !self.gadgets.faces.is_empty() {
+        if self.cfg.trash || self.cfg.clock || self.phones.link.is_some() || !self.gadgets.faces.is_empty() {
             items.push(simple(Kind::Sep, ""));
         }
+        items.extend(self.phones.link.iter().map(|l| simple(Kind::Link, &format!("{}{}", phone::LINK, l.1))));
         items.extend(self.gadgets.faces.iter().map(|f| simple(Kind::Widget, f.id())));
         if self.cfg.trash {
             items.push(simple(Kind::Trash, shell::TRASH));
@@ -637,6 +648,7 @@ impl App {
             return img.clone();
         }
         let n = self.icon_px;
+        let path = it.path.strip_prefix(phone::LINK).unwrap_or(&it.path);
         let custom = self.cfg.pins.iter().find(|p| p.path == it.path).and_then(|p| p.icon.clone());
         let img = if first {
             self.icons.retain(|k, _| !k.starts_with("inicio|"));
@@ -646,8 +658,8 @@ impl App {
         } else {
             custom
                 .and_then(|c| shell::icon(&c, n, true))
-                .or_else(|| shell::icon(&it.path, n, false))
-                .or_else(|| shell::exe_icon(&shell::target(&it.path), n))
+                .or_else(|| shell::icon(path, n, false))
+                .or_else(|| shell::exe_icon(&shell::target(path), n))
                 .or_else(|| shell::window_icon(*it.wins.first()?, n))
         };
         // Con un color elegido, manda ese.
@@ -661,6 +673,7 @@ impl App {
             Kind::Start => tr("Inicio", "Start").into(),
             Kind::Trash => tr("Papelera", "Recycle Bin").into(),
             Kind::Widget => self.gadget_name(&self.items[i].path),
+            Kind::Link => self.phones.link.as_ref().map(|l| say!("{}, de {}", "{}, from {}", phone::site(&l.0), l.2)).unwrap_or_default(),
             Kind::App => {
                 let path = self.items[i].path.clone();
                 self.name_at(&path)
@@ -900,6 +913,14 @@ impl App {
                         Some(img) => c.image(img, r, 1.0 - 0.28 * down),
                         None => c.rrect(r, l * 0.22, fg, 0.3, 0.0),
                     }
+                    if it.kind == Kind::Link {
+                        // De dónde vino: un celular en la esquina.
+                        let d = l * 0.42;
+                        let b = Rect { x: r.x + r.w - d * 0.86, y: r.y + r.h - d * 0.86, w: d, h: d };
+                        c.rrect(b, d / 2.0, self.cfg.accent, 1.0, 0.0);
+                        c.rrect(b, d / 2.0, 0xffffff, 0.9, dpi.max(1.0));
+                        c.rrect(Rect { x: b.x + d * 0.34, y: b.y + d * 0.23, w: d * 0.32, h: d * 0.54 }, d * 0.08, 0xffffff, 1.0, 0.0);
+                    }
                     if !it.wins.is_empty() {
                         let d = 4.0 * dpi;
                         let wide = if it.wins.contains(&self.active) { d * 2.5 } else { d };
@@ -1035,6 +1056,7 @@ impl App {
                 self.tray_tick();
                 self.tick_tips();
                 self.hands_tick();
+                self.phone_tick();
                 self.toast_tick();
                 self.settings.iter_mut().filter(|s| s.watching()).for_each(|s| s.dirty = true);
                 self.panel.iter_mut().for_each(|p| p.pane.dirty = true);
@@ -1130,6 +1152,7 @@ impl App {
             Ev::Buds(msg, lp) => self.buds_event(msg, lp),
             Ev::Pods(what, more) => self.buds_news(what, more),
             Ev::Hands(what, more) => self.hands_news(what, more),
+            Ev::Phone => self.phone_news(),
             Ev::HandsDrop(files) => self.hands_drop(files),
             Ev::Tip(h, msg) => self.tip_event(h, msg),
             Ev::Swipe(i) => self.swiped(i),
@@ -1293,6 +1316,7 @@ impl App {
                 self.gadget_click(&id);
             }
             Kind::Sep => {}
+            Kind::Link => self.use_link(phone::Take::Open),
             Kind::App => {
                 let fg = unsafe { GetForegroundWindow() };
                 match it.wins.as_slice() {
@@ -1350,6 +1374,7 @@ impl App {
                 }
                 self.keep_live();
             }
+            Act::Link(how) => self.use_link(how),
             Act::EmptyTrash => {
                 // Windows pide confirmación.
                 let _ = unsafe { SHEmptyRecycleBinW(Some(self.hwnd), None, 0) };
@@ -1418,6 +1443,11 @@ impl App {
             if !it.wins.is_empty() {
                 m.add(root, if it.wins.len() > 1 { tr("Cerrar todas", "Close All") } else { tr("Cerrar", "Close") }, false, Act::Close(it.wins.clone()));
             }
+            m.sep(root);
+        } else if hit.is_some_and(|i| self.items[i].kind == Kind::Link) {
+            m.add(root, tr("Abrir enlace", "Open Link"), false, Act::Link(phone::Take::Open));
+            m.add(root, tr("Copiar enlace", "Copy Link"), false, Act::Link(phone::Take::Copy));
+            m.add(root, tr("Quitar del dock", "Remove from Dock"), false, Act::Link(phone::Take::Drop));
             m.sep(root);
         } else if hit.is_some_and(|i| self.items[i].kind == Kind::Trash) {
             m.add(root, tr("Vaciar papelera", "Empty Recycle Bin"), false, Act::EmptyTrash);
@@ -1747,6 +1777,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             WM_CLIPS => push(Ev::Clips),
             WM_PODS => push(Ev::Pods(wp.0, lp.0)),
             WM_LINK => push(Ev::Hands(wp.0, lp.0)),
+            WM_PHONE => push(Ev::Phone),
             WM_SWIPE => push(Ev::Swipe(wp.0)),
             WM_COPYDATA => match shot::heard(lp) {
                 Some(t) => {
@@ -1860,7 +1891,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, buds: None, hands: Default::default(), ears: None, met: None, tips: [None; 4], tipped: None, desktop_piles: Default::default(), fan: None, touch: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, switch: None, stage: None, keys: Default::default(), folders: Default::default(), finder: None,
+            hwnd, buds: None, hands: Default::default(), phones: Default::default(), ears: None, met: None, tips: [None; 4], tipped: None, desktop_piles: Default::default(), fan: None, touch: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, switch: None, stage: None, keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),

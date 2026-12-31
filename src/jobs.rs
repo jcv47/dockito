@@ -20,6 +20,8 @@ pub enum Kind {
     Copy,
     Download,
     Install,
+    /// Alguien ve la pantalla desde el celular.
+    Seen,
 }
 
 #[derive(Clone, PartialEq, Debug)]

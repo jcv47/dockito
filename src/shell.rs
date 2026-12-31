@@ -426,6 +426,15 @@ pub fn speak(cfg: &Config) {
     FOLDERS.store(cfg.finder, Relaxed);
 }
 
+/// El programa que abre las páginas.
+pub fn browser() -> Option<String> {
+    use windows::Win32::UI::Shell::*;
+    let mut buf = [0u16; 520];
+    let mut n = buf.len() as u32;
+    unsafe { AssocQueryStringW(ASSOCF_IS_PROTOCOL, ASSOCSTR_EXECUTABLE, w!("https"), w!("open"), Some(PWSTR(buf.as_mut_ptr())), &mut n) }.ok().ok()?;
+    Some(String::from_utf16_lossy(&buf[..n.saturating_sub(1) as usize])).filter(|s| !s.is_empty())
+}
+
 /// Si Windows está en español.
 fn spanish() -> bool {
     unsafe { GetUserDefaultUILanguage() & 0x3ff == 0x0a }

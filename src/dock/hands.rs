@@ -422,7 +422,7 @@ impl Hold {
                 g.buttons[n as usize] = down;
                 click(n, down)
             }
-            Msg::Wheel(side, by) => send(MOUSEINPUT { dwFlags: if side { MOUSEEVENTF_HWHEEL } else { MOUSEEVENTF_WHEEL }, mouseData: by as u32, ..Default::default() }),
+            Msg::Wheel(side, by) => scroll(side, by.into()),
             Msg::Key { vk, scan, more, down } => {
                 let id = (vk, scan, more);
                 g.keys.retain(|k| *k != id);
@@ -456,7 +456,7 @@ fn send(m: MOUSEINPUT) -> bool {
 }
 
 /// Lleva el mouse a un punto exacto, como si se hubiera movido: así despierta la pantalla y lo ven los programas.
-fn put((x, y): (i32, i32)) -> bool {
+pub fn put((x, y): (i32, i32)) -> bool {
     let [left, top, w, h] = [SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN].map(|m| unsafe { GetSystemMetrics(m) });
     send(MOUSEINPUT { dx: spot(x - left, w), dy: spot(y - top, h), dwFlags: MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, ..Default::default() })
 }
@@ -467,7 +467,7 @@ fn spot(v: i32, size: i32) -> i32 {
     ((v as i64 * 65536 + size - 1) / size) as i32
 }
 
-fn click(n: u8, down: bool) -> bool {
+pub fn click(n: u8, down: bool) -> bool {
     let (on, off, data) = match n {
         0 => (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, 0),
         1 => (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, 0),
@@ -477,7 +477,11 @@ fn click(n: u8, down: bool) -> bool {
     send(MOUSEINPUT { dwFlags: if down { on } else { off }, mouseData: data, ..Default::default() })
 }
 
-fn strike((vk, scan, more): (u16, u16, bool), down: bool) -> bool {
+pub fn scroll(side: bool, by: i32) -> bool {
+    send(MOUSEINPUT { dwFlags: if side { MOUSEEVENTF_HWHEEL } else { MOUSEEVENTF_WHEEL }, mouseData: by as u32, ..Default::default() })
+}
+
+pub fn strike((vk, scan, more): (u16, u16, bool), down: bool) -> bool {
     let vk = VIRTUAL_KEY(vk);
     let up = if down { KEYBD_EVENT_FLAGS(0) } else { KEYEVENTF_KEYUP };
     // Por su lugar en el teclado: así cada PC usa su propio idioma, y los programas la entienden igual.
@@ -552,7 +556,7 @@ impl Bond {
 }
 
 /// La caja fuerte de Windows para este usuario.
-fn vault(b: &[u8], close: bool) -> Option<Vec<u8>> {
+pub fn vault(b: &[u8], close: bool) -> Option<Vec<u8>> {
     let from = CRYPT_INTEGER_BLOB { cbData: b.len() as u32, pbData: b.as_ptr() as *mut _ };
     let mut to = CRYPT_INTEGER_BLOB::default();
     unsafe {
@@ -994,6 +998,7 @@ fn unpile(b: &[u8]) -> Vec<PathBuf> {
 impl Ui<'_> {
     pub fn other_pc(&mut self, v: &View, text: &str) {
         self.title(tr("Otros aparatos", "Devices"));
+        self.halves(super::phone::devices(), false);
         let (left, right, dim) = (SIDE + 40.0, W - 40.0, self.dim());
         if let Some(name) = &v.name {
             self.card(4);
