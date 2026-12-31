@@ -13,7 +13,7 @@ fn log(t: String) {
 pub fn run(host: bool) {
     let to = std::env::temp_dir().join("otro"); let _ = fs::create_dir_all(&to);
     let (tx, rx) = mpsc::channel();
-    let open = |key, ip: Option<IpAddr>, tx: mpsc::Sender<Msg>| Link::new(Plan { key, name: "PC de la sala".into(), host, ip, port: PORT, paste: to.join("pegar"), to: to.clone(), chance: shell::chance, home: shell::home_address }, move |n| {
+    let open = |key, ip: Option<IpAddr>, tx: mpsc::Sender<Msg>| Link::new(Plan { key, name: std::env::var("OTRO").unwrap_or("PC de la sala".into()), host, ip, port: PORT, paste: to.join("pegar"), to: to.clone(), chance: shell::chance, home: shell::home_address }, move |n| {
         use std::sync::atomic::Ordering::Relaxed;
         match n {
             News::Hands(m) => { log(format!("oye {m:?}")); if matches!(m, Msg::Enter(_)) { GUEST.store(true, Relaxed); } if matches!(m, Msg::Leave) { GUEST.store(false, Relaxed); } let _ = tx.send(m); }
