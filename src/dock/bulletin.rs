@@ -38,6 +38,9 @@ const CHANGE: usize = 999;
 /// Lo nuevo de cada versión, primero la última. Publicar una versión sin sus novedades no pasa las pruebas.
 /// Las viejas se quitan cuando ya no caben: solo se muestran las `MOST` primeras.
 const NEWS: [(&str, &[Item]); 3] = [
+    ("0.53.2", &[
+        Item { sort: New, glyph: "\u{e765}", rgb: 0x0a84ff, title: ["El dock, con una tecla", "The dock, with a key"], text: ["Si está escondido, sale con la tecla Windows o Ctrl + Esc.", "When hidden, it shows up with the Windows key or Ctrl + Esc."], tab: START, clip: "Bring up the hidden dock" },
+    ]),
     ("0.53.1", &[
         Item { sort: New, glyph: "\u{e718}", rgb: 0x0a84ff, title: ["Fijar al dock", "Pin to Dock"], text: ["Clic derecho en cualquier app, en el escritorio, Finder o Inicio.", "Right-click any app on the desktop, Finder or the Start menu."], tab: APPS, clip: "Pin an app" },
         Item { sort: Better, glyph: "\u{e722}", rgb: 0xff453a, title: ["Captura sin pausas", "Smoother capture"], text: ["Al elegir la zona muy rápido, la pantalla ya no se congela.", "Choosing the area quickly no longer freezes the screen."], tab: ITEMS, clip: "Take a screenshot" },
@@ -46,10 +49,6 @@ const NEWS: [(&str, &[Item]); 3] = [
     ("0.53.0", &[
         Item { sort: New, glyph: "\u{e9f5}", rgb: 0xff375f, title: ["Limpieza de memoria a fondo", "Deep memory clean"], text: ["Como RAMMap: suelta también lo de Windows y la caché. Actívala una vez.", "Like RAMMap: it also releases Windows itself and the cache. Turn it on once."], tab: super::control::TUNE, clip: "Deep memory clean" },
         Item { sort: Better, glyph: "\u{e7f8}", rgb: 0x0a84ff, title: ["Windows más ligero", "A lighter Windows"], text: ["Seis cosas más para apagar, con la guía de Microsoft para Windows IoT.", "Six more things to turn off, with the Microsoft guide for Windows IoT."], tab: super::control::TUNE, clip: "Lighten Windows" },
-    ]),
-    ("0.52.0", &[
-        Item { sort: New, glyph: "\u{e7fc}", rgb: 0x30b158, title: ["Memoria para tus juegos", "Memory for your games"], text: ["Mira qué app gasta la RAM y déjala libre sola al abrir un juego.", "See which app uses your RAM and free it when a game opens."], tab: super::control::TUNE, clip: "Memory for your games" },
-        Item { sort: New, glyph: "\u{e782}", rgb: 0x0a84ff, title: ["Windows base", "Plain Windows"], text: ["Quita el estilo Mac y quédate con lo útil: sonido, memoria y limpieza.", "Drop the Mac look and keep what helps: sound, memory and cleanup."], tab: 0, clip: "Plain Windows" },
     ]),
 ];
 

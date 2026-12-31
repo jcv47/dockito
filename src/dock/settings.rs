@@ -711,9 +711,10 @@ impl Ui<'_> {
         self.title(tr("Menú Inicio", "Start Menu"));
         self.halves([tr("Menú", "Menu"), tr("Botón", "Button")], false);
         self.button(tr("Probar", "Try It"), W - 24.0 - 90.0, H - 34.0, 90.0, accent(), Do::Start);
-        self.card(9);
+        self.card(10);
         self.own_menu();
         self.flag(tr("Abrir con la tecla Windows", "Open with the Windows key"), tr("Win + otra tecla sigue igual. En los juegos no se usa.", "Win + another key works as always. Not used in games."), "menu_tecla");
+        self.segments(tr("Con el dock escondido, saca", "With the dock hidden, show"), "tecla_saca", &[(tr("Menú y dock", "Menu and dock"), "menu"), (tr("Solo el dock", "Dock only"), "dock")]);
         self.segments(tr("Diseño", "Layout"), "menu_diseno", &[("Panel", "panel"), (tr("Tarjetas", "Cards"), "tarjetas"), ("Apps", "apps")]);
         self.segments(tr("Lugar", "Place"), "menu_lugar", &[(tr("Junto al dock", "By the dock"), "dock"), (tr("Centro", "Center"), "centro"), (tr("Esquina", "Corner"), "esquina")]);
         self.slider(tr("Columnas", "Columns"), "menu_columnas", (4.0, 9.0, 1.0), |v| format!("{v:.0}"));
