@@ -15,7 +15,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Clic**: abrir, enfocar o minimizar. Con varias ventanas, rota entre ellas.
 - **Dejar el mouse** en una app con varias ventanas: se ven todas en vivo, para entrar o cerrar la que sea.
 - **Clic central**: ventana nueva.
-- **Clic derecho**: ventanas de la app, fijar/quitar y **Ajustes…**
+- **Clic derecho**: ventanas de la app, fijar/quitar y **Ajustes…** También en cualquier app del escritorio, Finder,
+  el menú Inicio o la lupa: **Fijar al dock**
 - **Esquina inferior derecha**: mostrar el escritorio.
 - **Barra superior**: inicio, app activa, Wi-Fi, ajustes, controles rápidos y reloj. El notch del
   centro muestra lo que suena; al pasar el mouse crece con los controles y el volumen, que
@@ -139,7 +140,7 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Salvapantallas con widgets**: bajo el reloj de cristal, el clima, el próximo evento y la batería. Como el evento
   se ve sin tocar el PC, se puede apagar en Estilo Dockito > Detalles.
 - **Semáforo en las ventanas**: los botones de minimizar, maximizar y cerrar de cada app se ven como los del Mac,
-  en su mismo sitio. Es un dibujo encima: no toca las apps. Se activa en Ajustes > Mi PC > Estilo Dockito > Cristal,
+  en su mismo sitio. Es un dibujo encima: no toca las apps. Las que dibujan sus propios botones, como Steam, se los quedan. Se activa en Ajustes > Mi PC > Estilo Dockito > Cristal,
   y se quita por app con clic derecho en su icono del dock.
 - **Todas las ventanas a la vez**: Windows + Tab las aparta sin taparse, como el Mission Control del Mac. Clic
   en una, o flechas y Enter, y vuelve a su sitio con ella delante. Arriba están los escritorios de Windows, para

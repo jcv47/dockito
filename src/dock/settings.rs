@@ -957,7 +957,7 @@ impl Ui<'_> {
         }
         self.scrollbar(top, VISIBLE as f32 * ROW, first, total, VISIBLE);
         self.text(tr("También puedes soltar apps o archivos en el dock, y arrastrar sus iconos para ordenarlos.", "You can also drop apps or files on the dock, and drag their icons to rearrange them."), SIDE + 24.0, H - 40.0, 0.0, 11.5, 400, self.dim());
-        self.text(tr("Para una app de la Store: ábrela, clic derecho en su icono y “Mantener en el dock”.", "For a Store app: open it, right-click its icon and choose “Keep in Dock”."), SIDE + 24.0, H - 22.0, 0.0, 11.5, 400, self.dim());
+        self.text(tr("Para una app de la Store: ábrela, clic derecho en su icono y “Fijar al dock”.", "For a Store app: open it, right-click its icon and choose “Pin to Dock”."), SIDE + 24.0, H - 22.0, 0.0, 11.5, 400, self.dim());
     }
 }
 

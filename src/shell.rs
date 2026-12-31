@@ -360,7 +360,7 @@ thread_local!(static MENU: RefCell<Option<IContextMenu2>> = const { RefCell::new
 /// eliminar, propiedades… Devuelve si se eligió algo.
 pub fn file_menu(owner: HWND, after: HWND, path: &str) -> bool {
     let menu = item(path).and_then(|i| unsafe { i.BindToHandler::<_, IContextMenu>(None, &BHID_SFUIObject) }.ok());
-    menu.is_some_and(|m| context_menu(&m, owner, after, CMF_NORMAL, None, None, |_| false))
+    menu.is_some_and(|m| context_menu(&m, owner, after, CMF_NORMAL, None, crate::dock::pin_word(path), |verb| verb == "extra" && crate::dock::ask_pin(path)))
 }
 
 /// Muestra un menú del Explorador. `own` recibe el nombre de lo elegido y dice
