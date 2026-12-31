@@ -233,33 +233,26 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
 
-# ---------- el notch que se aparta ----------
-$chr = 'C:\Program Files\Google\Chrome\Application\chrome.exe'; $pag = "$env:TEMP\pags"; [void](New-Item $pag -ItemType Directory -Force)
-$nom = (L 'Inicio Correo Notas Recetas Viajes Musica Fotos Agenda' 'Home Mail Notes Recipes Travel Music Photos Planner').Split(' ')
-$nom | % { Set-Content "$pag\$_.html" "<title>$_</title><body style='font:600 64px Segoe UI;color:#334;background:linear-gradient(135deg,#fde8d7,#d7e3fd);margin:0;display:grid;place-items:center;height:100vh'>$_</body>" -Encoding utf8 }
-$abreC = { Start-Process $chr (@('--no-first-run', '--no-default-browser-check', '--disable-sync', "--user-data-dir=$env:TEMP\chr", '--start-maximized') + ($nom | % { "file:///$($pag -replace '\\','/')/$_.html" })); W8 7000 }
-$tit = { (Get-Process chrome -ea 0 | ? MainWindowTitle | select -First 1).MainWindowTitle -replace ' - Google Chrome.*' }
-$num = { param($n) [T]::Save("no-$n"); & $log "notch $n | '$(& $tit)' | pestanas $((Get-Process chrome -ea 0).Count)" }
-$prueba = { param($m)
-  & $num "$m-0-inicio"
-  foreach ($x in 900, 960, 1020) { [T]::Move(400, 600); W8 900; Go $x 14 250; W8 260; [T]::Save("no-$m-1-$x"); Cl 500; & $log "notch $m clic en $x -> '$(& $tit)'" }
-  # Llegar y hacer clic enseguida, sin esperar a que se aparte.
-  [T]::Move(400, 600); W8 900; [T]::Move(840, 14); W8 30; Cl 700; & $log "notch $m rapido 840 -> '$(& $tit)'"
-  [T]::Move(400, 600); W8 1000; & $num "$m-2-vuelve"
-  $r_ = Get-Process dockito | ? Id -eq $p.Id; $c_ = $r_.TotalProcessorTime.TotalMilliseconds; W8 4000; $r_.Refresh(); & $log "notch $m reposo $([int]($r_.TotalProcessorTime.TotalMilliseconds - $c_)) ms en 4 s"
-}
-if ([int]$env:PARTE -eq 0) {
-  & $conf 'barra_oculta = si'; & $abreC; & $prueba 'oculta'
-  [T]::Move(960, 0); W8 700; Go 960 10 200; W8 900; & $num 'oculta-3-por-el-borde'; [T]::Move(400, 600); W8 1500
-  & $conf 'barra_superior = notch'; W8 1500; & $prueba 'solo'
-  [T]::Move(960, 0); W8 1300; & $num 'solo-3-por-el-borde'; [T]::Move(400, 600); W8 1500
-  Get-Process chrome -ea 0 | Stop-Process; W8 1500; [T]::Move(960, 14); W8 1000; & $num 'solo-4-escritorio-abre'; [T]::Move(400, 600); W8 1200
-  & $conf 'barra_superior = completa'; [T]::Move(960, 14); W8 1000; & $num 'completa-abre'; [T]::Move(400, 600); W8 900
-}
-if ([int]$env:PARTE -eq 1) {
-  Clip '2.1' { Cam 1340 300 1160; W8 900; Go 1300 0 900; W8 1500; Go 1250 460 700; W8 1300; Cam 960 220 900; Go 960 300 700; W8 500; Go 985 15 800; W8 900; Mini 'notch-aparte'; Cl 1100; Go 880 15 500; W8 500; Cl 1100; Go 900 420 700; W8 1500 } 'barra_oculta = si' { & $abreC }
-  Get-Process chrome -ea 0 | Stop-Process
-}
+# ---------- 0.54.0 ----------
+Add-Type @"
+using System; using System.Runtime.InteropServices; public static class GR { [DllImport("user32.dll")] public static extern uint GetGuiResources(IntPtr p, uint f); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n); }
+"@
+$foto1 = (Resolve-Path muestras\paisaje3.jpg).Path; $foto2 = (Resolve-Path muestras\paisaje5.jpg).Path; $flog = "$cfg\finder.log"
+$fp = { Get-Process dockito -ea 0 | ? { $_.MainWindowHandle -ne 0 -and $_.Id -ne $p.Id } | select -First 1 }
+$mide = { param($n) $q_ = & $fp; if ($q_) { $q_.Refresh(); & $log "fondo $n | privada $([math]::Round($q_.PrivateMemorySize64/1MB,1)) MB | gdi $([GR]::GetGuiResources($q_.Handle, 0)) | cpu $([int]$q_.TotalProcessorTime.TotalMilliseconds) ms" } else { & $log "fondo $n | sin finder" } }
+$ctrl = { param($v) [X.K]::Down(17); [X.K]::Tap($v); [X.K]::Up(17); W8 1300 }
+
+
+$atras = { [X.K]::Down(0x12); [X.K]::Tap(0x25); [X.K]::Up(0x12); W8 500 }
+$ent = { [X.K]::Tap(0x24); W8 150; [X.K]::Tap(0x0D); W8 700 }
+$abre = { param($v) Set-Content $cfg\fuga.txt "x$v"; & $conf "tema = claro`nfinder_fondo = $foto1"; Fin; W8 1200 }
+$corre = { param($n, $v, $q) & $abre $v; & $mide "$n antes"; 1..8 | % $q; & $mide "$n 16 despues"; & $cierraV 'DockitoFinder'; W8 700 }
+$raton = { Ar 0; Dc 600; & $atras }
+$casos = @(
+  @('raton-sin-arreglo', '', $raton), @('raton-con-arreglo', 'a', $raton), @('raton-sin-buffer', 'b', $raton),
+  @('raton-sin-infotip', 'c', $raton), @('encima-y-teclado', '', { Ar 0; W8 200; & $ent; & $atras }), @('raton-sin-tema', 'e', $raton),
+  @('raton-sin-seguir', 'd', $raton), @('raton-lento', '', { Ar 0; W8 900; Dc 600; W8 600; & $atras; W8 600 }), @('elegir-y-enter', '', { Ar 0; Cl 900; [X.K]::Tap(0x0D); W8 900; & $atras }))
+for ($i_ = 0; $i_ -lt $casos.Count; $i_++) { if ($i_ % 3 -eq [int]$env:PARTE) { & $corre @($casos[$i_]) } }
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
