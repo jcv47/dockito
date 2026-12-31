@@ -228,11 +228,16 @@ fn sleeps(task: &str) -> bool {
     out.is_ok_and(|o| String::from_utf8_lossy(&o.stdout).split_once("<Settings>").is_some_and(|s| s.1.contains("<Enabled>false</Enabled>")))
 }
 
-/// Las órdenes para apagar una cosa, anotando antes cómo estaba.
-fn turn_off(t: &Thing, b: &mut Before) -> Vec<String> {
+/// Las órdenes para apagar una cosa, anotando antes cómo estaba. Lo que ya estaba apagado también se anota,
+/// para no encenderlo al volver; salvo que Dockito ya la hubiera apagado (`again`): entonces fue él.
+fn turn_off(t: &Thing, b: &mut Before, again: bool) -> Vec<String> {
     let (mut out, dir) = (vec![], shell::system32());
     for (s, _) in t.services {
-        if let Some(n) = start(s).filter(|n| *n != 4) {
+        let now = start(s);
+        if now == Some(4) && !again {
+            b.insert(s.to_string(), 4);
+        }
+        if let Some(n) = now.filter(|n| *n != 4) {
             b.insert(s.to_string(), n + if pid(s).is_some() { 8 } else { 0 });
             out.push(format!(r"{dir}\sc.exe config {s} start= disabled"));
             out.push(format!(r"{dir}\sc.exe stop {s}"));
@@ -240,7 +245,11 @@ fn turn_off(t: &Thing, b: &mut Before) -> Vec<String> {
     }
     for (key, name, off) in t.values {
         let now = number(key, name);
-        if now != Some(*off) {
+        if now == Some(*off) {
+            if !again {
+                b.insert(name.to_string(), *off);
+            }
+        } else {
             match now {
                 Some(v) => _ = b.insert(name.to_string(), v),
                 None => _ = b.remove(*name),
@@ -249,7 +258,7 @@ fn turn_off(t: &Thing, b: &mut Before) -> Vec<String> {
         }
     }
     for (i, task) in t.tasks.iter().enumerate() {
-        if sleeps(task) {
+        if !again && sleeps(task) {
             b.insert(format!("tarea{i}"), 0);
         }
         out.push(format!(r#"{dir}\schtasks.exe /change /tn "{task}" /disable"#));
@@ -273,7 +282,8 @@ fn turn_on(t: &Thing, b: &Before) -> Vec<String> {
         }
     }
     for (key, name, off) in t.values.iter().filter(|v| number(v.0, v.1) == Some(v.2)) {
-        out.push(match b.get(*name).filter(|v| *v != off) {
+        out.push(match b.get(*name) {
+            Some(v) if v == off => continue,
             Some(v) => format!(r#"{dir}\reg.exe add "HKLM\{key}" /v {name} /t REG_DWORD /d {v} /f"#),
             None => format!(r#"{dir}\reg.exe delete "HKLM\{key}" /v {name} /f"#),
         });
@@ -292,7 +302,7 @@ fn apply(want: &[Option<bool>]) {
         w.filter(|w| *w != on).map(|w| (i, w, mem, off(&THINGS[i])))
     }).collect();
     for (i, on, ..) in &changes {
-        all.extend(if *on { turn_on(&THINGS[*i], &b) } else { turn_off(&THINGS[*i], &mut b) });
+        all.extend(if *on { turn_on(&THINGS[*i], &b) } else { { let again = b.contains_key(&format!("cosa{i}")); turn_off(&THINGS[*i], &mut b, again) } });
     }
     if all.is_empty() {
         return;
@@ -407,7 +417,7 @@ mod tests {
         let b = read("DiagTrack=13\nSpooler=2 & calc.exe\nDODownloadMode=\" & calc\nEnableFeeds=2\nbasura\n");
         assert_eq!(b, Before::from([("DiagTrack".into(), 13), ("EnableFeeds".into(), 2)]));
         for t in &THINGS {
-            for line in turn_on(t, &b).iter().chain(&turn_off(t, &mut Before::new())) {
+            for line in turn_on(t, &b).iter().chain(&turn_off(t, &mut Before::new(), false)) {
                 assert!(line.starts_with(&shell::system32()) && !line.contains('&') && !line.contains('|'), "{line}");
             }
         }
