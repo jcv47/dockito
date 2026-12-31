@@ -236,6 +236,8 @@ struct Glide {
     each: Vec<Option<f32>>,
 }
 
+/// Lo que espera el dock que sacó una tecla a que llegue el mouse.
+const CALLED: Duration = Duration::from_secs(5);
 const GLIDE: f32 = 0.28;
 
 struct App {
@@ -276,6 +278,8 @@ struct App {
     grow: f32,
     hide: f32,
     left_at: Instant,
+    /// Hasta cuándo se queda a la vista el dock escondido que sacó una tecla.
+    called: Option<Instant>,
     fullscreen: bool,
     /// Una ventana maximizada delante, en un PC de una sola pantalla.
     filled: bool,
@@ -856,8 +860,21 @@ impl App {
 
     // ------------------------------------------------------------ animación y dibujo
 
+    /// Lo sacó el teclado, o está abierto el menú Inicio, que va con él.
+    fn called(&self) -> bool {
+        self.called.is_some_and(|t| t > Instant::now()) || self.spot.as_ref().is_some_and(|s| s.home.is_some())
+    }
+
+    /// La tecla Windows, sola, o Control + Escape.
+    fn win_key(&mut self) {
+        if !(self.cfg.auto_hide && self.cfg.win_key == "dock") {
+            return self.toggle_start(false);
+        }
+        self.called = if self.called() { None } else { Some(Instant::now() + CALLED) };
+    }
+
     fn hidden_goal(&self) -> bool {
-        self.cfg.auto_hide && self.change.is_none() && !self.hover && !self.glancing() && self.press.is_none() && self.sliding.is_none()
+        self.cfg.auto_hide && self.change.is_none() && !self.hover && !self.called() && !self.glancing() && self.press.is_none() && self.sliding.is_none()
     }
 
     /// Avanza la animación. Devuelve si hay que seguir dibujando cuadros.
@@ -1067,6 +1084,7 @@ impl App {
             Ev::Leave if self.hover => {
                 self.hover = false;
                 self.left_at = Instant::now();
+                self.called = None;
                 self.dirty = true;
             }
             Ev::Leave => {}
@@ -1198,7 +1216,7 @@ impl App {
             Ev::Hotkey(switch::LOOK) => _ = finder::spawn(&["--vista", &(unsafe { GetForegroundWindow() }.0 as isize).to_string()]),
             Ev::Hotkey(switch::SNAP) => self.shoot(crate::reel::Kind::Photo, false),
             Ev::Hotkey(switch::FILES) => _ = finder::spawn(&[]),
-            Ev::Hotkey(switch::START) => self.toggle_start(false),
+            Ev::Hotkey(switch::START) => self.win_key(),
             Ev::Hotkey(deskmenu::DESK) => self.desk_menu(),
             Ev::Hotkey(mission::MISSION) => self.toggle_mission(),
             Ev::Hotkey(id) if (mission::MISSION + 1..=mission::MISSION + mission::KEYS.len()).contains(&id) => self.mission_key(id - mission::MISSION - 1),
@@ -2091,7 +2109,7 @@ pub fn run() {
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
             dpi: 1.0, icon: 48.0, pad: 8.0, room: 0.0, win: App::screen(), pos: POINT::default(), size: SIZE::default(), surface: None,
-            mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, fullscreen: false, filled: false, clicks: Default::default(), lit: None, told_full: None, game: None, fed: HWND::default(), plain: false, probe: (HWND::default(), 0), bounce: vec![], glide: None, push: (0, 0.0), tag: 0.0,
+            mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, called: None, fullscreen: false, filled: false, clicks: Default::default(), lit: None, told_full: None, game: None, fed: HWND::default(), plain: false, probe: (HWND::default(), 0), bounce: vec![], glide: None, push: (0, 0.0), tag: 0.0,
             live: Default::default(), booster: Default::default(), press: None, dragging: false, dirty: true, light: false, settings: None, sliding: None, docked: None,
         };
         // Quien lo estrena empieza por el manual.

@@ -69,6 +69,7 @@ const TOPICS: [Topic; 15] = [
         name: ["Menú Inicio y panel", "Start menu and panel"], hint: ["Tus apps, tus avisos y los accesos rápidos.", "Your apps, notifications and quick settings."], glyph: "\u{e71d}", rgb: 0x64d2ff, try_it: Some((["Probar el menú", "Try the menu"], Do::Start)),
         rows: &[
             (["Tecla Windows", "Windows key"], ["Abre y cierra el menú. También el botón de inicio del dock.", "Opens and closes the menu. So does the Start button on the dock."], Do::Nothing),
+            (["Sacar el dock escondido", "Bring up the hidden dock"], ["La tecla Windows o Ctrl + Esc. En Ajustes > Menú Inicio eliges si sale también el menú.", "The Windows key or Ctrl + Esc. In Settings > Start Menu, choose if the menu comes too."], Do::Tab(START)),
             (["Escribir con el menú abierto", "Type with the menu open"], ["Busca apps y archivos al momento.", "Finds apps and files right away."], Do::Nothing),
             (["Clic derecho en una app", "Right-click an app"], ["La fija en el menú o en el dock.", "Pins it to the menu or the dock."], Do::Nothing),
             (["Cambiar el diseño del menú", "Change the menu layout"], ["Panel, tarjetas o apps; columnas, filas e iconos.", "Panel, cards or apps; columns, rows and icons."], Do::Tab(START)),

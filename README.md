@@ -24,7 +24,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   lo que un gestor marca como contraseña), bandeja para dejar archivos y arrastrarlos a otra app,
   notas, temporizador y recordatorios escritos como se dicen. Al abrir un juego la barra se quita sola y vuelve al cerrarlo.
   También puede esconderse siempre y salir al llevar el mouse arriba; el notch se queda (Ajustes > Elementos).
-- **Menú Inicio** propio, de cristal: se abre con la tecla Windows o desde el dock. Apps
+- **Menú Inicio** propio, de cristal: se abre con la tecla Windows, Ctrl + Esc o desde el dock,
+  y si el dock está escondido sale con él (o solo el dock, si lo prefieres). Apps
   fijadas o todas, archivos recientes, búsqueda al escribir y apagado. Tres diseños.
   Su botón cambia de logo, color, tono, brillo, opacidad y tamaño.
 - **Sonido**: el altavoz de la barra superior trae el volumen y las salidas de audio, para pasar

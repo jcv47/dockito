@@ -59,6 +59,9 @@ static SPACE: AtomicBool = AtomicBool::new(false);
 static ALONE: AtomicBool = AtomicBool::new(false);
 static HELD: AtomicBool = AtomicBool::new(false);
 
+/// Control + Escape sigue pulsado.
+static CTRL_ESC: AtomicBool = AtomicBool::new(false);
+
 /// Milisegundos.
 const RENEW: u32 = 3000;
 
@@ -138,6 +141,18 @@ unsafe extern "system" fn pressed(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT 
                     SendInput(&[key(none, KEYBD_EVENT_FLAGS(0)), key(none, KEYEVENTF_KEYUP), key(win, KEYEVENTF_KEYUP | KEYEVENTF_EXTENDEDKEY)], size_of::<INPUT>() as i32);
                     return LRESULT(1);
                 }
+            }
+        }
+        // Lo mismo que la tecla Windows, para los teclados que no la tienen.
+        if code >= 0 && WIN.load(Relaxed) && k.dwExtraInfo != shell::OURS && k.vkCode == VK_ESCAPE.0 as u32 {
+            let held = |k: VIRTUAL_KEY| GetAsyncKeyState(k.0 as i32) < 0;
+            if !down {
+                CTRL_ESC.store(false, Relaxed);
+            } else if held(VK_CONTROL) && ![VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN].into_iter().any(held) {
+                if !CTRL_ESC.swap(true, Relaxed) {
+                    let _ = PostMessageW(Some(HWND(DOCK.load(Relaxed) as *mut _)), WM_HOTKEY, WPARAM(START), LPARAM(0));
+                }
+                return LRESULT(1);
             }
         }
         if code >= 0 && VOLUME.load(Relaxed) && k.dwExtraInfo != shell::OURS && (VK_VOLUME_MUTE.0..=VK_VOLUME_UP.0).contains(&(k.vkCode as u16)) {
@@ -233,7 +248,7 @@ impl App {
     /// el panel no puede dibujarse encima, y ahí no se toca el teclado.
     pub fn hotkeys(&mut self) {
         let free = !self.fullscreen && self.game.is_none();
-        let (tabs, win, look) = (free && self.cfg.switch, free && self.cfg.menu && self.cfg.menu_key, free && self.cfg.look);
+        let (tabs, win, look) = (free && self.cfg.switch, free && self.cfg.menu_key && (self.cfg.menu || self.cfg.auto_hide && self.cfg.win_key == "dock"), free && self.cfg.look);
         let control = free && self.cfg.control;
         let volume = free && self.cfg.volume;
         let notices = free && self.cfg.panel;
