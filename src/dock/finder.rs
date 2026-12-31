@@ -192,7 +192,12 @@ fn settings() -> Vec<u8> {
 
 /// Abre una ventana: la que ya espera, o una nueva. Devuelve si se pudo.
 pub fn spawn(args: &[&str]) -> bool {
-    if args.first() != Some(&"--vista") && let Some(h) = waiting() {
+    args.first() != Some(&"--vista") && hand(args) || start(args)
+}
+
+/// Se lo pasa a la que espera.
+fn hand(args: &[&str]) -> bool {
+    if let Some(h) = waiting() {
         let text = wide(&args.join("\n"));
         let data = COPYDATASTRUCT { dwData: 1, cbData: text.len() as u32 * 2, lpData: text.as_ptr() as *mut _ };
         let (mut pid, mut taken) = (0, 0);
@@ -201,11 +206,9 @@ pub fn spawn(args: &[&str]) -> bool {
             let _ = AllowSetForegroundWindow(pid);
             SendMessageTimeoutW(h, WM_COPYDATA, WPARAM(0), LPARAM(&raw const data as isize), SMTO_ABORTIFHUNG, 300, Some(&mut taken));
         }
-        if taken == 1 {
-            return true;
-        }
+        return taken == 1;
     }
-    start(args)
+    false
 }
 
 fn start(args: &[&str]) -> bool {
@@ -344,13 +347,17 @@ fn folder_of(h: HWND) -> Option<IShellItem> {
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(6) && unsafe { IsWindow(Some(h)) }.as_bool() {
         if let Some(i) = view_of(h).and_then(|v| unsafe { v.GetFolder::<IShellItem>() }.ok()) {
-            let id = called(&i, SIGDN_DESKTOPABSOLUTEPARSING).to_uppercase();
-            let panel = ["::{26EE0668-A00A-44D7-9371-BEB064C98683}", "::{21EC2020-3AEA-1069-A2DD-08002B30309D}"];
-            return (!panel.iter().any(|p| id.starts_with(p))).then_some(i);
+            return (!is_panel(&i)).then_some(i);
         }
         std::thread::sleep(Duration::from_millis(15));
     }
     None
+}
+
+/// El Panel de control se ve como carpeta, pero solo sirve en el Explorador.
+fn is_panel(i: &IShellItem) -> bool {
+    let id = called(i, SIGDN_DESKTOPABSOLUTEPARSING).to_uppercase();
+    ["::{26EE0668-A00A-44D7-9371-BEB064C98683}", "::{21EC2020-3AEA-1069-A2DD-08002B30309D}"].iter().any(|p| id.starts_with(p))
 }
 
 const COMPUTER: &str = "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}";
@@ -1363,6 +1370,10 @@ pub fn run() {
         return look::run(HWND(h.parse::<isize>().unwrap_or_default() as *mut _));
     }
     let wait = args[..] == ["--espera"];
+    // Windows abre una carpeta con este .exe: si hay una lista, es más rápido dársela.
+    if !wait && hand(&args) {
+        return;
+    }
     let Some((start, pick, from)) = wanted(if wait { &[] } else { &args }) else { return };
     if open_window(start, pick, from, wait).is_err() {
         return from.into_iter().for_each(give_back);
@@ -1390,7 +1401,16 @@ fn wanted(args: &[&str]) -> Option<Wanted> {
             pick = parse(path);
             pick.as_ref().and_then(|p| unsafe { p.GetParent() }.ok())
         }
-        [path, ..] => parse(path).filter(|i| unsafe { i.GetAttributes(SFGAO_FOLDER) }.is_ok_and(|a| a == SFGAO_FOLDER)),
+        [path, ..] => {
+            // Windows pasa la raíz como "C:\", y esa comilla escapada llega como parte del nombre.
+            let path = path.replace('"', "\\");
+            let item = parse(&path);
+            if item.as_ref().is_some_and(is_panel) {
+                let _ = std::process::Command::new("explorer.exe").arg(path).spawn();
+                return None;
+            }
+            item.filter(|i| unsafe { i.GetAttributes(SFGAO_FOLDER) }.is_ok_and(|a| a == SFGAO_FOLDER))
+        }
         [] => None,
     };
     let start = start.or_else(|| unsafe { SHGetKnownFolderItem(&FOLDERID_Documents, KF_FLAG_DEFAULT, None) }.ok());

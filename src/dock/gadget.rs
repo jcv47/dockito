@@ -497,15 +497,20 @@ impl Ui<'_> {
 
     /// Las dos mitades de una página, arriba a la derecha.
     pub fn halves(&mut self, names: [&str; 2], desk: bool) {
-        let (x, w) = (W - 24.0 - 220.0, 110.0);
-        self.fill(x, 24.0, 2.0 * w, 28.0, 14.0, self.fg, 0.1);
-        for (i, t) in names.into_iter().enumerate() {
-            let (x, on) = (x + i as f32 * w, desk == (i == 1));
-            self.zone(x, 24.0, w, 28.0, Do::Guide((i == 1).then_some(1)));
-            if on {
+        self.parts(&names, desk as usize);
+    }
+
+    pub fn parts(&mut self, names: &[&str], at: usize) {
+        let w = 110.0;
+        let x = W - 24.0 - w * names.len() as f32;
+        self.fill(x, 24.0, w * names.len() as f32, 28.0, 14.0, self.fg, 0.1);
+        for (i, t) in names.iter().enumerate() {
+            let x = x + i as f32 * w;
+            self.zone(x, 24.0, w, 28.0, Do::Guide((i > 0).then_some(i)));
+            if i == at {
                 self.fill(x + 2.0, 26.0, w - 4.0, 24.0, 12.0, accent(), 1.0);
             }
-            self.text(t, x + w / 2.0, 38.0, 0.5, 12.5, 400, if on { 0xffffff } else { self.fg });
+            self.text(t, x + w / 2.0, 38.0, 0.5, 12.5, 400, if i == at { 0xffffff } else { self.fg });
         }
     }
 
