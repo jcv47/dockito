@@ -12,7 +12,7 @@ use windows::Win32::{
     Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives},
     Storage::EnhancedStorage::PKEY_ItemNameDisplay,
     System::{DataExchange::*, Memory::{GlobalLock, GlobalUnlock}, Ole::{IObjectWithSite, OleInitialize}, Search::{Common::COP_VALUE_CONTAINS, *}, SystemServices::SFGAO_FOLDER, Variant::VARIANT},
-    UI::{Accessibility::*, Controls::MARGINS, Shell::Common::ITEMIDLIST},
+    UI::{Accessibility::*, Controls::{LVBKIF_TYPE_WATERMARK, LVBKIMAGEW, LVM_SETBKIMAGEW, LVM_SETSELECTEDCOLUMN, LVM_SETTEXTBKCOLOR, MARGINS}, Shell::Common::ITEMIDLIST},
 };
 
 const SIDE: f32 = 200.0;
@@ -155,6 +155,8 @@ struct Finder {
     /// La foto de fondo, ya mezclada con el color de la ventana, y el color liso que la lista cambia por ella.
     back: RefCell<Option<Photo>>,
     under: Cell<Option<u32>>,
+    /// La lista es la clásica: en la clara, los iconos blancos no se distinguen del color liso.
+    classic: Cell<bool>,
     s: Cell<f32>,
     // Llamar a Windows puede volver a entrar aquí: nunca se retiene prestado
     // mientras se llama a algo que no sea dibujar.
@@ -165,6 +167,13 @@ thread_local!(static THIS: OnceCell<Rc<Finder>> = const { OnceCell::new() });
 
 // Cuándo se escribió la última letra: a mitad de un nombre, Espacio no abre la vista previa.
 thread_local!(static WROTE: Cell<u32> = const { Cell::new(0) });
+
+/// Todavía no se sabe sobre qué color pinta la lista.
+const UNSEEN: u32 = u32::MAX;
+
+fn classic(light: bool) -> bool {
+    light && !shell::config().finder_wall.is_empty()
+}
 
 /// La foto que terminó el otro hilo.
 static READY: Mutex<Option<Photo>> = Mutex::new(None);
@@ -570,6 +579,7 @@ impl Finder {
     /// Prepara la foto de fondo en otro hilo: abrir una carpeta no la espera.
     fn dress(&self) {
         let ((w, h), paper, to) = (self.client(), self.paper(), self.hwnd.0 as isize);
+        self.relist();
         let cfg = shell::config();
         if cfg.finder_wall.is_empty() {
             if self.back.take().is_some() {
@@ -592,34 +602,63 @@ impl Finder {
         });
     }
 
-    /// Pone la foto detrás de la lista de Windows, que no tiene cómo: se pinta sobre un color liso, y
-    /// `behind` lo cambia por la foto. Cada carpeta abre una lista nueva.
+    /// Pone la foto detrás de la lista de Windows. Cada carpeta abre una lista nueva.
+    /// La clásica la recibe. La moderna no tiene cómo: se pinta sobre un color liso, y `behind` lo cambia por la foto.
     fn lay(&self) {
         let Some(v) = self.view() else { return };
-        let had = self.under.get().is_some();
-        // El color medio de la foto: los bordes suaves de las letras y los iconos quedan bien sobre ella.
-        let base = self.back.borrow().as_ref().map(|p| average(p.grid().0));
-        if base.is_none() && !had {
+        let some = self.back.borrow().is_some();
+        if !some && self.under.get().is_none() {
             return;
         }
-        self.under.set(base);
+        self.under.set(some.then_some(UNSEEN));
         unsafe {
-            let Ok(list) = v.cast::<IShellView>().and_then(|v| v.GetWindow()).and_then(|h| FindWindowExW(Some(h), None, w!("DirectUIHWND"), None)) else { return };
-            if let Ok(p) = v.cast::<IVisualProperties>() {
-                let _ = p.SetColor(VPCF_BACKGROUND, COLORREF(base.unwrap_or(self.paper()).swap_bytes() >> 8));
-            }
+            let Ok(view) = v.cast::<IShellView>().and_then(|v| v.GetWindow()) else { return };
+            let class = if self.classic.get() { w!("SysListView32") } else { w!("DirectUIHWND") };
+            let Ok(list) = FindWindowExW(Some(view), None, class, None) else { return };
             let _ = SetWindowSubclass(list, Some(behind), 2, 0);
+            if self.classic.get() {
+                self.hang(list);
+            }
             let _ = InvalidateRect(Some(list), None, false);
         }
+    }
+
+    /// Le da a la lista clásica su pedazo de la foto. La imagen queda siendo de ella.
+    unsafe fn hang(&self, list: HWND) {
+        let (x, y, r, b) = self.room();
+        let (w, h) = (r - x, b - y);
+        let mut image = LVBKIMAGEW { ulFlags: LVBKIF_TYPE_WATERMARK, ..Default::default() };
+        unsafe {
+            if let Some(p) = &*self.back.borrow() && w > 0 && h > 0 && let Some((dc, bmp, px)) = shell::dib(w, h) {
+                spread(p, std::slice::from_raw_parts_mut(px, (w * h) as usize), (x, y, w), self.client());
+                let _ = DeleteDC(dc);
+                image.hbm = bmp;
+            }
+            SendMessageW(list, LVM_SETTEXTBKCOLOR, None, Some(LPARAM(0xffff_ffff)));
+            SendMessageW(list, LVM_SETSELECTEDCOLUMN, Some(WPARAM(usize::MAX)), None);
+            SendMessageW(list, LVM_SETBKIMAGEW, None, Some(LPARAM(&image as *const _ as isize)));
+        }
+    }
+
+    /// Cambia de lista si al poner o quitar la foto hace falta la otra.
+    fn relist(&self) {
+        let here = { let m = self.m.borrow(); m.trail.get(m.at).cloned() };
+        let Some(here) = here.filter(|_| classic(self.light) != self.classic.get()) else { return };
+        // Al salir de una búsqueda ya se estrena lista.
+        if self.m.borrow().hunt.is_none() && let Some(old) = self.renew() {
+            let _ = unsafe { old.Destroy() };
+        }
+        self.go(&here);
     }
 
     /// Cambia el color liso de la lista, ya pintada en `px`, por su pedazo de la foto. Solo en `r`.
     fn reveal(&self, px: &mut [u32], w: i32, r: &RECT) {
         let (Some(p), Some(mut base)) = (&*self.back.borrow(), self.under.get()) else { return };
         let (x, y, ..) = self.room();
-        if !px.iter().any(|c| c & 0xffffff == base) {
-            // Windows no le hizo caso al color: es el del tema.
-            base = px.last().map_or(base, |c| c & 0xffffff);
+        if base == UNSEEN {
+            // La orilla izquierda nunca tiene nada encima.
+            base = px.get(px.len().saturating_sub(w as usize)).map_or(0, |c| c & 0xffffff);
+            self.under.set(Some(base));
         }
         let mut line = vec![0; (r.right - r.left).max(0) as usize];
         for j in r.top..r.bottom {
@@ -957,7 +996,9 @@ impl Finder {
     /// Cambia el visor por uno sin nada abierto. Devuelve el de antes.
     fn renew(&self) -> Option<IExplorerBrowser> {
         let mode = self.m.borrow().mode;
-        let old = self.browser.replace(viewer(self.hwnd, mode).ok()?);
+        let classic = classic(self.light);
+        let old = self.browser.replace(viewer(self.hwnd, mode, classic).ok()?);
+        self.classic.set(classic);
         self.arrange();
         Some(old)
     }
@@ -1598,11 +1639,6 @@ pub fn is_light(cfg: &Config) -> bool {
     }
 }
 
-fn average(px: &[u32]) -> u32 {
-    let n = px.len().max(1) as u64;
-    [16, 8, 0].iter().fold(0, |v, s| v | ((px.iter().map(|c| (c >> s & 255) as u64).sum::<u64>() / n) as u32) << s)
-}
-
 /// Un punto pintado sobre `base`, como si detrás estuviera `back`. Mientras más distinto de `base`, menos la deja ver.
 fn through(c: u32, base: u32, back: u32) -> u32 {
     let c = c & 0xffffff;
@@ -1686,13 +1722,21 @@ fn copied(owner: HWND) -> Option<Vec<PathBuf>> {
 /// La lista de Windows pinta primero aquí, y sale a la pantalla ya con la foto detrás.
 unsafe extern "system" fn behind(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: usize, _: usize) -> LRESULT {
     unsafe {
-        let Some(f) = this().filter(|f| msg == WM_PAINT && f.under.get().is_some()) else { return DefSubclassProc(h, msg, wp, lp) };
+        let Some(f) = this().filter(|f| f.under.get().is_some()) else { return DefSubclassProc(h, msg, wp, lp) };
+        // La columna por la que se ordena la llenaría de blanco.
+        if msg == LVM_SETSELECTEDCOLUMN {
+            return DefSubclassProc(h, msg, WPARAM(usize::MAX), lp);
+        }
+        let Some(f) = Some(f).filter(|f| msg == WM_PAINT && !f.classic.get()) else { return DefSubclassProc(h, msg, wp, lp) };
         let mut c = RECT::default();
         let _ = GetClientRect(h, &mut c);
         let Some((dc, bmp, px)) = shell::dib(c.right, c.bottom) else { return DefSubclassProc(h, msg, wp, lp) };
         let mut ps = PAINTSTRUCT::default();
         let to = BeginPaint(h, &mut ps);
         let r = ps.rcPaint;
+        if f.under.get() != Some(UNSEEN) {
+            IntersectClipRect(dc, r.left, r.top, r.right, r.bottom);
+        }
         DefSubclassProc(h, WM_PRINTCLIENT, WPARAM(dc.0 as usize), LPARAM((PRF_CLIENT | PRF_ERASEBKGND) as isize));
         let _ = GdiFlush();
         f.reveal(std::slice::from_raw_parts_mut(px, (c.right * c.bottom) as usize), c.right, &r);
@@ -1705,10 +1749,13 @@ unsafe extern "system" fn behind(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: u
 }
 
 /// La lista de archivos de Windows, sin nada abierto todavía.
-fn viewer(hwnd: HWND, mode: usize) -> Result<IExplorerBrowser> {
+fn viewer(hwnd: HWND, mode: usize, classic: bool) -> Result<IExplorerBrowser> {
     unsafe {
         let b: IExplorerBrowser = CoCreateInstance(&ExplorerBrowser, None, CLSCTX_INPROC_SERVER)?;
         b.SetOptions(EBO_NOBORDER | EBO_NOTRAVELLOG)?;
+        if classic {
+            b.cast::<IFolderViewOptions>()?.SetFolderViewOptions(FVO_VISTALAYOUT, FVO_VISTALAYOUT)?;
+        }
         let fs = FOLDERSETTINGS { ViewMode: MODES[mode].1.0 as u32, fFlags: (FWF_NOCLIENTEDGE.0 | FWF_SHOWSELALWAYS.0 | FWF_NOHEADERINALLVIEWS.0) as u32 };
         b.Initialize(hwnd, &RECT { right: 100, bottom: 100, ..Default::default() }, Some(&fs))?;
         let events: IExplorerBrowserEvents = Events.into();
@@ -1871,10 +1918,11 @@ fn open_window(start: Option<IShellItem>, pick: Option<IShellItem>, from: Option
         // Sin esto, al quitar el título se pierde la sombra.
         let _ = DwmExtendFrameIntoClientArea(hwnd, &MARGINS { cyTopHeight: 1, ..Default::default() });
         let edit = CreateWindowExW(WINDOW_EX_STYLE(0), w!("EDIT"), None, WS_CHILD | WINDOW_STYLE(ES_AUTOHSCROLL as u32), 0, 0, 10, 10, Some(hwnd), None, None, None)?;
-        let browser = RefCell::new(viewer(hwnd, mode)?);
+        let is_classic = classic(light);
+        let browser = RefCell::new(viewer(hwnd, mode, is_classic)?);
         let swap = |c: u32| COLORREF((c & 255) << 16 | c & 0xff00 | c >> 16 & 255);
         let f = Rc::new(Finder {
-            hwnd, edit, browser, light, picking, cfg, brush: CreateSolidBrush(swap(field(light))), font: Default::default(), back: Default::default(), under: Default::default(), s: Cell::new(GetDpiForWindow(hwnd) as f32 / 96.0),
+            hwnd, edit, browser, light, picking, cfg, brush: CreateSolidBrush(swap(field(light))), font: Default::default(), back: Default::default(), under: Default::default(), classic: Cell::new(is_classic), s: Cell::new(GetDpiForWindow(hwnd) as f32 / 96.0),
             m: RefCell::new(Model { mode, tabs: vec![Tab::default()], places: places(), pick, from: from.map(|h| (h, 0)), mouse: (-1.0, -1.0), waiting: wait.then_some(was), ..Default::default() }),
         });
         THIS.with(|t| _ = t.set(f.clone()));
