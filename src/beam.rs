@@ -23,8 +23,8 @@ use std::{
 const MOST: usize = 8;
 /// Lo que va en cada petición, y lo que le suma el cifrado: el número único y la firma.
 const PIECE: u64 = 1 << 20;
-const NONCE: usize = 24;
-const MORE: u64 = NONCE as u64 + 16;
+pub const NONCE: usize = 24;
+pub const MORE: u64 = NONCE as u64 + 16;
 /// Sin noticias en este tiempo, lo que iba a medias se perdió.
 const LOST: Duration = Duration::from_secs(20);
 
@@ -150,21 +150,8 @@ impl Shared {
         c.set_write_timeout(Some(Duration::from_secs(20)))?;
         let mut out = c.try_clone()?;
         let mut all = BufReader::with_capacity(1 << 16, c);
-        let mut head = String::new();
-        {
-            let mut few = (&mut all).take(16 << 10);
-            loop {
-                let from = head.len();
-                if few.read_line(&mut head)? == 0 {
-                    return Ok(());
-                }
-                if head[from..].trim().is_empty() {
-                    break;
-                }
-            }
-        }
-        let mut first = head.lines().next().unwrap_or_default().split(' ');
-        let (verb, path) = (first.next().unwrap_or_default(), first.next().unwrap_or_default());
+        let Some(head) = heading(&mut all)? else { return Ok(()) };
+        let (verb, path) = asked(&head);
         // Sin la clave no se dice ni que hay algo aquí.
         let Some(what) = path.strip_prefix('/').and_then(|p| p.strip_prefix(&*self.key)).and_then(|p| p.strip_prefix('/')) else {
             return answer(&mut out, "404 Not Found", "text/plain", b"");
@@ -177,7 +164,7 @@ impl Shared {
             }
             s.last = Some(Instant::now());
         }
-        let size = head.lines().find_map(|l| { let (k, v) = l.split_once(':')?; k.eq_ignore_ascii_case("content-length").then(|| v.trim().parse::<u64>().ok())? });
+        let size = field(&head, "content-length").and_then(|v| v.parse::<u64>().ok());
         let mut parts = what.split('/');
         let (kind, id, n) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default(), parts.next().and_then(|n| n.parse::<u64>().ok()));
         match (verb, kind) {
@@ -311,6 +298,30 @@ impl Shared {
     }
 }
 
+/// Lo que dice el navegador antes del contenido. Nada si colgó.
+pub fn heading(all: &mut BufReader<TcpStream>) -> io::Result<Option<String>> {
+    let (mut head, mut few) = (String::new(), all.take(16 << 10));
+    loop {
+        let from = head.len();
+        if few.read_line(&mut head)? == 0 {
+            return Ok(None);
+        }
+        if head[from..].trim().is_empty() {
+            return Ok(Some(head));
+        }
+    }
+}
+
+/// Qué pide: `GET` y la dirección.
+pub fn asked(head: &str) -> (&str, &str) {
+    let mut first = head.lines().next().unwrap_or_default().split(' ');
+    (first.next().unwrap_or_default(), first.next().unwrap_or_default())
+}
+
+pub fn field<'a>(head: &'a str, name: &str) -> Option<&'a str> {
+    head.lines().find_map(|l| { let (k, v) = l.split_once(':')?; k.eq_ignore_ascii_case(name).then(|| v.trim()) })
+}
+
 /// El de las direcciones: sin `+`, `/` ni relleno.
 pub fn base64(b: &[u8]) -> String {
     let set = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -347,7 +358,7 @@ if(all.length)p.textContent=ok?`$DONE`:`$FAIL`};
 const t=D.decode(await get('lista'));if(t){$('d').hidden=false;t.split('\n').forEach((r,i)=>{const[n,w,...x]=r.split('\t'),name=x.join(' '),[a,s]=row($('s'),'a',name,w);take(i,+n,name,a,s)})}}
 catch{p.textContent=`$SCAN`;f.disabled=true}})()</script></html>"##;
 
-fn answer(out: &mut TcpStream, code: &str, kind: &str, body: &[u8]) -> io::Result<()> {
+pub fn answer(out: &mut TcpStream, code: &str, kind: &str, body: &[u8]) -> io::Result<()> {
     write!(out, "HTTP/1.1 {code}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n{SAFE}\r\n", body.len())?;
     out.write_all(body)
 }

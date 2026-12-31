@@ -195,6 +195,8 @@ pub struct Config {
     pub hands: bool,
     pub hands_side: String,
     pub hands_copy: bool,
+    /// Atender a los celulares unidos.
+    pub phone: bool,
     /// Potenciador de sonido, y cuánto sube el volumen, los graves y la claridad (dB).
     pub boost: bool,
     pub boost_gain: f32,
@@ -335,6 +337,7 @@ impl Default for Config {
             hands: true,
             hands_side: "derecha".into(),
             hands_copy: true,
+            phone: false,
             boost: false,
             boost_gain: 4.0,
             boost_bass: 5.0,
@@ -526,6 +529,7 @@ impl Config {
             "control_universal" => flag(&mut self.hands, v),
             "otro_lado" if ["derecha", "izquierda"].contains(&v) => self.hands_side = v.into(),
             "otro_copia" => flag(&mut self.hands_copy, v),
+            "celular" => flag(&mut self.phone, v),
             "grabar_sonido" => flag(&mut self.rec_sound, v),
             "grabar_microfono" => flag(&mut self.rec_mic, v),
             "actividades" => flag(&mut self.jobs, v),
@@ -744,7 +748,7 @@ impl Config {
         );
         s += &format!("# Modos: normal | estudio | trabajo | juego | stream. Cada uno recuerda su dock y su fondo\nmodo = {}\nmodo_sin_avisos = {}\n", self.mode, self.calm.join(","));
         s += &format!("# Esquinas: arriba izquierda, arriba derecha, abajo izquierda, abajo derecha. Gestos de tres dedos: arriba, abajo, izquierda, derecha, toque\n# {}\nesquinas = {}\ngestos = {}\n", MOVES.join(" | "), self.corners.join(","), self.swipes.join(","));
-        s += &format!("# El mismo mouse y teclado para otro PC. otro_lado: derecha | izquierda\ncontrol_universal = {}\notro_lado = {}\notro_copia = {}\n", b(self.hands), self.hands_side, b(self.hands_copy));
+        s += &format!("# El mismo mouse y teclado para otro PC. otro_lado: derecha | izquierda\ncontrol_universal = {}\notro_lado = {}\notro_copia = {}\n# Control remoto desde el celular\ncelular = {}\n", b(self.hands), self.hands_side, b(self.hands_copy), b(self.phone));
         for (m, app) in &self.shut {
             s += &format!("modo_cierra = {m} | {app}\n");
         }

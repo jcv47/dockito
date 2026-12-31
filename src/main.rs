@@ -39,6 +39,8 @@ mod install;
 mod lean;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod link;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod phone;
 #[cfg(windows)]
 mod live;
 #[cfg(windows)]

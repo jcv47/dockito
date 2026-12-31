@@ -79,6 +79,9 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   y, al empujar el mouse contra el borde, pasa al otro. Lo que copias viaja con él, y un archivo arrastrado hasta el borde llega a las
   Descargas del otro. Ctrl + Alt + Esc siempre te devuelve. Viene apagado, va cifrado, y no cruza en los juegos. Windows no deja usarlo
   en la pantalla de bloqueo ni en ventanas de administrador.
+- **Celular como control remoto** (Ajustes > Otros aparatos > Celular): se escanea un código una sola vez y el navegador del celular
+  maneja la música, el volumen, las diapositivas, y bloquea, suspende o apaga el PC. Sin instalar nada, en la misma red y cifrado.
+  Viene apagado; cada celular unido se ve en la lista y se puede quitar.
 - **Pilas en el escritorio**: tus archivos por tipo en una tarjeta de cristal; un clic abre cada grupo.
   Ningún archivo se mueve: al quitarla o cerrar Dockito, los iconos vuelven a su sitio.
 - **Esquinas activas**: lleva el mouse a una esquina para buscar, ver el escritorio, bloquear y más.

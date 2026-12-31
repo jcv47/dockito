@@ -23,6 +23,10 @@ O compara `Get-FileHash dockito.exe` con el archivo `dockito.exe.sha256` de la m
 - Control universal está apagado hasta que unes dos PC. Quien esté unido puede manejar tu PC como si estuviera
   sentado frente a él: une solo PC tuyos. El código dura diez minutos y solo sirve para acordar otra clave, al
   azar, que Windows guarda para tu usuario. Sin ella, nadie en la red puede conectarse.
+- El control desde el celular está apagado hasta que unes uno. Solo escucha en la red de la casa, cada código QR
+  sirve una vez y dura cinco minutos, y cada celular tiene su clave, que puedes quitar. Solo entiende órdenes fijas:
+  música, volumen, cuatro teclas para diapositivas, y bloquear, suspender, reiniciar o apagar. Quien tenga ese
+  celular desbloqueado puede usarlas.
 
 ---
 
@@ -41,4 +45,7 @@ updates come over HTTPS only and install only if their SHA-256 matches the publi
 System32 only; and Dockito Drop encrypts everything and listens only while the QR code is on screen. Universal
 control is off until you link two PCs. A linked PC can use yours as if someone sat in front of it, so link only PCs
 you own. The code lasts ten minutes and is only used to agree on another, random key, which Windows keeps for your
-user. Without it, nobody on the network can connect.
+user. Without it, nobody on the network can connect. The phone remote is off until you link a phone. It listens on the
+home network only, each QR code works once and lasts five minutes, and each phone has its own key, which you can remove.
+It only understands fixed orders: music, volume, four keys for slides, and lock, sleep, restart or shut down. Anyone
+holding that phone unlocked can use them.
