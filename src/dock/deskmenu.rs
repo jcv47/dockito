@@ -6,7 +6,7 @@ use super::{desktop::host, *};
 use std::sync::atomic::{AtomicI64, AtomicIsize, Ordering::Relaxed};
 use windows::Win32::{
     Foundation::PROPERTYKEY,
-    System::{Ole::OleInitialize, Variant::VARIANT},
+    System::{DataExchange::{IsClipboardFormatAvailable, RegisterClipboardFormatW}, Ole::{CF_HDROP, OleInitialize}, Variant::VARIANT},
     UI::{Accessibility::AccessibleObjectFromPoint, WindowsAndMessaging::STATE_SYSTEM_SELECTED, Shell::Common::ITEMIDLIST},
 };
 
@@ -193,6 +193,7 @@ enum Pick {
     Piles,
     Sort(u32),
     Refresh,
+    Paste,
     Wall,
     Widgets,
     More,
@@ -294,6 +295,13 @@ impl App {
             }
             k.put(m, 4, tr("Actualizar", "Refresh"), false, Pick::Refresh);
             line(m, 5);
+            // Windows no pone esto en el menú que da: lo agrega su ventana.
+            k.put(m, 6, tr("Pegar", "Paste"), false, Pick::Paste);
+            let files = [CF_HDROP.0 as u32, RegisterClipboardFormatW(w!("Shell IDList Array")), RegisterClipboardFormatW(w!("FileGroupDescriptorW"))];
+            if !files.iter().any(|f| IsClipboardFormatAvailable(*f).is_ok()) {
+                let _ = EnableMenuItem(m, 6, MF_BYPOSITION | MF_GRAYED);
+            }
+            line(m, 7);
             line(m, u32::MAX);
             k.put(m, u32::MAX, tr("Cambiar fondo…", "Change wallpaper…"), false, Pick::Wall);
             k.put(m, u32::MAX, "Widgets…", false, Pick::Widgets);
@@ -330,6 +338,8 @@ impl App {
                     v.SetSortColumns(&[SORTCOLUMN { propkey: by, direction: if id == 14 { SORT_DESCENDING } else { SORT_ASCENDING } }])
                 }
                 Pick::Refresh => list.Refresh(),
+                // Con su propio atajo: así también mueve lo cortado y se puede deshacer.
+                Pick::Paste => Ok(shell::keys(&[VK_CONTROL, VK_V])),
                 Pick::More => {
                     if let Some(h) = host() && let Ok(view) = FindWindowExW(Some(h), None, w!("SHELLDLL_DefView"), None) {
                         let icons = FindWindowExW(Some(view), None, w!("SysListView32"), None).unwrap_or(view);
