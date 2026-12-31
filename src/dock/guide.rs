@@ -214,6 +214,8 @@ const TOPICS: [Topic; 13] = [
             (["Diapositivas desde el celular", "Slides from your phone"], ["Pasa las de PowerPoint, Google o un PDF, y bloquea o apaga el PC.", "Turn the pages of PowerPoint, Google or a PDF, and lock or shut down the PC."], Do::Tab(PHONES)),
             (["Seguir un enlace en el PC", "Continue a link on the PC"], ["Pégalo en la página del celular: aparece en el dock y un clic lo abre.", "Paste it on the phone page: it shows up in the Dock and one click opens it."], Do::Tab(PHONES)),
             (["Pasar texto entre los dos", "Share text between them"], ["Lo que envías queda listo para pegar, y también traes lo copiado en el PC.", "What you send is ready to paste, and you can get what the PC copied too."], Do::Tab(PHONES)),
+            (["Ver y tocar tu pantalla", "See and touch your screen"], ["Actívalo y ábrela en el celular: tocar es hacer clic, y con dos dedos se acerca.", "Turn it on and open it on the phone: a tap is a click, and two fingers zoom."], Do::Tab(PHONES)),
+            (["Una ventana en la tablet", "A window on your tablet"], ["Elige cuál: se ve aunque otra la tape en el PC.", "Choose which: it shows even if another one covers it on the PC."], Do::Tab(PHONES)),
         ],
     },
 ];

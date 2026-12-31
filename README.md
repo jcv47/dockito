@@ -84,6 +84,9 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   Viene apagado; cada celular unido se ve en la lista y se puede quitar.
 - **Seguir en el PC**: en esa misma página se pega un enlace y aparece como un icono en el dock, para abrirlo con un clic. Un texto
   queda listo para pegar, y también se puede traer al celular lo copiado en el PC.
+- **Tu pantalla en el celular o la tablet**: la página muestra una pantalla del PC, o una sola ventana aunque otra la tape. Tocar es
+  hacer clic; mantener, clic derecho o arrastrar; con dos dedos se acerca, y se puede escribir. Se activa aparte, y el notch avisa
+  mientras se ve. Repite lo que ya hay en el PC: no agrega un monitor nuevo.
 - **Pilas en el escritorio**: tus archivos por tipo en una tarjeta de cristal; un clic abre cada grupo.
   Ningún archivo se mueve: al quitarla o cerrar Dockito, los iconos vuelven a su sitio.
 - **Esquinas activas**: lleva el mouse a una esquina para buscar, ver el escritorio, bloquear y más.

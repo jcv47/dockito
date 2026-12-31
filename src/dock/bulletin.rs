@@ -16,7 +16,11 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 28] = [
+const NEWS: [(&str, &[Item]); 29] = [
+    ("0.43.0", &[
+        ("\u{e7f4}", 0x0a84ff, ["Tu pantalla, en el celular", "Your screen on the phone"], ["O en la tablet: una pantalla o una sola ventana.", "Or on the tablet: a screen or a single window."], PHONES),
+        ("\u{e7c9}", 0x30b158, ["Tócala y responde", "Touch it and it answers"], ["Clic, arrastrar, bajar, acercar y escribir.", "Click, drag, scroll, zoom and type."], PHONES),
+    ]),
     ("0.42.0", &[
         ("\u{e71b}", 0x0a84ff, ["Sigue en el PC", "Continue on the PC"], ["Manda un enlace del celular y espera en el dock.", "Send a link from the phone and it waits in the Dock."], PHONES),
         ("\u{e8c8}", 0x30b158, ["Texto, listo para pegar", "Text, ready to paste"], ["Del celular al PC, y lo copiado en el PC de vuelta.", "From phone to PC, and what the PC copied back."], PHONES),

@@ -48,6 +48,8 @@ struct Shared {
     session: String,
     /// Lo que muestra la página.
     now: Mutex<String>,
+    /// De dónde salen las imágenes de la pantalla.
+    eye: fn(&str) -> Option<Vec<u8>>,
     /// Lo copiado en el PC, para el celular que lo pidió.
     copied: Mutex<Option<String>>,
     /// La última vez que un celular miró.
@@ -73,12 +75,12 @@ impl Drop for Host {
 }
 
 impl Host {
-    pub fn new(port: u16, phones: Vec<Phone>, chance: fn() -> Option<[u8; 32]>, tell: impl Fn(News) + Send + Sync + 'static) -> io::Result<Self> {
+    pub fn new(port: u16, phones: Vec<Phone>, chance: fn() -> Option<[u8; 32]>, eye: fn(&str) -> Option<Vec<u8>>, tell: impl Fn(News) + Send + Sync + 'static) -> io::Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))?;
         let port = listener.local_addr()?.port();
         let session = base64(&chance().ok_or(io::ErrorKind::Other)?[..12]);
         let phones = phones.into_iter().map(|phone| Known { phone, last: 0 }).collect();
-        let shared = Arc::new(Shared { phones: Mutex::new(phones), code: Mutex::default(), session, now: Mutex::default(), copied: Mutex::default(), seen: Mutex::default(), chance, tell: Box::new(tell), stop: AtomicBool::new(false), open: AtomicUsize::new(0) });
+        let shared = Arc::new(Shared { phones: Mutex::new(phones), code: Mutex::default(), session, now: Mutex::default(), copied: Mutex::default(), eye, seen: Mutex::default(), chance, tell: Box::new(tell), stop: AtomicBool::new(false), open: AtomicUsize::new(0) });
         let s = shared.clone();
         std::thread::spawn(move || {
             while let Ok((c, from)) = listener.accept().or_else(|_| { std::thread::sleep(Duration::from_millis(200)); listener.accept() }) {
@@ -170,7 +172,7 @@ impl Shared {
                 let text = self.copied.lock().unwrap().take().map_or(String::new(), |t| format!("={t}"));
                 return reply(&mut out, text.as_bytes());
             }
-            ("POST", "unir" | "haz") => {}
+            ("POST", "unir" | "haz" | "mira") => {}
             _ => return none(&mut out),
         }
         let Some(size) = field(&head, "content-length").and_then(|v| v.parse::<u64>().ok()).filter(|n| (MORE..=LONGEST).contains(n)) else { return answer(&mut out, "413 Content Too Large", "text/plain", b"") };
@@ -191,6 +193,14 @@ impl Shared {
             let both = format!("{}\n{}", phone.id, base64(&phone.key));
             (self.tell)(News::Met(phone));
             return reply(&mut out, both.as_bytes());
+        }
+        if what == "mira" {
+            // Pedir una imagen no hace nada en el PC: basta con que sea de esta sesión.
+            let Some(ask) = text.strip_prefix(&self.session).and_then(|t| t.strip_prefix('\n')).filter(|_| phone.is_some()) else { return no(&mut out) };
+            return match (self.eye)(ask) {
+                Some(b) => reply(&mut out, &b),
+                None => none(&mut out),
+            };
         }
         let mut parts = text.splitn(3, '\n');
         let (session, n, order) = (parts.next().unwrap_or_default(), parts.next().and_then(|n| n.parse::<u64>().ok()), parts.next());
@@ -213,7 +223,8 @@ fn page() -> String {
         ("$OFF", "Apagar", "Shut down"), ("$SURE", "¿Seguro?", "Sure?"), ("$LOST", "Sin conexión con el PC. ¿Está encendido y en el mismo Wi-Fi?", "No connection to the PC. Is it on and on the same Wi-Fi?"),
         ("$SCAN", "Este acceso ya no sirve. Escanea otra vez el código del PC.", "This access no longer works. Scan the code on the PC again."),
         ("$TIP", "Agrégala a tu pantalla de inicio para tenerla a mano.", "Add it to your home screen to keep it handy."), ("$PREV", "Anterior", "Previous"), ("$PLAY", "Reproducir o pausar", "Play or pause"), ("$NEXT", "Siguiente", "Next"), ("$MUTE", "Silenciar", "Mute"),
-        ("$SEND", "Enviar al PC", "Send to the PC"), ("$PASTE", "Pega un enlace o un texto", "Paste a link or some text"), ("$BRING", "Traer lo copiado en el PC", "Get what the PC copied"), ("$COPY", "Copiar en el celular", "Copy on the phone"), ("$SENT", "Enviado", "Sent"), ("$COPIED", "Copiado", "Copied"), ("$EMPTY", "En el PC no hay texto copiado", "No text copied on the PC"),
+        ("$SEND", "Enviar al PC", "Send to the PC"), ("$PASTE", "Pega un enlace o un texto", "Paste a link or some text"), ("$BRING", "Traer lo copiado en el PC", "Get what the PC copied"), ("$COPY", "Copiar en el celular", "Copy on the phone"), ("$SENT", "Enviado", "Sent"), ("$COPIED", "Copiado", "Copied"), ("$VIEW", "Ver la pantalla del PC", "See the PC screen"), ("$KEYS", "Teclado", "Keyboard"), ("$BACK", "Volver", "Back"), ("$WHAT", "Qué ver", "What to see"), ("$HINT", "Toca para hacer clic. Mantén para clic derecho o arrastrar. Con dos dedos, acerca.", "Tap to click. Hold to right-click or drag. Zoom with two fingers."), ("$GONE", "Esa ventana ya no se ve", "That window is gone"),
+        ("$EMPTY", "En el PC no hay texto copiado", "No text copied on the PC"),
     ];
     words.iter().fold(PAGE.to_string(), |p, (k, es, en)| p.replace(k, tr(es, en))).replace("$CODE", include_str!("beam.js"))
 }
@@ -252,7 +263,7 @@ mod tests {
     #[test]
     fn a_phone_joins_once_and_commands() {
         let (tx, rx) = std::sync::mpsc::channel();
-        let h = Host::new(0, vec![], chance, move |n| _ = tx.send(n)).unwrap();
+        let h = Host::new(0, vec![], chance, |ask| (ask == "m0").then(|| vec![7, 200]), move |n| _ = tx.send(n)).unwrap();
         let port = h.port;
         let url = h.invite([192, 168, 1, 5].into()).unwrap();
         let id = url.split('/').nth(3).unwrap().to_string();
@@ -289,6 +300,9 @@ mod tests {
         assert_eq!(ask(port, "POST", &format!("/{}/haz", p.id), &[0; 9]).0, "413");
         assert_eq!(send(p.key, 8, &session, "a\nb"), "200");
         assert!(matches!(rx.recv().unwrap(), News::Do(_, t) if t == "a\nb"));
+        // Una imagen, solo con la sesión de ahora.
+        let look = |t: String| ask(port, "POST", &format!("/{}/mira", p.id), &seal(p.key, "mira", &t)).0;
+        assert_eq!((look(format!("{session}\nm0")), look(format!("{session}\nm1")), look("otra\nm0".into())), ("200".into(), "404".into(), "403".into()));
         // Lo copiado se entrega una vez, y solo si se pidió.
         let copied = || open(p.key, "copiado", &ask(port, "GET", &format!("/{}/copiado", p.id), b"").1);
         assert_eq!(copied(), "");

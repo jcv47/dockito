@@ -37,6 +37,8 @@ archivos que envías. «Olvidar» borra la clave.
 volumen, solo mientras tiene la página abierta, y manda lo que tocas. Todo va directo por tu red, cifrado con una
 clave que solo tienen los dos. Dockito guarda el modelo del celular y su clave; «Quitar» los borra.
 Lo copiado en el PC solo va al celular si allí se toca «Traer lo copiado», y no si un gestor lo marca como contraseña.
+**Ver la pantalla en el celular** se activa aparte y viene apagado. Las imágenes van cifradas de tu PC a tu celular, sin
+pasar por internet, solo mientras las miras, y no se guardan en ninguno de los dos.
 
 ## Borrar todo
 
@@ -75,5 +77,7 @@ and the volume, only while its page is open, and sends what you tap. It all goes
 with a key only those two have. Dockito stores the phone's model and its key; “Remove” deletes them.
 What you copy on the PC goes to the phone only when you tap “Get what the PC copied” there, and not if a password
 manager marks it as a password.
+**Seeing the screen on the phone** is a separate switch, off by default. The pictures travel encrypted from your PC to your
+phone, never through the internet, only while you watch, and neither of them keeps any.
 
 **Delete everything:** uninstall Dockito from Settings > Apps and delete the `%APPDATA%\Dockito` folder.

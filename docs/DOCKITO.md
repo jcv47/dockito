@@ -1,6 +1,6 @@
 # Dockito: lo que hay y lo que viene
 
-Estado a la versión **0.42.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
+Estado a la versión **0.43.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
 este documento cuenta qué existe, cómo está hecho, qué se descartó y qué sigue.
 
 1. [Qué es](#1-qué-es)
@@ -101,6 +101,7 @@ El número es la versión en la que llegó.
 | Control universal: un mouse, un teclado y lo copiado para dos PC, y archivos por el borde | 0.40 |
 | Celular como control remoto: música, volumen, diapositivas y apagado, desde el navegador | 0.41 |
 | Seguir en el PC: un enlace del celular espera en el dock, y el texto pasa en los dos sentidos | 0.42 |
+| Ver y tocar una pantalla o una ventana del PC en el celular o la tablet | 0.43 |
 
 ### Lo que ya cubre ideas que se volvieron a proponer
 
@@ -145,6 +146,7 @@ El número es la versión en la que llegó.
 | 0.40 | Control universal: un mouse y un teclado para dos PC |
 | 0.41 | Celular como control remoto |
 | 0.42 | Handoff: enlaces y texto entre el celular y el PC |
+| 0.43 | Celular o tablet como segunda pantalla |
 
 El detalle de cada una está en [Releases](https://github.com/jcv47/dockito/releases) y en el historial de `main`.
 
@@ -175,6 +177,7 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 | Dockito Drop | `src/beam.rs`, `src/beam.js` |
 | Control universal: el enlace cifrado y lo que se le pide a Windows | `src/link.rs`, `dock/hands.rs` |
 | Celular: el servidor, su página y lo que hace el dock | `src/phone.rs`, `src/phone.html`, `dock/phone.rs` |
+| La pantalla en el celular: imágenes y toques | `dock/cast.rs` |
 | Panel, avisos y calendario | `dock/panel.rs`, `src/quick.rs`, `dock/toast.rs`, `dock/calendar.rs`, `src/agenda.rs` |
 | Fondos y widgets | `dock/wall.rs`, `src/live.rs`, `src/cut.rs`, `dock/desktop.rs`, `dock/gadget.rs` |
 | Estilos y modos | `src/style.rs`, `dock/styles.rs`, `dock/modes.rs` |
@@ -258,6 +261,7 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
   el firewall de Windows puede preguntar. Para tres o cuatro PC está
   [Mouse Without Borders](https://learn.microsoft.com/windows/powertoys/mouse-without-borders), gratis.
 - Handoff es enviar con un toque, no automático como en Apple: ninguna página web puede ver qué hay abierto en el celular.
+- La pantalla en el celular son fotos seguidas, no video: sirve para trabajar y mirar, no para juegos ni películas, y va sin sonido.
   Hacerlo automático exige una app propia en Android y en iPhone. Windows 11 trae algo parecido,
   [Reanudar](https://support.microsoft.com/en-us/windows/apps/phonelink/cross-device-resume-feature), que depende de cada app.
 - El control desde el celular solo sirve en la misma red y no enciende un PC apagado. Las diapositivas van a la ventana
@@ -268,11 +272,11 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 
 ## 10. Lo que viene
 
-> Está aprobada, y es la última función antes de la 1.0.
+> Ya no hay funciones nuevas pendientes antes de la 1.0: lo que sigue es usarlo y arreglar.
 
-### Celular o tablet como segunda pantalla
+### Un monitor extra de verdad
 
-**Qué:** abrir una página en el celular y verlo como pantalla del PC. Son dos cosas de dificultad muy distinta:
+Desde la 0.43 el celular o la tablet muestra lo que ya hay en el PC. Que Windows lo vea como otro monitor es otra cosa:
 
 | | Ver una ventana o la pantalla en el celular | Un monitor extra de verdad |
 |---|---|---|
@@ -281,8 +285,8 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 | Costo | Ninguno en dinero | [Firmarlo con Microsoft](https://learn.microsoft.com/en-ca/windows-hardware/drivers/dashboard/code-signing-reqs) exige un certificado EV, de pago |
 | Riesgo | Bajo | Si el controlador falla puede dejar el PC sin imagen, y pide permiso de administrador |
 
-La propuesta es hacer la primera y dejar la segunda para cuando valga la pena el certificado. Un adaptador HDMI que
-simula un monitor daría el monitor extra sin controlador.
+Lo segundo queda para cuando valga la pena el certificado. Mientras tanto, un adaptador HDMI que simula un monitor (vale
+poco) crea la pantalla extra, y Dockito la muestra en la tablet eligiendo «Pantalla 2».
 
 ### El camino a la 1.0
 
@@ -291,7 +295,6 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 
 | Versión | Qué trae |
 |---|---|
-| 0.43 | Celular o tablet como segunda pantalla, sin controlador |
 | 0.44 en adelante | Nada nuevo: solo arreglos de lo que aparezca al usarlo |
 | **1.0** | Cuando se cumpla la lista de abajo |
 
