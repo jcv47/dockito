@@ -246,7 +246,10 @@ $abre = { PonAj 0; & $aj 55 42; W8 700; & $aj 100 ([int](94 + 32.6 * 15)); W8 15
 $quieta = { foreach ($n_ in 1..40) { W8 500; if (-not (Get-Process cmd,sc,schtasks,reg -ea 0 | ? { $_.StartTime -gt $ini })) { break } }; W8 2500 }
 # De una manera distinta en cada turno: tal como viene, con cosas ya cambiadas, y quitando Dockito.
 if ([int]$env:PARTE -eq 1) { sc.exe config DiagTrack start= demand | Out-Null; New-Item 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization' -Force | Out-Null; Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization' DODownloadMode 3 -Type DWord; Disable-ScheduledTask -TaskPath '\Microsoft\Windows\Customer Experience Improvement Program\' -TaskName Consolidator -ea 0 | Out-Null }
-W8 1000; $antes = & $foto; $antes | % { & $log "   $_" }
+$viva = { sc.exe config DiagTrack start= auto | Out-Null; sc.exe start DiagTrack | Out-Null; foreach ($t_ in $tar) { schtasks /change /tn "\Microsoft\Windows\$t_" /enable 2>&1 | Out-Null } }
+if ([int]$env:PARTE -eq 0) { & $viva; sc.exe config MapsBroker start= delayed-auto | Out-Null }
+if ([int]$env:PARTE -eq 2) { & $viva }
+W8 2500; $antes = & $foto; $antes | % { & $log "   $_" }
 $ini = Get-Date; & $abre; [T]::Save('l-0'); & $aj 681 38; W8 1500; [T]::Save('l-1')
 if ([int]$env:PARTE -eq 2) { & $aj 400 394; W8 500; [T]::Save('l-2'); & $aj 660 444; & $quieta; [T]::Save('l-2b'); $ini = Get-Date; & $aj 666 444 } else { & $aj 660 444 }
 W8 300; [T]::Save('l-3'); & $quieta; [T]::Save('l-4')
