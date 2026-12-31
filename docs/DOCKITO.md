@@ -218,7 +218,9 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 3. Se prueba en Windows Server 2022 en inglés y 2025 en español: las pruebas del código, y recorridos con clics
    reales y capturas de pantalla.
 4. Los videos del manual se graban en esas mismas máquinas y viven en la rama `videos`.
-5. Se sube `version` en `Cargo.toml` y se pasa a `main`. GitHub compila, firma la constancia y publica.
+5. Se pone al día este documento: lo nuevo, la historia, los límites y el plan. Una prueba impide publicar una
+   versión que no salga en la primera línea.
+6. Se sube `version` en `Cargo.toml` y se pasa a `main`. GitHub compila, firma la constancia y publica.
 
 ## 8. Lo que se descartó, y por qué
 
@@ -244,31 +246,10 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 
 ## 10. Lo que viene
 
-> **Propuesta. Nada de esto está empezado.** Ninguna de las cuatro existe hoy. El orden va de lo que más aprovecha lo
-> ya hecho a lo más difícil.
+> Ninguna de las cuatro existe hoy en una versión publicada. **En marcha: el control universal.** Las otras tres son
+> una propuesta y no están empezadas.
 
-### 1.º Celular como control remoto
-
-**Qué:** desde el navegador del celular, manejar música, volumen y diapositivas, y apagar o bloquear el PC.
-
-- **Ya está hecho:** el QR, el servidor y el cifrado de Drop. La música, el volumen y el apagado ya los hace el dock.
-- **Falta:** la página del control y enlazar un celular de forma duradera. Hoy Drop deja de escuchar al esconder el QR.
-- **Cuidado:** quien tenga el enlace manda en el PC. Hace falta aprobar cada celular, ver cuáles hay, poder quitarlos,
-  y preguntar antes de apagar. Apagado de fábrica.
-- **Límite:** misma red Wi-Fi, y no puede encender un PC apagado.
-
-### 2.º Handoff: seguir en el PC
-
-**Qué:** lo que se tenía en el celular aparece en el dock, para seguir con un toque.
-
-- **Ya está hecho:** el paso de archivos. Usaría el celular enlazado del punto anterior.
-- **Falta:** enviar enlaces y texto, y el icono en el dock. También resolvería el portapapeles universal, a mano.
-- **Límite:** ninguna página web puede ver qué otra cosa hay abierta en el celular. Sería **enviar con un toque**, no
-  automático como en Apple. Hacerlo automático exige una app propia en Android y en iPhone.
-- **Ya existe algo parecido:** Windows 11 trae [Reanudar](https://support.microsoft.com/en-us/windows/apps/phonelink/cross-device-resume-feature),
-  que depende de cada app y de cada teléfono.
-
-### 3.º Control universal
+### 1.º Control universal
 
 **Qué:** un mouse y un teclado para dos PC con Dockito, pasando el cursor por el borde, con portapapeles y archivos.
 
@@ -280,6 +261,27 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 - **Ya existe gratis:** [Mouse Without Borders](https://learn.microsoft.com/windows/powertoys/mouse-without-borders), de
   Microsoft, une hasta cuatro PC y pasa archivos de hasta 100 MB. Dockito tendría que ganar en facilidad, aspecto y
   tamaño de archivos.
+
+### 2.º Celular como control remoto
+
+**Qué:** desde el navegador del celular, manejar música, volumen y diapositivas, y apagar o bloquear el PC.
+
+- **Ya está hecho:** el QR, el servidor y el cifrado de Drop. La música, el volumen y el apagado ya los hace el dock.
+- **Falta:** la página del control y enlazar un celular de forma duradera. Hoy Drop deja de escuchar al esconder el QR.
+- **Cuidado:** quien tenga el enlace manda en el PC. Hace falta aprobar cada celular, ver cuáles hay, poder quitarlos,
+  y preguntar antes de apagar. Apagado de fábrica.
+- **Límite:** misma red Wi-Fi, y no puede encender un PC apagado.
+
+### 3.º Handoff: seguir en el PC
+
+**Qué:** lo que se tenía en el celular aparece en el dock, para seguir con un toque.
+
+- **Ya está hecho:** el paso de archivos. Usaría el celular enlazado del punto anterior.
+- **Falta:** enviar enlaces y texto, y el icono en el dock. También resolvería el portapapeles universal, a mano.
+- **Límite:** ninguna página web puede ver qué otra cosa hay abierta en el celular. Sería **enviar con un toque**, no
+  automático como en Apple. Hacerlo automático exige una app propia en Android y en iPhone.
+- **Ya existe algo parecido:** Windows 11 trae [Reanudar](https://support.microsoft.com/en-us/windows/apps/phonelink/cross-device-resume-feature),
+  que depende de cada app y de cada teléfono.
 
 ### 4.º Celular o tablet como segunda pantalla
 
@@ -294,6 +296,32 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 
 La propuesta es hacer la primera y dejar la segunda para cuando valga la pena el certificado. Un adaptador HDMI que
 simula un monitor daría el monitor extra sin controlador.
+
+### El camino a la 1.0
+
+La 1.0 no es una cantidad de funciones: es poder decirle a cualquiera «instálalo» sin advertencias. **No tiene fecha**,
+porque lo que falta depende de usarlo en PC reales. Propuesta:
+
+| Versión | Qué trae |
+|---|---|
+| 0.40 | Control universal |
+| 0.41 | Celular como control remoto |
+| 0.42 | Handoff, con enlaces y texto |
+| 0.43 en adelante | Nada nuevo: solo arreglos de lo que aparezca al usarlo |
+| **1.0** | Cuando se cumpla la lista de abajo |
+| Después | Celular como segunda pantalla |
+
+Para llamarla 1.0:
+
+- [ ] Dos semanas seguidas de uso diario en tres PC distintos, uno de ellos portátil, sin cierres inesperados ni
+      escritorio desordenado.
+- [ ] Probado con lo que las máquinas de prueba no tienen: celular, audífonos Bluetooth, panel táctil, dos monitores,
+      batería y juegos.
+- [ ] Instalar, actualizar y desinstalar en un PC limpio deja Windows como estaba.
+- [ ] Sin errores conocidos que hagan perder archivos o ajustes.
+- [ ] Manual, videos, privacidad y seguridad al día en los dos idiomas.
+
+La Microsoft Store no es requisito: sigue en pausa y puede llegar antes o después.
 
 ### También pendiente
 
