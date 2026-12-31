@@ -200,8 +200,8 @@ impl App {
                 true => tr("Copiado. Pégalo en un chat: quien lo reciba usa «Pegar código».", "Copied. Paste it in a chat: whoever gets it uses “Paste Code”.").into(),
                 false => tr("Windows no dejó copiar. Prueba otra vez.", "Windows did not allow copying. Try again.").into(),
             },
-            Wear::Save => match shell::save_file(owner, &format!("{name}.dockito")) {
-                Some(p) if fs::write(&p, now.code()).is_ok() => tr("Archivo guardado.", "File saved.").into(),
+            Wear::Save => match shell::save_file(owner, &name) {
+                Some(p) if fs::write(&p, now.code()).is_ok() => { let file = p.rsplit('\\').next().unwrap_or_default(); say!("Guardado: {file}", "Saved: {file}") }
                 Some(_) => tr("No se pudo guardar.", "Could not save it.").into(),
                 None => return,
             },

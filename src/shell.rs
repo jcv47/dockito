@@ -719,10 +719,8 @@ pub fn text(lines: &[(&str, f32, i32)]) -> Mask {
     }
 }
 
-/// Selector de archivos de Windows: una imagen para icono, o una app (abre en
-/// el menú Inicio, que es donde están los accesos directos).
 /// Lo que se puede elegir en la ventana de abrir.
-#[derive(PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 pub enum Pick {
     App,
     Icon,
@@ -730,30 +728,95 @@ pub enum Pick {
     Video,
     Folder,
     Style,
+    /// La carpeta donde guardar.
+    Keep,
 }
 
+impl Pick {
+    pub const ALL: [Self; 7] = [Self::App, Self::Icon, Self::Photo, Self::Video, Self::Folder, Self::Style, Self::Keep];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::App => tr("Elige una app", "Choose an app"),
+            Self::Icon => tr("Elige un icono", "Choose an icon"),
+            Self::Photo => tr("Elige una foto", "Choose a photo"),
+            Self::Video => tr("Elige un video", "Choose a video"),
+            Self::Folder => tr("Elige una carpeta", "Choose a folder"),
+            Self::Style => tr("Elige un estilo", "Choose a style"),
+            Self::Keep => tr("Elige dónde guardarlo", "Choose where to save it"),
+        }
+    }
+
+    /// Las terminaciones que sirven. Sin ninguna, se eligen carpetas.
+    fn ends(self) -> &'static [&'static str] {
+        match self {
+            Self::App => &["lnk", "exe", "url", "appref-ms", "bat", "cmd"],
+            Self::Icon => &["png", "ico", "jpg", "jpeg", "bmp"],
+            Self::Photo => &["jpg", "jpeg", "png", "bmp", "gif", "webp", "heic", "tif", "tiff"],
+            Self::Video => &["mp4", "m4v", "mov", "wmv", "avi", "mkv", "webm"],
+            Self::Style => &["dockito", "txt"],
+            Self::Folder | Self::Keep => &[],
+        }
+    }
+
+    pub fn folder(self) -> bool {
+        self.ends().is_empty()
+    }
+
+    pub fn fits(self, path: &Path) -> bool {
+        path.extension().is_some_and(|e| self.ends().iter().any(|k| e.eq_ignore_ascii_case(k)))
+    }
+}
+
+/// Elegir un archivo o una carpeta: en el Finder de Dockito o, si está apagado o no pudo abrirse, con la
+/// ventana de Windows.
 pub fn pick_file(owner: Option<HWND>, what: Pick) -> Option<String> {
+    if config().finder && let Some(done) = own_picker(owner, what) {
+        return done;
+    }
+    windows_picker(owner, what)
+}
+
+/// `None` si no se pudo abrir; `Some(None)` si se canceló.
+fn own_picker(owner: Option<HWND>, what: Pick) -> Option<Option<String>> {
+    let kind = Pick::ALL.iter().position(|p| *p == what)?.to_string();
+    let over = owner.map_or(0, |h| h.0 as isize).to_string();
+    let child = std::process::Command::new(std::env::current_exe().ok()?).args(["--finder", "--elegir", &kind, &over]).stdout(std::process::Stdio::piped()).spawn().ok()?;
+    let h = HANDLE(std::os::windows::io::AsRawHandle::as_raw_handle(&child));
+    unsafe {
+        let _ = AllowSetForegroundWindow(child.id());
+        owner.iter().for_each(|&o| _ = EnableWindow(o, false));
+        // Mientras se elige, lo demás de Dockito sigue vivo.
+        let mut msg = MSG::default();
+        while MsgWaitForMultipleObjects(Some(&[h]), false, INFINITE, QS_ALLINPUT) == WAIT_EVENT(1) {
+            while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                if msg.message == WM_QUIT {
+                    PostQuitMessage(msg.wParam.0 as i32);
+                    return Some(None);
+                }
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+        owner.iter().for_each(|&o| _ = EnableWindow(o, true));
+    }
+    let out = child.wait_with_output().ok().filter(|o| o.status.success())?;
+    let path = String::from_utf8(out.stdout).ok()?;
+    Some(Some(path.trim_end_matches(['\r', '\n']).to_string()).filter(|p| !p.is_empty()))
+}
+
+fn windows_picker(owner: Option<HWND>, what: Pick) -> Option<String> {
     unsafe {
         let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
-        if what == Pick::Folder {
-            let _ = d.SetTitle(&HSTRING::from(tr("Elige una carpeta", "Choose a folder")));
+        let _ = d.SetTitle(&HSTRING::from(what.title()));
+        if what.folder() {
             let _ = d.SetOptions(d.GetOptions().ok()? | FOS_PICKFOLDERS);
-        } else if what == Pick::Photo {
-            let _ = d.SetTitle(&HSTRING::from(tr("Elige una foto", "Choose a photo")));
-            let kinds = wide(tr("Imágenes", "Images"));
-            let _ = d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(kinds.as_ptr()), pszSpec: w!("*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.webp;*.heic;*.tif;*.tiff") }]);
-        } else if what == Pick::Video {
-            let _ = d.SetTitle(&HSTRING::from(tr("Elige un video", "Choose a video")));
-            let _ = d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Video"), pszSpec: w!("*.mp4;*.m4v;*.mov;*.wmv;*.avi;*.mkv;*.webm") }]);
-        } else if what == Pick::Style {
-            let _ = d.SetTitle(&HSTRING::from(tr("Elige un estilo", "Choose a style")));
-            let _ = d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Dockito"), pszSpec: w!("*.dockito;*.txt") }]);
-        } else if what == Pick::Icon {
-            let _ = d.SetTitle(&HSTRING::from(tr("Elige un icono", "Choose an icon")));
-            let kinds = wide(tr("Imágenes e iconos", "Images and icons"));
-            let _ = d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(kinds.as_ptr()), pszSpec: w!("*.png;*.ico;*.jpg;*.jpeg;*.bmp") }]);
         } else {
-            let _ = d.SetTitle(&HSTRING::from(tr("Elige una app", "Choose an app")));
+            let ends: Vec<String> = what.ends().iter().map(|e| format!("*.{e}")).collect();
+            let ends = wide(&ends.join(";"));
+            let _ = d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(ends.as_ptr()), pszSpec: PCWSTR(ends.as_ptr()) }]);
+        }
+        if what == Pick::App {
             let _ = d.SetOptions(d.GetOptions().ok()? | FOS_NODEREFERENCELINKS);
             if let Some(start) = item("shell:Common Programs") {
                 let _ = d.SetDefaultFolder(&start);
@@ -767,21 +830,13 @@ pub fn pick_file(owner: Option<HWND>, what: Pick) -> Option<String> {
     }
 }
 
-/// Dónde guardar un estilo.
+/// Dónde guardar un estilo: se elige la carpeta. Nunca pisa uno que ya esté.
 pub fn save_file(owner: Option<HWND>, name: &str) -> Option<String> {
-    unsafe {
-        let d: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?;
-        // Lo que Windows no admite en un nombre.
-        let name: String = name.chars().map(|c| if r#"\/:*?"<>|"#.contains(c) { '-' } else { c }).collect();
-        d.SetFileName(&HSTRING::from(name)).ok()?;
-        let _ = d.SetDefaultExtension(w!("dockito"));
-        let _ = d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Dockito"), pszSpec: w!("*.dockito") }]);
-        d.Show(owner).ok()?;
-        let p = d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
-        let s = p.to_string().ok();
-        CoTaskMemFree(Some(p.0 as *const c_void));
-        s
-    }
+    let dir = PathBuf::from(pick_file(owner, Pick::Keep)?);
+    // Lo que Windows no admite en un nombre.
+    let name: String = name.chars().map(|c| if r#"\/:*?"<>|"#.contains(c) { '-' } else { c }).collect();
+    let free = (1..1000).map(|i| dir.join(if i == 1 { format!("{name}.dockito") } else { format!("{name} {i}.dockito") })).find(|p| !p.exists())?;
+    Some(free.to_string_lossy().into_owned())
 }
 
 /// Selector de color de Windows. Entrada y salida en 0xRRGGBB.

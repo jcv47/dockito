@@ -117,6 +117,7 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   hay Ctrl + Z; con menos, o si algo ya existe, lo hace Windows), y la búsqueda recorre las carpetas sin
   índice. Cada cosa tiene su interruptor. «Sin pasar por el Explorador» viene apagado: es el único que cambia
   algo de Windows (con qué abre las carpetas), y vuelve a su sitio al apagarlo o al desinstalar.
+  Cuando Dockito pide una foto, un video, una app o una carpeta, sale este mismo Finder.
 - **Captura y grabación**: en el notch o con Windows + Mayús + S. Se elige una zona o una ventana, y ahí mismo
   se ponen flechas, cuadros, lápiz y texto, o se tapa lo privado. También graba video (con el sonido del PC y el
   micrófono, si se quiere) y GIF. Nada sale del PC, y solo gasta memoria mientras se usa.
