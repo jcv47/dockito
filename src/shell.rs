@@ -1269,15 +1269,15 @@ pub fn build() -> u32 {
     })
 }
 
-/// Lo que se ve ahora en esa parte de la pantalla.
-pub fn photo(at: POINT, size: SIZE, k: i32) -> Option<Photo> {
+/// Los colores de esa parte de la pantalla, por filas.
+pub fn seen(at: POINT, size: SIZE) -> Option<Vec<u32>> {
     unsafe {
         let screen = GetDC(None);
         let made = dib(size.cx, size.cy);
         let shot = made.and_then(|(dc, bmp, px)| {
             let ok = BitBlt(dc, 0, 0, size.cx, size.cy, Some(screen), at.x, at.y, SRCCOPY).is_ok() && GdiFlush().as_bool();
             let px = std::slice::from_raw_parts(px, (size.cx * size.cy) as usize);
-            let shot = ok.then(|| Photo::new(px, size.cx, size.cy, (at.x as f32, at.y as f32), k));
+            let shot = ok.then(|| px.to_vec());
             let _ = DeleteDC(dc);
             let _ = DeleteObject(bmp.into());
             shot
@@ -1285,6 +1285,11 @@ pub fn photo(at: POINT, size: SIZE, k: i32) -> Option<Photo> {
         ReleaseDC(None, screen);
         shot
     }
+}
+
+/// Lo que se ve ahora en esa parte de la pantalla.
+pub fn photo(at: POINT, size: SIZE, k: i32) -> Option<Photo> {
+    seen(at, size).map(|px| Photo::new(&px, size.cx, size.cy, (at.x as f32, at.y as f32), k))
 }
 
 /// El fondo de escritorio, sin ventanas.

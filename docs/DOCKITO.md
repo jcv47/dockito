@@ -1,6 +1,6 @@
 # Dockito: lo que hay y lo que viene
 
-Estado a la versión **0.45.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
+Estado a la versión **0.46.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
 este documento cuenta qué existe, cómo está hecho, qué se descartó y qué sigue.
 
 1. [Qué es](#1-qué-es)
@@ -72,6 +72,7 @@ El número es la versión en la que llegó.
 | Alt + Tab como el del Mac; con la pantalla que se desliza desde la 0.21 | 0.8 |
 | Organizador de apps, como Stage Manager | 0.24 |
 | Todas las ventanas a la vez, como Mission Control, con los escritorios de Windows arriba | 0.45 |
+| Semáforo del Mac en las ventanas de las demás apps | 0.46 |
 | Pilas en el escritorio, esquinas activas y gestos con tres dedos | 0.37 |
 | Clic derecho del escritorio, de cristal | 0.44 |
 
@@ -153,6 +154,7 @@ El número es la versión en la que llegó.
 | 0.43 | Celular o tablet como segunda pantalla |
 | 0.44 | Clic derecho del escritorio, brillo y mayúsculas de cristal, Windows entero de un clic, y los widgets crecen sin correrse |
 | 0.45 | Mission Control: todas las ventanas a la vez |
+| 0.46 | Semáforo en las ventanas de las demás apps |
 
 El detalle de cada una está en [Releases](https://github.com/jcv47/dockito/releases) y en el historial de `main`.
 
@@ -189,6 +191,7 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 | Estilos y modos | `src/style.rs`, `dock/styles.rs`, `dock/modes.rs` |
 | Windows: aspecto y limpieza | `src/theme.rs`, `src/icons.rs`, `src/cursor.rs`, `src/tune.rs`, `src/lean.rs`, `src/space.rs` |
 | Clic derecho del escritorio | `dock/deskmenu.rs`, `dock/pop.rs` |
+| Semáforo en las demás apps | `dock/lights.rs` |
 | Sonido, y los avisos de volumen, brillo y mayúsculas | `src/boost.rs`, `dock/volume.rs`, `src/pods.rs` |
 | Video y captura | `dock/cinema.rs`, `src/film.rs`, `dock/shot.rs`, `src/reel.rs` |
 | Ajustes, manual y novedades | `dock/settings.rs`, `dock/control.rs`, `dock/guide.rs`, `dock/bulletin.rs`, `src/config.rs` |
@@ -293,7 +296,7 @@ Seis ideas propuestas el 31 de diciembre de 2026, revisadas contra el código y 
 | Idea | Lo que ya existe | Lo que falta | ¿Se puede? |
 |---|---|---|---|
 | Arranque y bloqueo propios | Tu fondo en la pantalla de bloqueo (0.20) y un salvapantallas con el reloj de cristal | Bienvenida animada al iniciar sesión y al desbloquear, y widgets en el salvapantallas | **En parte.** Ver abajo |
-| Semáforo y bordes de cristal en todas las apps | Semáforo en Finder (0.8) y tu color en los bordes (0.20) | Los botones en las demás ventanas | **Sí, con excepciones**: dibujados encima, sin meterse en las apps. Es la más difícil |
+| Semáforo y bordes de cristal en todas las apps | Todo (0.8, 0.20 y 0.46) | Las apps que dibujan sus propios botones | **Hecho lo posible**: va dibujado encima, sin meterse en las apps |
 | Alt + Tab propio y Mission Control | Todo (0.8, 0.24, 0.35 y 0.45) | Pasar una ventana de un escritorio a otro | **Hecho lo posible.** Windows no deja mover ventanas de otras apps entre escritorios |
 | Volumen, brillo y mayúsculas de cristal | Todo (0.20 y 0.44) | Nada | **Hecho** |
 | Clic derecho de cristal | En el dock, el menú Inicio y Finder (0.15), y en el escritorio (0.44) | El Explorador de Windows | **Hecho lo posible.** En el Explorador, no sin meterse en él; para eso está Finder |
@@ -315,7 +318,6 @@ Orden, de lo más seguro a lo más difícil:
 
 | Versión | Qué trae |
 |---|---|
-| 0.46 | Semáforo en las ventanas de las demás apps |
 | 0.47 | Bienvenida al iniciar sesión y al desbloquear, y salvapantallas con widgets |
 
 ### Un monitor extra de verdad
@@ -339,7 +341,7 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 
 | Versión | Qué trae |
 |---|---|
-| 0.46 – 0.47 | Lo que falta de las seis ideas de arriba |
+| 0.47 | Lo que falta de las seis ideas de arriba |
 | Después | Nada nuevo: solo arreglos de lo que aparezca al usarlo |
 | **1.0** | Cuando se cumpla la lista de abajo |
 
