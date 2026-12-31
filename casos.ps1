@@ -252,7 +252,36 @@ $casos = @(
   @('raton-sin-arreglo', '', $raton), @('raton-con-arreglo', 'a', $raton), @('raton-sin-buffer', 'b', $raton),
   @('raton-sin-infotip', 'c', $raton), @('encima-y-teclado', '', { Ar 0; W8 200; & $ent; & $atras }), @('raton-sin-tema', 'e', $raton),
   @('raton-sin-seguir', 'd', $raton), @('raton-lento', '', { Ar 0; W8 900; Dc 600; W8 600; & $atras; W8 600 }), @('elegir-y-enter', '', { Ar 0; Cl 900; [X.K]::Tap(0x0D); W8 900; & $atras }))
-for ($i_ = 0; $i_ -lt $casos.Count; $i_++) { if ($i_ % 3 -eq [int]$env:PARTE) { & $corre @($casos[$i_]) } }
+for ($i_ = 0; $i_ -lt $casos.Count; $i_++) { if ($i_ % 3 -eq [int]$env:PARTE) { $c_ = $casos[$i_]; & $corre $c_[0] $c_[1] $c_[2] } }
+
+
+# ---------- el notch que se aparta ----------
+$chr = 'C:\Program Files\Google\Chrome\Application\chrome.exe'; $pag = "$env:TEMP\pags"; [void](New-Item $pag -ItemType Directory -Force)
+$nom = (L 'Inicio Correo Notas Recetas Viajes Musica Fotos Agenda' 'Home Mail Notes Recipes Travel Music Photos Planner').Split(' ')
+$nom | % { Set-Content "$pag\$_.html" "<title>$_</title><body style='font:600 64px Segoe UI;color:#334;background:linear-gradient(135deg,#fde8d7,#d7e3fd);margin:0;display:grid;place-items:start center;padding-top:150px;height:100vh'>$_</body>" -Encoding utf8 }
+$abreC = { Start-Process $chr (@('--no-first-run', '--no-default-browser-check', '--disable-sync', "--user-data-dir=$env:TEMP\chr", '--start-maximized') + ($nom | % { "file:///$($pag -replace '\\','/')/$_.html" })); for ($q_ = 0; $q_ -lt 60 -and -not (Get-Process chrome -ea 0 | ? { $_.MainWindowTitle -match "Chrome" }); $q_++) { W8 500 }; W8 4000 }
+$tit = { (Get-Process chrome -ea 0 | ? MainWindowTitle | select -First 1).MainWindowTitle -replace ' - Google Chrome.*' }
+$num = { param($n) [T]::Save("no-$n"); & $log "notch $n | '$(& $tit)' | pestanas $((Get-Process chrome -ea 0).Count)" }
+$prueba = { param($m)
+  & $num "$m-0-inicio"
+  foreach ($x in 900, 960, 1020) { [T]::Move(400, 600); W8 900; Go $x 14 250; W8 260; [T]::Save("no-$m-1-$x"); Cl 500; & $log "notch $m clic en $x -> '$(& $tit)'" }
+  # Llegar y hacer clic enseguida, sin esperar a que se aparte.
+  [T]::Move(400, 600); W8 900; [T]::Move(840, 14); W8 30; Cl 700; & $log "notch $m rapido 840 -> '$(& $tit)'"
+  [T]::Move(400, 600); W8 1000; & $num "$m-2-vuelve"
+  $r_ = Get-Process dockito | ? Id -eq $p.Id; $c_ = $r_.TotalProcessorTime.TotalMilliseconds; W8 4000; $r_.Refresh(); & $log "notch $m reposo $([int]($r_.TotalProcessorTime.TotalMilliseconds - $c_)) ms en 4 s"
+}
+if ([int]$env:PARTE -eq 0) {
+  & $conf 'barra_oculta = si'; & $abreC; & $prueba 'oculta'
+  [T]::Move(960, 0); W8 700; Go 960 10 200; W8 900; & $num 'oculta-3-por-el-borde'; [T]::Move(400, 600); W8 1500
+  & $conf 'barra_superior = notch'; W8 1500; & $prueba 'solo'
+  [T]::Move(960, 0); W8 1300; & $num 'solo-3-por-el-borde'; [T]::Move(400, 600); W8 1500
+  Get-Process chrome -ea 0 | Stop-Process; W8 1500; [T]::Move(960, 14); W8 1000; & $num 'solo-4-escritorio-abre'; [T]::Move(400, 600); W8 1200
+  & $conf 'barra_superior = completa'; [T]::Move(960, 14); W8 1000; & $num 'completa-abre'; [T]::Move(400, 600); W8 900
+}
+if ([int]$env:PARTE -eq 1) {
+  Clip '2.1' { Cam 1340 300 1160; W8 900; Go 1300 0 900; W8 1500; Go 1250 460 700; W8 1300; Cam 960 220 900; Go 960 300 700; W8 500; Go 985 15 800; W8 900; Mini 'notch-aparte'; Cl 1100; Go 880 15 500; W8 500; Cl 1100; Go 900 420 700; W8 1500 } 'barra_oculta = si' { & $abreC }
+  Get-Process chrome -ea 0 | Stop-Process
+}
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
