@@ -260,6 +260,7 @@ if ([int]$env:PARTE -eq 0) {
   & $cierraF; W8 5000; Key 'x' 'x' @(0x5B, 0x45) 1500; [T]::Save('f-3')
 }
 if ([int]$env:PARTE -eq 1) {
+  Add-Type -AssemblyName System.Drawing; ([System.Drawing.Icon]::ExtractAssociatedIcon($dk_)).ToBitmap().Save("$PWD\out\f-logo.png")
   & $haz 100; $k_ = 'HKCU:\Software\Classes\Folder\shell\open\command'; $ve = { "$((Get-ItemProperty $k_ -ea 0).'(default)') [$((Get-Item $k_ -ea 0).GetValue('DelegateExecute', 'nada'))]" }
   $asoc = { param($n) $m_ = @(); foreach ($v_ in 1..3) { W8 1500; & $cierraF; & $conf "finder_directo = $n`nfinder_listo = $(if ($v_ -eq 3) { "si" } else { "no" })"; W8 5500; Set-Content "$cfg\espero.txt" 100; Set-Content $log_ $null; $t0 = [DateTime]::UtcNow.ToFileTimeUtc(); (New-Object -ComObject Shell.Application).ShellExecute("$base_\n100"); $l1 = & $cuando 0 'visible'; $l2 = & $cuando 0 'lista'; $m_ += "$([int](($l1 - $t0) / 10000))/$([int](($l2 - $t0) / 10000))" }; & $log "abrir como el escritorio, directo $n : $($m_ -join '  ') ms; clave: $(& $ve)" }
   & $log "clave antes: $(& $ve)"; & $asoc 'no'; & $asoc 'si'; [T]::Save('f-20')
@@ -292,14 +293,12 @@ if ([int]$env:PARTE -eq 2) {
     & $log "$pide_ buscar en $donde, via $modo : 30 a la vista $([int](($l1 - $t0) / 10000)) ms, todo $([int](($l2 - $t0) / 10000)) ms; $((Get-Content $log_ | select -First 14) -join ' | ')"; [T]::Save("f-8$modo$($donde.Length)") }
   foreach ($modo in '1', 'no') { & $busca $modo "$base_\arbol" 6 }
   & $busca '1' 'C:\' 40; & $busca 'no' 'C:\' 40
-  & $busca '1' "$base_\arbol" 6; [System.Windows.Forms.SendKeys]::SendWait(' 3'); W8 1500; [T]::Save('f-9'); [X.K]::Tap(0x1B); W8 1500; [T]::Save('f-10')
+  & $busca '1' "$base_\arbol" 6; [System.Windows.Forms.SendKeys]::SendWait(' 3'); W8 1500; [T]::Save('f-9'); Get-Content $log_ | ? { $_ -notlike 'visible*' } | select -Last 40 | % { & $log "   $_" }; [X.K]::Tap(0x1B); W8 1500; [T]::Save('f-10')
 }
 & $cierraF
 
-# ---------- clips de 0.39.0 ----------
-$solo = @(); $script:turno = -1; Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
-$ori_ = "$env:USERPROFILE\Pictures\$(L 'Viaje' 'Trip')"; $des_ = "$env:USERPROFILE\Documents\$(L 'Copia' 'Backup')"
-[IO.Directory]::CreateDirectory($ori_) | Out-Null; [IO.Directory]::CreateDirectory($des_) | Out-Null; $kb = New-Object byte[] 30000
-for ($i_ = 1; $i_ -le 6000; $i_++) { [IO.File]::WriteAllBytes("$ori_\$(L 'Foto' 'Photo') $i_.jpg", $kb) }
-Clip '5.11' { Cam 960 500 1240; Key 'Ctrl + V' 'Ctrl + V' @(17, 0x56) 1200; Mini cp1; $r = & $rect 'DockitoFinder'; Cam ($r.L + 420) ($r.B - 130) 800; W8 4500; Mini cp2; Cam 960 540 1700; $r = & $rect 'DockitoFinder'; Go ($r.L + 24) ($r.T + 26); Cl 900; Key 'Windows + E' 'Windows + E' @(0x5B, 0x45) 2600; Mini cp3 } $null { Set-Clipboard -Path $ori_; Fin $des_ }
-Remove-Item $ori_, $des_ -Recurse -Force -ea 0
+
+$g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
+[IO.File]::WriteAllText("$pwd\out\pasos.txt", [G]::L.ToString()); & $log "clips $($script:hechos)"
+Get-ChildItem out\g*.mkv | % { & $log "$($_.Name) $([int]($_.Length/1MB)) MB" }
+Remove-Item "$cfg\cancion.txt","$cfg\redes.txt" -ea 0
