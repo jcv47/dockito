@@ -300,8 +300,8 @@ if ([int]$env:PARTE -eq 0) {
   $fa_ = "$env:TEMP\apps"; mkdir $fa_ -Force | Out-Null; & $lnk "$fa_\$nom.lnk" 'C:\Windows\System32\charmap.exe'; Set-Content "$fa_\zeta.txt" 'x'
   Fin $fa_; W8 1500; Ar 0; Rc 1200; [T]::Save('fij-5finder'); [X.K]::Tap(0x28); [X.K]::Tap(0x28); [X.K]::Tap(13); W8 2500; & $log "fijar finder: $(& $fijas)"; [T]::Save('fij-6finder')
   Ar 1; Rc 1200; [T]::Save('fij-7texto'); [X.K]::Tap(27); W8 600; & $cierraV 'DockitoFinder'
-  [X.K]::Tap(0x5B); W8 1800; Typ 'charmap' 1500; [T]::Save('fij-8lupa'); $r = & $rect 'DockitoLupa'; & $log "fijar lupa $($r.L),$($r.T)"; [X.K]::Tap(27); W8 500; [X.K]::Tap(27); W8 900
-  [X.K]::Tap(0x5B); W8 1800; [T]::Save('fij-9inicio'); Go 760 480; Rc 1200; [T]::Save('fij-10inicio'); [X.K]::Tap(27); W8 500; [X.K]::Tap(27); W8 600
+  [X.K]::Tap(0x5B); W8 1800; Typ 'Character' 1800; Go 900 509; Rc 1300; [T]::Save('fij-8lupa'); [X.K]::Tap(27); W8 400; [X.K]::Tap(27); W8 500; [X.K]::Tap(27); W8 900
+  [X.K]::Tap(0x5B); W8 1800; [T]::Save('fij-9inicio'); Go 740 640; Rc 1200; [T]::Save('fij-10inicio'); [X.K]::Tap(27); W8 500; [X.K]::Tap(27); W8 600
   $solo = @('1.4'); $script:turno = -1; & $conf
   Clip '1.4' { Cam 960 540 1920; Go $px $py; W8 500; Cam ([math]::Max(480, $px)) ([math]::Max(270, $py + 60)) 960; Rc 1600; Go ($px + 70) ($py + 52); W8 1100; Mini 'fij-clip'; Cl 500; Cam 960 540 1920; W8 700; Cam 960 860 960; Go 960 1000; W8 2200; Mini 'fij-clip2' } ''
   Remove-Item "$desk\$nom.lnk"
@@ -320,8 +320,8 @@ public class Vapor2 : Form {
 "@
   foreach ($c_ in 'false', 'true') { $v_ = Start-Process powershell "-NoProfile -WindowStyle Hidden -Command Add-Type -Path '$pwd\vapor.dll' -ReferencedAssemblies System.Windows.Forms; [Vapor2]::Corre(`$$c_)" -PassThru; W8 7000; & $ver "vapor-$c_"; Stop-Process $v_ -Force -ea 0; W8 1200 }
   foreach ($a_ in @('notepad'), @('regedit'), @('taskmgr'), @('mspaint'), @('cmd'), @('ms-settings:display'), @("${env:ProgramFiles}\Google\Chrome\Application\chrome.exe", '--no-first-run --window-size=1000,600 about:blank')) {
-    $n_ = [IO.Path]::GetFileNameWithoutExtension(($a_[0] -replace ':.*display', '')); if ($a_.Count -gt 1) { Start-Process $a_[0] $a_[1] } else { Start-Process $a_[0] }; W8 4500; & $ver $n_; [void][QS]::ShowWindow([QS]::GetForegroundWindow(), 3); W8 2200; & $ver "$n_-max"; [void][QS]::ShowWindow([QS]::GetForegroundWindow(), 6); W8 700 }
-  & $conf "semaforo = si`nfinder = no"; W8 1500; Start-Process explorer.exe 'C:\Windows'; W8 4500; & $ver explorador; [void][QS]::ShowWindow([QS]::GetForegroundWindow(), 3); W8 2200; & $ver explorador-max
+    $n_ = [IO.Path]::GetFileNameWithoutExtension(($a_[0] -replace ':.*display', '')); if ($a_.Count -gt 1) { Start-Process $a_[0] $a_[1] } else { Start-Process $a_[0] }; W8 5000; [void][T]::SetForegroundWindow([QS]::GetForegroundWindow()); W8 1500; & $ver $n_; [void][QS]::ShowWindow([QS]::GetForegroundWindow(), 3); W8 2200; & $ver "$n_-max"; [void][QS]::ShowWindow([QS]::GetForegroundWindow(), 6); W8 700 }
+  & $conf "semaforo = si`nfinder = no"; W8 1500; Start-Process explorer.exe 'C:\Windows'; W8 6000; & $ver explorador; [void][QS]::ShowWindow([QS]::GetForegroundWindow(), 3); W8 2200; & $ver explorador-max
 }
 if ([int]$env:PARTE -eq 2) {
   & $conf; W8 1000; $viejo = "$pwd\viejo.exe"; try { Invoke-WebRequest 'https://github.com/jcv47/dockito/releases/download/v0.52.0/dockito.exe' -OutFile $viejo -UseBasicParsing } catch { & $log "captura: sin exe viejo $_" }
