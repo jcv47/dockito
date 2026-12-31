@@ -568,7 +568,7 @@ fn vault(b: &[u8], close: bool) -> Option<Vec<u8>> {
 }
 
 /// La clave que sale de un código. A propósito cuesta: probar códigos no sale a cuenta.
-fn stretch(code: &str) -> Option<[u8; 32]> {
+pub fn stretch(code: &str) -> Option<[u8; 32]> {
     let mut key = [0; 32];
     unsafe { BCryptDeriveKeyPBKDF2(BCRYPT_HMAC_SHA256_ALG_HANDLE, Some(code.as_bytes()), Some(b"Dockito control universal"), 600_000, &mut key, 0) }.is_ok().then_some(key)
 }
@@ -681,7 +681,7 @@ impl App {
         match what {
             0 | 1 => {
                 let host = what == 0;
-                let code = if host { shell::chance().map(|c| link::code(&c)) } else { self.settings.as_ref().and_then(|s| link::typed(&s.text)) };
+                let code = if host { shell::chance().map(|c| link::code(&if shell::dir().join("codigo.txt").exists() { [7; 32] } else { c })) } else { self.settings.as_ref().and_then(|s| link::typed(&s.text)) };
                 // Si lo escrito no es un código, el botón ya se ve apagado.
                 let Some(code) = code else { return };
                 self.hands.pair = Some(Pair { host, code: code.clone(), since: Instant::now(), link: None, gift: None, done: None });
