@@ -142,7 +142,7 @@ impl Ui<'_> {
 
     pub fn corners(&mut self) {
         self.title(tr("Comportamiento", "Behavior"));
-        self.halves([tr("General", "General"), tr("Esquinas", "Corners")], true);
+        self.parts(&super::hands::behaviors(), 1);
         self.sheet(176.0);
         let (y, w) = (self.y, 164.0);
         self.text(tr("Al llevar el mouse a una esquina", "When the mouse reaches a corner"), SIDE + 40.0, y + 20.0, 0.0, 14.0, 400, self.fg);

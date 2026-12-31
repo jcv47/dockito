@@ -369,7 +369,7 @@ pub fn weight(n: u64) -> String {
 }
 
 /// Un nombre que Windows acepta y que no se sale de la carpeta.
-fn clean(t: &str) -> String {
+pub fn clean(t: &str) -> String {
     let t: String = t.chars().filter(|c| !c.is_control()).map(|c| if r#"\/:*?"<>|"#.contains(c) { '_' } else { c }).collect();
     let t = t.trim_matches([' ', '.']);
     let mut cut: String = t.chars().take(120).collect();
@@ -384,7 +384,7 @@ fn clean(t: &str) -> String {
 
 /// "foto (2).jpg" si ya hay una foto.jpg.
 // ponytail: entre mirar y renombrar cabe otro igual; solo pasa con dos envíos en el mismo milisegundo.
-fn free(dir: &Path, name: &str) -> PathBuf {
+pub fn free(dir: &Path, name: &str) -> PathBuf {
     let (stem, end) = name.rsplit_once('.').filter(|s| !s.0.is_empty()).map_or((name, String::new()), |(s, e)| (s, format!(".{e}")));
     (1..).map(|i| dir.join(if i == 1 { name.into() } else { format!("{stem} ({i}){end}") })).find(|p| !p.exists()).unwrap()
 }

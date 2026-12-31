@@ -148,6 +148,8 @@ pub enum Do {
     BeamOff,
     /// Los permisos del firewall de Windows.
     Firewall,
+    /// Unirse a otro PC (ver `hands`).
+    Pair(u8),
     /// Ver el salvapantallas ya.
     Saver,
     Bin,
@@ -273,6 +275,11 @@ impl Settings {
     /// La página de estilos: lo que se escribe es el nombre.
     fn styling(&self) -> bool {
         self.tab == 0 && self.page == Some(1)
+    }
+
+    /// La de unirse a otro PC: lo que se escribe es el código.
+    fn linking(&self) -> bool {
+        self.tab == BEHAVIOR && self.page == Some(2)
     }
 
     /// Si está a la vista la lista de apps de fondo, que cambia sola.
@@ -731,7 +738,7 @@ impl Ui<'_> {
 
     fn behavior(&mut self) {
         self.title(tr("Comportamiento", "Behavior"));
-        self.halves([tr("General", "General"), tr("Esquinas", "Corners")], false);
+        self.parts(&super::hands::behaviors(), 0);
         self.sheet(134.0);
         self.text(tr("Posición en la pantalla", "Position on screen"), SIDE + 40.0, self.y + 20.0, 0.0, 14.0, 400, self.fg);
         for (i, (t, v, e)) in [(tr("Izquierda", "Left"), "izquierda", Edge::Left), (tr("Abajo", "Bottom"), "abajo", Edge::Bottom), (tr("Derecha", "Right"), "derecha", Edge::Right)].into_iter().enumerate() {
@@ -1086,6 +1093,7 @@ impl App {
             START if s.page == Some(1) => ui.start_button(),
             START => ui.start(),
             PANEL => ui.notices(),
+            BEHAVIOR if s.page == Some(2) => ui.other_pc(&self.hands.view(), &s.text),
             BEHAVIOR if s.page.is_some() => ui.corners(),
             BEHAVIOR => ui.behavior(),
             MODE => ui.modes(s.scroll, &s.back),
@@ -1165,16 +1173,16 @@ impl App {
             }
             WM_MOUSEWHEEL => s.scroll = if (wp.0 >> 16) as i16 > 0 { s.scroll.saturating_sub(1) } else { s.scroll + 1 },
             // Pegar con Ctrl+V.
-            WM_CHAR if wp.0 == 0x16 && (s.tab >= PC || s.tab == GADGETS) => {
+            WM_CHAR if wp.0 == 0x16 && (s.tab >= PC || s.tab == GADGETS || s.linking()) => {
                 let new: String = shell::pasted(s.hwnd).chars().filter(|c| !c.is_control()).take(60).collect();
-                if s.tab == GADGETS {
+                if s.tab == GADGETS || s.linking() {
                     s.text.clear();
                 }
                 s.text.push_str(new.trim());
                 self.retype();
             }
             WM_CHAR if wp.0 == 0x16 && s.styling() => self.run_style(styles::Wear::Paste, None),
-            WM_CHAR if s.tab >= PC || s.tab == GADGETS || s.styling() => match char::from_u32(wp.0 as u32) {
+            WM_CHAR if s.tab >= PC || s.tab == GADGETS || s.styling() || s.linking() => match char::from_u32(wp.0 as u32) {
                 Some('\u{8}') => {
                     s.text.pop();
                     self.retype();
@@ -1219,6 +1227,9 @@ impl App {
             VK_SPACE | VK_RETURN => {
                 if key == VK_RETURN && s.styling() && current.is_none() {
                     return self.run_style(styles::Wear::Keep, None);
+                }
+                if key == VK_RETURN && s.linking() && !s.text.is_empty() {
+                    return self.run(Do::Pair(1));
                 }
                 if key == VK_RETURN && s.tab == GADGETS && !s.text.is_empty() {
                     return self.run(Do::City);
@@ -1338,6 +1349,8 @@ impl App {
             Do::Saver => _ = std::env::current_exe().and_then(|e| std::process::Command::new(e).arg("/s").spawn()),
             Do::Keep => crate::desk::keep(),
             Do::Corner(i) => self.choose_move(i),
+            Do::Pair(what) => self.run_hands(what),
+            Do::Firewall => shell::open("control.exe", "/name Microsoft.WindowsFirewall /page pageConfigureApps"),
             Do::PutBack => crate::desk::put_back(),
             Do::Day(_) => self.toggle_calendar(None),
             Do::TypeCity => {
