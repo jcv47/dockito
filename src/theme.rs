@@ -206,7 +206,7 @@ pub fn undress(dir: &Path) {
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         wear(&Config::default(), &dir);
         shared(everywhere().then_some(false), arrowless().then_some(false), &dir);
-        crate::lean::back();
+        crate::lean::back(crate::ram::remove());
     }).join();
 }
 

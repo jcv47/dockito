@@ -28,7 +28,10 @@ pub const ZED: usize = PC + 17;
 const BOOTS: usize = 4;
 /// La parte de Optimizar donde se ve la memoria, y cuántas apps caben en ella.
 pub const RAM: usize = 2;
-pub const USERS: usize = 6;
+pub const USERS: usize = 5;
+/// La de Windows ligero, y las cosas que caben.
+const LEAN: usize = 1;
+const THIN_OUT: usize = 6;
 pub const SECTIONS: [([&str; 2], &str, u32); 18] = [
     (["Inicio", "Home"], "\u{e80f}", 0x0a84ff),
     (["Red e Internet", "Network"], "\u{e774}", 0x32ade6),
@@ -181,12 +184,13 @@ const LOW: f32 = 26.0;
 
 impl Pc {
     /// Filas de la lista que se desliza, y cuántas caben.
-    pub fn list(&self, tab: usize) -> (usize, usize) {
+    pub fn list(&self, tab: usize, page: usize) -> (usize, usize) {
         if let Some(z) = self.specs.as_ref().filter(|_| tab == ZED) {
             return (z.pages.lock().unwrap()[z.page.load(Relaxed)].len(), THIN);
         }
         match (&self.tune, &self.space) {
             (_, Some(s)) if tab == SPACE => (s.rows(), SEEN),
+            (Some(_), _) if page == LEAN => (self.lean.as_ref().map_or(0, |l| l.seen.lock().unwrap().things.iter().flatten().count()), THIN_OUT),
             (Some(t), _) => (t.boot.len(), BOOTS),
             _ => (self.quick.state().outputs.as_ref().map_or(0, Vec::len), OUTPUTS),
         }
@@ -337,10 +341,10 @@ impl Ui<'_> {
         self.title(tr("Optimizar", "Optimize"));
         self.pills(&parts_of_tune(), RAM);
         let ((used, total), last) = (crate::ram::used(), *crate::ram::LAST.lock().unwrap());
-        self.card(3);
+        self.card(4);
         let cy = self.y + ROW / 2.0;
         self.text(tr("Memoria en uso", "Memory in use"), SIDE + 40.0, cy - 8.0, 0.0, 14.0, 400, self.fg);
-        self.text(&say!("{} de {}", "{} of {}", query::bytes(used), query::bytes(total)), W - 40.0, cy - 8.0, 1.0, 12.5, 400, self.dim());
+        self.text(&say!("{} de {}  ·  {} en caché", "{} of {}  ·  {} cached", query::bytes(used), query::bytes(total), query::bytes(crate::ram::cached())), W - 40.0, cy - 8.0, 1.0, 12.5, 400, self.dim());
         self.gauge(SIDE + 40.0, cy + 11.0, IN - 32.0, total - used, total);
         self.y += ROW;
         let cy = self.y + ROW / 2.0;
@@ -356,6 +360,7 @@ impl Ui<'_> {
         }
         self.y += ROW;
         self.flag(tr("Hacerlo solo al abrir un juego", "Do it when a game opens"), tr("Una vez por juego y sin preguntar. El juego no se toca.", "Once per game, without asking. The game is not touched."), "ram_juegos");
+        self.switch(tr("Limpieza a fondo", "Deep clean"), tr("Como RAMMap: también lo de Windows y la caché. Pide permiso una sola vez.", "Like RAMMap: also Windows itself and the cache. Asks for permission only once."), crate::ram::deep(), Do::Deep);
         self.y += 22.0;
         let apps: u64 = all.iter().map(|b| b.mem).sum();
         self.text(&say!("Tus apps: {}  ·  Windows y lo demás: {}", "Your apps: {}  ·  Windows and the rest: {}", query::bytes(apps), query::bytes(used.saturating_sub(apps))), SIDE + 24.0, self.y, 0.0, 12.0, 600, self.fg);
@@ -387,7 +392,7 @@ impl Ui<'_> {
     }
 
     /// Lo que Windows trae encendido de más, y lo que gasta.
-    fn lean(&mut self, p: &Pc) {
+    fn lean(&mut self, p: &Pc, first: usize) {
         let Some(l) = &p.lean else { return };
         self.pills(&parts_of_tune(), 1);
         let s = l.seen.lock().unwrap().clone();
@@ -401,17 +406,19 @@ impl Ui<'_> {
         }
         self.y += ROW + 14.0;
         let here = || THINGS.iter().enumerate().filter_map(|(i, t)| Some((i, t, (*s.things.get(i)?)?)));
-        self.card(here().count().max(1));
+        self.card(here().count().clamp(1, THIN_OUT));
+        let top = self.y;
         if s.things.is_empty() {
             self.row(tr("Mirando qué tiene encendido Windows…", "Checking what Windows has on…"));
         }
-        for (i, t, (on, mem)) in here() {
+        for (i, t, (on, mem)) in here().skip(first).take(THIN_OUT) {
             let y = self.y;
             self.switch(t.name(), t.hint(), l.shown(i, on), Do::Lean(Go::Flip(i)));
             if on && mem > 0 {
                 self.text(&query::bytes(mem), W - 40.0 - 54.0, y + ROW / 2.0 - 8.0, 1.0, 12.5, 400, self.dim());
             }
         }
+        self.scrollbar(top, THIN_OUT as f32 * ROW, first, here().count(), THIN_OUT);
         self.y += 26.0;
         let moved = l.want.iter().any(Option::is_some);
         let left = here().any(|(_, t, (on, _))| t.usual && on);
@@ -434,7 +441,7 @@ impl Ui<'_> {
         self.y += 32.0;
         for t in [
             tr("Se anota cómo estaba todo, y vuelve igual al desinstalar Dockito.", "How everything was is noted, and it goes back when you uninstall Dockito."),
-            tr("No toca el antivirus, las actualizaciones ni la búsqueda.", "It does not touch the antivirus, updates or search."),
+            tr("Sigue la guía de Microsoft para Windows IoT. No toca el antivirus ni las actualizaciones.", "It follows the Microsoft guide for Windows IoT. Antivirus and updates are not touched."),
         ] {
             self.text(t, SIDE + 32.0, self.y, 0.0, 12.0, 400, self.dim());
             self.y += 18.0;
@@ -979,7 +986,7 @@ impl Ui<'_> {
                 self.button(tr("Buscar actualizaciones", "Check for Updates"), W - 40.0 - 160.0, cy, 160.0, self.fg, Do::Open("ms-settings:windowsupdate-action"));
             }
             STYLE => return self.style(page),
-            TUNE if second => return self.lean(p),
+            TUNE if second => return self.lean(p, first),
             TUNE => return self.tune(p, first),
             SPACE => return self.space(p, first),
             ZED => return p.specs.iter().for_each(|z| self.specs(z, page, first)),
@@ -1023,8 +1030,11 @@ fn parts_of_tune() -> [(&'static str, f32); 3] {
 }
 
 /// Cómo quedó la memoria al liberarla.
-pub fn freed((before, after): (u64, u64)) -> String {
+pub fn freed([(before, after), cache]: crate::ram::Freed) -> String {
     // Con las apps en uso puede volver a subir enseguida: no se promete lo que no pasó.
+    if cache.1 + (64 << 20) < cache.0 && crate::ram::deep() {
+        return say!("En uso: de {} a {}. Caché: de {} a {}.", "In use: {} to {}. Cache: {} to {}.", query::bytes(before), query::bytes(after), query::bytes(cache.0), query::bytes(cache.1));
+    }
     if after + (64 << 20) > before {
         return tr("Ya estaba todo suelto: no había nada de sobra.", "Everything was already released: nothing to spare.").into();
     }
