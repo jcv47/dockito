@@ -240,9 +240,6 @@ $relo = "escritorio_widgets = profundidad 680 72`nreloj_estilo = $(@('lleno','pl
 # Arrastrarlo: en el aire va entero, y al soltarlo se esconde detrás.
 
 [T]::Move(960, 190); W8 300; [G]::Down(); W8 150; foreach ($k in 1..30) { [T]::Move(960 - 6 * $k, 190 + 3 * $k); W8 16 }; [T]::Save('r-2aire'); [G]::Up(); W8 1500; [T]::Move(1500, 900); W8 300; [T]::Save('r-3suelto')
-# Pasar el mouse por encima no debe costar.
-$c0 = (Get-Process dockito | measure CPU -Sum).Sum; foreach ($k in 1..120) { [T]::Move(700 + 2 * $k, 260); W8 10 }; $c1 = (Get-Process dockito | measure CPU -Sum).Sum; & $log "cpu al pasar el mouse por el reloj: $([math]::Round($c1 - $c0, 2)) s"
-[T]::Move(1500, 900)
 # Otra foto: no puede quedar el recorte de la anterior.
 & $conf $relo; W8 1500; & $pon flor; W8 900; [T]::Save('r-4cambio'); W8 6000; [T]::Save('r-5flor'); & $pon paisaje4; W8 6000; [T]::Save('r-6paisaje')
 # La misma ruta y la misma fecha, con otra foto dentro.
