@@ -432,6 +432,7 @@ impl App {
         }
         let mut now = self.tray.watch.as_ref().map(Watch::list).unwrap_or_default();
         now.extend(self.hands_job().filter(|_| want));
+        now.extend(self.phone_job());
         // Con varias se turnan: hay que volver a dibujar aunque nada cambie.
         if now != self.tray.jobs || !now.is_empty() {
             if now.len() > self.tray.jobs.len() {
@@ -893,6 +894,7 @@ fn face(j: &Job) -> (&'static str, u32) {
         Kind::Copy => ("\u{e8c8}", 0x0a84ff),
         Kind::Download => ("\u{e896}", 0x0a84ff),
         Kind::Install => ("\u{e74c}", 0xbf5af2),
+        Kind::Seen => ("\u{e7f4}", 0x30d158),
     }
 }
 

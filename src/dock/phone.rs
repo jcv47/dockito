@@ -2,8 +2,8 @@
 //! los celulares unidos. La conexión está en `crate::phone`.
 
 use super::{hands::vault, settings::*, *};
-use crate::{beam, media::Cmd as Play, phone::{Host, News, PORT, Phone}, quick::{Cmd, Quick}};
-use std::sync::Mutex;
+use crate::{beam, jobs::{self, Job}, media::Cmd as Play, phone::{Host, News, PORT, Phone}, quick::{Cmd, Quick}};
+use std::sync::{Mutex, atomic::Ordering::Relaxed};
 
 /// Lo que llegó y el dock no ha atendido.
 static MAIL: Mutex<Vec<News>> = Mutex::new(vec![]);
@@ -100,12 +100,17 @@ impl App {
         if !std::mem::replace(&mut p.read, true) {
             p.list = fs::read(file()).ok().and_then(|b| vault(&b, false)).map(|b| unpack(&b)).unwrap_or_default();
         }
+        cast::ALLOWED.store(self.cfg.phone && self.cfg.phone_screen, Relaxed);
         let want = self.cfg.phone && (!p.list.is_empty() || p.code.is_some());
         if !want {
             (p.host, p.quick, p.code) = (None, None, None);
         } else if p.host.is_none() {
             let dock = self.hwnd.0 as isize;
-            p.host = Host::new(PORT, p.list.clone(), shell::chance, move |n| {
+            p.host = Host::new(PORT, p.list.clone(), shell::chance, cast::look, move |n| {
+                // Los toques no esperan al dock.
+                if matches!(&n, News::Do(_, order) if cast::touch(order)) {
+                    return;
+                }
                 MAIL.lock().unwrap().push(n);
                 let _ = unsafe { PostMessageW(Some(HWND(dock as *mut _)), WM_PHONE, WPARAM(0), LPARAM(0)) };
             }).ok();
@@ -255,8 +260,13 @@ impl App {
         let on = |b| if b { "1" } else { "" };
         let name = std::env::var("COMPUTERNAME").unwrap_or_default();
         if let Some(h) = &self.phones.host {
-            h.show(&[&name, title, artist, on(playing), &much, on(volume.is_some_and(|v| v.1))]);
+            h.show(&[&name, title, artist, on(playing), &much, on(volume.is_some_and(|v| v.1)), on(self.cfg.phone_screen)]);
         }
+    }
+
+    /// Que nadie mire la pantalla sin que se note.
+    pub fn phone_job(&self) -> Option<Job> {
+        cast::live().then(|| Job { kind: jobs::Kind::Seen, name: tr("Tu pantalla se ve en el celular", "Your screen is on the phone").into(), note: tr("Se apaga en Ajustes > Otros aparatos", "Turn it off in Settings > Devices").into(), part: None, done: false, window: 0, path: String::new() })
     }
 
     /// Una vez por segundo.
@@ -313,8 +323,9 @@ impl Ui<'_> {
             return;
         }
         let few = if v.code.is_some() { 2 } else { 5 };
-        self.card(1 + v.names.len().min(few));
+        self.card(2 + v.names.len().min(few));
         self.flag(tr("Control desde el celular", "Remote control from the phone"), tr("Apagado, el PC no escucha a ningún celular.", "When off, the PC listens to no phone."), "celular");
+        self.flag(tr("Ver y tocar la pantalla", "See and touch the screen"), tr("El celular o la tablet muestra tu pantalla o una ventana, y tocarla es hacer clic.", "The phone or tablet shows your screen or a window, and a tap is a click."), "celular_pantalla");
         for (i, name) in v.names.iter().enumerate().take(few) {
             let cy = self.y + ROW / 2.0;
             self.text("\u{e8ea}", left + 8.0, cy, 0.5, 16.0, 400, self.fg);
