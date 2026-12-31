@@ -37,7 +37,10 @@ const CHANGE: usize = 999;
 
 /// Lo nuevo de cada versión, primero la última. Publicar una versión sin sus novedades no pasa las pruebas.
 /// Las viejas se quitan cuando ya no caben: solo se muestran las `MOST` primeras.
-const NEWS: [(&str, &[Item]); 3] = [
+const NEWS: [(&str, &[Item]); 4] = [
+    ("0.54.0", &[
+        Item { sort: New, glyph: "\u{e91b}", rgb: 0x32ade6, title: ["Tu foto en Finder", "Your photo in Finder"], text: ["Ponle un fondo a tus carpetas y elige cuánto se ve.", "Give your folders a background and choose how much it shows."], tab: ITEMS, clip: "Put a photo behind Finder" },
+    ]),
     ("0.53.2", &[
         Item { sort: New, glyph: "\u{e765}", rgb: 0x0a84ff, title: ["El dock, con una tecla", "The dock, with a key"], text: ["Si está escondido, sale con la tecla Windows o Ctrl + Esc.", "When hidden, it shows up with the Windows key or Ctrl + Esc."], tab: START, clip: "Bring up the hidden dock" },
     ]),
