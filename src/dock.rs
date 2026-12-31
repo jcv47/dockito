@@ -1063,6 +1063,7 @@ impl App {
             }
             Ev::Theme => {
                 self.wall_tint.set(None);
+                self.new_wall();
                 self.apply();
                 self.settings_photo();
                 self.touch_top();

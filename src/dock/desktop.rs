@@ -92,6 +92,13 @@ pub fn host() -> Option<HWND> {
     (!h.is_invalid()).then_some(h)
 }
 
+/// Cuál foto es: la fecha sola no basta, que dos copiadas a la vez tienen la misma.
+fn which() -> (String, Option<std::time::SystemTime>) {
+    let path = crate::pc::current_wallpaper();
+    let at = fs::metadata(&path).and_then(|m| m.modified()).ok();
+    (path, at)
+}
+
 /// El fondo en pequeño, unos 240 puntos de ancho.
 fn small(scr: RECT) -> Option<Photo> {
     shell::wallpaper(scr, ((scr.right - scr.left) / 240).max(1))
@@ -163,6 +170,12 @@ impl App {
         self.dpi * self.cfg.board_size
     }
 
+    /// Windows avisó de otro fondo, u otra forma de acomodarlo.
+    pub fn new_wall(&mut self) {
+        self.desktop.look.clear();
+        (self.desktop.cut, self.desktop.making) = (None, None);
+    }
+
     /// Cada segundo, y al cambiar de ventana.
     pub fn tick_desktop(&mut self) {
         self.tick_piles();
@@ -183,12 +196,11 @@ impl App {
         let pins: String = self.cfg.pins.iter().map(|p| &*p.path).collect();
         // Si al rato el fondo ya es otro, lo leído era el de antes o uno a medio cambiar.
         if self.desktop.seen.as_ref().is_some_and(|s| s.0.elapsed() > Duration::from_secs(3)) && let Some((_, old)) = self.desktop.seen.take() && small(scr).is_some_and(|p| p.grid() != old.grid()) {
-            self.desktop.look.clear();
-            (self.desktop.cut, self.desktop.making) = (None, None);
+            self.new_wall();
         }
         self.keep_cut();
         let cut = self.desktop.cut.as_ref().map(|c| (&c.of, &c.touches));
-        let look = format!("{cut:?} {} {d} {tint:?} {:?} {} {} {scr:?} {:?} {pins}", self.moves(), self.cfg.glass, self.cfg.glass_radius, self.background(), fs::metadata(crate::pc::current_wallpaper()).and_then(|m| m.modified()).ok());
+        let look = format!("{cut:?} {} {d} {tint:?} {:?} {} {} {scr:?} {:?} {pins}", self.moves(), self.cfg.glass, self.cfg.glass_radius, self.background(), which());
         if self.desktop.look != look {
             self.desktop.list.iter_mut().for_each(|b| b.base.clear());
             self.desktop.icons.clear();
@@ -391,7 +403,7 @@ impl App {
         }
         let (scr, name) = (Self::screen(), self.cut_of());
         let touches = if self.cfg.cut.1 == name { self.cfg.cut.0.clone() } else { vec![] };
-        let of = format!("{scr:?} {:?}", fs::metadata(crate::pc::current_wallpaper()).and_then(|m| m.modified()).ok());
+        let of = format!("{scr:?} {:?}", which());
         // El recorte de otra foto estorba más que ninguno.
         self.desktop.cut.take_if(|c| c.of != of);
         if self.desktop.making.is_some() || self.desktop.cut.as_ref().is_some_and(|c| c.touches == touches) {

@@ -16,7 +16,12 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 24] = [
+const NEWS: [(&str, &[Item]); 25] = [
+    ("0.39.1", &[
+        ("\u{e823}", 0x0a84ff, ["La hora siempre se lee", "The time always reads"], ["Si la foto tapa mucho, el reloj pasa adelante.", "If the photo hides too much, it moves in front."], GADGETS),
+        ("\u{e91b}", 0x30b158, ["Sigue a tu fondo", "It follows your wallpaper"], ["Al cambiar de foto ya no queda la anterior en el reloj.", "The old photo no longer stays inside the clock."], GADGETS),
+        ("\u{e7c2}", 0xff9f0a, ["Arrástralo sin tirones", "Drag it smoothly"], ["En el aire va entero; al soltarlo se acomoda.", "It stays whole in the air and settles when you drop it."], GADGETS),
+    ]),
     ("0.39.0", &[
         ("\u{e945}", 0x0a84ff, ["Finder más rápido", "A faster Finder"], ["Windows + E lo abre directo, sin el Explorador.", "Windows + E opens it straight, without Explorer."], ITEMS),
         ("\u{e8c8}", 0x30b158, ["Copia muchos a la vez", "Copies many at once"], ["Al pegar 100 archivos o más, con su avance.", "When pasting 100 files or more, with progress."], ITEMS),
