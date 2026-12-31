@@ -135,24 +135,27 @@ impl Space {
             (f.busy, f.adding) = (true, true);
         }
         std::thread::spawn(move || {
-            if shell::dir().join("mide.txt").exists() {
-                use std::io::Write;
-                let mut o = fs::File::create(shell::dir().join("medida.txt")).unwrap();
-                for k in 0..3 {
-                    let own = personal();
-                    let mine: Vec<_> = own.iter().map(|p| (p.clone(), None)).collect();
-                    let t = Instant::now(); let a = walk(&mine, &own, 0, &stop, &mut |_| ()); let a1 = t.elapsed().as_millis();
-                    let n = a.1.len(); let t = Instant::now(); let g = repeated(a.1, &stop); let a2 = t.elapsed().as_millis();
-                    let t = Instant::now(); let r = walk(&roots(), &own, 0, &stop, &mut |_| ()); let a3 = t.elapsed().as_millis();
-                    let _ = writeln!(o, "medida {k} ahora: suyas {a1} ms, repetidos {a2} ms, resto {a3} ms | {} {n} {:?} {} {:?}", a.2, a.0, r.2, r.0);
-                    let _ = writeln!(o, "medida {k} ahora grupos {} {:x}", g.len(), firma(g.iter().map(|g| (g.same, g.files.iter().map(|f| f.path.clone()).collect::<Vec<_>>())).collect()));
-                    let t = Instant::now(); let a = crate::viejo::walk(&mine, &own, 0, &stop, &mut |_| ()); let a1 = t.elapsed().as_millis();
-                    let n = a.1.len(); let t = Instant::now(); let g = crate::viejo::repeated(a.1, &stop); let a2 = t.elapsed().as_millis();
-                    let t = Instant::now(); let r = crate::viejo::walk(&crate::viejo::roots(), &own, 0, &stop, &mut |_| ()); let a3 = t.elapsed().as_millis();
-                    let _ = writeln!(o, "medida {k} antes: suyas {a1} ms, repetidos {a2} ms, resto {a3} ms | {} {n} {:?} {} {:?}", a.2, a.0, r.2, r.0);
-                    let _ = writeln!(o, "medida {k} antes grupos {} {:x}", g.len(), firma(g.iter().map(|g| (g.same, g.files.iter().map(|f| f.path.clone()).collect::<Vec<_>>())).collect()));
-                }
-                let _ = writeln!(o, "medida fin");
+            if let Ok(how) = fs::read_to_string(shell::dir().join("mide.txt")) {
+                let how = how.trim().to_string();
+                if let Ok(n) = how.parse() { swift::MANOS.store(n, Relaxed); }
+                let (alto, t) = (Arc::new(AtomicBool::new(false)), Instant::now());
+                let (a2, vistos) = (alto.clone(), Arc::new(std::sync::atomic::AtomicUsize::new(0)));
+                let v2 = vistos.clone();
+                let fin = Arc::new(AtomicBool::new(false)); let fin2 = fin.clone();
+                let reloj = std::thread::spawn(move || {
+                    use std::io::Write;
+                    let mut o = fs::File::create(shell::dir().join("medida.txt")).unwrap();
+                    for s in 1..=90 { std::thread::sleep(std::time::Duration::from_secs(1)); if fin2.load(Relaxed) { break } if s % 15 == 0 || s == 5 { let _ = writeln!(o, "medida {how} a los {s} s: {}", v2.load(Relaxed)); } }
+                    a2.store(true, Relaxed);
+                    while !fin2.load(Relaxed) { std::thread::sleep(std::time::Duration::from_millis(20)); }
+                    let _ = writeln!(o, "medida {how} acaba en {} ms con {}", t.elapsed().as_millis(), v2.load(Relaxed));
+                    let _ = writeln!(o, "medida fin");
+                });
+                let own = personal();
+                if fs::read_to_string(shell::dir().join("mide.txt")).unwrap().trim() == "viejo" { crate::viejo::walk(&crate::viejo::roots(), &own, 0, &alto, &mut |n| vistos.store(n, Relaxed)); }
+                else { walk(&roots(), &own, 0, &alto, &mut |n| vistos.store(n, Relaxed)); }
+                fin.store(true, Relaxed);
+                let _ = reloj.join();
             }
             let mut last = Instant::now();
             let mut tick = |n| {
@@ -223,8 +226,6 @@ impl Space {
         });
     }
 }
-
-fn firma(mut g: Vec<(bool, Vec<String>)>) -> u64 { g.sort(); let mut h = DefaultHasher::new(); std::hash::Hash::hash(&g, &mut h); h.finish() }
 
 fn recycle<'a>(owner: HWND, paths: impl Iterator<Item = &'a str>) {
     let mut from: Vec<u16> = paths.flat_map(wide).collect();
