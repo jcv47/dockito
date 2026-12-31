@@ -231,80 +231,60 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-$solo = @(); $script:turno = -1; Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
-python -m pip install -q playwright opencv-python-headless zxing-cpp pillow 2>&1 | Out-Null
-Set-Content $env:TEMP\tel.py @'
-import sys,time,os,cv2,zxingcpp
-from PIL import ImageGrab
-import numpy as np
-from playwright.sync_api import sync_playwright
-out,es=sys.argv[1],sys.argv[2]=='es'
-def orden():
-    p=os.path.join(out,'orden.txt')
-    for i in range(900):
-        if os.path.exists(p):
-            try: t=open(p).read().strip(); os.remove(p); return t
-            except OSError: pass
-        time.sleep(.04)
-    return 'fin'
-with sync_playwright() as w:
-    c=None
-    while True:
-        o=orden(); print(o,flush=True)
-        if o=='fin': break
-        if o=='abre':
-            url=zxingcpp.read_barcodes(cv2.cvtColor(np.array(ImageGrab.grab()),cv2.COLOR_RGB2BGR))[0].text
-            pf=os.path.join(out,'perfil','Default'); os.makedirs(pf,exist_ok=True); open(os.path.join(pf,'Preferences'),'w').write('{"translate":{"enabled":false}}')
-            c=w.chromium.launch_persistent_context(os.path.join(out,'perfil'),channel='chrome',headless=False,no_viewport=True,has_touch=True,locale='es-CO' if es else 'en-US',user_agent='Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',ignore_default_args=['--enable-automation'],chromium_sandbox=True,args=['--app='+url,'--window-size=400,860','--window-position=1430,60','--no-first-run'])
-            time.sleep(1); p=c.pages[0]; open(os.path.join(out,'listo.txt'),'w').write('x')
-        elif o.startswith('vol'):
-            a,b=map(int,o[4:].split())
-            for i in range(13):
-                p.locator('#v').evaluate('(e,v)=>{e.value=v;e.dispatchEvent(new Event("input"))}',a+(b-a)*i//12); time.sleep(.06)
-        elif o.startswith('escribe '):
-            p.fill('#x',''); p.locator('#x').press_sequentially(o[8:],delay=28)
-        elif o in('#g','#b','#z'): p.tap(o)
-        elif o=='#o':
-            p.tap(o); p.evaluate("""()=>{const D=new Map,q=e=>{const d=D.get(e.pointerId);d&&(d.remove(),D.delete(e.pointerId))};addEventListener('pointerdown',e=>{const d=document.createElement('i');d.style.cssText='position:fixed;z-index:9;width:44px;height:44px;margin:-22px;border-radius:50%;background:#fff8;border:2px solid #fff;box-shadow:0 2px 10px #0008;pointer-events:none;left:'+e.clientX+'px;top:'+e.clientY+'px';document.body.append(d);D.set(e.pointerId,d)},true);addEventListener('pointermove',e=>{const d=D.get(e.pointerId);if(d){d.style.left=e.clientX+'px';d.style.top=e.clientY+'px'}},true);addEventListener('pointerup',q,true);addEventListener('pointercancel',q,true)}""")
-        elif o.startswith('que '): p.select_option('#l',o[4:])
-        elif o.startswith('letras '): p.locator('#k').focus(); p.keyboard.type(o[7:],delay=70)
-        elif o.startswith(('toca ','jala ','junta ')):
-            v,*n=o.split(); n=[float(i) for i in n]; pt=lambda x,y:p.evaluate('([x,y])=>[V.x+x*V.w*V.s,V.y+y*V.h*V.s]',[x,y]); g=c.new_cdp_session(p); T=lambda t,q=[]:g.send('Input.dispatchTouchEvent',{'type':t,'touchPoints':[{'x':a,'y':b,'id':i} for i,(a,b) in enumerate(q)]})
-            a=pt(n[0],n[1])
-            if v=='junta':
-                f=lambda d:[[a[0]-d,a[1]-d*.6],[a[0]+d,a[1]+d*.6]]; T('touchStart',f(n[2]))
-                for i in range(1,31): T('touchMove',f(n[2]+(n[3]-n[2])*i/30)); time.sleep(.028)
-            else:
-                T('touchStart',[a]); time.sleep(.62 if v=='jala' else .16)
-                if v=='jala':
-                    z=pt(n[2],n[3])
-                    for i in range(1,31): T('touchMove',[[a[0]+(z[0]-a[0])*i/30,a[1]+(z[1]-a[1])*i/30]]); time.sleep(.03)
-            T('touchEnd')
-        elif o.startswith('donde '):
-            p.locator(o[6:]).scroll_into_view_if_needed()
-            r=p.locator(o[6:]).evaluate('e=>{const r=e.getBoundingClientRect(),d=devicePixelRatio;return [(screenX+(outerWidth-innerWidth)/2+r.x+r.width/2)*d,(screenY+outerHeight-innerHeight+r.y+r.height/2)*d]}'); open(os.path.join(out,'donde.txt'),'w').write(f'{int(r[0])} {int(r[1])}')
-        else: p.tap(f'[data-o={o}],[data-s={o}]')
-    if c: c.close()
-'@
-$ot = "$env:TEMP\tel"; mkdir $ot -Force | Out-Null
-$pide = { param($o, $ms = 300) Set-Content "$ot\orden.t" $o; Move-Item "$ot\orden.t" "$ot\orden.txt" -Force; W8 $ms }
-$enciende = { Remove-Item "$ot\*.txt" -ea 0; Start-Process python "$env:TEMP\tel.py $ot $(L 'es' 'en')" -WindowStyle Hidden -RedirectStandardOutput "$ot\tel.log" -RedirectStandardError "$ot\err.log"; W8 3500 }
-$abre = { & $pide abre; foreach ($i in 1..60) { W8 200; if (Test-Path "$ot\listo.txt") { break } } }
-$ve = { param($q) Remove-Item "$ot\donde.txt" -ea 0; & $pide "donde $q" 100; foreach ($i in 1..20) { if (Test-Path "$ot\donde.txt") { break }; W8 50 }; W8 60; $d = (Get-Content "$ot\donde.txt") -split ' '; Go ([int]$d[0]) ([int]$d[1]) 600 }
-$toca = { param($o, $ms = 900) & $ve "[data-o=$o],[data-s=$o]"; & $pide $o $ms }
-$unido = { & $enciende; Ajustes; Aj 13; En 681 38 700; En 658 174 1200; & $abre; W8 1500; & $cierraV 'DockitoAjustes'; W8 600 }
-$apaga = { & $pide fin 1800; & $log "tel: $((Get-Content "$ot\tel.log","$ot\err.log" -ea 0) -join ' / ')" }
-Clip '12.4' { Mira; Ajustes; Aj 13; W8 500; En 681 38 1100; En 658 174 1600; Mini t1; Cam 960 540 1920; & $abre; W8 2600; Mini t2; Go 1100 700; W8 1500; & $cierraV 'DockitoAjustes'; & $apaga } $null $enciende
-Clip '12.5' { Cam 1400 293 1040; W8 900; Mini t3; & $toca pausa 50; Set-Content "$cfg\pausa.txt" x; W8 1500; & $toca pausa 50; Remove-Item "$cfg\pausa.txt"; W8 1400; & $ve '#v'; & $pide 'vol 40 80' 1700; & $pide 'vol 80 25' 1700; Mini t4; & $apaga } $null { Set-Content "$cfg\cancion.txt" x; W8 2500; & $unido }
-Clip '12.6' { Cam 1110 500 1620; W8 800; & $toca sigue 1100; & $toca sigue 1100; & $toca sigue 1100; & $toca atras 1300; Mini t5; & $ve '[data-s=apagar]'; & $pide apagar 1500; Mini t6; & $apaga; Get-Process chrome -ea 0 | Stop-Process -Force -ea 0 } $null { & $unido
-  $h = "$env:TEMP\diapos.html"; Set-Content $h -Encoding utf8 "<title>$(L 'Presentación' 'Slides')</title><style>body{margin:0;background:#fff;font:600 52px Segoe UI;display:grid;place-items:center;height:100vh;color:#1c2a4a;text-align:center}small{display:block;font:400 24px Segoe UI;color:#667;margin-top:14px}</style><body></body><script>const t=$(L "[['Viaje a la costa','Plan de verano'],['Presupuesto','Transporte, hotel y comida'],['Fechas','Del 3 al 10 de julio'],['Gracias','Preguntas']]" "[['Trip to the coast','Summer plan'],['Budget','Travel, hotel and food'],['Dates','July 3 to 10'],['Thank you','Questions']]");let i=0;const p=()=>document.body.innerHTML='<div>'+t[i][0]+'<small>'+t[i][1]+' &middot; '+(i+1)+'/4</small></div>';onkeydown=e=>{i=Math.max(0,Math.min(3,i+(e.key=='ArrowRight')-(e.key=='ArrowLeft')));p()};p()</script>"
-  Start-Process "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" "--app=file:///$($h -replace '\\','/') --user-data-dir=$env:TEMP\dia --no-first-run --window-position=260,180 --window-size=1080,680"; W8 3500; Go 800 700; Cl 500 }
-$edge = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'; New-Item $edge -Force | Out-Null; Set-ItemProperty $edge HideFirstRunExperience 1 -Type DWord; Set-ItemProperty $edge TranslateEnabled 0 -Type DWord
-Clip '12.7' { W8 500; & $ve '#x'; & $pide 'escribe https://github.com/jcv47/dockito' 2000; & $ve '#g'; & $pide '#g' 1700; Mini t7; Go 972 1040 800; W8 1300; Cl 5200; Mini t8; & $apaga; Get-Process msedge, firefox, chrome -ea 0 | Stop-Process -Force -ea 0 } $null $unido
-Clip '12.8' { Cam 1110 455 1620; W8 700; & $ve '#x'; & $pide "escribe $(L 'Mesa para cuatro a las 8' 'Table for four at 8')" 1500; & $ve '#g'; & $pide '#g' 1500; Mini t9; Go 700 420 700; Cl 400; Key 'Ctrl + V' 'Ctrl + V' @(0x11, 0x56) 1300; Key 'Ctrl + A' 'Ctrl + A' @(0x11, 0x41) 400; Key 'Ctrl + C' 'Ctrl + C' @(0x11, 0x43) 700; & $ve '#b'; & $pide '#b' 2200; Mini u1; Stop-Process -Id $nota.Id -Force -ea 0; & $apaga } $null { & $unido; $script:nota = Abre notepad 360 220 760 480 $null; W8 500; Typ (L 'Reserva: ' 'Booking: '); W8 300 }
-Clip '12.9' { Ajustes; Aj 13; W8 300; En 681 38 900; En 696 290 1500; & $cierraV 'DockitoAjustes'; W8 700; & $ve '#o'; & $pide '#o' 2600; Mini u2; & $pide 'toca 0.307 0.964' 2600; Mini u3; Cam 1400 500 1040; W8 700; & $pide 'junta 0.5 0.6 24 110' 2600; Mini u4; & $pide 'junta 0.5 0.6 110 24' 1700; Cam 960 540 1920; W8 500; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); W8 700; & $apaga } $null $unido
-Clip '12.10' { Cam 1110 455 1620; W8 700; & $ve '#o'; & $pide '#o' 1500; & $pide "que w$($nota.MainWindowHandle)" 2600; Mini u5; & $pide 'toca 0.5 0.5' 1500; & $pide "letras $(L ' y limones' ' and lemons')" 2800; Mini u6; & $apaga; Stop-Process -Id $nota.Id -Force -ea 0; Get-Process mspaint -ea 0 | Stop-Process -Force } "celular = si`ncelular_pantalla = si" { & $unido; $script:nota = Abre notepad 200 220 640 400 $null; W8 500; Typ (L 'Comprar: pan, café' 'Buy: bread, coffee'); W8 300; $null = Abre mspaint 120 130 1080 720 $null; W8 700; [T]::Move(700, 146); [T]::Click(); W8 500 }
-Remove-Item "$cfg\cancion.txt", "$cfg\celulares.bin" -ea 0
+# ---------- sondeo: aviso de brillo, escritorio, mayúsculas y fuente ----------
+Add-Type @"
+using System; using System.Text; using System.Threading; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class Q {
+  public delegate bool EP(IntPtr h, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] public struct RR { public int L,T,R,B; }
+  [StructLayout(LayoutKind.Sequential)] public struct PT { public int x,y; }
+  [DllImport("user32.dll")] static extern bool EnumWindows(EP f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, EP f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RR r);
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(PT p);
+  [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr h);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern uint RegisterWindowMessage(string s);
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern short GetKeyState(int k); [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
+  [DllImport("user32.dll")] static extern void keybd_event(byte k,byte s,uint f,IntPtr e);
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern bool SystemParametersInfo(uint a, uint n, ref NCM m, uint f);
+  [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] public struct LF { public int h,w,e,o,wt; public byte i,u,s,c,op,cp,q,pf; [MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)] public string face; }
+  [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] public struct NCM { public int cb, border, sw, sh, cw, ch; public LF cap; public int scw, sch; public LF sm; public int mw, mh; public LF menu, status, msg; public int pad; }
+  public static string C(IntPtr h){ var s=new StringBuilder(200); GetClassName(h,s,200); return s.ToString(); }
+  static string D(IntPtr h){ RR r; GetWindowRect(h,out r); uint p; GetWindowThreadProcessId(h,out p); int cl=0; DwmGetWindowAttribute(h,14,out cl,4); var t=new StringBuilder(100); GetWindowText(h,t,100); string n="?"; try{ n=System.Diagnostics.Process.GetProcessById((int)p).ProcessName; }catch{}
+    return h+" ["+C(h)+"] '"+t+"' "+n+" "+r.L+","+r.T+","+r.R+","+r.B+" cl"+cl+" ex"+GetWindowLong(h,-20).ToString("x"); }
+  public static Dictionary<IntPtr,string> All(){ var d=new Dictionary<IntPtr,string>(); EnumWindows((h,l)=>{ if(IsWindowVisible(h)) d[h]=D(h); return true; },IntPtr.Zero); return d; }
+  public static string Diff(Dictionary<IntPtr,string> a){ var o=new List<string>(); foreach(var k in All()) if(!a.ContainsKey(k.Key)||a[k.Key]!=k.Value){ string s=k.Value; EnumChildWindows(k.Key,(h,l)=>{ s+=" > "+C(h); return true; },IntPtr.Zero); o.Add(s);} return string.Join("\n     ",o.ToArray()); }
+  public static void Hook(int w,int l){ PostMessage(FindWindow("Shell_TrayWnd",null),RegisterWindowMessage("SHELLHOOK"),(IntPtr)w,(IntPtr)l); }
+  public static string Under(int x,int y){ PT p; p.x=x;p.y=y; var h=WindowFromPoint(p); string s=""; while(h!=IntPtr.Zero){ s+=C(h)+" < "; h=GetParent(h);} return s; }
+  public static void Tap(byte k){ keybd_event(k,0,0,IntPtr.Zero); Thread.Sleep(40); keybd_event(k,0,2,IntPtr.Zero); }
+  static volatile bool stop; public static List<string> Seen=new List<string>();
+  public static void Spy(){ stop=false; new Thread(()=>{ string old=""; while(!stop){ string n=(GetKeyState(20)&1)+"/"+(GetAsyncKeyState(20)&1)+"/"+(Console.CapsLock?1:0); if(n!=old){ lock(Seen) Seen.Add(n); old=n; } Thread.Sleep(15);} }).Start(); }
+  public static void End(){ stop=true; }
+  public static string Font(string f){ var m=new NCM(); m.cb=Marshal.SizeOf(typeof(NCM)); bool a=SystemParametersInfo(0x29,(uint)m.cb,ref m,0); string o=m.cap.face+"|"+m.menu.face+"|"+m.msg.face+" "+m.msg.h; if(f!=null){ m.cap.face=m.sm.face=m.menu.face=m.status.face=m.msg.face=f; a&=SystemParametersInfo(0x2A,(uint)m.cb,ref m,3); } return a+" "+o; }
+}
+"@
+Get-Process dockito -ea 0 | select -First 0
+$desk = [Environment]::GetFolderPath('Desktop'); 1..5 | % { Set-Content "$desk\Nota $_.txt" hola }; New-Item "$desk\Carpeta" -ItemType Directory -Force | Out-Null; W8 1500
+[T]::Save('p-0escritorio')
+foreach ($p in @(40,60),@(40,150),@(700,500),@(1500,800)) { & $log "bajo $($p -join ','): $([Q]::Under($p[0],$p[1]))" }
+$mira = { param($q, $hace) $a = [Q]::All(); & $hace; foreach ($i in 1..12) { W8 80; $d = [Q]::Diff($a); if ($d) { & $log "$q +$($i*80) ms:`n     $d"; break } }; W8 250; & $log "$q al final:`n     $([Q]::Diff($a))"; [T]::Save("p-$q"); W8 3500 }
+& $mira 'brillo' { [Q]::Hook(0x37, 0) }
+& $mira 'volumen-gancho' { [Q]::Hook(0xC, 0xA0000) }
+& $mira 'volumen-tecla' { [Q]::Tap(0xAF) }
+# Bloq Mayús, con otra app delante y mirando desde un hilo sin ventanas.
+$q = Abre notepad 560 250 800 520 $null; W8 600; [Q]::Spy(); W8 300; foreach ($i in 1..4) { [Q]::Tap(0x14); W8 400 }; [Q]::End(); W8 100; & $log "mayus: $([Q]::Seen -join ' ')"
+# La fuente de las ventanas.
+[T]::Save('p-f0'); & $log "fuente: $([Q]::Font('Bahnschrift'))"; W8 2500; [T]::Save('p-f1')
+$j = Start-Process powershell '-NoProfile -Command Add-Type -A System.Windows.Forms; [void][System.Windows.Forms.MessageBox]::Show(''Hola, así se ve una pregunta'',''Título'',4,32)' -PassThru; W8 3000; [T]::Save('p-f2'); Stop-Process -Id $j.Id -Force -ea 0
+Start-Process explorer 'shell:ControlPanelFolder'; Start-Process taskmgr -ea 0; W8 5000; [T]::Save('p-f3'); & $log "ahora: $([Q]::Font('Segoe UI'))"; W8 2500; [T]::Save('p-f4')
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
