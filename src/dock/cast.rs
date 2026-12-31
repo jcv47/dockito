@@ -19,6 +19,8 @@ const IDLE: Duration = Duration::from_secs(3);
 /// Sin cambios se contesta igual, para que el celular sepa que hay alguien.
 const STILL: Duration = Duration::from_millis(900);
 const EACH: Duration = Duration::from_millis(33);
+/// Cada cuánto se mira cuando lleva un segundo sin cambiar.
+const CALM: Duration = Duration::from_millis(120);
 /// Más que esto pesa mucho para mandarlo seguido.
 const MOST: (i32, i32) = (2560, 1600);
 
@@ -122,7 +124,9 @@ struct Eye {
     whole: Option<Sheet>,
     last: Vec<u32>,
     count: u32,
+    /// La última vez que se miró, y la última que había cambiado.
     sent: Option<Instant>,
+    moved: Option<Instant>,
 }
 
 impl Eye {
@@ -136,7 +140,8 @@ impl Eye {
         }
         let until = Instant::now() + STILL;
         loop {
-            if let Some(wait) = self.sent.and_then(|s| EACH.checked_sub(s.elapsed())) {
+            let each = if self.moved.is_some_and(|m| m.elapsed() > Duration::from_secs(1)) { CALM } else { EACH };
+            if let Some(wait) = self.sent.and_then(|s| each.checked_sub(s.elapsed())) {
                 std::thread::sleep(wait);
             }
             let (r, window) = area(what)?;
@@ -144,20 +149,20 @@ impl Eye {
             if self.out.as_ref().is_none_or(|o| o.size != size) {
                 (self.out, self.last) = (Some(Sheet::new(size)?), vec![]);
             }
+            self.sent = Some(Instant::now());
             self.shoot(r, window)?;
             let px = self.out.as_ref()?.px();
             if had != self.count || self.last != px {
                 self.last.clear();
                 self.last.extend_from_slice(px);
                 self.count = self.count.wrapping_add(1).max(1);
-                self.sent = Some(Instant::now());
+                self.moved = Some(Instant::now());
                 let jpeg = reel::jpeg(px, size.0, size.1).ok()?;
                 return Some([&self.count.to_le_bytes()[..], &jpeg].concat());
             }
             if Instant::now() >= until {
                 return Some(vec![]);
             }
-            self.sent = Some(Instant::now());
         }
     }
 
@@ -177,7 +182,8 @@ impl Eye {
                 PrintWindow(h, from.dc, PRINT_WINDOW_FLAGS(2)).as_bool() && StretchBlt(out.dc, 0, 0, out.size.0, out.size.1, Some(from.dc), r.left - all.left, r.top - all.top, rw, rh, SRCCOPY).as_bool()
             } else {
                 let screen = GetDC(None);
-                let ok = StretchBlt(out.dc, 0, 0, out.size.0, out.size.1, Some(screen), r.left, r.top, rw, rh, SRCCOPY).as_bool();
+                // Sin encoger, copiar tal cual cuesta mucho menos.
+                let ok = if out.size == (rw, rh) { BitBlt(out.dc, 0, 0, rw, rh, Some(screen), r.left, r.top, SRCCOPY).is_ok() } else { StretchBlt(out.dc, 0, 0, out.size.0, out.size.1, Some(screen), r.left, r.top, rw, rh, SRCCOPY).as_bool() };
                 ReleaseDC(None, screen);
                 reel::pointer(out.dc, r, out.size.0 as f32 / rw as f32);
                 ok
