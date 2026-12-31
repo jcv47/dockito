@@ -231,7 +231,7 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-$solo = @(); $script:turno = -1; Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
+$solo = @('12.3'); $script:turno = -1; Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
 Add-Type @"
 using System; using System.Threading; using System.Runtime.InteropServices;
 public static class R {
