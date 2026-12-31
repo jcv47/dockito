@@ -245,7 +245,7 @@ $base_ = 'C:\prueba'; New-Item -ItemType Directory $base_ -Force | Out-Null
 $haz = { param($n) $d_ = "$base_\n$n"; [IO.Directory]::CreateDirectory($d_) | Out-Null; for ($i_ = 0; $i_ -lt $n; $i_++) { [IO.File]::WriteAllText("$d_\archivo $i_.txt", 'hola') } }
 $cierraF = { foreach ($n_ in 1..20) { $algo = $false; foreach ($p_ in Get-CimInstance Win32_Process -Filter "Name='dockito.exe'") { if ($p_.CommandLine -match '--finder' -and ($p_.CommandLine -notmatch 'espera' -or (Get-Process -Id $p_.ProcessId -ea 0).MainWindowHandle -ne 0)) { $algo = $true; Stop-Process -Id $p_.ProcessId -Force -ea 0 } }; if (-not $algo) { break }; W8 150 } }
 $log_ = "$cfg\finder.log"
-$cuando = { param($n, $que, $s = 20) $t_ = 0; foreach ($x_ in 1..($s * 20)) { $l_ = @(Get-Content $log_ -ea 0 | ? { $_ -like "$que*" }); if ($l_) { $t_ = [long]($l_[0].Split(' ')[-1]); break }; W8 50 }; $t_ }
+$cuando = { param($n, $que, $s = 8) $t_ = 0; foreach ($x_ in 1..($s * 20)) { $l_ = @(Get-Content $log_ -ea 0 | ? { $_ -like "$que*" }); if ($l_) { $t_ = [long]($l_[0].Split(' ')[-1]); break }; W8 50 }; $t_ }
 $mide = { param($n, $como, $cual) $m_ = @()
   foreach ($v_ in 1..3) { & $cierraF; if ($v_ -gt 1 -and $como -eq 'lista') { & $conf 'finder_listo = si' }; W8 $(if ($como -eq 'lista') { 5500 } else { 700 }); Set-Content "$cfg\espero.txt" $cual; Set-Content $log_ $null
     $t0 = [DateTime]::UtcNow.ToFileTimeUtc(); $c_ = "$base_\n$cual"
@@ -270,14 +270,15 @@ if ([int]$env:PARTE -eq 2) {
   $dst_ = "$base_\destino"; mkdir $dst_ -Force | Out-Null; $dw = "$base_\windows"; mkdir $dw -Force | Out-Null
   & $conf "finder_listo = si"; W8 5000
   $sw = [Diagnostics.Stopwatch]::StartNew(); (New-Object -ComObject Shell.Application).NameSpace($dw).CopyHere($src_, 16); foreach ($x_ in 1..600) { if ([IO.Directory]::Exists("$dw\muchos\g99") -and ([IO.Directory]::GetFiles("$dw\muchos", '*', 'AllDirectories').Length -ge 10000)) { break }; W8 100 }; & $log "copiar 10000 con Windows: $($sw.ElapsedMilliseconds) ms"
-  foreach ($v_ in 1..3) {
+  foreach ($v_ in 1..2) {
     Remove-Item "$dst_\muchos" -Recurse -Force -ea 0; & $cierraF; W8 2500; Set-Content $log_ $null; Set-Content "$cfg\espero.txt" 0
     Set-Clipboard -Path $src_; Start-Process $dk_ "--finder `"$dst_`""; W8 2500; Set-Content $log_ $null; $t0 = [DateTime]::UtcNow.ToFileTimeUtc(); [System.Windows.Forms.SendKeys]::SendWait('^v'); if ($v_ -eq 1) { W8 500; [T]::Save('f-5') }
     $l_ = & $cuando 0 'copiados' 60; & $log "copiar 10000 con Dockito: $([int](($l_ - $t0) / 10000)) ms; $(Get-Content $log_)" }
   W8 1000; [T]::Save('f-6'); $h1 = Get-ChildItem $src_ -Recurse -File | Get-FileHash | % { $_.Hash } | sort; $h2 = Get-ChildItem "$dst_\muchos" -Recurse -File | Get-FileHash | % { $_.Hash } | sort; & $log "iguales: $(($h1 -join '') -eq ($h2 -join '')) ($($h1.Count), $($h2.Count))"
   # Otra vez encima de lo mismo: pregunta Windows.
   [System.Windows.Forms.SendKeys]::SendWait('^v'); W8 2500; [T]::Save('f-7'); [X.K]::Tap(0x1B); W8 600
-  foreach ($modo in 'si', 'no') { & $cierraF; & $conf "finder_busca = $modo"; W8 1500; Start-Process $dk_ "--finder `"$base_\arbol`""; W8 2500; [System.Windows.Forms.SendKeys]::SendWait('^f'); W8 300; Set-Content $log_ $null; $t0 = [DateTime]::UtcNow.ToFileTimeUtc(); [System.Windows.Forms.SendKeys]::SendWait('perdida'); if ($modo -eq 'si') { $l_ = & $cuando 0 'hallados'; & $log "buscar en 40000: $([int](($l_ - $t0) / 10000)) ms; $(Get-Content $log_)"; [T]::Save('f-8'); [System.Windows.Forms.SendKeys]::SendWait(' 3'); W8 1500; [T]::Save('f-9'); [X.K]::Tap(0x1B); W8 1500; [T]::Save('f-10') } else { W8 1000; [T]::Save('f-11'); W8 5000; [T]::Save('f-12') } }
+  foreach ($modo in '1', '2', '3', 'no') { & $cierraF; & $conf "finder_busca = $(if ($modo -eq 'no') { 'no' } else { 'si' })"; Set-Content "$cfg\via.txt" $modo; W8 1500; Start-Process $dk_ "--finder `"$base_\arbol`""; W8 2500; [System.Windows.Forms.SendKeys]::SendWait('^f'); W8 300; Set-Content $log_ $null; $t0 = [DateTime]::UtcNow.ToFileTimeUtc(); [System.Windows.Forms.SendKeys]::SendWait('perdida')
+    if ($modo -ne 'no') { $l_ = & $cuando 0 'hallados'; & $log "buscar en 40000, via $modo : $([int](($l_ - $t0) / 10000)) ms; $((Get-Content $log_) -join ' | ')"; [T]::Save("f-8$modo"); [System.Windows.Forms.SendKeys]::SendWait(' 3'); W8 1500; [T]::Save("f-9$modo"); [X.K]::Tap(0x1B); W8 1500; [T]::Save("f-10$modo") } else { W8 1000; [T]::Save('f-11') } }
 }
 & $cierraF
 
