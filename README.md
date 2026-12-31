@@ -119,7 +119,7 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Organizador de apps**: como el Stage Manager del Mac. La app que usas queda en el centro y las demás
   esperan en pequeño a un lado; clic para cambiar. Se enciende en Comportamiento.
 - **Semáforo en las ventanas**: los botones de minimizar, maximizar y cerrar de cada app se ven como los del Mac,
-  en su mismo sitio. Es un dibujo encima: no toca las apps. Se activa en Ajustes > Mi PC > Estilo Dockito > Detalles,
+  en su mismo sitio. Es un dibujo encima: no toca las apps. Se activa en Ajustes > Mi PC > Estilo Dockito > Cristal,
   y se quita por app con clic derecho en su icono del dock.
 - **Todas las ventanas a la vez**: Windows + Tab las aparta sin taparse, como el Mission Control del Mac. Clic
   en una, o flechas y Enter, y vuelve a su sitio con ella delante. Arriba están los escritorios de Windows, para
