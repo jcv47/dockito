@@ -1,6 +1,6 @@
 # Dockito: lo que hay y lo que viene
 
-Estado a la versión **0.41.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
+Estado a la versión **0.42.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
 este documento cuenta qué existe, cómo está hecho, qué se descartó y qué sigue.
 
 1. [Qué es](#1-qué-es)
@@ -100,6 +100,7 @@ El número es la versión en la que llegó.
 | Windows ligero: apagar telemetría, widgets, Edge de fondo y más | 0.38 |
 | Control universal: un mouse, un teclado y lo copiado para dos PC, y archivos por el borde | 0.40 |
 | Celular como control remoto: música, volumen, diapositivas y apagado, desde el navegador | 0.41 |
+| Seguir en el PC: un enlace del celular espera en el dock, y el texto pasa en los dos sentidos | 0.42 |
 
 ### Lo que ya cubre ideas que se volvieron a proponer
 
@@ -108,7 +109,7 @@ El número es la versión en la que llegó.
 | Vista rápida con la barra espaciadora | **Sí**, 0.12 | En Finder, el escritorio y el Explorador: fotos, PDF, texto, video y música |
 | Centro de control de cristal | **Sí**, 0.12 | Es el panel de la hora: Wi-Fi, Bluetooth, volumen y brillo. La concentración está en los Modos |
 | Fondos dinámicos | **Casi todo** | En movimiento, y se cierran en los juegos (0.16). También cambian cada tantos minutos (0.15). No existe elegir uno según la hora |
-| Portapapeles universal | **Casi todo** | Entre dos PC, desde la 0.40. Con el celular pasan archivos (0.30), pero todavía no texto |
+| Portapapeles universal | **Sí** | Entre dos PC viaja solo (0.40). Con el celular pasan archivos (0.30) y texto (0.42), con un toque |
 | Atajos automáticos por reglas | **No** | Los Modos se cambian a mano. Lo único automático por hora es el modo oscuro |
 
 ## 3. Historia por versiones
@@ -143,6 +144,7 @@ El número es la versión en la que llegó.
 | 0.39.1 | Arreglos del reloj con profundidad: se lee siempre, sigue al fondo y se arrastra sin tirones |
 | 0.40 | Control universal: un mouse y un teclado para dos PC |
 | 0.41 | Celular como control remoto |
+| 0.42 | Handoff: enlaces y texto entre el celular y el PC |
 
 El detalle de cada una está en [Releases](https://github.com/jcv47/dockito/releases) y en el historial de `main`.
 
@@ -218,7 +220,7 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 - El control universal viene apagado. Los dos PC se unen con un código que dura diez minutos y acuerdan una clave al
   azar, que Windows guarda para el usuario. Quien esté unido maneja el PC: es para PC propios.
 - El control desde el celular viene apagado. Cada código QR sirve una vez, cada celular tiene su clave y se puede
-  quitar, y solo hay órdenes fijas: nada de escribir ni abrir programas.
+  quitar, y solo hay órdenes fijas: nada de escribir ni abrir programas. Un enlace enviado espera un clic.
 - Sin cuentas ni telemetría. Con quién se conecta y cuándo está en [PRIVACY.md](../PRIVACY.md).
 - Cómo comprobar una descarga o avisar de un problema está en [SECURITY.md](../SECURITY.md).
 
@@ -255,6 +257,9 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
   ventanas de administrador, y con una tableta gráfica o una máquina virtual no se cruza por el borde. La primera vez,
   el firewall de Windows puede preguntar. Para tres o cuatro PC está
   [Mouse Without Borders](https://learn.microsoft.com/windows/powertoys/mouse-without-borders), gratis.
+- Handoff es enviar con un toque, no automático como en Apple: ninguna página web puede ver qué hay abierto en el celular.
+  Hacerlo automático exige una app propia en Android y en iPhone. Windows 11 trae algo parecido,
+  [Reanudar](https://support.microsoft.com/en-us/windows/apps/phonelink/cross-device-resume-feature), que depende de cada app.
 - El control desde el celular solo sirve en la misma red y no enciende un PC apagado. Las diapositivas van a la ventana
   que esté al frente. La primera vez, el firewall de Windows puede preguntar.
 - Las actividades en vivo no muestran el porcentaje de una descarga: los navegadores no comparten el total.
@@ -263,20 +268,9 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 
 ## 10. Lo que viene
 
-> Las dos están aprobadas y salen en este orden, una por versión.
+> Está aprobada, y es la última función antes de la 1.0.
 
-### 1.º Handoff: seguir en el PC
-
-**Qué:** lo que se tenía en el celular aparece en el dock, para seguir con un toque.
-
-- **Ya está hecho:** el paso de archivos, y el celular enlazado de la 0.41.
-- **Falta:** enviar enlaces y texto, y el icono en el dock. También resolvería el portapapeles universal, a mano.
-- **Límite:** ninguna página web puede ver qué otra cosa hay abierta en el celular. Sería **enviar con un toque**, no
-  automático como en Apple. Hacerlo automático exige una app propia en Android y en iPhone.
-- **Ya existe algo parecido:** Windows 11 trae [Reanudar](https://support.microsoft.com/en-us/windows/apps/phonelink/cross-device-resume-feature),
-  que depende de cada app y de cada teléfono.
-
-### 2.º Celular o tablet como segunda pantalla
+### Celular o tablet como segunda pantalla
 
 **Qué:** abrir una página en el celular y verlo como pantalla del PC. Son dos cosas de dificultad muy distinta:
 
@@ -297,7 +291,6 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 
 | Versión | Qué trae |
 |---|---|
-| 0.42 | Handoff, con enlaces y texto |
 | 0.43 | Celular o tablet como segunda pantalla, sin controlador |
 | 0.44 en adelante | Nada nuevo: solo arreglos de lo que aparezca al usarlo |
 | **1.0** | Cuando se cumpla la lista de abajo |

@@ -36,6 +36,7 @@ archivos que envías. «Olvidar» borra la clave.
 **Celular como control remoto** viene apagado. El celular recibe el nombre del PC, la canción que suena y el
 volumen, solo mientras tiene la página abierta, y manda lo que tocas. Todo va directo por tu red, cifrado con una
 clave que solo tienen los dos. Dockito guarda el modelo del celular y su clave; «Quitar» los borra.
+Lo copiado en el PC solo va al celular si allí se toca «Traer lo copiado», y no si un gestor lo marca como contraseña.
 
 ## Borrar todo
 
@@ -72,5 +73,7 @@ is stored, except the files you send. “Forget” deletes the key.
 **Your phone as a remote control** is off by default. The phone receives the name of the PC, the song that is playing
 and the volume, only while its page is open, and sends what you tap. It all goes straight over your network, encrypted
 with a key only those two have. Dockito stores the phone's model and its key; “Remove” deletes them.
+What you copy on the PC goes to the phone only when you tap “Get what the PC copied” there, and not if a password
+manager marks it as a password.
 
 **Delete everything:** uninstall Dockito from Settings > Apps and delete the `%APPDATA%\Dockito` folder.

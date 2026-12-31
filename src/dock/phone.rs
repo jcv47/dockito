@@ -9,6 +9,10 @@ use std::sync::Mutex;
 static MAIL: Mutex<Vec<News>> = Mutex::new(vec![]);
 /// Lo que se deja ver un código.
 const VALID: Duration = Duration::from_secs(300);
+/// Lo que un enlace espera en el dock.
+const WAIT: Duration = Duration::from_secs(1800);
+/// Cómo empieza su sitio en el dock; sigue el navegador, que da el icono.
+pub const LINK: &str = "enlace|";
 
 #[derive(Default)]
 pub struct Phones {
@@ -18,6 +22,8 @@ pub struct Phones {
     /// Solo mientras alguien tiene la página abierta.
     quick: Option<Quick>,
     code: Option<(Vec<Vec<bool>>, Instant)>,
+    /// Un enlace que llegó, su navegador, de quién es y cuándo.
+    pub link: Option<(String, String, String, Instant)>,
     /// Por qué no se pudo.
     why: Option<&'static str>,
 }
@@ -27,6 +33,26 @@ pub struct Seen {
     names: Vec<String>,
     code: Option<Vec<Vec<bool>>>,
     why: Option<&'static str>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Take {
+    Open,
+    Copy,
+    Drop,
+}
+
+/// Solo páginas: nada que abra un programa o un archivo.
+fn is_link(t: &str) -> bool {
+    let low = t.get(..8).unwrap_or(t).to_lowercase();
+    (low.starts_with("http://") || low.starts_with("https://")) && t.len() > 10 && t.len() < 2000 && !t.contains(|c: char| c.is_whitespace() || c.is_control() || c == '"')
+}
+
+/// El sitio de un enlace, para su etiqueta.
+pub fn site(url: &str) -> &str {
+    let host = url.split("//").nth(1).unwrap_or(url).split(['/', '?', '#']).next().unwrap_or_default();
+    let host = host.rsplit('@').next().unwrap_or(host);
+    host.strip_prefix("www.").unwrap_or(host)
 }
 
 fn file() -> PathBuf {
@@ -134,7 +160,10 @@ impl App {
                     self.hide_code();
                     self.settings.iter_mut().for_each(|s| s.dirty = true);
                 }
-                News::Do(order) => self.phone_do(&order),
+                News::Do(name, order) => match order.strip_prefix("manda ") {
+                    Some(text) => self.phone_gave(text.trim(), name),
+                    None => self.phone_do(&order),
+                },
             }
         }
         self.phone_show();
@@ -156,6 +185,10 @@ impl App {
             "sigue" => shell::keys(&[VK_RIGHT]),
             "empieza" => shell::keys(&[VK_F5]),
             "termina" => shell::keys(&[VK_ESCAPE]),
+            "trae" => {
+                let text = tray::copied(self.hwnd).unwrap_or_default();
+                self.phones.host.iter().for_each(|h| h.hand(text.clone()));
+            }
             "bloquear" => shell::power(0),
             "suspender" => shell::power(1),
             "reiniciar" => shell::power(2),
@@ -165,6 +198,43 @@ impl App {
                     loud(Cmd::Volume(v.min(100) as f32 / 100.0));
                 }
             }
+        }
+    }
+
+    /// Un enlace espera en el dock, sin abrirse solo; un texto queda listo para pegar.
+    fn phone_gave(&mut self, text: &str, from: String) {
+        if text.is_empty() {
+            return;
+        }
+        let news = if is_link(text) {
+            let browser = shell::browser().unwrap_or_default();
+            self.bounce.push((format!("{LINK}{browser}"), Instant::now()));
+            let news = say!("Enlace de {from}, en el dock", "Link from {from}, in the Dock");
+            self.phones.link = Some((text.into(), browser, from, Instant::now()));
+            self.refresh();
+            (news, true)
+        } else {
+            let wide: Vec<u8> = text.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect();
+            match tray::put(self.hwnd, tray::TEXT, &wide) {
+                true => (say!("Texto de {from}, listo para pegar", "Text from {from}, ready to paste"), true),
+                false => (tr("Otro programa ocupa el portapapeles", "Another program is using the clipboard").into(), false),
+            }
+        };
+        self.tray.news = Some((news.0, Instant::now(), news.1));
+        self.touch_top();
+    }
+
+    /// Lo que se elige con el enlace: abrirlo, copiarlo o quitarlo.
+    pub fn use_link(&mut self, how: Take) {
+        let Some((url, ..)) = &self.phones.link else { return };
+        match how {
+            Take::Open => shell::open(url, ""),
+            Take::Copy => _ = tray::put(self.hwnd, tray::TEXT, &url.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect::<Vec<_>>()),
+            Take::Drop => {}
+        }
+        if how != Take::Copy {
+            self.phones.link = None;
+            self.refresh();
         }
     }
 
@@ -194,6 +264,9 @@ impl App {
         if self.phones.code.as_ref().is_some_and(|c| !open || c.1.elapsed() > VALID) {
             self.hide_code();
             self.settings.iter_mut().for_each(|s| s.dirty = true);
+        }
+        if self.phones.link.as_ref().is_some_and(|l| l.3.elapsed() > WAIT) {
+            self.use_link(Take::Drop);
         }
         self.phone_show();
     }
@@ -258,6 +331,14 @@ pub fn devices() -> [&'static str; 2] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn links() {
+        assert!(is_link("https://www.ejemplo.com/a?b=1") && is_link("HTTP://ejemplo.com"));
+        assert!(!is_link("file:///C:/x.exe") && !is_link("https://") && !is_link("mira https://ejemplo.com") && !is_link("https://a.com/\" /x") && !is_link("ñandú y más"));
+        // El sitio de verdad, no el que se finge antes de la arroba.
+        assert_eq!((site("https://www.ejemplo.com/a"), site("http://banco.com@malo.com/x"), site("https://a.com?x=//b")), ("ejemplo.com", "malo.com", "a.com"));
+    }
 
     #[test]
     fn phones_survive() {

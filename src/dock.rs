@@ -160,6 +160,8 @@ enum Kind {
     /// Su `path` dice cuál (ver `gadget`).
     Widget,
     Clock,
+    /// Un enlace que llegó del celular (ver `phone`).
+    Link,
 }
 
 struct Item {
@@ -182,6 +184,7 @@ enum Act {
     Power(usize),
     Set(&'static str, String),
     EmptyTrash,
+    Link(phone::Take),
     Notices,
     Quick,
     Calendar,
@@ -537,9 +540,10 @@ impl App {
         if items.len() > pinned && pinned > first {
             items.insert(pinned, simple(Kind::Sep, ""));
         }
-        if self.cfg.trash || self.cfg.clock || !self.gadgets.faces.is_empty() {
+        if self.cfg.trash || self.cfg.clock || self.phones.link.is_some() || !self.gadgets.faces.is_empty() {
             items.push(simple(Kind::Sep, ""));
         }
+        items.extend(self.phones.link.iter().map(|l| simple(Kind::Link, &format!("{}{}", phone::LINK, l.1))));
         items.extend(self.gadgets.faces.iter().map(|f| simple(Kind::Widget, f.id())));
         if self.cfg.trash {
             items.push(simple(Kind::Trash, shell::TRASH));
@@ -643,6 +647,7 @@ impl App {
             return img.clone();
         }
         let n = self.icon_px;
+        let path = it.path.strip_prefix(phone::LINK).unwrap_or(&it.path);
         let custom = self.cfg.pins.iter().find(|p| p.path == it.path).and_then(|p| p.icon.clone());
         let img = if first {
             self.icons.retain(|k, _| !k.starts_with("inicio|"));
@@ -652,8 +657,8 @@ impl App {
         } else {
             custom
                 .and_then(|c| shell::icon(&c, n, true))
-                .or_else(|| shell::icon(&it.path, n, false))
-                .or_else(|| shell::exe_icon(&shell::target(&it.path), n))
+                .or_else(|| shell::icon(path, n, false))
+                .or_else(|| shell::exe_icon(&shell::target(path), n))
                 .or_else(|| shell::window_icon(*it.wins.first()?, n))
         };
         // Con un color elegido, manda ese.
@@ -667,6 +672,7 @@ impl App {
             Kind::Start => tr("Inicio", "Start").into(),
             Kind::Trash => tr("Papelera", "Recycle Bin").into(),
             Kind::Widget => self.gadget_name(&self.items[i].path),
+            Kind::Link => self.phones.link.as_ref().map(|l| say!("{}, de {}", "{}, from {}", phone::site(&l.0), l.2)).unwrap_or_default(),
             Kind::App => {
                 let path = self.items[i].path.clone();
                 self.name_at(&path)
@@ -905,6 +911,14 @@ impl App {
                     match &icons[i] {
                         Some(img) => c.image(img, r, 1.0 - 0.28 * down),
                         None => c.rrect(r, l * 0.22, fg, 0.3, 0.0),
+                    }
+                    if it.kind == Kind::Link {
+                        // De dónde vino: un celular en la esquina.
+                        let d = l * 0.42;
+                        let b = Rect { x: r.x + r.w - d * 0.86, y: r.y + r.h - d * 0.86, w: d, h: d };
+                        c.rrect(b, d / 2.0, self.cfg.accent, 1.0, 0.0);
+                        c.rrect(b, d / 2.0, 0xffffff, 0.9, dpi.max(1.0));
+                        c.rrect(Rect { x: b.x + d * 0.34, y: b.y + d * 0.23, w: d * 0.32, h: d * 0.54 }, d * 0.08, 0xffffff, 1.0, 0.0);
                     }
                     if !it.wins.is_empty() {
                         let d = 4.0 * dpi;
@@ -1301,6 +1315,7 @@ impl App {
                 self.gadget_click(&id);
             }
             Kind::Sep => {}
+            Kind::Link => self.use_link(phone::Take::Open),
             Kind::App => {
                 let fg = unsafe { GetForegroundWindow() };
                 match it.wins.as_slice() {
@@ -1358,6 +1373,7 @@ impl App {
                 }
                 self.keep_live();
             }
+            Act::Link(how) => self.use_link(how),
             Act::EmptyTrash => {
                 // Windows pide confirmación.
                 let _ = unsafe { SHEmptyRecycleBinW(Some(self.hwnd), None, 0) };
@@ -1426,6 +1442,11 @@ impl App {
             if !it.wins.is_empty() {
                 m.add(root, if it.wins.len() > 1 { tr("Cerrar todas", "Close All") } else { tr("Cerrar", "Close") }, false, Act::Close(it.wins.clone()));
             }
+            m.sep(root);
+        } else if hit.is_some_and(|i| self.items[i].kind == Kind::Link) {
+            m.add(root, tr("Abrir enlace", "Open Link"), false, Act::Link(phone::Take::Open));
+            m.add(root, tr("Copiar enlace", "Copy Link"), false, Act::Link(phone::Take::Copy));
+            m.add(root, tr("Quitar del dock", "Remove from Dock"), false, Act::Link(phone::Take::Drop));
             m.sep(root);
         } else if hit.is_some_and(|i| self.items[i].kind == Kind::Trash) {
             m.add(root, tr("Vaciar papelera", "Empty Recycle Bin"), false, Act::EmptyTrash);

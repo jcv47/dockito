@@ -115,7 +115,7 @@ fn flat(t: &str, most: usize) -> String {
 }
 
 /// Lo recién copiado, si es texto y no viene marcado como privado.
-fn copied(owner: HWND) -> Option<String> {
+pub fn copied(owner: HWND) -> Option<String> {
     let (_, text) = clip(owner, &[TEXT], LONGEST * 2)?;
     let text: Vec<u16> = text.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).take_while(|c| *c != 0).collect();
     Some(String::from_utf16_lossy(&text)).filter(|t| !t.trim().is_empty())
