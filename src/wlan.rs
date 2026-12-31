@@ -11,7 +11,7 @@ impl Wlan {
         let m = mode();
         note(format!("wlan de verdad: {}, modo {m}", real.is_some()));
         if m.is_empty() { return real.map(|r| Self { real: Some(r), trying: None, failed: None }); }
-        let mut on = ON.lock().unwrap(); if on.is_empty() { *on = "Casa 5G".into(); }
+        let mut on = ON.lock().unwrap(); if on.is_empty() { *on = crate::lang::tr("Casa", "Home").into(); }
         Some(Self { real: None, trying: None, failed: None })
     }
     pub fn busy(&self) -> bool { self.trying.is_some() || self.real.as_ref().is_some_and(|r| r.busy()) }
@@ -24,7 +24,7 @@ impl Wlan {
             self.trying = None;
         }
         let on = ON.lock().unwrap().clone();
-        let all = [("Casa 5G", "Casa 5G", 4, 7), ("Red del vecino con un nombre larguísimo de verdad", "", 4, 7), ("Oficina", "Oficina", 2, 9), ("Café Central", "", 3, 1), ("ANDROID-22", "", 1, 7), ("Universidad", "", 2, 6), ("Piso 3", "", 3, 9), ("Piso 4", "", 1, 4), ("Impresora", "", 1, 7), ("Taller", "", 1, 7)];
+        let all = [(crate::lang::tr("Casa", "Home"), "Casa", 4, 7), (crate::lang::tr("Vecinos", "Neighbors"), "", 4, 7), (crate::lang::tr("Oficina", "Office"), "Oficina", 2, 9), (crate::lang::tr("Café Central", "Corner Café"), "", 3, 1), (crate::lang::tr("Biblioteca", "Library"), "", 1, 7), ("Universidad", "", 2, 6), ("Piso 3", "", 3, 9), ("Piso 4", "", 1, 4), ("Impresora", "", 1, 7), ("Taller", "", 1, 7)];
         let nets = tidy(all.iter().map(|&(n, p, b, a)| Net { name: n.into(), ssid: n.into(), profile: p.into(), bars: b, on: on == n, lock: Lock::new(a != 1, a, 4) }).collect());
         Wifi { nets, trying: self.trying.as_ref().map(|t| t.0.clone()), failed: self.failed.clone(), blocked: false, ready: true }
     }
