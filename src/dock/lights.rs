@@ -80,7 +80,11 @@ fn buttons(h: HWND, known: &mut Option<Known>, retry: bool) -> Option<RECT> {
     let k = match same {
         Some(k) if k.left == 0 || !retry => k,
         _ => {
-            let r = RECT { top: r.top.max(ceiling(h, of.1)), ..r };
+            let mut r = RECT { top: r.top.max(ceiling(h, of.1)), ..r };
+            if shell::windows_11() && shell::class_is(h, w!("CabinetWClass")) {
+                // ponytail: el Explorador de Windows 11 no contesta, y sus botones miden 36 y no 30. Medido a 100, 125 y 150 %.
+                r.bottom += 6 * unsafe { GetDpiForWindow(h) } as i32 / 96;
+            }
             let real = asked(h, &r);
             Known { of, real: shift(&real.unwrap_or(r), -w.right, -w.top), left: if real.is_some() { 0 } else { same.map_or(4, |k| k.left - 1) } }
         }
@@ -106,7 +110,7 @@ fn asked(h: HWND, b: &RECT) -> Option<RECT> {
     };
     let (bw, bh) = (b.right - b.left, b.bottom - b.top);
     let (x, y) = (b.right - bw / 6, b.top + bh / 2);
-    // El Explorador y las apps nuevas de Windows 11 tienen los tres en una ventanita suya, más alta de lo que contestan.
+    // Algunas apps nuevas de Windows 11 tienen los tres en una ventanita suya.
     let mut own = RECT::default();
     let child = unsafe { WindowFromPoint(POINT { x, y }) };
     if child != h && unsafe { GetAncestor(child, GA_ROOT) == h && GetWindowRect(child, &mut own).is_ok() } {
