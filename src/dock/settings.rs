@@ -185,6 +185,8 @@ pub enum Do {
     Settings,
     /// Del escáner de espacio (ver `control`).
     Space(super::control::Clean),
+    /// Copia todo lo de Dockito-Z.
+    Report,
     Flip(&'static str),
     Pick(&'static str, String),
     Slide(&'static str, f32, f32, f32), // clave, mínimo, máximo, paso
@@ -522,7 +524,7 @@ impl Ui<'_> {
             let n = t.chars().count();
             self.text(&t.chars().skip(n.saturating_sub(20)).collect::<String>(), 40.0, 92.0, 0.0, 12.5, 400, rgb);
         }
-        let (list, first, top, step) = if mine { (&SECTIONS[..], PC, 109.0, 29.9f32) } else { (&TABS[..], 0, 78.0, 30.6) };
+        let (list, first, top, step) = if mine { (&SECTIONS[..], PC, 109.0, 28.2f32) } else { (&TABS[..], 0, 78.0, 30.6) };
         let tab = if mine && !text.trim().is_empty() { usize::MAX } else { tab };
         let h = step.min(34.0);
         for (i, &(name, glyph, rgb)) in list.iter().enumerate() {
@@ -864,9 +866,8 @@ impl Ui<'_> {
         }
     }
 
-    pub fn scrollbar(&mut self, top: f32, first: usize, total: usize, seen: usize) {
+    pub fn scrollbar(&mut self, top: f32, h: f32, first: usize, total: usize, seen: usize) {
         if total > seen {
-            let h = seen as f32 * ROW;
             self.fill(W - 18.0, top + h * first as f32 / total as f32, 4.0, h * seen as f32 / total as f32, 2.0, self.fg, 0.35);
         }
     }
@@ -892,7 +893,7 @@ impl Ui<'_> {
             }
             self.y += ROW;
         }
-        self.scrollbar(top, first, all.len(), VISIBLE);
+        self.scrollbar(top, VISIBLE as f32 * ROW, first, all.len(), VISIBLE);
         let sum = match all.len() {
             0 => String::new(),
             1 => format!("1 app, {}.", megas(all[0].mem)),
@@ -930,7 +931,7 @@ impl Ui<'_> {
             }
             self.y += ROW;
         }
-        self.scrollbar(top, first, total, VISIBLE);
+        self.scrollbar(top, VISIBLE as f32 * ROW, first, total, VISIBLE);
         self.text(tr("También puedes soltar apps o archivos en el dock, y arrastrar sus iconos para ordenarlos.", "You can also drop apps or files on the dock, and drag their icons to rearrange them."), SIDE + 24.0, H - 40.0, 0.0, 11.5, 400, self.dim());
         self.text(tr("Para una app de la Store: ábrela, clic derecho en su icono y “Mantener en el dock”.", "For a Store app: open it, right-click its icon and choose “Keep in Dock”."), SIDE + 24.0, H - 22.0, 0.0, 11.5, 400, self.dim());
     }
@@ -1183,7 +1184,11 @@ impl App {
                 s.grab = None;
                 self.end_slide();
             }
-            WM_MOUSEWHEEL => s.scroll = if (wp.0 >> 16) as i16 > 0 { s.scroll.saturating_sub(1) } else { s.scroll + 1 },
+            WM_MOUSEWHEEL => {
+                // Allí los renglones son más bajos.
+                let n = if s.tab == control::ZED { 3 } else { 1 };
+                s.scroll = if (wp.0 >> 16) as i16 > 0 { s.scroll.saturating_sub(n) } else { s.scroll + n };
+            }
             // Pegar con Ctrl+V.
             WM_CHAR if wp.0 == 0x16 && (s.tab >= PC || s.tab == GADGETS || s.linking()) => {
                 let new: String = shell::pasted(s.hwnd).chars().filter(|c| !c.is_control()).take(60).collect();
@@ -1288,7 +1293,7 @@ impl App {
         }
     }
 
-    fn run(&mut self, act: Do) {
+    pub fn run(&mut self, act: Do) {
         let owner = self.settings.as_ref().map(|s| s.hwnd);
         match act {
             Do::Start => self.toggle_start(false),
@@ -1319,6 +1324,12 @@ impl App {
             Do::Board(i) => self.toggle_board(i),
             Do::Touch | Do::Side(_) | Do::Uncut => self.fix_cut(act),
             Do::Guide(page) => self.settings.iter_mut().for_each(|s| (s.page, s.scroll) = (page, 0)),
+            Do::Report => {
+                if let Some((h, z)) = self.settings.as_ref().and_then(|s| Some((s.hwnd, s.pc.as_ref()?.specs.as_ref()?))) {
+                    let text = crate::specs::report(&*z.pages.lock().unwrap());
+                    z.copied.store(tray::copy(h, &text), std::sync::atomic::Ordering::Relaxed);
+                }
+            }
             Do::Watch(name, title) => _ = std::env::current_exe().and_then(|me| std::process::Command::new(me).args(["--manual", &name, &title]).spawn()),
             Do::Quit(path, name) => {
                 let text = say!("¿Cerrar {name}?\n\nDejará de avisarte, sincronizar o sonar hasta que la vuelvas a abrir. Lo que no hayas guardado en ella se pierde.", "Close {name}?\n\nIt will stop notifying you, syncing or playing until you open it again. Anything you have not saved in it is lost.");
