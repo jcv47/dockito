@@ -233,6 +233,55 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
 
+# ---------- el cuadro de brillo de Windows ----------
+Add-Type @"
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class OS {
+ public delegate bool P(IntPtr h, IntPtr l); [StructLayout(LayoutKind.Sequential)] public struct R { public int l,t,r,b; }
+ [DllImport("user32.dll")] static extern bool EnumWindows(P p, IntPtr l);
+ [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, P p, IntPtr l);
+ [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t);
+ [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+ [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+ [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+ [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
+ [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+ [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
+ [DllImport("user32.dll")] static extern IntPtr GetWindowLongPtr(IntPtr h, int i);
+ [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int n);
+ [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern uint RegisterWindowMessage(string s);
+ [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+ [DllImport("user32.dll")] public static extern IntPtr GetShellWindow();
+ [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+ public static bool Hook(IntPtr h, int w) { return PostMessage(h, RegisterWindowMessage("SHELLHOOK"), (IntPtr)w, IntPtr.Zero); }
+ public static string Cls(IntPtr h) { var s = new StringBuilder(200); GetClassName(h, s, 200); return s.ToString(); }
+ public static string Kids(IntPtr h) { var k = new List<string>(); EnumChildWindows(h, (c, l) => { k.Add(Cls(c)); return true; }, IntPtr.Zero); return string.Join("+", k.ToArray()); }
+ public static Dictionary<IntPtr, string> All() {
+  var e = new HashSet<IntPtr>(); EnumWindows((h, l) => { e.Add(h); return true; }, IntPtr.Zero);
+  var o = new Dictionary<IntPtr, string>(); var x = IntPtr.Zero; int n = 0; var seen = new HashSet<IntPtr>(e);
+  while ((x = FindWindowEx(IntPtr.Zero, x, null, null)) != IntPtr.Zero && n++ < 3000) seen.Add(x);
+  foreach (var h in seen) { int c = 0; DwmGetWindowAttribute(h, 14, out c, 4); if (!IsWindowVisible(h) || c != 0) continue; R r; GetWindowRect(h, out r); uint p; GetWindowThreadProcessId(h, out p); var t = new StringBuilder(80); GetWindowText(h, t, 80);
+   string pn = ""; try { pn = System.Diagnostics.Process.GetProcessById((int)p).ProcessName; } catch {}
+   o[h] = Cls(h) + " '" + t + "' " + pn + " " + r.l + "," + r.t + " " + (r.r - r.l) + "x" + (r.b - r.t) + " enum=" + e.Contains(h) + " ex=" + GetWindowLongPtr(h, -20).ToString("x") + " hijos=" + Kids(h); }
+  return o; } }
+"@
+$mira = { param($n, $haz) $antes = [OS]::All(); $vistas = @{}; & $haz; $t_ = [Diagnostics.Stopwatch]::StartNew(); $foto_ = $false
+  while ($t_.ElapsedMilliseconds -lt 2600) { $a_ = [OS]::All(); foreach ($k in $a_.Keys) { if ($antes[$k] -ne $a_[$k] -and $vistas["$k"] -ne $a_[$k]) { $vistas["$k"] = $a_[$k]; & $log "osd $n +$($t_.ElapsedMilliseconds) $k $($a_[$k])" } }; if (!$foto_ -and $t_.ElapsedMilliseconds -gt 700) { $foto_ = $true; [T]::Save("osd-$n") }; W8 40 }
+  & $log "osd $n fin ($($vistas.Count))"; W8 1500 }
+$bar = [OS]::FindWindow('Shell_TrayWnd', $null_); if ($bar -eq [IntPtr]::Zero) { $bar = [OS]::FindWindowEx([IntPtr]::Zero, [IntPtr]::Zero, 'Shell_TrayWnd', [NullString]::Value) }
+& $log "osd barra $bar shell $([OS]::GetShellWindow())"
+if ([int]$env:PARTE -eq 0) {
+  & $conf ''; & $mira 'a-brillo-barra' { [void][OS]::Hook($bar, 55) }; & $mira 'b-brillo-shell' { [void][OS]::Hook([OS]::GetShellWindow(), 55) }
+  & $mira 'c-volumen-shell' { [void][OS]::Hook([OS]::GetShellWindow(), 12) }
+  $x_ = [IntPtr]::Zero; $n_ = 0; while (($x_ = [OS]::FindWindowEx([IntPtr]::Zero, $x_, 'XamlExplorerHostIslandWindow', [NullString]::Value)) -ne [IntPtr]::Zero -and $n_++ -lt 20) { & $log "osd isla $x_ $([OS]::Kids($x_))" }
+  $x_ = [IntPtr]::Zero; $n_ = 0; while (($x_ = [OS]::FindWindowEx([IntPtr]::Zero, $x_, 'NativeHWNDHost', [NullString]::Value)) -ne [IntPtr]::Zero -and $n_++ -lt 20) { & $log "osd host $x_ $([OS]::Kids($x_))" }
+}
+if ([int]$env:PARTE -eq 1) {
+  & $conf 'avisos_propios = no'; Get-Process dockito -ea 0 | Stop-Process -Force; W8 2500; $bar = [OS]::FindWindowEx([IntPtr]::Zero, [IntPtr]::Zero, 'Shell_TrayWnd', [NullString]::Value)
+  & $mira 'd-sin-dockito-tecla' { [X.K]::Tap(0xAF) }; & $mira 'e-sin-dockito-brillo' { [void][OS]::Hook($bar, 55) }; & $mira 'f-sin-dockito-brillo-shell' { [void][OS]::Hook([OS]::GetShellWindow(), 55) }
+}
+
+
 # ---------- 0.54.0 ----------
 Add-Type @"
 using System; using System.Runtime.InteropServices; public static class GR { [DllImport("user32.dll")] public static extern uint GetGuiResources(IntPtr p, uint f); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n); }
@@ -241,29 +290,14 @@ $foto1 = (Resolve-Path muestras\paisaje3.jpg).Path; $foto2 = (Resolve-Path muest
 $fp = { Get-Process dockito -ea 0 | ? { $_.MainWindowHandle -ne 0 -and $_.Id -ne $p.Id } | select -First 1 }
 $mide = { param($n) $q_ = & $fp; if ($q_) { $q_.Refresh(); & $log "fondo $n | privada $([math]::Round($q_.PrivateMemorySize64/1MB,1)) MB | gdi $([GR]::GetGuiResources($q_.Handle, 0)) | cpu $([int]$q_.TotalProcessorTime.TotalMilliseconds) ms" } else { & $log "fondo $n | sin finder" } }
 $ctrl = { param($v) [X.K]::Down(17); [X.K]::Tap($v); [X.K]::Up(17); W8 1300 }
-$pinta = { param($n) $l_ = @(Get-Content $flog -ea 0); & $log "fondo $n | pintadas $(@($l_ -match '^pinta').Count) | $(($l_ -match '^pinta' | select -Last 3) -join ' ; ') | $(($l_ -match 'sin caso|PANICO' | select -Last 1))"; Set-Content $flog '' }
-Set-Content $flog ''
-if ([int]$env:PARTE -eq 0) {
-  & $conf "finder_fondo = $foto1"; Fin; W8 1500; & $mide 'con foto'; & $pinta 'abrir'; [T]::Save('ffo-1iconos'); & $ctrl 0x32; [T]::Save('ffo-2lista'); & $ctrl 0x33; [T]::Save('ffo-3galeria'); & $ctrl 0x31
-  1..8 | % { Ar 0; Dc 700; [X.K]::Down(0x12); [X.K]::Tap(0x25); [X.K]::Up(0x12); W8 600 }; & $mide '16 carpetas despues'; & $pinta 'navegar'
-  Go 1300 700; [G]::Down(); W8 200; [G]::Go(720, 230, 600); W8 300; [T]::Save('ffo-4marco'); [G]::Up(); W8 500; [X.K]::Tap(0x71); W8 700; [T]::Save('ffo-4nombre'); [X.K]::Tap(27); W8 500
-  & $ctrl 0x54; & $ctrl 0x46; Typ (L 'fac' 'inv') 2500; [T]::Save('ffo-6busqueda'); [X.K]::Tap(27); W8 800; & $cierraV 'DockitoFinder'; W8 600
-}
-if ([int]$env:PARTE -eq 1) {
-  & $conf "tema = claro`nfinder_fondo = $foto1"; Fin $env:WINDIR\System32; W8 2500; [T]::Save('ffo-1claro'); & $pinta 'claro'; Go 1100 560; 1..15 | % { [G]::Wheel(-240); W8 60 }; W8 700; [T]::Save('ffo-2bajado'); & $pinta 'bajar'
-  $h_ = & $win 'DockitoFinder'; [void][GR]::ShowWindow($h_, 3); W8 1500; & $pinta 'maximizar'; Go 1000 560; 1..15 | % { [G]::Wheel(-240); W8 60 }; W8 700; [T]::Save('ffo-3maximizada'); & $pinta 'bajar maximizada'; & $mide 'maximizada'; [void][GR]::ShowWindow($h_, 9); W8 900; & $ctrl 0x32; [T]::Save('ffo-3lista'); $r = & $rect 'DockitoFinder'; Go ($r.L + 520) ($r.T + 62); Cl 900; [T]::Save('ffo-3orden'); & $ctrl 0x33; [T]::Save('ffo-3zgaleria'); & $ctrl 0x31; & $cierraV 'DockitoFinder'; W8 600
-  & $conf 'finder_fondo = escritorio'; Fin; W8 2000; [T]::Save('ffo-4escritorio'); & $cierraV 'DockitoFinder'; W8 600
-  & $conf "finder_fondo = $foto2`nfinder_fondo_desenfoque = 30`nfinder_fondo_fuerza = 0.8"; Fin $fotos; W8 2000; $r = & $rect 'DockitoFinder'; Go ($r.Rr - 3) (($r.T + $r.B) / 2); Drag ($r.Rr + 200) (($r.T + $r.B) / 2) 1500; W8 900; [T]::Save('ffo-6estirada'); & $cierraV 'DockitoFinder'; W8 600
-}
+
 if ([int]$env:PARTE -eq 2) {
-  & $conf "finder_fondo = $foto1"; Fin; W8 1000; PonAj 10; En 690 37 900; En 585 382 1500; & $cierraV 'DockitoAjustes'; W8 700; [T]::Save('ffo-1quitada'); & $cierraV 'DockitoFinder'; W8 600
-  & $conf "tema = claro"; Fin; & $mide 'claro sin foto'; PonAj 10; En 690 37 900; En 675 382 1800; & $cierraV 'DockitoAjustes'; W8 700; [T]::Save('ffo-3puesta'); & $mide 'claro con foto'
-  1..10 | % { Ar 0; Dc 700; [X.K]::Down(0x12); [X.K]::Tap(0x25); [X.K]::Up(0x12); W8 600 }; & $mide 'claro 20 carpetas despues'; Go 1300 700; [G]::Down(); W8 200; [G]::Go(720, 230, 600); W8 300; [T]::Save('ffo-3zmarco'); [G]::Up(); W8 400
-  Ar 0; Rc 900; [T]::Save('ffo-4menu'); [X.K]::Tap(27); W8 500; & $ctrl 0x46; Typ (L 'fac' 'inv') 2500; [T]::Save('ffo-5busqueda'); [X.K]::Tap(27); W8 900; [T]::Save('ffo-5salir')
-  PonAj 10; En 690 37 900; En 585 382 1500; & $cierraV 'DockitoAjustes'; W8 900; [T]::Save('ffo-6quitadaclaro'); & $cierraV 'DockitoFinder'; W8 600
-  Remove-Item $cfg\boletin* -ea 0; & $conf 'novedades = 0.53.2'; W8 5500; [T]::Save('ffo-7boletin')
+  $vuelta = { param($n) 1..10 | % { Ar 0; Dc 600; [X.K]::Down(0x12); [X.K]::Tap(0x25); [X.K]::Up(0x12); W8 500 }; & $mide $n }
+  & $conf "tema = claro`nfinder_fondo = $foto1"; Fin; W8 1500; & $mide 'foto inicio'; & $vuelta 'foto 20'; & $vuelta 'foto 40'; W8 6000; & $mide 'foto 40 y 6 s'
+  & $ctrl 0x46; Typ (L 'fac' 'inv') 2500; Go 1300 700; W8 1200; [T]::Save('ffo-5busqueda'); [X.K]::Tap(27); W8 900
+  & $ctrl 0x32; $r = & $rect 'DockitoFinder'; Go ($r.L + 520) ($r.T + 62); Cl 900; Go 1300 700; W8 900; [T]::Save('ffo-3orden'); & $cierraV 'DockitoFinder'; W8 800
+  & $conf "tema = claro`nfinder_fondo = C:\nada.jpg"; Fin; W8 1500; & $mide 'clasica sin foto inicio'; & $ctrl 0x31; & $vuelta 'clasica sin foto 20'; & $cierraV 'DockitoFinder'; W8 800
 }
-Clip '5.13' { Mira; W8 300; Mini f0; En 475 382 2600; Mini f1; $r = & $rect 'DockitoFinder'; Go ($r.L + 310) ($r.T + 170); Cl 1200; Mini f2; Go ($r.Rr - 68) ($r.B - 30); Cl 3000; Mini f3; Rel 'DockitoAjustes' 524 426; Drag 1205 626 1200; W8 900; Mini f4; & $cierraV 'DockitoAjustes'; W8 2500; Mini f5 } '' { Set-Content $cfg\finder-elegir.txt $fotos -NoNewline; Fin; PonAj 10; En 690 37 800 }
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
