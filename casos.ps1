@@ -266,12 +266,12 @@ with sync_playwright() as w:
         elif o.startswith('acuesta '): a,l=map(int,o[8:].split()); p.set_viewport_size({'width':a,'height':l}); p.wait_for_timeout(600)
         elif o.startswith('que '): p.select_option('#l',o[4:]); p.wait_for_timeout(900)
         elif o.startswith(('toca ','manten ','jala ','baja ')):
-            v,*n=o.split(); n=[float(i) for i in n]; pt=lambda x,y:p.evaluate('([x,y])=>[V.x+x*V.w*V.s,V.y+y*V.h*V.s]',[x,y]); g=c.new_cdp_session(p); T=lambda t,q=[]:g.send('Input.dispatchTouchEvent',{'type':t,'touchPoints':[{'x':a,'y':b} for a,b in q]})
-            a=pt(n[0],n[1]); T('touchStart',[a])
+            v,*q=o.split(); q=[float(i) for i in q]; pt=lambda x,y:p.evaluate('([x,y])=>[V.x+x*V.w*V.s,V.y+y*V.h*V.s]',[x,y]); g=c.new_cdp_session(p); T=lambda t,k=[]:g.send('Input.dispatchTouchEvent',{'type':t,'touchPoints':[{'x':a,'y':b} for a,b in k]})
+            a=pt(q[0],q[1]); T('touchStart',[a])
             if v in('manten','jala'): p.wait_for_timeout(620)
             else: p.wait_for_timeout(50)
-            if len(n)>2:
-                z=pt(n[2],n[3])
+            if len(q)>2:
+                z=pt(q[2],q[3])
                 for i in range(1,21): T('touchMove',[[a[0]+(z[0]-a[0])*i/20,a[1]+(z[1]-a[1])*i/20]]); p.wait_for_timeout(25)
             T('touchEnd')
         elif o.startswith('letras '): p.tap('#j'); p.keyboard.type(o[7:],delay=30)
