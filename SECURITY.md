@@ -27,6 +27,8 @@ O compara `Get-FileHash dockito.exe` con el archivo `dockito.exe.sha256` de la m
   sirve una vez y dura cinco minutos, y cada celular tiene su clave, que puedes quitar. Solo entiende órdenes fijas:
   música, volumen, cuatro teclas para diapositivas, pasar texto, y bloquear, suspender, reiniciar o apagar. Un
   enlace enviado no se abre solo: espera un clic. Quien tenga ese celular desbloqueado puede usarlas.
+  Las órdenes van cifradas, pero la página en sí llega por http, sin certificado: úsalo en la red de tu casa y no en un
+  Wi-Fi público, donde alguien podría hacerse pasar por tu PC.
 
 ---
 
@@ -49,4 +51,5 @@ user. Without it, nobody on the network can connect. The phone remote is off unt
 home network only, each QR code works once and lasts five minutes, and each phone has its own key, which you can remove.
 It only understands fixed orders: music, volume, four keys for slides, passing text, and lock, sleep, restart or shut down. A
 link sent from the phone never opens by itself: it waits for a click. Anyone
-holding that phone unlocked can use them.
+holding that phone unlocked can use them. Commands are encrypted, but the page itself arrives over http, with no
+certificate: use it on your home network and not on public Wi-Fi, where someone could pose as your PC.
