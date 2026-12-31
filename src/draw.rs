@@ -791,7 +791,7 @@ impl Canvas<'_> {
     pub fn record(&mut self, r: Rect, art: Option<&Img>, rgb: u32, turn: f32) {
         let (cx, cy, big) = (r.x + r.w / 2.0, r.y + r.h / 2.0, r.w / 2.0);
         let label = big * 0.62;
-        let (sin, cos) = turn.sin_cos();
+        let ((sin, cos), bright) = (turn.sin_cos(), (1.2f32.cos(), 1.2f32.sin()));
         let (x0, y0, x1, y1) = self.clip(r);
         for y in y0..y1 {
             for x in x0..x1 {
@@ -802,12 +802,15 @@ impl Canvas<'_> {
                     continue;
                 }
                 let dot = &mut self.px[(y * self.w + x) as usize];
-                // Los surcos, y dos brillos que no giran.
-                let shine = ((dy.atan2(dx) * 2.0 - 1.2).cos().max(0.0)).powi(6);
-                let groove = 0.5 + 0.5 * (far * 2.1).sin();
-                let v = (16.0 + groove * 8.0 + shine * 58.0) as u32;
-                over(dot, premul(v << 16 | v << 8 | v, cover));
                 let inner = (label - far + 0.5).clamp(0.0, 1.0);
+                // Los surcos, y dos brillos que no giran. Debajo de la carátula no se ven.
+                if inner < 1.0 {
+                    // cos(2·ángulo − 1,2), sin calcular el ángulo.
+                    let shine = ((bright.0 * (dx * dx - dy * dy) + bright.1 * 2.0 * dx * dy) / (far * far)).max(0.0).powi(6);
+                    let groove = 0.5 + 0.5 * (far * 2.1).sin();
+                    let v = (16.0 + groove * 8.0 + shine * 58.0) as u32;
+                    over(dot, premul(v << 16 | v << 8 | v, cover));
+                }
                 if inner > 0.0 {
                     let (u, v) = ((dx * cos + dy * sin) / label, (dy * cos - dx * sin) / label);
                     let c = art.map_or(rgb, |a| {
