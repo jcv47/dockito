@@ -250,41 +250,18 @@ if ([int]$env:PARTE -eq 2) {
   Remove-Item $cfg\cancion.txt -ea 0; & $mide 'fondo vivo' 'vivo = aurora'; & $mide 'potenciador' 'potenciador = si'; & $mide 'quieto otra vez'
 }
 
-# ---------- pilas en el escritorio ----------
-Remove-Item $cfg\cancion.txt -ea 0
-Add-Type -Namespace X -Name D -MemberDefinition @'
-[DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p,IntPtr a,string c,string t);
-[DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-public static string Ico(){ foreach(var k in new[]{"Progman","WorkerW"}){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,k,null))!=IntPtr.Zero){ var v=FindWindowEx(h,IntPtr.Zero,"SHELLDLL_DefView",null); if(v!=IntPtr.Zero) return IsWindowVisible(FindWindowEx(v,IntPtr.Zero,"SysListView32",null))?"a la vista":"escondidos"; } } return "no hay"; }
-'@
-$iex = './target/release/examples/iconos.exe'; $ref = "$env:TEMP\pil.txt"; $dk = [Environment]::GetFolderPath('Desktop')
-$est = { param($n) & $log "$n | iconos $([X.D]::Ico()) | $(& $iex ver $ref) | archivos $(@(Get-ChildItem $dk -Force).Count) marca $(Test-Path $cfg\escritorio-escondido)" }
-$on = 'escritorio_widgets = pilas 700 200'; $p1 = { param($i) $x = 712 + 84 * ($i % 4) + 42; $y = 210 + 100 * [math]::Floor($i / 4) + 45; [T]::Move($x, $y); W8 250; [T]::Click(); W8 1500 }
-& $conf; W8 1000
-New-Item -ItemType Directory "$dk\Viajes","$dk\Trabajo" -Force | Out-Null
-foreach ($n in 1..27) { Set-Content "$dk\Nota $('{0:d2}' -f $n).txt" $n }; foreach ($n in 'Tema.mp3','Clip.mp4','Copia.zip','raro.xyz') { Set-Content "$dk\$n" x }
-Add-Type -AssemblyName System.Drawing; foreach ($n in 1..4) { $im = New-Object Drawing.Bitmap 400, 260; $g_ = [Drawing.Graphics]::FromImage($im); $g_.Clear([Drawing.Color]::FromArgb(255, 60 * $n, 220 - 45 * $n, 120)); $g_.FillEllipse([Drawing.Brushes]::Gold, 40 * $n, 40, 120, 120); $im.Save("$dk\Foto $n.png"); $g_.Dispose(); $im.Dispose() }
-$ws = New-Object -ComObject WScript.Shell; foreach ($n in 'Bloc','Calculo') { $l_ = $ws.CreateShortcut("$dk\$n.lnk"); $l_.TargetPath = if ($n -eq 'Bloc') { 'C:\Windows\System32\notepad.exe' } else { 'C:\Windows\System32\win32calc.exe' }; $l_.Save() }
-[X.S2]::SHChangeNotify(0x1000, 0x1005, [Runtime.InteropServices.Marshal]::StringToHGlobalUni($dk), [IntPtr]::Zero); W8 300; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); W8 3000; & $log "$(& $iex mover Viajes 12 5) $(& $iex mover Foto 15 2) $(& $iex mover raro 20 7) $(& $iex mover Tema 9 1)"; W8 2500; & $iex ref $ref | Out-Null; & $est 'antes'; [T]::Move(900, 700); W8 500; [T]::Save('pi-1')
-& $conf $on; W8 3000; & $est 'con pilas'; [T]::Save('pi-2')
-if ([int]$env:PARTE -eq 0) {
-  & $p1 2; W8 1500; [T]::Save('pi-3'); [T]::Wheel(-120); W8 300; [T]::Wheel(-120); W8 600; [T]::Save('pi-4'); [X.K]::Tap(0x1B); W8 600; & $log "Esc la cierra: $(& $hay 'DockitoPila')"
-  & $p1 1; W8 800; [T]::Save('pi-5'); $r = & $rect 'DockitoPila'; & $log "pila en $($r.L),$($r.T)"; [T]::Move($r.L + 100, $r.T + 130); W8 300; [X.M]::Right(); W8 1500; [T]::Save('pi-6'); [X.K]::Tap(0x1B); W8 700; & $log "tras el menu: $(& $hay 'DockitoPila')"
-  & $p1 1; W8 300; if (-not (& $hay 'DockitoPila')) { & $p1 1 }; [T]::Move(400, 900); W8 200; [T]::Click(); W8 900; & $log "clic fuera la cierra: $(& $hay 'DockitoPila')"
-  & $p1 5; $r = & $rect 'DockitoPila'; [T]::Move($r.L + 100, $r.T + 130); W8 300; [T]::Click(); W8 2500; & $log "abre: $([X.K]::Fg())"; [T]::Save('pi-7'); Get-Process notepad,win32calc -ea 0 | Stop-Process -Force
-  Set-Content "$dk\Nuevo.pdf" x; W8 3500; [T]::Save('pi-8'); Remove-Item "$dk\Nuevo.pdf"; W8 2500; & $est 'tras un archivo nuevo'
-}
-if ([int]$env:PARTE -eq 1) {
-  & $conf; W8 2500; & $est 'quitadas'; [T]::Save('pi-9'); & $conf $on; W8 2500; & $est 'otra vez'
-  & $sale 964; W8 5000; & $log "vivo: $(@(Get-Process dockito -ea 0).Count)"; & $est 'al salir'; Start-Process ./target/release/dockito.exe '--inicio'; W8 6000; & $est 'al volver a abrir'
-  Get-Process dockito | Stop-Process -Force; W8 1500; & $est 'muerto de golpe'; Start-Process ./target/release/dockito.exe '--restaurar'; W8 1500; & $est 'restaurar'; Start-Process ./target/release/dockito.exe '--inicio'; W8 5000; & $est 'de vuelta'; & $conf; W8 2500; & $est 'quitadas al final'
-}
-if ([int]$env:PARTE -eq 2) {
-  Get-Process explorer | Stop-Process -Force; W8 9000; if (-not (Get-Process explorer -ea 0)) { Start-Process explorer; W8 6000 }; & $est 'tras reiniciarse el explorador'; [T]::Save('pi-10')
-  & $conf; W8 3000; & $est 'quitadas'; [T]::Save('pi-11'); PonAj 3; W8 400; & $aj 681 38; W8 700; [T]::Save('pi-12'); & $cierraV 'DockitoAjustes'
-}
-& $conf; W8 1500; & $est 'final'
-Get-ChildItem $dk | ? { $_.Name -match '^(Nota |Foto |Viajes$|Trabajo$|Tema|Clip|Copia|raro|Bloc|Calculo)' } | Remove-Item -Recurse -Force
+# ---------- clips de 0.37.0 ----------
+$solo = @(); $script:turno = -1; Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
+$ges = { param($i, $es_, $en_, $w = 1900) [G]::Log("k|$(L $es_ $en_)"); W8 500; [void][T]::PostMessage([T]::FindWindow('Dockito', $null_), 0x800C, [IntPtr]$i, [IntPtr]0); W8 $w }
+$dk = [Environment]::GetFolderPath('Desktop')
+Clip '6.8' { Mira; Aj 8; En 681 38 1500; Mini e0; & $cierraV 'DockitoAjustes'; W8 500; Cam 960 540 1920; Go 0 0; W8 1500; Mini e1; [X.K]::Tap(0x1B); W8 400; Go 700 500; W8 700; Go 1919 0; W8 1900; Mini e2; [X.K]::Tap(0x1B); Go 960 600; W8 900 } 'esquinas = lupa,avisos,no,no' { PonAj }
+Clip '6.9' { & $ges 0 'Tres dedos hacia arriba' 'Three fingers up'; Mini e3; [X.K]::Tap(0x1B); W8 900; & $ges 1 'Tres dedos hacia abajo' 'Three fingers down'; Mini e4; [X.K]::Tap(0x1B); W8 900; & $ges 4 'Toque con tres dedos' 'Three-finger tap'; Mini e5; [X.K]::Tap(0x1B); W8 700 } 'gestos = inicio,avisos,no,no,lupa' $null
+Clip '7.9' { Cam 960 540 1920; W8 1200; Mini h0; Set-Content "$cfg\config.ini" ((Get-Content "$cfg\config.ini" -Encoding utf8) + 'escritorio_widgets = pilas 700 200') -Encoding utf8; W8 3200; Mini h1; Cam 900 420 1250; Go 838 255; W8 400; Cl 2200; Mini h2; [X.K]::Tap(0x1B); W8 700; Go 922 255; W8 300; Cl 2200; Mini h3; [X.K]::Tap(0x1B); W8 900 } '' {
+  New-Item -ItemType Directory "$dk\$(L 'Viajes' 'Trips')","$dk\$(L 'Trabajo' 'Work')" -Force | Out-Null
+  foreach ($n in (L 'Informe.pdf|Presupuesto.xlsx|Notas.txt|Receta.txt|Contrato.docx|Lista.txt|Ideas.md' 'Report.pdf|Budget.xlsx|Notes.txt|Recipe.txt|Contract.docx|List.txt|Ideas.md').Split('|')) { Set-Content "$dk\$n" x }
+  foreach ($n in (L 'Tema.mp3|Copia.zip' 'Song.mp3|Backup.zip').Split('|')) { Set-Content "$dk\$n" x }
+  Get-ChildItem $docs -Recurse -Include *.jpg,*.png -ea 0 | select -First 6 | Copy-Item -Destination $dk; W8 3000 }
+Clip '10.8' { Mezcla; W8 900; Mini v0; Go 1072 72; W8 300; Drag 1010 72; W8 400; Go 790 140; W8 300; Cl 1100; Go 1000 106; foreach ($n in 1..6) { [G]::Wheel(120); W8 90 }; W8 900; Mini v1; Go 960 700; W8 700 } $null { Set-Content $cfg\cancion.txt x; Set-Content $cfg\voces.txt 5; W8 3000 }
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
 [IO.File]::WriteAllText("$pwd\out\pasos.txt", [G]::L.ToString()); & $log "clips $($script:hechos)"
