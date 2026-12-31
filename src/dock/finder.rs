@@ -811,10 +811,37 @@ impl Finder {
     }
 
     /// La lista de resultados no se entera del tema oscuro como las demás.
+    fn pasos(&self) {
+        thread_local!(static LAST: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) });
+        let t = fs::read_to_string(shell::dir().join("paso.txt")).unwrap_or_default().trim().to_string();
+        if t.is_empty() || LAST.with(|l| l.replace(t.clone()) == t) { return; }
+        unsafe {
+            let Some(v) = self.view() else { return };
+            let Ok(sv) = v.cast::<IShellView>() else { return };
+            let Ok(w) = sv.GetWindow() else { return };
+            let d = FindWindowExW(Some(w), None, w!("DirectUIHWND"), None).unwrap_or_default();
+            let p = v.cast::<IVisualProperties>();
+            let pinta = || if let Ok(p) = &p { for (k, c) in [(1u32, 0xffffffu32), (2, 0x191919), (4, 0xaaaaaa), (5, 0x191919)] { let _ = p.SetColor(VPCOLORFLAGS(k as _), COLORREF(c)); } };
+            let r = match &t[..] {
+                "a" => { if let Some(f) = shell::function(w!("uxtheme.dll"), PCSTR(std::ptr::without_provenance(133))) { let f = std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "system" fn(HWND, bool) -> bool>(f); f(w, true); f(d, true); } let _ = windows::Win32::UI::Controls::SetWindowTheme(d, w!("DarkMode_Explorer"), None); let _ = windows::Win32::UI::Controls::SetWindowTheme(w, w!("DarkMode_Explorer"), None); SendMessageW(w, WM_THEMECHANGED, None, None); SendMessageW(d, WM_THEMECHANGED, None, None); String::new() }
+                "b" => { pinta(); format!("{:?}", sv.Refresh()) }
+                "c" => { let r = p.as_ref().map(|p| p.SetTheme(w!("DarkMode_Explorer"), None)); pinta(); format!("{:?}", r.is_ok()) }
+                "d" => { let _ = v.SetCurrentViewMode(FVM_DETAILS.0 as u32); pinta(); self.shape(&v); String::new() }
+                "e" => { let r = p.as_ref().map(|p| p.SetTheme(w!("DarkMode"), None)); pinta(); let _ = sv.Refresh(); format!("{:?}", r.is_ok()) }
+                "f" => { for h in [w, d] { SendMessageW(h, WM_SETTINGCHANGE, None, Some(LPARAM(w!("ImmersiveColorSet").as_ptr() as isize))); } String::new() }
+                "g" => { let r = p.as_ref().map(|p| p.SetTheme(w!(""), None)); pinta(); format!("{:?}", r.is_ok()) }
+                "h" => { let f = v.GetCurrentFolderFlags().unwrap_or(0); let r = v.SetCurrentFolderFlags(FWF_TRANSPARENT.0 as u32, FWF_TRANSPARENT.0 as u32); format!("banderas {f:x} {r:?} {:x}", v.GetCurrentFolderFlags().unwrap_or(0)) }
+                _ => String::new(),
+            };
+            anota(&format!("paso {t}: {r}"));
+        }
+    }
+
     fn darken(&self) {
         unsafe {
             let v = self.view();
             let p = v.as_ref().map(|v| v.cast::<IVisualProperties>());
+            SetTimer(Some(self.hwnd), 98, 100, None);
             anota(&format!("oscuro: vista {} propiedades {:?}", v.is_some(), p.as_ref().map(|p| p.as_ref().map(|_| ()).map_err(|e| e.code()))));
             if let Some(Ok(p)) = &p {
                 anota(&format!("  color antes {:?} {:?}", p.GetColor(VPCF_BACKGROUND), p.GetColor(VPCF_TEXT)));
@@ -1282,6 +1309,7 @@ impl Finder {
                 WM_TAKE => self.wake(),
                 WM_TIMER => match wp.0 {
                     T_HUNT => self.hunted(),
+                    98 => self.pasos(),
                     99 => { let n: i32 = fs::read_to_string(shell::dir().join("espero.txt")).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(-1); if self.view().is_some_and(|v| v.ItemCount(SVGIO_ALLVIEW).unwrap_or(0) >= n) { let _ = KillTimer(Some(self.hwnd), 99); if n >= 0 { anota("lista"); } } }
                     T_COPY => self.copying(),
                     T_NEXT => {
@@ -1479,6 +1507,7 @@ extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
 
 /// `--finder [carpeta | --ver archivo | --de ventana | --vista ventana]`
 pub fn run() {
+    std::panic::set_hook(Box::new(|i| anota(&format!("PANICO {i}"))));
     let args: Vec<String> = std::env::args().skip(2).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let _ = unsafe { OleInitialize(None) };
