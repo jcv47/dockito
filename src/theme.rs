@@ -225,6 +225,16 @@ fn enlarge(size: f32) {
 fn wear(c: &Config, dir: &Path) {
     static FIRST: AtomicBool = AtomicBool::new(true);
     let mut o = Old::open(dir);
+    // Con qué abre Windows las carpetas. Si Dockito está cerrado también sirve: la ventana es su .exe.
+    let exe = std::env::current_exe().unwrap_or_default().to_string_lossy().into_owned();
+    if o.wear("carpetas", if c.finder && c.finder_direct { &exe } else { "" }, |o| {
+        let open = r"Software\Classes\Folder\shell\open\command";
+        o.text("carpetas", open, "", &format!("\"{exe}\" --finder \"%1\""));
+        // Vacío: que use la orden de arriba, no la de Windows.
+        o.text("carpetas", open, "DelegateExecute", "");
+    }) {
+        unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
+    }
     // Los dos juntos: el tamaño y los dibujos se leen a la vez.
     let own = c.cursors != "windows";
     let look = if own || c.cursor_size != 32.0 { format!("{} {} {:06x}", c.cursors, c.cursor_size, if c.cursors == "acento" { c.accent } else { 0 }) } else { String::new() };

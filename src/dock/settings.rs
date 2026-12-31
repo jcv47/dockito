@@ -776,20 +776,23 @@ impl Ui<'_> {
         self.segments(tr("Barra superior", "Top bar"), "barra_superior", &[(tr("Completa", "Full"), "completa"), (tr("Solo notch", "Notch only"), "notch"), (tr("No", "Off"), "no")]);
     }
 
-    fn elements(&mut self, windows: bool) {
+    fn elements(&mut self, part: usize) {
         self.title(tr("Elementos", "Items"));
-        self.halves([tr("Dock y notch", "Dock & Notch"), "Windows"], windows);
-        if windows {
-            self.card(9);
+        self.parts(&[tr("Dock y notch", "Dock & Notch"), "Windows", "Finder"], part);
+        if part == 2 {
+            self.card(6);
+            self.flag("Finder", tr("Las carpetas se abren en una ventana estilo macOS.", "Folders open in a macOS-style window."), "finder");
+            self.flag(tr("Siempre listo", "Always ready"), tr("Una ventana espera de fondo. Usa unos 17 MB de RAM.", "A window waits in the background. It uses about 17 MB of RAM."), "finder_listo");
+            self.flag(tr("Sin pasar por el Explorador", "Skip File Explorer"), tr("Las carpetas del escritorio abren directo. Al apagarlo, todo como estaba.", "Desktop folders open straight away. Turn it off and it all goes back."), "finder_directo");
+            self.flag(tr("Copia rápida", "Fast copy"), tr("Al pegar 100 archivos o más, copia varios a la vez.", "When pasting 100 files or more, copies several at once."), "finder_copia");
+            self.flag(tr("Búsqueda rápida", "Fast search"), tr("Recorre las carpetas al momento, sin el índice de Windows.", "Goes through the folders right away, without the Windows index."), "finder_busca");
+            self.flag(tr("Vista previa con Espacio", "Preview with Space"), tr("Muestra el archivo elegido sin abrirlo, también en el escritorio.", "Shows the selected file without opening it, on the desktop too."), "vista_previa");
+        } else if part == 1 {
+            self.card(4);
             self.flag(tr("Capturar con Windows + Mayús + S", "Capture with Windows + Shift + S"), tr("Abre la captura de Dockito. Apagado, la de Windows.", "Opens the Dockito capture. When off, the Windows one."), "captura");
             self.flag(tr("Buscar con Alt + Espacio", "Search with Alt + Space"), tr("Abre la búsqueda desde cualquier app, sin usar la lupa.", "Opens the search from any app, without the magnifying glass."), "atajo_buscar");
             self.flag(tr("Cambiar de app como en Mac", "Switch apps like on a Mac"), tr("Alt + Tab muestra una fila con el icono de cada app.", "Alt + Tab shows a row with the icon of each app."), "cambiar_apps");
             self.flag(tr("Configuración propia", "Own Settings"), tr("Mi PC, en esta ventana, se abre en vez de la de Windows.", "My PC, in this window, opens instead of the Windows one."), "configuracion");
-            self.flag("Finder", tr("Las carpetas se abren en una ventana estilo macOS.", "Folders open in a macOS-style window."), "finder");
-            self.flag(tr("Finder siempre listo", "Finder always ready"), tr("Una ventana espera de fondo, para abrir al instante.", "A window waits in the background, to open instantly."), "finder_listo");
-            self.flag(tr("Copia rápida en el Finder", "Fast copy in the Finder"), tr("Al pegar 100 archivos o más, copia varios a la vez.", "When pasting 100 files or more, copies several at once."), "finder_copia");
-            self.flag(tr("Búsqueda rápida en el Finder", "Fast search in the Finder"), tr("Recorre las carpetas al momento, sin el índice de Windows.", "Goes through the folders right away, without the Windows index."), "finder_busca");
-            self.flag(tr("Vista previa con Espacio", "Preview with Space"), tr("Muestra el archivo elegido sin abrirlo, también en el escritorio.", "Shows the selected file without opening it, on the desktop too."), "vista_previa");
         } else {
             self.card(9);
             self.top_bar();
@@ -1087,7 +1090,7 @@ impl App {
             BEHAVIOR => ui.behavior(),
             MODE => ui.modes(s.scroll, &s.back),
             PETS => ui.pets(),
-            ITEMS => ui.elements(s.page.is_some()),
+            ITEMS => ui.elements(s.page.unwrap_or(0)),
             APPS => ui.apps(s.scroll, &rows),
             BACK => ui.background(s.scroll, &s.back, &s.closing),
             UPDATES => ui.updates(),

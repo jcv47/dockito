@@ -136,7 +136,7 @@ impl Drop for Hunt {
 struct Finder {
     hwnd: HWND,
     edit: HWND,
-    browser: IExplorerBrowser,
+    browser: RefCell<IExplorerBrowser>,
     cfg: Config,
     light: bool,
     brush: HBRUSH,
@@ -194,7 +194,12 @@ fn settings() -> Vec<u8> {
 
 /// Abre una ventana: la que ya espera, o una nueva. Devuelve si se pudo.
 pub fn spawn(args: &[&str]) -> bool {
-    if args.first() != Some(&"--vista") && let Some(h) = waiting() {
+    args.first() != Some(&"--vista") && hand(args) || start(args)
+}
+
+/// Se lo pasa a la que espera.
+fn hand(args: &[&str]) -> bool {
+    if let Some(h) = waiting() {
         let text = wide(&args.join("\n"));
         let data = COPYDATASTRUCT { dwData: 1, cbData: text.len() as u32 * 2, lpData: text.as_ptr() as *mut _ };
         let (mut pid, mut taken) = (0, 0);
@@ -203,11 +208,9 @@ pub fn spawn(args: &[&str]) -> bool {
             let _ = AllowSetForegroundWindow(pid);
             SendMessageTimeoutW(h, WM_COPYDATA, WPARAM(0), LPARAM(&raw const data as isize), SMTO_ABORTIFHUNG, 300, Some(&mut taken));
         }
-        if taken == 1 {
-            return true;
-        }
+        return taken == 1;
     }
-    start(args)
+    false
 }
 
 fn start(args: &[&str]) -> bool {
@@ -346,13 +349,17 @@ fn folder_of(h: HWND) -> Option<IShellItem> {
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(6) && unsafe { IsWindow(Some(h)) }.as_bool() {
         if let Some(i) = view_of(h).and_then(|v| unsafe { v.GetFolder::<IShellItem>() }.ok()) {
-            let id = called(&i, SIGDN_DESKTOPABSOLUTEPARSING).to_uppercase();
-            let panel = ["::{26EE0668-A00A-44D7-9371-BEB064C98683}", "::{21EC2020-3AEA-1069-A2DD-08002B30309D}"];
-            return (!panel.iter().any(|p| id.starts_with(p))).then_some(i);
+            return (!is_panel(&i)).then_some(i);
         }
         std::thread::sleep(Duration::from_millis(15));
     }
     None
+}
+
+/// El Panel de control se ve como carpeta, pero solo sirve en el Explorador.
+fn is_panel(i: &IShellItem) -> bool {
+    let id = called(i, SIGDN_DESKTOPABSOLUTEPARSING).to_uppercase();
+    ["::{26EE0668-A00A-44D7-9371-BEB064C98683}", "::{21EC2020-3AEA-1069-A2DD-08002B30309D}"].iter().any(|p| id.starts_with(p))
 }
 
 const COMPUTER: &str = "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}";
@@ -451,12 +458,17 @@ impl Finder {
         (r.right, r.bottom)
     }
 
+    /// Una copia de la referencia: Windows puede volver a entrar aquí a mitad de una llamada.
+    fn browser(&self) -> IExplorerBrowser {
+        self.browser.borrow().clone()
+    }
+
     fn redraw(&self) {
         let _ = unsafe { InvalidateRect(Some(self.hwnd), None, false) };
     }
 
     fn view(&self) -> Option<IFolderView2> {
-        unsafe { self.browser.GetCurrentView() }.ok()
+        unsafe { self.browser().GetCurrentView() }.ok()
     }
 
     fn paper(&self) -> u32 {
@@ -468,7 +480,7 @@ impl Finder {
         let top = if self.m.borrow().tabs.len() > 1 { TOP + TABS } else { TOP };
         let r = RECT { left: self.px(SIDE), top: self.px(top), right: w, bottom: h - self.px(FOOT) };
         unsafe {
-            let _ = self.browser.SetRect(None, r);
+            let _ = self.browser().SetRect(None, r);
             let tall = self.px(18.0);
             let _ = SetWindowPos(self.edit, None, w - self.px(FIND + 16.0 - 30.0), (self.px(TOP) - tall) / 2, self.px(FIND - 58.0), tall, SWP_NOZORDER | SWP_NOACTIVATE);
         }
@@ -610,7 +622,7 @@ impl Finder {
 
     fn go(&self, item: &IShellItem) {
         self.m.borrow_mut().hunt = None;
-        let _ = unsafe { self.browser.BrowseToObject(item, SBSP_ABSOLUTE) };
+        let _ = unsafe { self.browser().BrowseToObject(item, SBSP_ABSOLUTE) };
     }
 
     fn arrived(&self, item: Option<IShellItem>) {
@@ -675,7 +687,7 @@ impl Finder {
 
     fn select(&self, item: &IShellItem, how: i32) {
         unsafe {
-            let (Ok(id), Ok(v)) = (SHGetIDListFromObject(item), self.browser.GetCurrentView::<IShellView>()) else { return };
+            let (Ok(id), Ok(v)) = (SHGetIDListFromObject(item), self.browser().GetCurrentView::<IShellView>()) else { return };
             let flags = how | SVSI_DESELECTOTHERS.0 | SVSI_ENSUREVISIBLE.0 | SVSI_FOCUSED.0;
             let _ = v.SelectItem(ILFindLastID(id), flags as u32);
             CoTaskMemFree(Some(id as *const _));
@@ -740,10 +752,7 @@ impl Finder {
         let old = self.m.borrow_mut().hunt.take().map(|h| h.folder.clone());
         let folder = match old {
             Some(f) => f,
-            None => unsafe {
-                self.m.borrow_mut().asking = true;
-                self.crea()?
-            },
+            None => self.blank()?,
         };
         let _ = unsafe { folder.RemoveAll() };
         let (stop, (out, found)) = (Arc::new(AtomicBool::new(false)), sync_channel(4096));
@@ -763,18 +772,24 @@ impl Finder {
         Some(())
     }
 
-    unsafe fn crea(&self) -> Option<IResultsFolder> { unsafe {
-        let via = fs::read_to_string(shell::dir().join("via.txt")).unwrap_or_default(); let via = via.trim();
-        let mut b = self.browser.clone();
-        if via == "3" { let r = b.Unadvise(COOKIE.load(Relaxed)); anota(&format!("sin avisos {r:?}")); }
-        if via == "4" { let n: IExplorerBrowser = CoCreateInstance(&ExplorerBrowser, None, CLSCTX_INPROC_SERVER).ok()?; let r = n.Initialize(self.hwnd, &RECT { right: 500, bottom: 500, ..Default::default() }, None); anota(&format!("otro {r:?}")); b = n; }
-        if via == "5" { let r = b.SetOptions(EBO_NOBORDER); anota(&format!("opciones {r:?}")); }
-        let r = b.FillFromObject(None, if via == "2" { EBF_NONE } else { EBF_NODROPTARGET }); anota(&format!("vacia {r:?}"));
-        if via == "4" { let g = b.GetCurrentView::<IFolderView2>().and_then(|v| v.GetFolder::<IResultsFolder>()); anota(&format!("otro carpeta {:?}", g.map(|_| ()))); std::mem::forget(b); }
-        let v = self.view(); anota(&format!("vista {}", v.is_some()));
-        let r: Result<IResultsFolder> = v?.GetFolder(); anota(&format!("carpeta {:?}", r.as_ref().map(|_| ())));
-        r.ok()
-    } }
+    /// Una lista vacía para los resultados. Windows solo la da en un visor que no haya abierto nada: se cambia por uno nuevo.
+    fn blank(&self) -> Option<IResultsFolder> {
+        let mode = self.m.borrow().mode;
+        let fresh = viewer(self.hwnd, mode).ok()?;
+        let old = self.browser.replace(fresh.clone());
+        self.arrange();
+        self.m.borrow_mut().asking = true;
+        unsafe {
+            let folder = fresh.FillFromObject(None, EBF_NODROPTARGET).ok().and_then(|_| self.view()?.GetFolder().ok());
+            if folder.is_some() {
+                let _ = old.Destroy();
+            } else {
+                self.m.borrow_mut().asking = false;
+                let _ = self.browser.replace(old).Destroy();
+            }
+            folder
+        }
+    }
 
     /// Pone en la lista lo que haya llegado, sin quedarse más de un momento.
     fn hunted(&self) {
@@ -1002,7 +1017,7 @@ impl Finder {
     }
 
     fn focus_list(&self) {
-        if let Ok(v) = unsafe { self.browser.GetCurrentView::<IShellView>() } {
+        if let Ok(v) = unsafe { self.browser().GetCurrentView::<IShellView>() } {
             let _ = unsafe { v.UIActivate(SVUIA_ACTIVATE_FOCUS.0 as u32) };
         }
     }
@@ -1071,7 +1086,7 @@ impl Finder {
 
     fn native_key(&self, msg: &MSG) -> bool {
         // El método con nombre no distingue "atendida" de "no era para mí".
-        self.browser.cast::<IInputObject>().is_ok_and(|i| unsafe { (Interface::vtable(&i).TranslateAcceleratorIO)(i.as_raw(), msg) } == S_OK)
+        self.browser().cast::<IInputObject>().is_ok_and(|i| unsafe { (Interface::vtable(&i).TranslateAcceleratorIO)(i.as_raw(), msg) } == S_OK)
     }
 
     /// Reemplaza a una ventana del Explorador: si traía algo elegido ("mostrar
@@ -1243,7 +1258,7 @@ impl Finder {
                     self.redraw();
                 }
                 WM_CLOSE if self.m.borrow().waiting.is_some() => {
-                    let _ = self.browser.Destroy();
+                    let _ = self.browser().Destroy();
                     PostQuitMessage(0);
                 }
                 WM_CLOSE => {
@@ -1257,7 +1272,7 @@ impl Finder {
                     }
                     // Una copia a medias termina antes, ya sin ventana.
                     if self.m.borrow().copy.is_none() {
-                        let _ = self.browser.Destroy();
+                        let _ = self.browser().Destroy();
                         PostQuitMessage(0);
                     }
                 }
@@ -1364,6 +1379,19 @@ fn copied(owner: HWND) -> Option<Vec<PathBuf>> {
     }
 }
 
+/// La lista de archivos de Windows, sin nada abierto todavía.
+fn viewer(hwnd: HWND, mode: usize) -> Result<IExplorerBrowser> {
+    unsafe {
+        let b: IExplorerBrowser = CoCreateInstance(&ExplorerBrowser, None, CLSCTX_INPROC_SERVER)?;
+        b.SetOptions(EBO_NOBORDER | EBO_NOTRAVELLOG)?;
+        let fs = FOLDERSETTINGS { ViewMode: MODES[mode].1.0 as u32, fFlags: (FWF_NOCLIENTEDGE.0 | FWF_SHOWSELALWAYS.0 | FWF_NOHEADERINALLVIEWS.0) as u32 };
+        b.Initialize(hwnd, &RECT { right: 100, bottom: 100, ..Default::default() }, Some(&fs))?;
+        let events: IExplorerBrowserEvents = Events.into();
+        b.Advise(&events)?;
+        Ok(b)
+    }
+}
+
 unsafe extern "system" fn list_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: usize, _: usize) -> LRESULT {
     if msg == WM_CONTEXTMENU && this().is_some_and(|f| f.context(lp)) {
         return LRESULT(0);
@@ -1385,6 +1413,10 @@ pub fn run() {
         return look::run(HWND(h.parse::<isize>().unwrap_or_default() as *mut _));
     }
     let wait = args[..] == ["--espera"];
+    // Windows abre una carpeta con este .exe: si hay una lista, es más rápido dársela.
+    if !wait && hand(&args) {
+        return;
+    }
     let Some((start, pick, from)) = wanted(if wait { &[] } else { &args }) else { return };
     if open_window(start, pick, from, wait).is_err() {
         return from.into_iter().for_each(give_back);
@@ -1412,7 +1444,16 @@ fn wanted(args: &[&str]) -> Option<Wanted> {
             pick = parse(path);
             pick.as_ref().and_then(|p| unsafe { p.GetParent() }.ok())
         }
-        [path, ..] => parse(path).filter(|i| unsafe { i.GetAttributes(SFGAO_FOLDER) }.is_ok_and(|a| a == SFGAO_FOLDER)),
+        [path, ..] => {
+            // Windows pasa la raíz como "C:\", y esa comilla escapada llega como parte del nombre.
+            let path = path.replace('"', "\\");
+            let item = parse(&path);
+            if item.as_ref().is_some_and(is_panel) {
+                let _ = std::process::Command::new("explorer.exe").arg(path).spawn();
+                return None;
+            }
+            item.filter(|i| unsafe { i.GetAttributes(SFGAO_FOLDER) }.is_ok_and(|a| a == SFGAO_FOLDER))
+        }
         [] => None,
     };
     let start = start.or_else(|| unsafe { SHGetKnownFolderItem(&FOLDERID_Documents, KF_FLAG_DEFAULT, None) }.ok());
@@ -1474,18 +1515,13 @@ fn open_window(start: Option<IShellItem>, pick: Option<IShellItem>, from: Option
         // Sin esto, al quitar el título se pierde la sombra.
         let _ = DwmExtendFrameIntoClientArea(hwnd, &MARGINS { cyTopHeight: 1, ..Default::default() });
         let edit = CreateWindowExW(WINDOW_EX_STYLE(0), w!("EDIT"), None, WS_CHILD | WINDOW_STYLE(ES_AUTOHSCROLL as u32), 0, 0, 10, 10, Some(hwnd), None, None, None)?;
-        let browser: IExplorerBrowser = CoCreateInstance(&ExplorerBrowser, None, CLSCTX_INPROC_SERVER)?;
+        let browser = RefCell::new(viewer(hwnd, mode)?);
         let swap = |c: u32| COLORREF((c & 255) << 16 | c & 0xff00 | c >> 16 & 255);
         let f = Rc::new(Finder {
             hwnd, edit, browser, light, cfg, brush: CreateSolidBrush(swap(field(light))), font: Default::default(), s: Cell::new(GetDpiForWindow(hwnd) as f32 / 96.0),
             m: RefCell::new(Model { mode, tabs: vec![Tab::default()], places: places(), pick, from: from.map(|h| (h, 0)), mouse: (-1.0, -1.0), waiting: wait.then_some(was), ..Default::default() }),
         });
         THIS.with(|t| _ = t.set(f.clone()));
-        f.browser.SetOptions(EBO_NOBORDER | EBO_NOTRAVELLOG)?;
-        let fs = FOLDERSETTINGS { ViewMode: MODES[mode].1.0 as u32, fFlags: (FWF_NOCLIENTEDGE.0 | FWF_SHOWSELALWAYS.0 | FWF_NOHEADERINALLVIEWS.0) as u32 };
-        f.browser.Initialize(hwnd, &RECT { right: 100, bottom: 100, ..Default::default() }, Some(&fs))?;
-        let events: IExplorerBrowserEvents = Events.into();
-        COOKIE.store(f.browser.Advise(&events)?, Relaxed);
         f.set_font();
         // Que Windows vuelva a medir el marco, ahora sin título.
         SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)?;
