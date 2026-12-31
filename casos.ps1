@@ -54,7 +54,7 @@ $hd = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons
 foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c5-5595fe6b30ee}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}') { Set-ItemProperty $hd $g 0 -Type DWord }
 mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
 Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.52.0'
+Add-Content "$cfg\config.ini" 'novedades = 0.53.0'
 $in = 'HKCU:\Control Panel\International'; Set-ItemProperty $in sShortTime 'hh:mm tt'; Set-ItemProperty $in s1159 'a. m.'; Set-ItemProperty $in s2359 'p. m.'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
@@ -130,7 +130,7 @@ Add-Type -Namespace X -Name Sh -MemberDefinition '[DllImport("shell32.dll")] pub
 public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"DockitoBarra",null))!=IntPtr.Zero){ R r; GetWindowRect(h,out r); if(r.Ri-r.L<900) return h; } return h; }
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
-& $conf "novedades = 0.52.0"
+& $conf "novedades = 0.53.0"
 
 
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
@@ -156,7 +156,7 @@ $calc = "$env:WINDIR\System32\win32calc.exe"; $paint = "$env:WINDIR\System32\msp
 $apps = @("$env:WINDIR\explorer.exe","$env:WINDIR\System32\notepad.exe",$calc,$paint,$wp,"$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:ProgramFiles\Mozilla Firefox\firefox.exe") | ? { Test-Path $_ }
 & $log "apps $($apps -join ' | ')"
 $base = ($apps | % { "app = $_" }) -join "`n"
-$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.52.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.53.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
 & $sim 3; & $conf
 
 # ---------- grabar ----------
@@ -296,16 +296,6 @@ if ([int]$env:PARTE -eq 0) {
   Clip '14.5' { Cam 960 540 1280; Ajustes; MiPC; En 100 546 900; En 621 38 1600; W8 1800; Mini 'lig-clip'; & $rueda -360; W8 1800; Mini 'lig-clip2'; En 666 444 900; W8 9000; Mini 'lig-clip3'; W8 1200 } '' { W8 500 }
   & $cierraV 'DockitoAjustes'
 }
-if ([int]$env:PARTE -eq 1) {
-  # Windows ligero: lo de siempre, lo demás, y todo de vuelta.
-  $s0 = & $srv; $v0 = & $val; & $log "lig antes: $s0"; & $log "lig antes: $v0"; & $log "lig antes: $(& $uso)"
-  Ajustes; MiPC; En 100 546 900; En 621 38 1500; W8 2500; [T]::Save('lig-1'); & $rueda -360; [T]::Save('lig-2abajo')
-  En 666 444 600; W8 12000; [T]::Save('lig-3aligerado'); & $log "lig aligerado: $(& $srv)"; & $log "lig aligerado: $(& $val)"; & $log "lig aligerado: $(& $uso)"
-  & $rueda -360; foreach ($y_ in $(if (Get-Service XblAuthManager -ea 0) { 394, 346, 298 } else { 394, 346 })) { En 699 $y_ 500 }; W8 600; [T]::Save('lig-5marcado'); En 666 444 600; W8 9000; [T]::Save('lig-6todo'); & $log "lig todo: $(& $srv)"; & $log "lig todo: $(& $val)"; & $log "lig anotado: $((Get-Content $cfg\ligero.txt -ea 0) -join ' ')"
-  En 681 444 600; W8 12000; [T]::Save('lig-7vuelta'); $s1 = & $srv; $v1 = & $val; & $log "lig vuelta: $s1"; & $log "lig vuelta: $v1"
-  $q_ = { param($t) (($t -split ' ') | % { $_ -replace '/[A-Za-z]*$', '' }) -join ' ' }
-  & $log "lig arranques iguales: $((& $q_ $s0) -eq (& $q_ $s1)) valores iguales: $($v0 -eq $v1) anotado queda: $(Test-Path $cfg\ligero.txt)"; & $cierraV 'DockitoAjustes'
-}
 if ([int]$env:PARTE -eq 2) {
   # Caché de verdad: leer archivos grandes.
   $lee = { Get-ChildItem C:\Windows\System32\*.dll -ea 0 | sort Length -desc | select -First 900 | % { try { $f = [IO.File]::OpenRead($_.FullName); $f.CopyTo([IO.Stream]::Null, 1048576); $f.Close() } catch {} } }
@@ -315,31 +305,7 @@ if ([int]$env:PARTE -eq 2) {
   & $cierraV 'DockitoAjustes'; $uno, $dos, $tres | ? { -not $_.HasExited } | Stop-Process -Force; & $conf; W8 1500
   & $lee; & $log "fondo antes de activar: $(& $uso)"; $script:turno = 1
   Clip '14.7' { Cam 960 540 1280; Ajustes; MiPC; En 100 546 900; En 707 38 1200; W8 1800; En 699 236 900; W8 5000; Mini 'fondo-puesto'; En 675 140 900; W8 13000; Mini 'fondo-libre'; W8 1500 } '' { W8 500 }
-  [T]::Save('fondo-1'); & $log "fondo tras el clip: $(& $uso)"; & $log "fondo tarea: $(& $tarea)"; & $log "fondo permisos: $((icacls $pf) -join ' ')"
-  $sv_ = New-Object -ComObject Schedule.Service; $sv_.Connect(); & $log "fondo sddl: $($sv_.GetFolder('\').GetTask('Dockito memoria').GetSecurityDescriptor(4))"
-  & $cierraV 'DockitoAjustes'
-  # Sin permisos de administrador también se puede pedir.
-  $a_ = (Get-ScheduledTaskInfo -TaskName 'Dockito memoria' -ea 0).LastRunTime; W8 2500; & $lee; $m0 = & $uso
-  Set-Content "$env:TEMP\pide.cmd" "whoami /groups > `"$env:TEMP\quien.txt`"`r`nschtasks /run /tn `"Dockito memoria`" > `"$env:TEMP\pide.txt`" 2>&1"
-  Set-Content "$env:TEMP\ver.ps1" @'
-Add-Type -Namespace B -Name M -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtQuerySystemInformation(int c, IntPtr[] b, int n, out int r);'
-$b = New-Object IntPtr[] 22; $r = 0; $s = [B.M]::NtQuerySystemInformation(80, $b, 176, [ref]$r)
-"estado $s paginas $($b[5..12] -join ',')" | Set-Content "$env:TEMP\ver.txt"
-'@
-  Add-Content "$env:TEMP\pide.cmd" "powershell -NoProfile -ExecutionPolicy Bypass -File `"$env:TEMP\ver.ps1`""
-  runas /trustlevel:0x20000 "$env:TEMP\pide.cmd" | Out-Null; W8 12000; & $log "fondo cache sin administrador: $(Get-Content $env:TEMP\ver.txt -ea 0)"
-  & $log "fondo sin administrador: $((Get-Content $env:TEMP\pide.txt -ea 0) -join ' ') ; corrio otra vez $((Get-ScheduledTaskInfo -TaskName 'Dockito memoria' -ea 0).LastRunTime -gt $a_) ; grupo: $((Get-Content $env:TEMP\quien.txt -ea 0 | sls 'S-1-5-32-544|S-1-5-4 ') -join ' ')"; & $log "fondo sin administrador: antes $m0 ; despues $(& $uso)"
-  # Con un juego: no se toca, y lo demás sigue vivo.
-  $dos = & $app 'C:\Program Files\Dos' 700; W8 5000; & $conf 'ram_juegos = si'; W8 1500; & $lee; & $log "fondo juego antes: dos $(& $ws $dos), $(& $uso)"
-  $jue = & $app 'C:\steamapps\common\Juego' 400 'Juego'; W8 9000; $jue.Refresh(); [void][T]::SetForegroundWindow($jue.MainWindowHandle); W8 12000
-  & $log "fondo juego despues: dos $(& $ws $dos), juego $(& $ws $jue), $(& $uso)"; & $log "fondo todo vivo: explorer $([bool](Get-Process explorer -ea 0)) dockito $(-not $p.HasExited) dos $(-not $dos.HasExited) juego responde $($jue.Responding) antivirus $((Get-Service WinDefend -ea 0).Status)"
-  $jue, $dos | ? { -not $_.HasExited } | Stop-Process -Force; W8 1500; & $conf; W8 1500
-  $t_ = [Diagnostics.Stopwatch]::StartNew(); Start-Process "$pf\dockito-memoria.exe" '--memoria' -Wait; & $log "fondo tarda $($t_.ElapsedMilliseconds) ms"
-  Ajustes; MiPC; En 100 546 900; En 707 38 1200; W8 800; En 699 236 900; W8 5000; [T]::Save('fondo-2quitado'); & $log "fondo quitado: $(& $tarea) carpeta queda $(Test-Path $pf)"; & $cierraV 'DockitoAjustes'
-  # Desinstalar con la limpieza puesta: no queda nada.
-  Ajustes; MiPC; En 100 546 900; En 707 38 1200; W8 800; En 699 236 900; W8 5000; & $log "desinstalar antes: $(& $tarea)"; & $cierraV 'DockitoAjustes'
-  & $conf 'novedades = 0.52.0'; W8 3000; [T]::Save('b53-boletin'); & $conf; PonAj 15; W8 700; & $tab 15; W8 700; En 450 585 900; [T]::Save('b53-manual'); & $cierraV 'DockitoAjustes'
-  $q_ = Start-Process (Get-Process dockito | select -First 1).Path '--desinstalar' -PassThru; W8 3000; [T]::Save('des-1'); [X.K]::Tap(13); W8 9000; [T]::Save('des-2'); [X.K]::Tap(13); W8 3000; & $log "desinstalar despues: $(& $tarea) carpeta queda $(Test-Path $pf) termino $($q_.HasExited)"
+  & $conf 'novedades = 0.52.0'; W8 3000; [T]::Save('b53-boletin')
 }
 
 
