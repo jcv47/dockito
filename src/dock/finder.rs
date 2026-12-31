@@ -823,8 +823,15 @@ impl Finder {
             }
             true.into()
         }
-        if !self.light && let Some(h) = self.view().and_then(|v| unsafe { v.cast::<IShellView>().ok()?.GetWindow() }.ok()) {
-            unsafe {
+        let Some(v) = self.view().filter(|_| !self.light) else { return };
+        unsafe {
+            // Primero el tema y los colores, y después el aviso que hace que los use.
+            if let Ok(p) = v.cast::<IVisualProperties>() {
+                let _ = p.SetTheme(w!("DarkMode_ItemsView"), None);
+                let _ = p.SetColor(VPCF_BACKGROUND, COLORREF(paper(false)));
+                let _ = p.SetColor(VPCF_TEXT, COLORREF(0xffffff));
+            }
+            if let Ok(h) = v.cast::<IShellView>().and_then(|v| v.GetWindow()) {
                 let _ = dark(h, LPARAM(0));
                 let _ = EnumChildWindows(Some(h), Some(dark), LPARAM(0));
             }
