@@ -111,6 +111,9 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   (Ctrl + Shift + N) y pestañas (Ctrl + T, Ctrl + W, Ctrl + Tab, o la rueda del mouse
   sobre una carpeta). La lista de archivos es la de Windows. Corre en su propio proceso,
   que se va al cerrarla, y no cambia nada del sistema: sin Dockito, vuelve el Explorador.
+  Windows + E lo abre directo. Al pegar 100 archivos o más en un disco SSD copia ocho a la vez (con eso no
+  hay Ctrl + Z; con menos, o si algo ya existe, lo hace Windows), y la búsqueda recorre las carpetas sin
+  índice. Cada cosa tiene su interruptor.
 - **Captura y grabación**: en el notch o con Windows + Mayús + S. Se elige una zona o una ventana, y ahí mismo
   se ponen flechas, cuadros, lápiz y texto, o se tapa lo privado. También graba video (con el sonido del PC y el
   micrófono, si se quiere) y GIF. Nada sale del PC, y solo gasta memoria mientras se usa.

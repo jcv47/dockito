@@ -307,6 +307,8 @@ pub fn focus(h: HWND) {
 
 /// Si la Configuración que se abre es la de Dockito.
 static OWN: AtomicBool = AtomicBool::new(true);
+/// Las carpetas se abren en el Finder de Dockito.
+static FOLDERS: AtomicBool = AtomicBool::new(false);
 
 /// La dirección de este PC en la red de la casa. Las de VPN y máquinas virtuales no sirven: el
 /// celular no llega a ellas.
@@ -337,6 +339,11 @@ pub fn open(target: &str, args: &str) {
         if sent.is_ok() {
             return;
         }
+    }
+    // Directo, sin esperar a que el Explorador abra la suya. Una de red puede tardar en contestar: esa, por Windows.
+    let local = target.as_bytes().get(1..3) == Some(b":\\");
+    if FOLDERS.load(Relaxed) && args.is_empty() && local && Path::new(target).is_dir() && crate::dock::finder::spawn(&[target]) {
+        return;
     }
     let (t, a) = (wide(target), wide(args));
     unsafe { ShellExecuteW(None, w!("open"), PCWSTR(t.as_ptr()), PCWSTR(a.as_ptr()), None, SW_SHOWNORMAL) };
@@ -416,6 +423,7 @@ pub fn speak(cfg: &Config) {
     });
     draw::set_accent(cfg.accent);
     OWN.store(cfg.control, Relaxed);
+    FOLDERS.store(cfg.finder, Relaxed);
 }
 
 /// Si Windows está en español.
