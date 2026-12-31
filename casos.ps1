@@ -234,7 +234,7 @@ $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPositio
 
 
 # ---------- el escaner en frio ----------
-Set-Content $cfg\mide.txt $(@('viejo', '8', '32')[[int]$env:PARTE]); & $conf; PonAj; MiPC; W8 800; En 100 574 1500
+Set-Content $cfg\mide.txt $(@('8', '8', '9')[[int]$env:PARTE]); & $conf; PonAj; MiPC; W8 800; En 100 574 1500
 $t_ = [Diagnostics.Stopwatch]::StartNew(); while ($t_.ElapsedMilliseconds -lt 150000 -and -not ((Get-Content $cfg\medida.txt -ea 0) -match 'medida fin')) { W8 1000 }
 Get-Content $cfg\medida.txt | % { & $log $_ }; Remove-Item $cfg\mide.txt; & $log "medida nucleos $([Environment]::ProcessorCount)"
 
