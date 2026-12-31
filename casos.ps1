@@ -233,65 +233,33 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
 
-# ---------- el cuadro de brillo de Windows ----------
-Add-Type @"
-using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
-public static class OS {
- public delegate bool P(IntPtr h, IntPtr l); [StructLayout(LayoutKind.Sequential)] public struct R { public int l,t,r,b; }
- [DllImport("user32.dll")] static extern bool EnumWindows(P p, IntPtr l);
- [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, P p, IntPtr l);
- [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t);
- [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
- [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
- [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
- [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
- [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
- [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
- [DllImport("user32.dll")] static extern IntPtr GetWindowLongPtr(IntPtr h, int i);
- [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int n);
- [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern uint RegisterWindowMessage(string s);
- [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
- [DllImport("user32.dll")] public static extern IntPtr GetShellWindow();
- [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
- public static bool Hook(IntPtr h, int w) { return PostMessage(h, RegisterWindowMessage("SHELLHOOK"), (IntPtr)w, IntPtr.Zero); }
- public static string Cls(IntPtr h) { var s = new StringBuilder(200); GetClassName(h, s, 200); return s.ToString(); }
- public static string Kids(IntPtr h) { var k = new List<string>(); EnumChildWindows(h, (c, l) => { k.Add(Cls(c)); return true; }, IntPtr.Zero); return string.Join("+", k.ToArray()); }
- public static Dictionary<IntPtr, string> All() {
-  var e = new HashSet<IntPtr>(); EnumWindows((h, l) => { e.Add(h); return true; }, IntPtr.Zero);
-  var o = new Dictionary<IntPtr, string>(); var x = IntPtr.Zero; int n = 0; var seen = new HashSet<IntPtr>(e);
-  while ((x = FindWindowEx(IntPtr.Zero, x, null, null)) != IntPtr.Zero && n++ < 3000) seen.Add(x);
-  foreach (var h in seen) { int c = 0; DwmGetWindowAttribute(h, 14, out c, 4); if (!IsWindowVisible(h) || c != 0) continue; R r; GetWindowRect(h, out r); uint p; GetWindowThreadProcessId(h, out p); var t = new StringBuilder(80); GetWindowText(h, t, 80);
-   string pn = ""; try { pn = System.Diagnostics.Process.GetProcessById((int)p).ProcessName; } catch {}
-   o[h] = Cls(h) + " '" + t + "' " + pn + " " + r.l + "," + r.t + " " + (r.r - r.l) + "x" + (r.b - r.t) + " enum=" + e.Contains(h) + " ex=" + GetWindowLongPtr(h, -20).ToString("x") + " hijos=" + Kids(h); }
-  return o; } }
-"@
-$mira = { param($n, $haz) $antes = [OS]::All(); $vistas = @{}; & $haz; $t_ = [Diagnostics.Stopwatch]::StartNew(); $foto_ = $false
-  while ($t_.ElapsedMilliseconds -lt 2600) { $a_ = [OS]::All(); foreach ($k in $a_.Keys) { if ($antes[$k] -ne $a_[$k] -and $vistas["$k"] -ne $a_[$k]) { $vistas["$k"] = $a_[$k]; & $log "osd $n +$($t_.ElapsedMilliseconds) $k $($a_[$k])" } }; if (!$foto_ -and $t_.ElapsedMilliseconds -gt 700) { $foto_ = $true; [T]::Save("osd-$n") }; W8 40 }
-  & $log "osd $n fin ($($vistas.Count))"; W8 1500 }
-
-if ([int]$env:PARTE -eq 0) {
-  Remove-Item $cfg\brillo.txt -ea 0; & $conf 'volumen = no'; & $mira '1-windows-sola' { [X.K]::Tap(0xAF) }
-  Set-Content $cfg\brillo.txt 1; & $mira '2-con-arreglo' { [X.K]::Tap(0x14); W8 60; [X.K]::Tap(0xAF) }
-  $t_ = [Diagnostics.Stopwatch]::StartNew(); $malas = 0; $n_ = 0; while ($t_.ElapsedMilliseconds -lt 5000) { [X.K]::Tap(0x14); [X.K]::Tap(0xAF); W8 70; $n_++; if (@([OS]::All().Values -match '^(XamlExplorerHostIslandWindow|NativeHWNDHost).* 2\d\dx').Count) { $malas++ } }; [T]::Save('osd-3-seguido'); & $log "osd seguido: $n_ veces, a la vista en $malas"
-  W8 4500; & $mira '4-despues-vuelve' { [X.K]::Tap(0xAF) }; Remove-Item $cfg\brillo.txt -ea 0
+# ---------- el notch que se aparta ----------
+$chr = 'C:\Program Files\Google\Chrome\Application\chrome.exe'; $pag = "$env:TEMP\pags"; [void](New-Item $pag -ItemType Directory -Force)
+$nom = (L 'Inicio Correo Notas Recetas Viajes Musica Fotos Agenda' 'Home Mail Notes Recipes Travel Music Photos Planner').Split(' ')
+$nom | % { Set-Content "$pag\$_.html" "<title>$_</title><body style='font:600 64px Segoe UI;color:#334;background:linear-gradient(135deg,#fde8d7,#d7e3fd);margin:0;display:grid;place-items:center;height:100vh'>$_</body>" -Encoding utf8 }
+$abreC = { Start-Process $chr (@('--no-first-run', '--no-default-browser-check', '--disable-sync', "--user-data-dir=$env:TEMP\chr", '--start-maximized') + ($nom | % { "file:///$($pag -replace '\\','/')/$_.html" })); W8 7000 }
+$tit = { (Get-Process chrome -ea 0 | ? MainWindowTitle | select -First 1).MainWindowTitle -replace ' - Google Chrome.*' }
+$num = { param($n) [T]::Save("no-$n"); & $log "notch $n | '$(& $tit)' | pestanas $((Get-Process chrome -ea 0).Count)" }
+$prueba = { param($m)
+  & $num "$m-0-inicio"
+  foreach ($x in 900, 960, 1020) { [T]::Move(400, 600); W8 900; Go $x 14 250; W8 260; [T]::Save("no-$m-1-$x"); Cl 500; & $log "notch $m clic en $x -> '$(& $tit)'" }
+  # Llegar y hacer clic enseguida, sin esperar a que se aparte.
+  [T]::Move(400, 600); W8 900; [T]::Move(840, 14); W8 30; Cl 700; & $log "notch $m rapido 840 -> '$(& $tit)'"
+  [T]::Move(400, 600); W8 1000; & $num "$m-2-vuelve"
+  $r_ = Get-Process dockito | ? Id -eq $p.Id; $c_ = $r_.TotalProcessorTime.TotalMilliseconds; W8 4000; $r_.Refresh(); & $log "notch $m reposo $([int]($r_.TotalProcessorTime.TotalMilliseconds - $c_)) ms en 4 s"
 }
-
-
-# ---------- 0.54.0 ----------
-Add-Type @"
-using System; using System.Runtime.InteropServices; public static class GR { [DllImport("user32.dll")] public static extern uint GetGuiResources(IntPtr p, uint f); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n); }
-"@
-$foto1 = (Resolve-Path muestras\paisaje3.jpg).Path; $foto2 = (Resolve-Path muestras\paisaje5.jpg).Path; $flog = "$cfg\finder.log"
-$fp = { Get-Process dockito -ea 0 | ? { $_.MainWindowHandle -ne 0 -and $_.Id -ne $p.Id } | select -First 1 }
-$mide = { param($n) $q_ = & $fp; if ($q_) { $q_.Refresh(); & $log "fondo $n | privada $([math]::Round($q_.PrivateMemorySize64/1MB,1)) MB | gdi $([GR]::GetGuiResources($q_.Handle, 0)) | cpu $([int]$q_.TotalProcessorTime.TotalMilliseconds) ms" } else { & $log "fondo $n | sin finder" } }
-$ctrl = { param($v) [X.K]::Down(17); [X.K]::Tap($v); [X.K]::Up(17); W8 1300 }
-
-
-$flog = "$cfg\finder.log"
-$vuelta = { param($n) & $mide "$n antes"; 1..8 | % { [X.K]::Tap(0x24); W8 150; [X.K]::Tap(0x0D); W8 700; [X.K]::Down(0x12); [X.K]::Tap(0x25); [X.K]::Up(0x12); W8 600 }; & $mide "$n 16 despues"; $l_ = @((Get-Content $flog -ea 0) -match '^listas'); & $log "fondo $n | $($l_.Count) | $(($l_ | select -Last 3) -join ' ; ')"; Set-Content $flog ''; & $cierraV 'DockitoFinder'; W8 700 }
-$abre = { param($i) Set-Content $flog ''; if ($i) { Set-Content $cfg\icono.txt $i } else { Remove-Item $cfg\icono.txt -ea 0 }; Fin; W8 900; Go 1300 700; Cl 400 }
-if ([int]$env:PARTE -eq 1) { & $conf "tema = claro`nfinder_fondo = $foto1"; foreach ($i in 72, 48, 96) { & $abre $i; & $vuelta "icono $i" }; Remove-Item $cfg\icono.txt -ea 0 }
-if ([int]$env:PARTE -eq 2) { & $conf "tema = claro`nfinder_fondo = $foto1"; & $abre 256; & $vuelta 'icono 256'; & $abre 0; & $ctrl 0x32; & $vuelta 'detalles'; Remove-Item $cfg\icono.txt -ea 0; & $conf "tema = oscuro`nfinder_fondo = $foto1"; & $abre 0; & $vuelta 'oscuro' }
+if ([int]$env:PARTE -eq 0) {
+  & $conf 'barra_oculta = si'; & $abreC; & $prueba 'oculta'
+  [T]::Move(960, 0); W8 700; Go 960 10 200; W8 900; & $num 'oculta-3-por-el-borde'; [T]::Move(400, 600); W8 1500
+  & $conf 'barra_superior = notch'; W8 1500; & $prueba 'solo'
+  [T]::Move(960, 0); W8 1300; & $num 'solo-3-por-el-borde'; [T]::Move(400, 600); W8 1500
+  Get-Process chrome -ea 0 | Stop-Process; W8 1500; [T]::Move(960, 14); W8 1000; & $num 'solo-4-escritorio-abre'; [T]::Move(400, 600); W8 1200
+  & $conf 'barra_superior = completa'; [T]::Move(960, 14); W8 1000; & $num 'completa-abre'; [T]::Move(400, 600); W8 900
+}
+if ([int]$env:PARTE -eq 1) {
+  Clip '2.1' { Cam 1340 300 1160; W8 900; Go 1300 0 900; W8 1500; Go 1250 460 700; W8 1300; Cam 960 220 900; Go 960 300 700; W8 500; Go 985 15 800; W8 900; Mini 'notch-aparte'; Cl 1100; Go 880 15 500; W8 500; Cl 1100; Go 900 420 700; W8 1500 } 'barra_oculta = si' { & $abreC }
+  Get-Process chrome -ea 0 | Stop-Process
+}
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
