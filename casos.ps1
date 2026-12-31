@@ -54,7 +54,7 @@ $hd = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons
 foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c5-5595fe6b30ee}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}') { Set-ItemProperty $hd $g 0 -Type DWord }
 mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
 Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.54.0'
+Add-Content "$cfg\config.ini" 'novedades = 0.54.1'
 $in = 'HKCU:\Control Panel\International'; Set-ItemProperty $in sShortTime 'hh:mm tt'; Set-ItemProperty $in s1159 'a. m.'; Set-ItemProperty $in s2359 'p. m.'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
@@ -130,7 +130,7 @@ Add-Type -Namespace X -Name Sh -MemberDefinition '[DllImport("shell32.dll")] pub
 public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"DockitoBarra",null))!=IntPtr.Zero){ R r; GetWindowRect(h,out r); if(r.Ri-r.L<900) return h; } return h; }
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
-& $conf "novedades = 0.54.0"
+& $conf "novedades = 0.54.1"
 
 
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
@@ -156,7 +156,7 @@ $calc = "$env:WINDIR\System32\win32calc.exe"; $paint = "$env:WINDIR\System32\msp
 $apps = @("$env:WINDIR\explorer.exe","$env:WINDIR\System32\notepad.exe",$calc,$paint,$wp,"$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:ProgramFiles\Mozilla Firefox\firefox.exe") | ? { Test-Path $_ }
 & $log "apps $($apps -join ' | ')"
 $base = ($apps | % { "app = $_" }) -join "`n"
-$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.54.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.54.1`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
 & $sim 3; & $conf
 
 # ---------- grabar ----------
@@ -233,26 +233,21 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
 
-# ---------- 0.54.0 ----------
-Add-Type @"
-using System; using System.Runtime.InteropServices; public static class GR { [DllImport("user32.dll")] public static extern uint GetGuiResources(IntPtr p, uint f); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n); }
-"@
-$foto1 = (Resolve-Path muestras\paisaje3.jpg).Path; $foto2 = (Resolve-Path muestras\paisaje5.jpg).Path; $flog = "$cfg\finder.log"
-$fp = { Get-Process dockito -ea 0 | ? { $_.MainWindowHandle -ne 0 -and $_.Id -ne $p.Id } | select -First 1 }
-$mide = { param($n) $q_ = & $fp; if ($q_) { $q_.Refresh(); & $log "fondo $n | privada $([math]::Round($q_.PrivateMemorySize64/1MB,1)) MB | gdi $([GR]::GetGuiResources($q_.Handle, 0)) | cpu $([int]$q_.TotalProcessorTime.TotalMilliseconds) ms" } else { & $log "fondo $n | sin finder" } }
-$ctrl = { param($v) [X.K]::Down(17); [X.K]::Tap($v); [X.K]::Up(17); W8 1300 }
+# ---------- el escaner de espacio ----------
+if ([int]$env:PARTE -ne 1) {
+  $pr_ = "$docs\prueba-espacio"; [void](New-Item $pr_ -ItemType Directory -Force); $rn_ = [Random]::new(7)
+  0..39 | % { [void](New-Item "$pr_\c$_" -ItemType Directory -Force) }
+  $b_ = [byte[]]::new(150KB); 1..500 | % { $rn_.NextBytes($b_); [IO.File]::WriteAllBytes("$pr_\c$($_ % 40)\foto $_.jpg", $b_); if ($_ % 4 -eq 0) { [IO.File]::WriteAllBytes("$pr_\c$(($_ + 7) % 40)\copia de foto $_.jpg", $b_) } }
+  $g_ = [byte[]]::new(60MB); 1..4 | % { $rn_.NextBytes($g_); [IO.File]::WriteAllBytes("$pr_\video $_.mp4", $g_); if ($_ -lt 4) { Copy-Item "$pr_\video $_.mp4" "$pr_\c$_\video $_ - copia.mp4" } }
+  Set-Content $cfg\mide.txt 1; & $conf; PonAj; MiPC; W8 1200; En 100 574 1500; [T]::Save('esp-1')
+  $t_ = [Diagnostics.Stopwatch]::StartNew(); while ($t_.ElapsedMilliseconds -lt 240000 -and -not ((Get-Content $cfg\medida.txt -ea 0) -match 'medida fin')) { W8 1000 }
+  Get-Content $cfg\medida.txt | % { & $log $_ }; Remove-Item $cfg\mide.txt
+  W8 8000; [T]::Save('esp-2'); & $cierraV 'DockitoAjustes'; W8 1000
+  # Ya sin medir: cuanto tarda a la vista, y la RAM.
+  & $conf; $p.Refresh(); $r0_ = $p.PrivateMemorySize64; PonAj; MiPC; W8 1200; En 100 574 0; 1..12 | % { W8 500; [T]::Save("esp-3-$('{0:d2}' -f $_)") }; W8 6000; $p.Refresh(); & $log "medida ram $([int]($r0_/1MB)) -> $([int]($p.PrivateMemorySize64/1MB)) MB"; [T]::Save('esp-4')
+}
 
-
-$atras = { [X.K]::Down(0x12); [X.K]::Tap(0x25); [X.K]::Up(0x12); W8 500 }
-$ent = { [X.K]::Tap(0x24); W8 150; [X.K]::Tap(0x0D); W8 700 }
-$abre = { param($v) Set-Content $cfg\fuga.txt "x$v"; & $conf "tema = claro`nfinder_fondo = $foto1"; Fin; W8 1200 }
-$corre = { param($n, $v, $q) & $abre $v; & $mide "$n antes"; 1..8 | % $q; & $mide "$n 16 despues"; & $cierraV 'DockitoFinder'; W8 700 }
-$raton = { Ar 0; Dc 600; & $atras }
-$casos = @(@('raton', '', $raton), @('raton-lento', '', { Ar 0; W8 900; Dc 600; W8 600; & $atras; W8 600 }), @('elegir-y-enter', '', { Ar 0; Cl 900; [X.K]::Tap(0x0D); W8 900; & $atras }))
-$c_ = $casos[[int]$env:PARTE]; & $corre $c_[0] $c_[1] $c_[2]
-if ([int]$env:PARTE -eq 0) { & $abre ''; & $mide 'largo inicio'; foreach ($k_ in 1..3) { 1..12 | % $raton; & $mide "largo $($k_ * 24)" }; [T]::Save('ffo-final'); & $cierraV 'DockitoFinder' }
-if ([int]$env:PARTE -eq 1) { & $conf "tema = claro`nfinder_fondo = C:\nada.jpg"; Fin; W8 1500; & $mide 'sin foto antes'; 1..8 | % $casos[1][2]; & $mide 'sin foto 16 despues'; [T]::Save('ffo-nada'); & $cierraV 'DockitoFinder' }
-if ([int]$env:PARTE -eq 2) { & $abre ''; & $ctrl 0x33; & $mide 'galeria antes'; 1..8 | % { Ar 0; W8 900; & $ent; & $atras; W8 500 }; & $mide 'galeria 16 despues'; [T]::Save('ffo-galeria'); & $ctrl 0x46; Typ (L 'fac' 'inv') 2500; Go 1300 700; W8 600; & $mide 'busqueda'; [T]::Save('ffo-busca'); & $cierraV 'DockitoFinder' }
+if ([int]$env:PARTE -eq 1) { & $conf; Fin; W8 900; [X.K]::Down(17); [X.K]::Tap(0x46); [X.K]::Up(17); W8 600; Typ (L 'fac' 'inv') 2500; [T]::Save('esp-finder'); & $cierraV 'DockitoFinder' }
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
