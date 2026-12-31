@@ -1450,6 +1450,7 @@ type Wanted = (Option<IShellItem>, Option<IShellItem>, Option<HWND>);
 
 /// `None` si la ventana del Explorador no era de carpetas: se le devuelve.
 fn wanted(args: &[&str]) -> Option<Wanted> {
+    anota(&format!("pide {args:?}"));
     let (mut from, mut pick) = (None, None);
     let start = match args[..] {
         ["--de", h] => {
