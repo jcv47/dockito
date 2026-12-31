@@ -843,7 +843,10 @@ impl App {
         let slide = self.slide();
         let mut texts = std::mem::take(&mut self.gadgets.texts);
         let map = |p, plen, q, qlen| self.map(p, plen, q, qlen);
-        let (bg, fg) = (self.background(), self.letters());
+        // Detrás puede haber cualquier ventana: la letra va con el color del dock, y si este casi no se
+        // ve, los widgets y el reloj llevan su propio fondo.
+        let (bg, fg) = (self.background(), ink(self.background()));
+        let back = plate(self.cfg.opacity);
 
         // Franja casi invisible hasta el borde: tirar el mouse contra el borde
         // cuenta como estar sobre el dock, y lo hace aparecer si está escondido.
@@ -864,10 +867,17 @@ impl App {
                     let m = &self.clock_mask;
                     let q = if self.vertical() { m.w } else { m.h } as f32;
                     let r = map(p, l, margin + (thick - q) / 2.0, q);
+                    if back > 0.0 {
+                        let g = 6.0 * dpi;
+                        c.rrect(Rect { x: r.x - g, y: r.y - g / 2.0, w: r.w + 2.0 * g, h: r.h + g }, 10.0 * dpi, bg, back, 0.0);
+                    }
                     c.text(m, r.x.round() as i32, r.y.round() as i32, fg, 1.0);
                 }
                 Kind::Widget => {
                     let r = map(p, l, base, self.icon);
+                    if back > 0.0 {
+                        c.rrect(r, self.icon * 0.25, bg, back, 0.0);
+                    }
                     self.draw_gadget(&mut c, &mut texts, r, &it.path, fg);
                 }
                 _ => {
@@ -885,7 +895,11 @@ impl App {
                     if !it.wins.is_empty() {
                         let d = 4.0 * dpi;
                         let wide = if it.wins.contains(&self.active) { d * 2.5 } else { d };
-                        c.rrect(map(p + (l - wide) / 2.0, wide, margin + (self.pad - d) / 2.0, d), d, fg, 0.85, 0.0);
+                        let r = map(p + (l - wide) / 2.0, wide, margin + (self.pad - d) / 2.0, d);
+                        if back > 0.0 {
+                            c.rrect(Rect { x: r.x - dpi, y: r.y - dpi, w: r.w + 2.0 * dpi, h: r.h + 2.0 * dpi }, d, bg, back, 0.0);
+                        }
+                        c.rrect(r, d, fg, 0.85, 0.0);
                     }
                 }
             }
@@ -930,7 +944,7 @@ impl App {
         c.rrect(Rect { x, y: 0.0, w: w - x, h }, 0.0, 0, 0.005, 0.0);
         if roomy || self.corner_hot {
             let r = Rect { x: 4.0 * d, y: 0.0, w: 14.0 * d, h: h - if roomy { self.margin() } else { 6.0 * d } };
-            c.rrect(r, 7.0 * d, if self.corner_hot { 0x0a84ff } else { bg }, self.cfg.opacity.max(if self.corner_hot { 0.9 } else { 0.0 }), 0.0);
+            c.rrect(r, 7.0 * d, if self.corner_hot { 0x0a84ff } else { bg }, self.cfg.opacity.max(if self.corner_hot { 0.9 } else { plate(self.cfg.opacity) }), 0.0);
             c.rrect(r, 7.0 * d, if fg < 0x808080 { 0xffffff } else { 0xb0b0b8 }, 0.35, d.max(1.0));
             c.rrect(Rect { x: 10.0 * d, y: r.h * 0.3, w: 2.0 * d, h: r.h * 0.4 }, d, if self.corner_hot { 0xffffff } else { fg }, 0.8, 0.0);
         } else if !away {
