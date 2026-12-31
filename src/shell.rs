@@ -10,7 +10,7 @@ use windows::{
         Graphics::{Dwm::*, Gdi::*},
         Storage::{EnhancedStorage::*, FileSystem::WIN32_FIND_DATAW, Packaging::Appx::GetApplicationUserModelId},
         Security::Authentication::Identity::{GetUserNameExW, NameDisplay},
-        System::{Com::*, DataExchange::*, Memory::*, Diagnostics::ToolHelp::*, Power::*, Shutdown::LockWorkStation, ProcessStatus::*, RemoteDesktop::ProcessIdToSessionId, Time::SystemTimeToTzSpecificLocalTime, LibraryLoader::GetModuleHandleW, Registry::*, SystemInformation::{GetLocalTime, GetSystemTimeAsFileTime}, Threading::*},
+        System::{Com::*, DataExchange::*, Memory::*, Diagnostics::ToolHelp::*, Power::*, Shutdown::LockWorkStation, ProcessStatus::*, RemoteDesktop::ProcessIdToSessionId, Time::SystemTimeToTzSpecificLocalTime, LibraryLoader::GetModuleHandleW, Registry::*, SystemInformation::{GetLocalTime, GetSystemDirectoryW, GetSystemTimeAsFileTime}, Threading::*},
         UI::{Controls::Dialogs::*, Input::KeyboardAndMouse::*, Shell::{Common::COMDLG_FILTERSPEC, PropertiesSystem::*, *}, WindowsAndMessaging::*},
     },
     core::*,
@@ -40,7 +40,7 @@ pub fn windows() -> Vec<HWND> {
 }
 
 /// Las mismas más las de otros escritorios virtuales y las de apps en pausa.
-fn all_windows() -> Vec<HWND> {
+pub fn all_windows() -> Vec<HWND> {
     unsafe extern "system" fn each(h: HWND, out: LPARAM) -> BOOL {
         unsafe {
             let out = &mut *(out.0 as *mut Vec<HWND>);
@@ -926,6 +926,31 @@ pub fn under_mouse(h: HWND) -> bool {
 // ---------------------------------------------------------------- registro
 
 pub const PERSONALIZE: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+
+/// La carpeta de los programas de Windows, preguntada a Windows: una variable de entorno la cambia cualquiera.
+pub fn system32() -> String {
+    let mut b = [0u16; 260];
+    unsafe { GetSystemDirectoryW(Some(&mut b)) };
+    text_of(&b)
+}
+
+/// Órdenes para todo el PC, con un solo permiso de administrador. Las hacen los programas de Windows,
+/// para que nada de Dockito corra como administrador.
+pub fn elevated(all: &[String]) {
+    let system = system32();
+    let (exe, args, home) = (wide(&format!(r"{system}\cmd.exe")), wide(&format!("/d /s /c \"{}\"", all.join(" & "))), wide(&system));
+    let mut e = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32, fMask: SEE_MASK_NOCLOSEPROCESS, lpVerb: w!("runas"),
+        lpFile: PCWSTR(exe.as_ptr()), lpParameters: PCWSTR(args.as_ptr()), lpDirectory: PCWSTR(home.as_ptr()), nShow: SW_HIDE.0, ..Default::default()
+    };
+    unsafe {
+        // Falla si se dice que no.
+        if ShellExecuteExW(&mut e).is_ok() {
+            WaitForSingleObject(e.hProcess, 15000);
+            let _ = CloseHandle(e.hProcess);
+        }
+    }
+}
 
 pub fn dword(key: PCWSTR, name: PCWSTR) -> Option<u32> {
     let (mut v, mut n) = (0u32, 4u32);

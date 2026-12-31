@@ -36,6 +36,8 @@ mod glass;
 #[cfg(windows)]
 mod install;
 #[cfg(windows)]
+mod lean;
+#[cfg(windows)]
 mod live;
 #[cfg(windows)]
 mod reel;
