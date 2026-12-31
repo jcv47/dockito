@@ -314,6 +314,12 @@ impl Ui<'_> {
             let r = ui.exact(x - 12.0, 0.0, w + 24.0, h);
             ui.c.crop(r);
         };
+        // La canción anterior se funde con la nueva.
+        let both = || old.map(|s| (s, 1.0 - t.fresh)).into_iter().chain(song.map(|s| (s, t.fresh)));
+        // La luz se suma a lo que haya: solo sobre el negro, antes de cualquier icono.
+        for (art, k) in both().filter_map(|(s, k)| Some((s.art.as_ref()?, k))).filter(|_| tray.page == tray::MUSIC) {
+            self.c.glow(&art.blur, shape, 0.55 * large * k);
+        }
         if large > 0.0 {
             self.a = large;
             self.tray_tabs(mid, h - tray::TABS / 2.0 - 4.0, tray, ready);
@@ -357,12 +363,6 @@ impl Ui<'_> {
             return self.loudness(x + 24.0, x + w - 24.0, 72.0, t.volume, e > 0.8);
         };
         let tint = song.art.as_ref().map_or(WHITE, |a| a.tint);
-        // La canción anterior se funde con la nueva.
-        let both = || old.map(|s| (s, 1.0 - t.fresh)).into_iter().chain([(song, t.fresh)]);
-        for (art, k) in both().filter_map(|(s, k)| Some((s.art.as_ref()?, k))) {
-            self.c.glow(&art.blur, shape, 0.55 * large * k);
-        }
-
         // La carátula y el ecualizador son los mismos en los dos estados: viajan.
         let (ax, ay, an) = (x + mix(10.0, 24.0), mix(4.0, 22.0), mix(20.0, 68.0));
         let r = self.exact(ax, ay, an, an);

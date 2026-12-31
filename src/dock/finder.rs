@@ -834,12 +834,8 @@ impl Finder {
                 let _ = p.SetColor(VPCF_BACKGROUND, COLORREF(paper(false)));
                 let _ = p.SetColor(VPCF_TEXT, COLORREF(0xffffff));
             }
-            // `AllowDarkModeForWindow` no tiene nombre público: es el 133.
-            if let Some(f) = shell::function(w!("uxtheme.dll"), PCSTR(std::ptr::without_provenance(133))) {
-                let allow = std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "system" fn(HWND, bool) -> bool>(f);
-                allow(view, true);
-                allow(list, true);
-            }
+            allow_dark(view);
+            allow_dark(list);
             for h in [list, view] {
                 let _ = windows::Win32::UI::Controls::SetWindowTheme(h, w!("DarkMode_Explorer"), None);
             }
@@ -853,6 +849,7 @@ impl Finder {
     fn darken_bars(&self) {
         unsafe extern "system" fn bar(h: HWND, _: LPARAM) -> BOOL {
             if shell::class_is(h, w!("ScrollBar")) {
+                allow_dark(h);
                 let _ = unsafe { windows::Win32::UI::Controls::SetWindowTheme(h, w!("DarkMode_Explorer"), None) };
             }
             true.into()
@@ -1427,6 +1424,13 @@ pub fn grip(h: HWND, wp: WPARAM, lp: LPARAM, bar: i32, button: impl Fn((f32, f32
 pub fn dark_lists(light: bool) {
     if let Some(f) = shell::function(w!("uxtheme.dll"), PCSTR(std::ptr::without_provenance(135))) {
         unsafe { std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "system" fn(i32) -> i32>(f)(if light { 3 } else { 2 }) };
+    }
+}
+
+/// `AllowDarkModeForWindow` no tiene nombre público: es el 133.
+fn allow_dark(h: HWND) {
+    if let Some(f) = shell::function(w!("uxtheme.dll"), PCSTR(std::ptr::without_provenance(133))) {
+        unsafe { std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "system" fn(HWND, bool) -> bool>(f)(h, true) };
     }
 }
 
