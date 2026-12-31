@@ -309,7 +309,7 @@ $t0 = (Get-Process -Id $pid0).TotalProcessorTime.TotalMilliseconds; foreach ($i 
 & $log "antes de jalar: $(& $lugar)"; & $pide 'jala 0.4427 0.2 0.5427 0.3' 2400; & $log "despues: $(& $lugar)"
 & $pide 'manten 0.4427 0.5' 1800; [T]::Save('v-4derecho'); & $pide vista 700; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); W8 400
 Set-Clipboard ((1..120 | % { "linea $_" }) -join "`r`n"); [System.Windows.Forms.SendKeys]::SendWait('^a^v'); W8 600; & $pide 'baja 0.5 0.4 0.5 0.8' 2200; [T]::Save('v-5bajado')
-$h = $nota.MainWindowHandle; $tapa = Abre mspaint 300 120 1300 850 $null; W8 1500
+$h = $nota.MainWindowHandle; $tapa = Abre mspaint 300 120 1300 850 $null; W8 900; [T]::Move(900, 136); [T]::Click(); W8 600
 & $pide "que w$h" 2200; & $pide vista 800; [T]::Save('v-6tapada'); & $mide 'viendo una ventana'
 & $pide 'toca 0.5 0.5' 1200; [T]::Save('v-7al frente'); & $pide vista 700
 Stop-Process -Id $nota.Id -Force; W8 2600; & $pide vista 700; Stop-Process -Id $tapa.Id -Force -ea 0; Get-Process mspaint -ea 0 | Stop-Process -Force
