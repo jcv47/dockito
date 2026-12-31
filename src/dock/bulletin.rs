@@ -37,7 +37,10 @@ const CHANGE: usize = 999;
 
 /// Lo nuevo de cada versión, primero la última. Publicar una versión sin sus novedades no pasa las pruebas.
 /// Las viejas se quitan cuando ya no caben: solo se muestran las `MOST` primeras.
-const NEWS: [(&str, &[Item]); 3] = [
+const NEWS: [(&str, &[Item]); 4] = [
+    ("0.54.1", &[
+        Item { sort: Better, glyph: "\u{eda2}", rgb: 0x30d158, title: ["Espacio, mucho más rápido", "Storage, much faster"], text: ["Analiza el disco con el mismo motor de búsqueda de Finder.", "It scans the disk with the same search engine as Finder."], tab: super::control::SPACE, clip: "Free up space" },
+    ]),
     ("0.54.0", &[
         Item { sort: New, glyph: "\u{e91b}", rgb: 0x32ade6, title: ["Tu foto en Finder", "Your photo in Finder"], text: ["Ponle un fondo a tus carpetas y elige cuánto se ve.", "Give your folders a background and choose how much it shows."], tab: ITEMS, clip: "Put a photo behind Finder" },
         Item { sort: Better, glyph: "\u{e8a7}", rgb: 0x5e5ce6, title: ["El notch ya no estorba", "The notch steps aside"], text: ["Si tapa las pestañas de una ventana, se aparta al acercar el mouse.", "If it covers a window's tabs, it moves away when the mouse gets there."], tab: ITEMS, clip: "Bar that hides" },
