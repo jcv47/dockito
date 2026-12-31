@@ -653,6 +653,10 @@ impl Finder {
             let _ = unsafe { old.Destroy() };
         }
         let _ = unsafe { self.browser().BrowseToObject(item, SBSP_ABSOLUTE) };
+        // La lista es otra ventana: que el teclado la siga.
+        if unsafe { GetFocus() } != self.edit {
+            self.focus_list();
+        }
     }
 
     fn arrived(&self, item: Option<IShellItem>) {
