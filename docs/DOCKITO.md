@@ -1,6 +1,6 @@
 # Dockito: lo que hay y lo que viene
 
-Estado a la versión **0.49.3** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
+Estado a la versión **0.50.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
 este documento cuenta qué existe, cómo está hecho, qué se descartó y qué sigue.
 
 1. [Qué es](#1-qué-es)
@@ -52,6 +52,7 @@ El número es la versión en la que llegó.
 | Wi-Fi, volumen y salidas de audio, apps en segundo plano | 0.7 – 0.15 |
 | Portapapeles con historial, bandeja de archivos, notas, temporizador y recordatorios | 0.25 |
 | El portapapeles se une con el de Windows + V | 0.27 |
+| La barra se esconde sola y sale con el mouse; el notch se queda | 0.50 |
 | Dockito Drop: archivos entre el PC y el celular con un QR | 0.30 |
 | Actividades en vivo: copias, descargas e instalaciones | 0.31 |
 | Modos: Estudio, Trabajo, Juego y Stream | 0.33 |
@@ -90,6 +91,7 @@ El número es la versión en la que llegó.
 | Carpetas e iconos de sistema estilo Mac | 0.21 |
 | Avisos de cristal, con respuesta y botones desde la 0.23 | 0.22 |
 | Galería de estilos. «Lo tuyo» devuelve la apariencia propia desde la 0.39 | 0.36 |
+| Transformación en un minuto: estilo, dock y Windows a la vez, con antes y después y marcha atrás | 0.50 |
 | Todo Windows con tu estilo de un clic, y la letra de sus menús y ventanas clásicas | 0.44 |
 | Brillo y mayúsculas con el mismo aviso de cristal que el volumen | 0.44 |
 
@@ -161,6 +163,7 @@ El número es la versión en la que llegó.
 | 0.47 | Bienvenida y salvapantallas con widgets |
 | 0.48 | Dockito-Z, novedades que abren el video de cada función, y mensajes de cristal |
 | 0.49 | Comunidad: errores e ideas de quienes lo usan |
+| 0.50 | Transformación en un minuto: el asistente de la primera vez, con antes y después; y la barra que se esconde |
 
 El detalle de cada una está en [Releases](https://github.com/jcv47/dockito/releases) y en el historial de `main`.
 
@@ -197,6 +200,7 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 | Estilos y modos | `src/style.rs`, `dock/styles.rs`, `dock/modes.rs` |
 | Windows: aspecto y limpieza | `src/theme.rs`, `src/icons.rs`, `src/cursor.rs`, `src/tune.rs`, `src/lean.rs`, `src/space.rs` |
 | Clic derecho del escritorio | `dock/deskmenu.rs`, `dock/pop.rs` |
+| Transformación en un minuto | `dock/change.rs` |
 | Mensajes con botones | `dock/notice.rs` |
 | Semáforo en las demás apps | `dock/lights.rs` |
 | Bienvenida y salvapantallas | `dock/welcome.rs`, `src/saver.rs` |
@@ -294,6 +298,7 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 - En la vista de todas las ventanas no salen las minimizadas (siguen en el dock) ni se arrastra una a otro escritorio: Windows no deja
   moverlas a un programa ajeno. Los escritorios se ven por su nombre, sin foto.
 - Firefox y otras apps que dibujan sus propios botones se quedan con ellos, sin semáforo. Y en las miniaturas de las ventanas se ven los de Windows.
+- La transformación fotografía solo la pantalla principal.
 - La bienvenida sale solo en la pantalla principal, y no sale si al entrar ya hay una app abierta delante.
 - Dockito-Z no muestra voltaje ni temperatura del procesador, latencias de la RAM, multiplicador ni BCLK. CPU-Z los lee con un controlador
   propio que corre con todos los permisos de Windows, y a esa clase de controlador la bloquean antivirus y juegos con antitrampas. La temperatura y el consumo de la
@@ -330,6 +335,24 @@ De los escritorios virtuales, Windows [solo deja saber en cuál está una ventan
 Y moverla, solo si es de la propia app. Listarlos o cambiar entre ellos usa partes internas que varían con cada versión,
 así que Dockito lee la lista que Windows anota en su registro y cambia con los atajos de siempre (Windows + Ctrl + flechas).
 
+### Transformación en un minuto
+
+Un asistente para quien abre Dockito por primera vez, y para cualquiera desde Ajustes > Apariencia. **Hecho en la 0.50.**
+
+| Paso | Qué pasa |
+|---|---|
+| 1. Bienvenida | Aparta las ventanas y toma la foto del antes; al estrenarlo, con la barra de Windows todavía puesta |
+| 2. Uno de los 12 estilos | Un dibujo grande muestra cómo quedaría. Nada cambia todavía |
+| 3. Los detalles | Apps del dock, barra completa, solo notch o ninguna, y si también cambia Windows |
+| 4. Todo a la vez | El velo se quita y entran el estilo con su fondo, el dock con la barra, y Windows. El avance va en el notch, o en una píldora si no hay |
+| 5. Antes y después | Las dos fotos, compartirlas en una sola imagen, y volver atrás. Al cerrar vuelven las ventanas |
+
+Quien ya tiene Dockito no pierde nada: al actualizar ve una sola vez el aviso «Prueba la transformación», que se puede
+saltar, y en los ajustes queda un botón para abrirla cuando quiera. Nada cambia sin que la persona lo acepte.
+
+Dos condiciones: las fotos se quedan en el PC y solo salen si la persona las comparte, y volver atrás deja todo como estaba, no solo la apariencia.
+Su límite: si el fondo era «Contenido destacado» de Windows, vuelve la foto de ese día, y hay que encenderlo otra vez en Windows.
+
 ### Un monitor extra de verdad
 
 Desde la 0.43 el celular o la tablet muestra lo que ya hay en el PC. Que Windows lo vea como otro monitor es otra cosa:
@@ -353,7 +376,8 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 |---|---|
 | 0.48 | Tres pedidos más: Dockito-Z, las novedades con video y los mensajes de cristal |
 | 0.49 | Comunidad: un espacio para que quienes lo usan cuenten errores e ideas |
-| Desde la 0.49 | Nada nuevo: solo arreglos de lo que aparezca al usarlo |
+| 0.50 | Transformación en un minuto: el asistente de la primera vez. **Es la última función nueva antes de la 1.0** |
+| Desde la 0.50 | Nada nuevo: solo arreglos de lo que aparezca al usarlo |
 | **1.0** | Cuando se cumpla la lista de abajo |
 
 Para llamarla 1.0:

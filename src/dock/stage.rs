@@ -143,7 +143,7 @@ impl App {
 
     /// Cambió la ventana de delante, o alguna se abrió o cerró.
     pub fn stage_sync(&mut self) {
-        if !self.cfg.stage {
+        if !self.cfg.stage || self.change.is_some() {
             return self.stage_end();
         }
         let scr = Self::screen();

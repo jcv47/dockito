@@ -191,6 +191,8 @@ pub enum Do {
     Report,
     /// Contar un error o una idea.
     Say(super::community::Say),
+    /// La transformación en un minuto.
+    Change(super::change::Go),
     Flip(&'static str),
     Pick(&'static str, String),
     Slide(&'static str, f32, f32, f32), // clave, mínimo, máximo, paso
@@ -584,7 +586,12 @@ impl Ui<'_> {
         self.slider(tr("Distancia al borde", "Distance from the edge"), "margen", (0.0, 60.0, 1.0), |v| format!("{v:.0} px"));
         self.flag(tr("Efecto vidrio", "Glass effect"), tr("Desenfoca el fondo. Se nota más con poca opacidad.", "Blurs what is behind. Easier to see with low opacity."), "desenfoque");
         self.y += 16.0;
-        self.card(1);
+        self.card(2);
+        let cy = self.y + ROW / 2.0;
+        self.text(tr("Transformación en un minuto", "One-minute transformation"), SIDE + 40.0, cy - 8.0, 0.0, 14.0, 400, self.fg);
+        self.text(tr("Elige un estilo y cambia todo a la vez. Se puede volver atrás.", "Choose a style and change everything at once. You can go back."), SIDE + 40.0, cy + 10.0, 0.0, 11.5, 400, self.dim());
+        self.button(tr("Empezar", "Start"), W - 40.0 - 110.0, cy, 110.0, self.fg, Do::Change(super::change::Go::Open));
+        self.y += ROW;
         self.segments(tr("Idioma", "Language"), "idioma", &[(tr("Automático", "Automatic"), "auto"), ("Español", "es"), ("English", "en")]);
     }
 
@@ -818,8 +825,9 @@ impl Ui<'_> {
             self.flag(tr("Cambiar de app como en Mac", "Switch apps like on a Mac"), tr("Alt + Tab muestra una fila con el icono de cada app.", "Alt + Tab shows a row with the icon of each app."), "cambiar_apps");
             self.flag(tr("Configuración propia", "Own Settings"), tr("Mi PC, en esta ventana, se abre en vez de la de Windows.", "My PC, in this window, opens instead of the Windows one."), "configuracion");
         } else {
-            self.card(9);
+            self.card(10);
             self.top_bar();
+            self.flag(tr("Esconder la barra superior", "Hide the top bar"), tr("Sale al llevar el mouse arriba. El notch se queda siempre.", "It shows when the mouse goes to the top. The notch always stays."), "barra_oculta");
             self.flag(tr("Botón de inicio", "Start button"), tr("Abre el menú Inicio.", "Opens the Start menu."), "inicio");
             self.flag(tr("Papelera", "Recycle Bin"), tr("Clic derecho para vaciarla.", "Right-click to empty it."), "papelera");
             self.flag(tr("Reloj", "Clock"), tr("Hora y fecha. Al hacer clic abre las notificaciones.", "Time and date. Click it to open your notifications."), "reloj");
@@ -1334,6 +1342,7 @@ impl App {
             Do::Touch | Do::Side(_) | Do::Uncut => self.fix_cut(act),
             Do::Guide(page) => self.settings.iter_mut().for_each(|s| (s.page, s.scroll) = (page, 0)),
             Do::Say(what) => community::run(what),
+            Do::Change(go) => self.run_change(Some(go)),
             Do::Report => {
                 if let Some((h, z)) = self.settings.as_ref().and_then(|s| Some((s.hwnd, s.pc.as_ref()?.specs.as_ref()?))) {
                     let text = crate::specs::report(&*z.pages.lock().unwrap());

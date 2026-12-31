@@ -30,6 +30,7 @@ const TOPICS: [Topic; 14] = [
             (["Barra superior", "Top bar"], ["Menú Inicio, búsqueda, Wi-Fi, volumen y hora.", "Start menu, search, Wi-Fi, volume and clock."], Do::Guide(Some(2))),
             (["Notch", "Notch"], ["Muestra la música que suena. Pasa el mouse para ver los controles.", "Shows the music that is playing. Hover over it for the controls."], Do::Guide(Some(2))),
             (["Botón de escritorio", "Desktop button"], ["Un clic aparta las ventanas y otro las devuelve.", "One click hides every window and another brings them back."], Do::Nothing),
+            (["Transformación en un minuto", "One-minute transformation"], ["Elige un estilo y cambian el dock, el fondo y Windows. “Volver atrás” lo deja como estaba.", "Choose a style and the dock, wallpaper and Windows change. “Go Back” puts it all back."], Do::Change(super::change::Go::Open)),
         ],
     },
     Topic {
@@ -50,6 +51,7 @@ const TOPICS: [Topic; 14] = [
         name: ["Barra superior y notch", "Top bar and notch"], hint: ["Música, volumen, Wi-Fi y notificaciones.", "Music, volume, Wi-Fi and notifications."], glyph: "\u{e8d6}", rgb: 0xff375f, try_it: None,
         rows: &[
             (["Botón de la izquierda", "Button on the left"], ["Abre el menú Inicio.", "Opens the Start menu."], Do::Nothing),
+            (["Barra que se esconde", "Bar that hides"], ["En Elementos: se va sola y sale al llevar el mouse arriba. El notch se queda siempre.", "In Items: it leaves by itself and shows when the mouse goes to the top. The notch always stays."], Do::Tab(super::settings::ITEMS)),
             (["Pulso", "Pulse"], ["Muestra las apps en segundo plano y permite cerrarlas.", "Shows the apps running in the background and lets you close them."], Do::Tab(BACK)),
             (["Lupa", "Magnifying glass"], ["Busca apps y archivos.", "Finds apps and files."], Do::Guide(Some(4))),
             (["Wi-Fi", "Wi-Fi"], ["Elige una red, escribe la contraseña y listo. También desconecta.", "Choose a network, type its password and that's it. It disconnects too."], Do::Nothing),
@@ -430,7 +432,7 @@ mod tests {
     #[test]
     fn every_clip_has_its_own_name() {
         let all: Vec<_> = TOPICS.iter().flat_map(|t| t.rows.iter().map(move |r| (slug(t, r), r.0))).collect();
-        assert_eq!(all[4].0, "the-dock-click-an-app");
+        assert_eq!(all[5].0, "the-dock-click-an-app");
         let names: std::collections::HashSet<_> = all.iter().map(|a| &a.0).collect();
         assert_eq!(names.len(), all.len());
         assert!(UNSEEN.iter().all(|u| all.iter().any(|a| a.1[1] == *u)));

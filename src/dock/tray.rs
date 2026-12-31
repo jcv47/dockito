@@ -431,6 +431,7 @@ impl App {
         let mut now = self.tray.watch.as_ref().map(Watch::list).unwrap_or_default();
         now.extend(self.hands_job().filter(|_| want));
         now.extend(self.phone_job());
+        now.extend(self.change_deed());
         // Con varias se turnan: hay que volver a dibujar aunque nada cambie.
         if now != self.tray.jobs || !now.is_empty() {
             if now.len() > self.tray.jobs.len() {
@@ -440,6 +441,14 @@ impl App {
             self.tray.first = if self.tray.page == LIVE { self.tray.first.min(self.tray.jobs.len().saturating_sub(DEEDS)) } else { self.tray.first };
             self.touch_top();
         }
+    }
+
+    /// Mientras dura la transformación, la barrita avanza en cada cuadro.
+    pub fn tray_deed(&mut self) {
+        let now = self.change_deed();
+        self.tray.jobs.retain(|j| j.kind != Kind::Change);
+        self.tray.jobs.splice(0..0, now);
+        self.touch_top();
     }
 
     /// Una vez por segundo: lo que ya toca.
@@ -893,6 +902,7 @@ fn face(j: &Job) -> (&'static str, u32) {
         Kind::Download => ("\u{e896}", 0x0a84ff),
         Kind::Install => ("\u{e74c}", 0xbf5af2),
         Kind::Seen => ("\u{e7f4}", 0x30d158),
+        Kind::Change => ("\u{e790}", 0xbf5af2),
     }
 }
 

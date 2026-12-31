@@ -2,7 +2,7 @@
 //! Sale una vez por versión, no quita el foco y nunca aparece sobre un juego.
 
 use super::{liquid::{AIR, Liquid}, settings::*, top::Pane, *};
-use super::control::{STYLE, ZED};
+use super::control::ZED;
 use crate::config::newer;
 
 const W: f32 = 430.0;
@@ -33,9 +33,16 @@ struct Item {
     clip: &'static str,
 }
 
+/// En vez de una pestaña de ajustes, abre la transformación.
+const CHANGE: usize = 999;
+
 /// Lo nuevo de cada versión, primero la última. Publicar una versión sin sus novedades no pasa las pruebas.
 /// Las viejas se quitan cuando ya no caben: solo se muestran las `MOST` primeras.
 const NEWS: [(&str, &[Item]); 3] = [
+    ("0.50.0", &[
+        Item { sort: New, glyph: "\u{e790}", rgb: 0xbf5af2, title: ["Prueba la transformación", "Try the transformation"], text: ["Elige un estilo y todo tu PC cambia en un minuto, con marcha atrás.", "Choose a style and your whole PC changes in a minute. You can go back."], tab: CHANGE, clip: "One-minute transformation" },
+        Item { sort: New, glyph: "\u{e70e}", rgb: 0x0a84ff, title: ["Barra que se esconde", "Bar that hides"], text: ["La barra de arriba se va sola y sale con el mouse. El notch se queda.", "The top bar leaves by itself and comes back with the mouse. The notch stays."], tab: ITEMS, clip: "Bar that hides" },
+    ]),
     ("0.49.3", &[
         Item { sort: New, glyph: "\u{ed15}", rgb: 0x34c759, title: ["Comunidad", "Community"], text: ["¿Algo falla o tienes una idea? Escríbelo y ayuda a mejorar Dockito.", "Something wrong, or an idea? Write it down and help improve Dockito."], tab: COMMUNITY, clip: "Report a bug or share an idea" },
     ]),
@@ -43,10 +50,6 @@ const NEWS: [(&str, &[Item]); 3] = [
         Item { sort: New, glyph: "\u{e950}", rgb: 0x5e5ce6, title: ["Dockito-Z: tu PC por dentro", "Dockito-Z: inside your PC"], text: ["Qué procesador, memoria, gráfica y discos tienes, y a qué velocidad van ahora.", "Which processor, memory, graphics and disks you have, and how fast they run now."], tab: ZED, clip: "Dockito-Z" },
         Item { sort: Better, glyph: "\u{e789}", rgb: 0x0a84ff, title: ["Novedades con video", "News with video"], text: ["Toca una novedad y un video corto te muestra cómo se usa.", "Click a piece of news and a short video shows you how it works."], tab: UPDATES, clip: "Get the latest version" },
         Item { sort: Better, glyph: "\u{e8bd}", rgb: 0xff9f0a, title: ["Mensajes de cristal", "Glass messages"], text: ["Las preguntas y los avisos de Dockito ya no salen con la ventana de Windows.", "Dockito's questions and warnings no longer use the Windows box."], tab: GLASS, clip: "Dockito messages" },
-    ]),
-    ("0.47.0", &[
-        Item { sort: New, glyph: "\u{e77b}", rgb: 0x0a84ff, title: ["Bienvenida", "Welcome"], text: ["Al entrar o desbloquear el PC te saluda con tu foto y tu fondo.", "When you sign in or unlock, it greets you with your picture and wallpaper."], tab: STYLE, clip: "Welcome" },
-        Item { sort: Better, glyph: "\u{e7f4}", rgb: 0x5e5ce6, title: ["Salvapantallas con widgets", "Screen saver with widgets"], text: ["Ahora muestra el clima, tu próximo evento y la batería bajo el reloj.", "It now shows the weather, your next event and the battery below the clock."], tab: STYLE, clip: "Screen saver" },
     ]),
 ];
 
@@ -76,7 +79,7 @@ pub struct Bulletin {
 impl App {
     /// Cada segundo: sale si hay algo por contar, y se aparta si estorba.
     pub fn tick_bulletin(&mut self) {
-        if self.fullscreen || self.game.is_some() || self.panel.is_some() || self.cal.is_some() || self.spot.is_some() {
+        if self.fullscreen || self.game.is_some() || self.panel.is_some() || self.cal.is_some() || self.spot.is_some() || self.change.is_some() {
             self.bulletin = None;
         } else if self.bulletin.is_none() && self.flights.is_empty() && newer(update::VERSION, &self.cfg.news) {
             self.open_bulletin();
@@ -144,10 +147,13 @@ impl App {
                 let _ = unsafe { SetWindowPos(b.pane.hwnd, Some(HWND_NOTOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
                 self.run(act);
             }
-            Some(_) => {
+            Some((_, act)) => {
                 self.bulletin = None;
                 self.cfg.news = update::VERSION.into();
                 self.save_config();
+                if let Do::Change(_) = act {
+                    self.run(act);
+                }
             }
             None => {}
         }
@@ -186,7 +192,7 @@ impl Ui<'_> {
                 self.fit(l, tx, top + 46.0 + i as f32 * 15.0, 0.0, 12.0, 400, self.dim(), room);
             }
             // Encima de la fila: la última zona es la que recibe el clic.
-            let hot = self.zone(x + W - 92.0, cy - 14.0, 72.0, 28.0, Do::Tab(n.tab));
+            let hot = self.zone(x + W - 92.0, cy - 14.0, 72.0, 28.0, if n.tab == CHANGE { Do::Change(change::Go::Open) } else { Do::Tab(n.tab) });
             self.fill(x + W - 92.0, cy - 14.0, 72.0, 28.0, 14.0, self.fg, if hot { 0.24 } else { 0.12 });
             self.text(tr("Probar", "Try It"), x + W - 56.0, cy, 0.5, 12.5, 400, self.fg);
         }
@@ -194,7 +200,8 @@ impl Ui<'_> {
         self.text(if opening { tr("Abriendo el video…", "Opening the video…") } else { tr("Toca una para ver su video.", "Click one to watch its video.") }, x + 22.0, cy, 0.0, 12.0, 400, self.dim());
         let hot = self.zone(x + W - 132.0, cy - 15.0, 112.0, 30.0, Do::Close);
         self.fill(x + W - 132.0, cy - 15.0, 112.0, 30.0, 15.0, accent(), if hot { 0.85 } else { 1.0 });
-        self.text(tr("Entendido", "Got It"), x + W - 76.0, cy, 0.5, 13.0, 600, 0xffffff);
+        // Lo que propone algo se puede dejar para después: el botón queda en Apariencia.
+        self.text(if list.iter().any(|n| n.tab == CHANGE) { tr("Ahora no", "Not Now") } else { tr("Entendido", "Got It") }, x + W - 76.0, cy, 0.5, 13.0, 600, 0xffffff);
     }
 }
 
