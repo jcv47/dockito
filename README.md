@@ -9,6 +9,9 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 
 **[Ver el video](https://github.com/jcv47/dockito/blob/videos/lanzamiento/dockito-es.mp4)** (1:16, con la instalación al final) · **[Watch in English](https://github.com/jcv47/dockito/blob/videos/lanzamiento/dockito-en.mp4)**
 
+- **Transformación en un minuto**: al estrenarlo, o en Ajustes > Apariencia, se elige uno de doce estilos viendo cómo queda y
+  cambian a la vez el dock, el fondo, las carpetas, los punteros, los sonidos y las ventanas. Al final salen el antes y el después,
+  y «Volver atrás» lo deja todo como estaba.
 - **Clic**: abrir, enfocar o minimizar. Con varias ventanas, rota entre ellas.
 - **Dejar el mouse** en una app con varias ventanas: se ven todas en vivo, para entrar o cerrar la que sea.
 - **Clic central**: ventana nueva.
@@ -19,6 +22,7 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   también cambia con la rueda. Trae pestañas: volumen de cada app por separado, historial del portapapeles (solo en memoria, y sin
   lo que un gestor marca como contraseña), bandeja para dejar archivos y arrastrarlos a otra app,
   notas, temporizador y recordatorios escritos como se dicen. Al abrir un juego la barra se quita sola y vuelve al cerrarlo.
+  También puede esconderse siempre y salir al llevar el mouse arriba; el notch se queda (Ajustes > Elementos).
 - **Menú Inicio** propio, de cristal: se abre con la tecla Windows o desde el dock. Apps
   fijadas o todas, archivos recientes, búsqueda al escribir y apagado. Tres diseños.
   Su botón cambia de logo, color, tono, brillo, opacidad y tamaño.
@@ -165,7 +169,7 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 Toda la app está **en español y en inglés** (Ajustes > Apariencia > Idioma).
 
 El **manual de uso** está en la app: clic derecho en el dock >
-Manual de uso. Se abre solo la primera vez. Cada función tiene un ▶ con un video
+Manual de uso. Se abre solo la primera vez, después de la transformación. Cada función tiene un ▶ con un video
 corto; se baja la primera vez que lo ves.
 
 Los ajustes también se abren desde el menú Inicio con Dockito ya abierto. Se guardan en

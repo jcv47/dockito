@@ -298,7 +298,7 @@ struct App {
     rects: HashMap<isize, (RECT, bool)>,
     top: Option<top::Top>,
     /// Con qué se creó `top`: rehacerla mueve las ventanas maximizadas.
-    top_made: Option<(String, bool, f32, RECT)>,
+    top_made: Option<(String, bool, bool, f32, RECT)>,
     spot: Option<spot::Spot>,
     panel: Option<panel::Panel>,
     book: calendar::Book,
@@ -1596,8 +1596,13 @@ fn is_explorer(path: &str) -> bool {
 }
 
 fn update_layered(hwnd: HWND, pos: POINT, size: SIZE, dc: HDC, alpha: f32) {
+    update_part(hwnd, pos, size, dc, 0, alpha);
+}
+
+/// Solo un pedazo del lienzo, desde la fila `from`.
+fn update_part(hwnd: HWND, pos: POINT, size: SIZE, dc: HDC, from: i32, alpha: f32) {
     let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, SourceConstantAlpha: (alpha * 255.0) as u8, AlphaFormat: AC_SRC_ALPHA as u8, ..Default::default() };
-    let _ = unsafe { UpdateLayeredWindow(hwnd, None, Some(&pos), Some(&size), Some(dc), Some(&POINT::default()), COLORREF(0), Some(&blend), ULW_ALPHA) };
+    let _ = unsafe { UpdateLayeredWindow(hwnd, None, Some(&pos), Some(&size), Some(dc), Some(&POINT { x: 0, y: from }), COLORREF(0), Some(&blend), ULW_ALPHA) };
 }
 
 pub fn create_window(class: PCWSTR, extra: WINDOW_EX_STYLE) -> Result<HWND> {

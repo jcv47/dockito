@@ -51,6 +51,7 @@ const TOPICS: [Topic; 14] = [
         name: ["Barra superior y notch", "Top bar and notch"], hint: ["Música, volumen, Wi-Fi y notificaciones.", "Music, volume, Wi-Fi and notifications."], glyph: "\u{e8d6}", rgb: 0xff375f, try_it: None,
         rows: &[
             (["Botón de la izquierda", "Button on the left"], ["Abre el menú Inicio.", "Opens the Start menu."], Do::Nothing),
+            (["Barra que se esconde", "Bar that hides"], ["En Elementos: se va sola y sale al llevar el mouse arriba. El notch se queda siempre.", "In Items: it leaves by itself and shows when the mouse goes to the top. The notch always stays."], Do::Tab(super::settings::ITEMS)),
             (["Pulso", "Pulse"], ["Muestra las apps en segundo plano y permite cerrarlas.", "Shows the apps running in the background and lets you close them."], Do::Tab(BACK)),
             (["Lupa", "Magnifying glass"], ["Busca apps y archivos.", "Finds apps and files."], Do::Guide(Some(4))),
             (["Wi-Fi", "Wi-Fi"], ["Elige una red, escribe la contraseña y listo. También desconecta.", "Choose a network, type its password and that's it. It disconnects too."], Do::Nothing),

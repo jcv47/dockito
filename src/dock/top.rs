@@ -29,6 +29,8 @@ pub struct Pane {
     pub alpha: f32,
     /// Los cambios bajo el mouse se funden en vez de saltar. Quien lo pide llama a `ease`.
     pub fades: bool,
+    /// Las filas a la vista, si no son todas: se va por arriba.
+    rows: Option<i32>,
     /// Al cerrarse se desvanece.
     pub lingers: bool,
     fade: Fade,
@@ -163,6 +165,11 @@ pub struct Top {
     /// El reloj del ecualizador, con el notch cerrado.
     beating: bool,
     hover: bool,
+    /// La barra que se esconde sola: 0 a la vista, 1 escondida, y desde cuándo nadie la usa.
+    low: f32,
+    left: Instant,
+    /// Escondida, desde cuándo está el mouse en el borde.
+    near: Option<Instant>,
     /// 0 recogido, 1 abierto; lo mueve un resorte.
     open: f32,
     speed: f32,
@@ -215,7 +222,7 @@ impl Pane {
             let _ = unsafe { DestroyWindow(hwnd) };
             return None;
         };
-        Some(Self { hwnd, dc, bmp, px, size, zones: vec![], mouse: (-1.0, -1.0), dirty: true, alpha: 1.0, fades: false, lingers: false, fade: Fade::default(), last: Default::default() })
+        Some(Self { hwnd, dc, bmp, px, size, zones: vec![], mouse: (-1.0, -1.0), dirty: true, alpha: 1.0, fades: false, rows: None, lingers: false, fade: Fade::default(), last: Default::default() })
     }
 
     pub fn zones(&self) -> &[(Rect, Do)] {
@@ -255,7 +262,8 @@ impl Pane {
 
     pub fn show(&self, at: POINT, rows: i32) {
         self.last.set((at, rows));
-        update_layered(self.hwnd, at, SIZE { cx: self.size.cx, cy: rows.min(self.size.cy) }, self.dc, self.alpha);
+        let seen = self.rows.unwrap_or(rows).min(self.size.cy);
+        update_part(self.hwnd, at, SIZE { cx: self.size.cx, cy: seen }, self.dc, self.rows.map_or(0, |r| self.size.cy - r), self.alpha);
         let _ = unsafe { ShowWindow(self.hwnd, SW_SHOWNOACTIVATE) };
     }
 }
@@ -543,7 +551,7 @@ impl App {
     pub fn apply_top(&mut self) {
         let (scr, s) = (Self::screen(), self.dpi);
         let mode = if self.game.is_some() { "no".into() } else { self.cfg.top.clone() };
-        let made = Some((mode.clone(), self.cfg.blur, s, scr));
+        let made = Some((mode.clone(), self.cfg.blur, self.cfg.top_hide, s, scr));
         if self.top_made == made {
             // Pudo cambiar el color o la opacidad.
             return self.top.iter_mut().filter_map(|t| t.bar.as_mut()).for_each(|b| b.dirty = true);
@@ -556,7 +564,8 @@ impl App {
             return;
         }
         let mut bar = if mode == "completa" { Pane::new(w!("DockitoBarra"), (scr.right - scr.left) as f32, BAR * s) } else { None };
-        if let Some(b) = &bar {
+        // Si se esconde, las ventanas usan toda la pantalla.
+        if let Some(b) = bar.as_ref().filter(|_| !self.cfg.top_hide) {
             let rc = RECT { bottom: scr.top + b.size.cy, ..scr };
             let mut d = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: b.hwnd, uEdge: ABE_TOP, rc, ..Default::default() };
             unsafe {
@@ -570,7 +579,7 @@ impl App {
         let glass = if bar.is_some() && self.cfg.blur { Glass::new().ok() } else { None };
         // Múltiplo de 4: la versión pequeña es un cuarto.
         let media = Media::new(island.hwnd, WM_MEDIA, (24.0 * s).ceil() as u32 * 4);
-        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), quick: None, drag: None, held: None, beating: false, hover: false, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, tall: 0.0, shown: None, old: None, fresh: 1.0, born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
+        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), quick: None, drag: None, held: None, beating: false, hover: false, low: 0.0, left: Instant::now(), near: None, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, tall: 0.0, shown: None, old: None, fresh: 1.0, born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
         if let Some(t) = &self.top {
             unsafe { DragAcceptFiles(t.island.hwnd, true) };
         }
@@ -646,6 +655,72 @@ impl App {
         }
     }
 
+    /// La barra que se esconde: sale si el mouse se queda en el borde de arriba, y no se va mientras se use lo que abrió.
+    fn step_strip(&mut self, dt: f32) -> bool {
+        const STAY: f32 = 0.35;
+        const DWELL: f32 = 0.18;
+        // Escondida deja dos filas que no se ven, solo para enterarse del mouse.
+        const EDGE: i32 = 2;
+        let used = self.panel.is_some() || self.cal.is_some() || self.spot.is_some() || self.change.is_some();
+        let (on, scr) = (self.cfg.top_hide, Self::screen());
+        let Some(t) = self.top.as_mut().filter(|_| on) else { return false };
+        let Some(b) = &mut t.bar else { return false };
+        if self.fullscreen {
+            // Al volver, Windows muestra también el vidrio: se acomoda de nuevo.
+            b.rows = None;
+            return false;
+        }
+        let h = b.hwnd;
+        // Los clics del borde son de la ventana de abajo: ahí está su botón de cerrar.
+        let pass = |on: bool| unsafe {
+            let old = GetWindowLongPtrW(h, GWL_EXSTYLE);
+            let new = if on { old | WS_EX_TRANSPARENT.0 as isize } else { old & !(WS_EX_TRANSPARENT.0 as isize) };
+            SetWindowLongPtrW(h, GWL_EXSTYLE, new);
+        };
+        if t.low == 1.0 && t.near.is_none() && b.mouse.1 >= 0.0 {
+            t.near = Some(Instant::now());
+            pass(true);
+        }
+        if let Some(since) = t.near {
+            let mut p = POINT::default();
+            let _ = unsafe { GetCursorPos(&mut p) };
+            let there = (scr.left..scr.right).contains(&p.x) && (scr.top..scr.top + EDGE).contains(&p.y);
+            if there && unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) } < 0 {
+                t.near = Some(Instant::now()); // Arrastrar una ventana arriba no la llama.
+            } else if !there || since.elapsed().as_secs_f32() > DWELL {
+                (t.near, b.mouse) = (None, (-1.0, -1.0));
+                pass(false);
+                if there {
+                    t.left = Instant::now();
+                }
+            }
+        }
+        let over = t.low < 1.0 && shell::under_mouse(h);
+        // Con el mouse en el notch, o con algo abierto, se queda como esté.
+        if over || t.low < 1.0 && (t.hover || used) {
+            t.left = Instant::now();
+        }
+        let goal = if t.left.elapsed().as_secs_f32() > STAY { 1.0 } else { 0.0 };
+        let was = t.low;
+        t.low = if goal > t.low { (t.low + dt / 0.22).min(1.0) } else if goal < t.low { (t.low - dt / 0.18).max(0.0) } else { goal };
+        if was != t.low || b.rows.is_none() {
+            let all = b.size.cy;
+            let seen = 1.0 - t.low * t.low * (3.0 - 2.0 * t.low);
+            let rows = ((all as f32 * seen).round() as i32).max(EDGE);
+            (b.rows, b.alpha) = (Some(rows), if t.low == 1.0 { 0.01 } else { 1.0 });
+            b.show(POINT { x: scr.left, y: scr.top }, all);
+            if let Some(g) = &t.glass {
+                if t.low == 1.0 {
+                    let _ = unsafe { ShowWindow(g.hwnd, SW_HIDE) };
+                } else {
+                    g.place(h, Rect { x: scr.left as f32, y: scr.top as f32, w: b.size.cx as f32, h: rows as f32 }, 0.0);
+                }
+            }
+        }
+        // Quieta con el mouse encima, lo que sigue es su aviso de que se fue.
+        t.low != goal || t.near.is_some() || goal == 0.0 && !t.hover && !used && (!over || b.mouse.1 < 0.0)
+    }
+
     /// Todo se vuelve a dibujar en el próximo cuadro.
     pub fn touch_top(&mut self) {
         if let Some(t) = &mut self.top {
@@ -656,6 +731,10 @@ impl App {
 
     /// Avanza las animaciones. Con música sonando va al ritmo del monitor.
     pub fn step_top(&mut self, dt: f32) -> bool {
+        self.step_strip(dt) | self.step_notch(dt)
+    }
+
+    fn step_notch(&mut self, dt: f32) -> bool {
         let dpi = self.dpi;
         let Some(t) = self.top.as_mut() else { return false };
         if self.fullscreen {
@@ -743,7 +822,8 @@ impl App {
             if let Some(b) = t.bar.as_mut().filter(|b| b.dirty) {
                 let w = b.size.cx as f32 / self.dpi;
                 b.paint(&self.cfg, self.dpi, &mut t.texts, letters, POINT { x: scr.left, y: scr.top }, b.size.cy, |ui| ui.strip(w, &name, shell::battery(), t.net, bg));
-                if let Some(g) = &t.glass {
+                // La que se esconde la acomoda `step_strip`.
+                if let Some(g) = t.glass.as_ref().filter(|_| b.rows.is_none()) {
                     g.place(b.hwnd, Rect { x: scr.left as f32, y: scr.top as f32, w: b.size.cx as f32, h: b.size.cy as f32 }, 0.0);
                 }
             }
@@ -769,6 +849,7 @@ impl App {
         let island = h == t.island.hwnd;
         let Some(p) = (if island { Some(&mut t.island) } else { t.bar.as_mut().filter(|b| b.hwnd == h) }) else { return };
         p.dirty = true;
+        let from = p.rows.map_or(0, |r| p.size.cy - r) as f32;
         if msg == WM_LBUTTONUP {
             self.tray.press = None;
         }
@@ -797,7 +878,7 @@ impl App {
                 }
             }
             WM_MOUSEMOVE => {
-                p.mouse = ((lp.0 as i16) as f32, ((lp.0 >> 16) as i16) as f32);
+                p.mouse = ((lp.0 as i16) as f32, ((lp.0 >> 16) as i16) as f32 + from);
                 t.hover |= island;
                 if let (true, Some(r), Some(q)) = (island, t.drag, &t.quick) {
                     let v = ((p.mouse.0 - r.x) / r.w).clamp(0.0, 1.0);
