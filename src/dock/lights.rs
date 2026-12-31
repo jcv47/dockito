@@ -194,9 +194,11 @@ impl App {
 fn patch(ui: &mut Ui, (w, h): (i32, i32), strip: &[u32], front: bool, zoomed: bool, can: [bool; 3]) {
     // La esquina redonda de Windows 11: fuera de ella no hay ventana.
     let round = if zoomed || !shell::windows_11() { 0.0 } else { 9.0 * ui.s };
-    for y in 0..h {
-        for x in 0..w {
-            let (dx, dy) = ((x as f32 + 0.5 - (w as f32 - round)).max(0.0), (round - y as f32 - 0.5).max(0.0));
+    // Su borde de un píxel se queda a la vista.
+    let edge = !zoomed as i32;
+    for y in edge..h {
+        for x in 0..w - edge {
+            let (dx, dy) = ((x as f32 + 0.5 - ((w - edge) as f32 - round)).max(0.0), (round + (edge - y) as f32 - 0.5).max(0.0));
             let a = (round + 0.5 - (dx * dx + dy * dy).sqrt()).clamp(0.0, 1.0);
             let a = if dx > 0.0 && dy > 0.0 { a } else { 1.0 };
             let c = strip[y as usize];
