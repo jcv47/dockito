@@ -301,7 +301,7 @@ if ([int]$env:PARTE -eq 1) {
   $s0 = & $srv; $v0 = & $val; & $log "lig antes: $s0"; & $log "lig antes: $v0"; & $log "lig antes: $(& $uso)"
   Ajustes; MiPC; En 100 546 900; En 621 38 1500; W8 2500; [T]::Save('lig-1'); & $rueda -360; [T]::Save('lig-2abajo')
   En 666 444 600; W8 12000; [T]::Save('lig-3aligerado'); & $log "lig aligerado: $(& $srv)"; & $log "lig aligerado: $(& $val)"; & $log "lig aligerado: $(& $uso)"
-  & $rueda -360; foreach ($y_ in 394, 346, 298) { En 699 $y_ 500 }; W8 600; [T]::Save('lig-5marcado'); En 666 444 600; W8 9000; [T]::Save('lig-6todo'); & $log "lig todo: $(& $srv)"; & $log "lig todo: $(& $val)"; & $log "lig anotado: $((Get-Content $cfg\ligero.txt -ea 0) -join ' ')"
+  & $rueda -360; foreach ($y_ in $(if (Get-Service XblAuthManager -ea 0) { 394, 346, 298 } else { 394, 346 })) { En 699 $y_ 500 }; W8 600; [T]::Save('lig-5marcado'); En 666 444 600; W8 9000; [T]::Save('lig-6todo'); & $log "lig todo: $(& $srv)"; & $log "lig todo: $(& $val)"; & $log "lig anotado: $((Get-Content $cfg\ligero.txt -ea 0) -join ' ')"
   En 681 444 600; W8 12000; [T]::Save('lig-7vuelta'); $s1 = & $srv; $v1 = & $val; & $log "lig vuelta: $s1"; & $log "lig vuelta: $v1"
   $q_ = { param($t) (($t -split ' ') | % { $_ -replace '/[A-Za-z]*$', '' }) -join ' ' }
   & $log "lig arranques iguales: $((& $q_ $s0) -eq (& $q_ $s1)) valores iguales: $($v0 -eq $v1) anotado queda: $(Test-Path $cfg\ligero.txt)"; & $cierraV 'DockitoAjustes'
@@ -314,14 +314,20 @@ if ([int]$env:PARTE -eq 2) {
   Clip '14.6' { Cam 960 540 1280; Ajustes; MiPC; En 100 546 900; En 707 38 1200; W8 2200; Mini 'ram-pagina'; En 699 322 900; W8 600; En 675 140 300; W8 5500; Mini 'ram-libre'; En 699 188 900; W8 1600 } '' { W8 500 }
   & $cierraV 'DockitoAjustes'; $uno, $dos, $tres | ? { -not $_.HasExited } | Stop-Process -Force; & $conf; W8 1500
   & $lee; & $log "fondo antes de activar: $(& $uso)"; $script:turno = 1
-  Clip '14.7' { Cam 960 540 1280; Ajustes; MiPC; En 100 546 900; En 707 38 1200; W8 1800; En 699 236 900; W8 5000; Mini 'fondo-puesto'; En 675 140 900; W8 9000; Mini 'fondo-libre'; W8 1500 } '' { W8 500 }
+  Clip '14.7' { Cam 960 540 1280; Ajustes; MiPC; En 100 546 900; En 707 38 1200; W8 1800; En 699 236 900; W8 5000; Mini 'fondo-puesto'; En 675 140 900; W8 13000; Mini 'fondo-libre'; W8 1500 } '' { W8 500 }
   [T]::Save('fondo-1'); & $log "fondo tras el clip: $(& $uso)"; & $log "fondo tarea: $(& $tarea)"; & $log "fondo permisos: $((icacls $pf) -join ' ')"
   $sv_ = New-Object -ComObject Schedule.Service; $sv_.Connect(); & $log "fondo sddl: $($sv_.GetFolder('\').GetTask('Dockito memoria').GetSecurityDescriptor(4))"
   & $cierraV 'DockitoAjustes'
   # Sin permisos de administrador también se puede pedir.
   $a_ = (Get-ScheduledTaskInfo -TaskName 'Dockito memoria' -ea 0).LastRunTime; W8 2500; & $lee; $m0 = & $uso
   Set-Content "$env:TEMP\pide.cmd" "whoami /groups > `"$env:TEMP\quien.txt`"`r`nschtasks /run /tn `"Dockito memoria`" > `"$env:TEMP\pide.txt`" 2>&1"
-  runas /trustlevel:0x20000 "$env:TEMP\pide.cmd" | Out-Null; W8 8000
+  Set-Content "$env:TEMP\ver.ps1" @'
+Add-Type -Namespace B -Name M -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtQuerySystemInformation(int c, IntPtr[] b, int n, out int r);'
+$b = New-Object IntPtr[] 22; $r = 0; $s = [B.M]::NtQuerySystemInformation(80, $b, 176, [ref]$r)
+"estado $s paginas $($b[5..12] -join ',')" | Set-Content "$env:TEMP\ver.txt"
+'@
+  Add-Content "$env:TEMP\pide.cmd" "powershell -NoProfile -ExecutionPolicy Bypass -File `"$env:TEMP\ver.ps1`""
+  runas /trustlevel:0x20000 "$env:TEMP\pide.cmd" | Out-Null; W8 12000; & $log "fondo cache sin administrador: $(Get-Content $env:TEMP\ver.txt -ea 0)"
   & $log "fondo sin administrador: $((Get-Content $env:TEMP\pide.txt -ea 0) -join ' ') ; corrio otra vez $((Get-ScheduledTaskInfo -TaskName 'Dockito memoria' -ea 0).LastRunTime -gt $a_) ; grupo: $((Get-Content $env:TEMP\quien.txt -ea 0 | sls 'S-1-5-32-544|S-1-5-4 ') -join ' ')"; & $log "fondo sin administrador: antes $m0 ; despues $(& $uso)"
   # Con un juego: no se toca, y lo demás sigue vivo.
   $dos = & $app 'C:\Program Files\Dos' 700; W8 5000; & $conf 'ram_juegos = si'; W8 1500; & $lee; & $log "fondo juego antes: dos $(& $ws $dos), $(& $uso)"
@@ -330,7 +336,10 @@ if ([int]$env:PARTE -eq 2) {
   $jue, $dos | ? { -not $_.HasExited } | Stop-Process -Force; W8 1500; & $conf; W8 1500
   $t_ = [Diagnostics.Stopwatch]::StartNew(); Start-Process "$pf\dockito-memoria.exe" '--memoria' -Wait; & $log "fondo tarda $($t_.ElapsedMilliseconds) ms"
   Ajustes; MiPC; En 100 546 900; En 707 38 1200; W8 800; En 699 236 900; W8 5000; [T]::Save('fondo-2quitado'); & $log "fondo quitado: $(& $tarea) carpeta queda $(Test-Path $pf)"; & $cierraV 'DockitoAjustes'
+  # Desinstalar con la limpieza puesta: no queda nada.
+  Ajustes; MiPC; En 100 546 900; En 707 38 1200; W8 800; En 699 236 900; W8 5000; & $log "desinstalar antes: $(& $tarea)"; & $cierraV 'DockitoAjustes'
   & $conf 'novedades = 0.52.0'; W8 3000; [T]::Save('b53-boletin'); & $conf; PonAj 15; W8 700; & $tab 15; W8 700; En 450 585 900; [T]::Save('b53-manual'); & $cierraV 'DockitoAjustes'
+  $q_ = Start-Process (Get-Process dockito | select -First 1).Path '--desinstalar' -PassThru; W8 3000; [T]::Save('des-1'); [X.K]::Tap(13); W8 9000; [T]::Save('des-2'); [X.K]::Tap(13); W8 3000; & $log "desinstalar despues: $(& $tarea) carpeta queda $(Test-Path $pf) termino $($q_.HasExited)"
 }
 
 
