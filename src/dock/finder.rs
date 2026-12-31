@@ -19,6 +19,8 @@ const SIDE: f32 = 200.0;
 const TOP: f32 = 52.0;
 /// La tira de pestañas, cuando hay más de una.
 const TABS: f32 = 30.0;
+/// La franja de la ruta.
+const BAR: f32 = 34.0;
 const FOOT: f32 = 28.0;
 const FIND: f32 = 190.0;
 /// La franja de los botones, cuando se está eligiendo un archivo.
@@ -58,6 +60,8 @@ pub enum Cmd {
     NewFolder,
     Find,
     Clear,
+    /// La ruta, como texto para copiar o escribir otra.
+    Route,
     /// Parar la copia.
     Stop,
     /// De la vista previa: abrir el archivo.
@@ -145,6 +149,8 @@ impl Drop for Hunt {
 struct Finder {
     hwnd: HWND,
     edit: HWND,
+    /// El campo de la ruta: solo se ve mientras se escribe en él.
+    route: HWND,
     browser: RefCell<IExplorerBrowser>,
     cfg: Config,
     light: bool,
@@ -555,7 +561,7 @@ impl Finder {
     /// Dónde va la lista.
     fn room(&self) -> (i32, i32, i32, i32) {
         let (w, h) = self.client();
-        let top = if self.m.borrow().tabs.len() > 1 { TOP + TABS } else { TOP };
+        let top = under(&self.cfg) + if self.m.borrow().tabs.len() > 1 { TABS } else { 0.0 };
         let foot = if self.picking.is_some() { FOOT + DECIDE } else { FOOT };
         (self.px(SIDE), self.px(top), w, h - self.px(foot))
     }
@@ -568,6 +574,7 @@ impl Finder {
             let _ = self.browser().SetRect(None, r);
             let tall = self.px(18.0);
             let _ = SetWindowPos(self.edit, None, w - self.px(FIND + 16.0 - 30.0), (self.px(TOP) - tall) / 2, self.px(FIND - 58.0), tall, SWP_NOZORDER | SWP_NOACTIVATE);
+            let _ = SetWindowPos(self.route, None, self.px(SIDE + 40.0), self.px(TOP + BAR / 2.0 - 2.0) - tall / 2, w - self.px(SIDE + 64.0), tall, SWP_NOZORDER | SWP_NOACTIVATE);
         }
         // Al cambiar de tamaño se estira la que hay, y al rato se prepara otra.
         let size = self.back.borrow().as_ref().map(|p| p.grid()).map(|g| (g.1 as i32, g.2 as i32));
@@ -676,7 +683,9 @@ impl Finder {
     fn set_font(&self) {
         unsafe {
             let new = CreateFontW(-self.px(13.0), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, w!("Segoe UI"));
-            SendMessageW(self.edit, WM_SETFONT, Some(WPARAM(new.0 as usize)), Some(LPARAM(1)));
+            for e in [self.edit, self.route] {
+                SendMessageW(e, WM_SETFONT, Some(WPARAM(new.0 as usize)), Some(LPARAM(1)));
+            }
             let _ = DeleteObject(self.font.replace(new).into());
         }
     }
@@ -1270,12 +1279,42 @@ impl Finder {
                     let _ = ShowWindow(self.edit, SW_HIDE);
                     self.focus_list();
                 }
+                Cmd::Route if self.cfg.finder_path => {
+                    let here = self.m.borrow().crumbs.last().map(|c| called(&c.1, SIGDN_FILESYSPATH)).unwrap_or_default();
+                    let _ = SetWindowTextW(self.route, PCWSTR(wide(&here).as_ptr()));
+                    let _ = ShowWindow(self.route, SW_SHOW);
+                    let _ = SetFocus(Some(self.route));
+                    SendMessageW(self.route, windows::Win32::UI::Controls::EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
+                }
+                Cmd::Route => {}
                 Cmd::Stop => self.m.borrow().copy.iter().for_each(|c| c.cancel()),
                 Cmd::Open => {}
                 Cmd::Take => _ = self.decide(),
             }
         }
         self.redraw();
+    }
+
+    /// Va a la ruta escrita. Un archivo queda elegido en su carpeta; si no existe, suena y se puede corregir.
+    fn travel(&self) {
+        let mut buf = [0u16; 1024];
+        let n = unsafe { GetWindowTextW(self.route, &mut buf) };
+        let text = String::from_utf16_lossy(&buf[..n as usize]);
+        // Como en Windows, también vale %appdata%.
+        let mut full = [0u16; 2048];
+        let n = unsafe { windows::Win32::System::Environment::ExpandEnvironmentStringsW(PCWSTR(wide(text.trim().trim_matches('"')).as_ptr()), Some(&mut full)) } as usize;
+        let text = String::from_utf16_lossy(&full[..n.clamp(1, full.len()) - 1]);
+        let file = Path::new(&text).is_file();
+        let to = if file { Path::new(&text).parent().map(|p| p.to_string_lossy().into_owned()) } else { Some(text.clone()) };
+        let Some(item) = to.filter(|t| !t.is_empty()).and_then(|t| parse(&t)) else {
+            let _ = unsafe { windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONWARNING) };
+            return;
+        };
+        if file {
+            self.m.borrow_mut().pick = parse(&text);
+        }
+        self.focus_list();
+        self.go(&item);
     }
 
     fn focus_list(&self) {
@@ -1288,6 +1327,14 @@ impl Finder {
     /// si la tecla ya quedó atendida.
     fn key(&self, msg: &MSG) -> bool {
         let writing = unsafe { GetFocus() } == self.edit;
+        if msg.hwnd == self.route && msg.message == WM_KEYDOWN {
+            match VIRTUAL_KEY(msg.wParam.0 as u16) {
+                VK_RETURN => self.travel(),
+                VK_ESCAPE => self.focus_list(),
+                _ => return false,
+            }
+            return true;
+        }
         if msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN {
             let held = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) } < 0;
             let (ctrl, shift, alt) = (held(VK_CONTROL), held(VK_SHIFT), held(VK_MENU));
@@ -1316,6 +1363,7 @@ impl Finder {
                     Cmd::Crumb(n - 2)
                 }
                 VK_F if ctrl && !alt => Cmd::Find,
+                VK_L if ctrl && !alt => Cmd::Route,
                 VK_W if ctrl && shift => Cmd::Close,
                 VK_W if ctrl && !alt => Cmd::Shut(self.m.borrow().tab),
                 VK_T if ctrl && !alt => Cmd::NewTab,
@@ -1401,7 +1449,7 @@ impl Finder {
                 }
                 let fg = ink(self.paper());
                 let mut ui = Ui { c: Canvas { w, h, px }, s: self.s.get(), texts: &mut texts, zones: vec![], mouse: m.mouse, cfg: &self.cfg, fg, card: 0, veil: 1.0, y: 0.0, a: 1.0, press: None, deep: None };
-                let look = Look { active: GetForegroundWindow() == self.hwnd, zoomed: IsZoomed(self.hwnd).as_bool(), typing: IsWindowVisible(self.edit).as_bool(), picking: self.picking.map(|p| p.0), photo: self.back.borrow().is_some(), side: if self.light { 0xeaeaee } else { 0x2a2a2d } };
+                let look = Look { active: GetForegroundWindow() == self.hwnd, zoomed: IsZoomed(self.hwnd).as_bool(), typing: IsWindowVisible(self.edit).as_bool(), routing: IsWindowVisible(self.route).as_bool(), picking: self.picking.map(|p| p.0), photo: self.back.borrow().is_some(), side: if self.light { 0xeaeaee } else { 0x2a2a2d } };
                 ui.finder(&m, w as f32 / self.s.get(), h as f32 / self.s.get(), &look);
                 let zones = ui.zones;
                 m.zones = zones;
@@ -1470,6 +1518,10 @@ impl Finder {
                     }
                     _ => {}
                 },
+                WM_COMMAND if lp.0 == self.route.0 as isize && (wp.0 >> 16) as u32 == EN_KILLFOCUS => {
+                    let _ = ShowWindow(self.route, SW_HIDE);
+                    self.redraw();
+                }
                 WM_COPYDATA => {
                     let d = &*(lp.0 as *const COPYDATASTRUCT);
                     // Con otros ajustes ya no sirve: que se abra una nueva, y esta se va.
@@ -1671,6 +1723,11 @@ fn spread(p: &Photo, px: &mut [u32], (x, y, wide): (i32, i32, i32), (w, h): (i32
 /// Color de la lista de Windows, para que no se note dónde empieza.
 fn paper(light: bool) -> u32 {
     if light { 0xffffff } else { 0x191919 }
+}
+
+/// Dónde acaba la barra de arriba, con la franja de la ruta si se usa.
+fn under(cfg: &Config) -> f32 {
+    if cfg.finder_path { TOP + BAR } else { TOP }
 }
 
 fn field(light: bool) -> u32 {
@@ -1923,12 +1980,13 @@ fn open_window(start: Option<IShellItem>, pick: Option<IShellItem>, from: Option
         let _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, (&raw const dark).cast(), 4);
         // Sin esto, al quitar el título se pierde la sombra.
         let _ = DwmExtendFrameIntoClientArea(hwnd, &MARGINS { cyTopHeight: 1, ..Default::default() });
-        let edit = CreateWindowExW(WINDOW_EX_STYLE(0), w!("EDIT"), None, WS_CHILD | WINDOW_STYLE(ES_AUTOHSCROLL as u32), 0, 0, 10, 10, Some(hwnd), None, None, None)?;
+        let line = || CreateWindowExW(WINDOW_EX_STYLE(0), w!("EDIT"), None, WS_CHILD | WINDOW_STYLE(ES_AUTOHSCROLL as u32), 0, 0, 10, 10, Some(hwnd), None, None, None);
+        let (edit, route) = (line()?, line()?);
         let is_classic = classic(light);
         let browser = RefCell::new(viewer(hwnd, mode, is_classic)?);
         let swap = |c: u32| COLORREF((c & 255) << 16 | c & 0xff00 | c >> 16 & 255);
         let f = Rc::new(Finder {
-            hwnd, edit, browser, light, picking, cfg, brush: CreateSolidBrush(swap(field(light))), font: Default::default(), back: Default::default(), under: Default::default(), classic: Cell::new(is_classic), hung: Default::default(), s: Cell::new(GetDpiForWindow(hwnd) as f32 / 96.0),
+            hwnd, edit, route, browser, light, picking, cfg, brush: CreateSolidBrush(swap(field(light))), font: Default::default(), back: Default::default(), under: Default::default(), classic: Cell::new(is_classic), hung: Default::default(), s: Cell::new(GetDpiForWindow(hwnd) as f32 / 96.0),
             m: RefCell::new(Model { mode, tabs: vec![Tab::default()], places: places(), pick, from: from.map(|h| (h, 0)), mouse: (-1.0, -1.0), waiting: wait.then_some(was), ..Default::default() }),
         });
         THIS.with(|t| _ = t.set(f.clone()));
@@ -1968,6 +2026,8 @@ struct Look {
     zoomed: bool,
     /// El campo de búsqueda de verdad está a la vista.
     typing: bool,
+    /// Y el de la ruta.
+    routing: bool,
     picking: Option<Pick>,
     side: u32,
     /// Con una foto detrás, lo de los lados la deja ver.
@@ -2061,23 +2121,24 @@ impl Ui<'_> {
         } else {
             self.text(tr("Buscar", "Search"), right + 32.0, cy, 0.0, 13.0, 400, self.dim());
         }
-        self.fill(SIDE, TOP - line, w - SIDE, line, 0.0, self.fg, 0.12);
+        let top = under(self.cfg);
+        self.fill(SIDE, top - line, w - SIDE, line, 0.0, self.fg, 0.12);
 
         if m.tabs.len() > 1 {
             let each = (w - SIDE) / m.tabs.len() as f32;
-            self.fill(SIDE, TOP, w - SIDE, TABS, 0.0, self.fg, 0.07);
+            self.fill(SIDE, top, w - SIDE, TABS, 0.0, self.fg, 0.07);
             for (i, t) in m.tabs.iter().enumerate() {
                 let (x, on) = (SIDE + each * i as f32, i == m.tab);
-                let hot = self.zone(x, TOP, each, TABS, Do::Finder(Cmd::Tab(i)));
+                let hot = self.zone(x, top, each, TABS, Do::Finder(Cmd::Tab(i)));
                 if on {
-                    self.fill(x, TOP, each, TABS, 0.0, paper(self.fg < 0x808080), if l.photo { 0.5 } else { 1.0 });
+                    self.fill(x, top, each, TABS, 0.0, paper(self.fg < 0x808080), if l.photo { 0.5 } else { 1.0 });
                 } else if hot {
-                    self.fill(x, TOP, each, TABS, 0.0, self.fg, 0.05);
+                    self.fill(x, top, each, TABS, 0.0, self.fg, 0.05);
                 }
                 if i > 0 {
-                    self.fill(x, TOP, line, TABS, 0.0, self.fg, 0.12);
+                    self.fill(x, top, line, TABS, 0.0, self.fg, 0.12);
                 }
-                let cy = TOP + TABS / 2.0;
+                let cy = top + TABS / 2.0;
                 self.fit(if on { &m.title } else { &t.title }, x + each / 2.0, cy, 0.5, 12.0, if on { 600 } else { 400 }, if on { self.fg } else { self.dim() }, if hot { each - 52.0 } else { each - 12.0 });
                 if hot {
                     if self.zone(x + 6.0, cy - 9.0, 18.0, 18.0, Do::Finder(Cmd::Shut(i))) {
@@ -2086,7 +2147,7 @@ impl Ui<'_> {
                     self.text("\u{e711}", x + 15.0, cy, 0.5, 8.0, 400, self.dim());
                 }
             }
-            self.fill(SIDE, TOP + TABS - line, w - SIDE, line, 0.0, self.fg, 0.12);
+            self.fill(SIDE, top + TABS - line, w - SIDE, line, 0.0, self.fg, 0.12);
         }
 
         let mut h = h;
@@ -2102,7 +2163,7 @@ impl Ui<'_> {
             self.fill(w - 120.0, cy - 14.0, 104.0, 28.0, 14.0, accent(), if hot { 1.0 } else if on { 0.88 } else { 0.3 });
             self.text(if what == Pick::Keep { tr("Guardar aquí", "Save Here") } else { tr("Elegir", "Choose") }, w - 68.0, cy, 0.5, 12.5, 600, ink(accent()));
         }
-        // Ruta, y a la derecha cuántos hay y cuánto espacio queda.
+        // A la derecha, cuántos hay y cuánto espacio queda. La ruta va arriba o, sin su franja, aquí.
         let cy = h - FOOT / 2.0;
         self.fill(SIDE, h - FOOT, w - SIDE, line, 0.0, self.fg, 0.12);
         let mut said = match m.count {
@@ -2116,11 +2177,12 @@ impl Ui<'_> {
             said += &format!(", {}", m.free);
         }
         self.text(&said, w - 16.0, cy, 1.0, 11.5, 400, self.dim());
-        let end = w - 32.0 - self.mask(&said, 11.5, 400).w as f32 / self.s;
-        let wide: Vec<f32> = m.crumbs.iter().map(|c| self.mask(&c.0, 11.5, 400).w as f32 / self.s + 18.0).collect();
+        let bar = self.cfg.finder_path;
+        let (start, end, size) = if bar { (SIDE + 40.0, w - 28.0, 12.5) } else { (SIDE + 14.0, w - 32.0 - self.mask(&said, 11.5, 400).w as f32 / self.s, 11.5) };
+        let wide: Vec<f32> = m.crumbs.iter().map(|c| self.mask(&c.0, size, 400).w as f32 / self.s + 18.0).collect();
         // Si no cabe, sobran las carpetas de más arriba.
         let mut first = 0;
-        while first + 1 < wide.len() && SIDE + 14.0 + wide[first..].iter().sum::<f32>() > end {
+        while first + 1 < wide.len() && start + wide[first..].iter().sum::<f32>() > end {
             first += 1;
         }
         if let Some(c) = &m.copy {
@@ -2133,15 +2195,33 @@ impl Ui<'_> {
                 let hot = self.zone(SIDE + 350.0, cy - 11.0, 60.0, 22.0, Do::Finder(Cmd::Stop));
                 self.text(tr("Cancelar", "Cancel"), SIDE + 354.0, cy, 0.0, 11.5, 400, if hot { self.fg } else { self.dim() });
             }
-            return;
+            if !bar {
+                return;
+            }
         }
-        let mut x = SIDE + 14.0;
+        let cy = if bar { TOP + BAR / 2.0 - 2.0 } else { cy };
+        if bar {
+            let (x, y, wide, tall) = (SIDE + 12.0, cy - 13.0, w - SIDE - 24.0, 26.0);
+            let hot = self.zone(x, y, wide, tall, Do::Finder(Cmd::Route));
+            if l.routing {
+                self.fill(x, y, wide, tall, 7.0, deep, 1.0);
+                self.ring(x, y, wide, tall, 7.0, accent(), 0.9, 1.5);
+            } else {
+                self.fill(x, y, wide, tall, 7.0, self.fg, if hot { 0.09 } else { 0.06 });
+            }
+            self.text("\u{e8b7}", x + 15.0, cy, 0.5, 13.0, 400, accent());
+            if l.routing {
+                return;
+            }
+        }
+        let mut x = start;
         for (i, (name, _)) in m.crumbs.iter().enumerate().skip(first) {
             if i > first {
                 self.text("\u{e76c}", x - 9.0, cy, 0.5, 7.0, 400, self.dim());
             }
             let hot = self.zone(x - 3.0, cy - 11.0, wide[i] - 12.0, 22.0, Do::Finder(Cmd::Crumb(i)));
-            self.fit(name, x, cy, 0.0, 11.5, 400, if hot { self.fg } else { self.dim() }, end - x);
+            let last = bar && i + 1 == m.crumbs.len();
+            self.fit(name, x, cy, 0.0, size, if last { 600 } else { 400 }, if hot || last { self.fg } else { self.dim() }, end - x);
             x += wide[i];
         }
     }

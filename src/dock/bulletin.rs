@@ -38,6 +38,9 @@ const CHANGE: usize = 999;
 /// Lo nuevo de cada versión, primero la última. Publicar una versión sin sus novedades no pasa las pruebas.
 /// Las viejas se quitan cuando ya no caben: solo se muestran las `MOST` primeras.
 const NEWS: [(&str, &[Item]); 4] = [
+    ("0.55.0", &[
+        Item { sort: New, glyph: "\u{e8b7}", rgb: 0x32ade6, title: ["La ruta, a la vista", "The path, in plain sight"], text: ["Arriba en Finder. Clic en una carpeta para ir, o cópiala.", "At the top of Finder. Click a folder to go, or copy it."], tab: super::settings::ITEMS, clip: "See and copy the path" },
+    ]),
     ("0.54.1", &[
         Item { sort: Better, glyph: "\u{eda2}", rgb: 0x30d158, title: ["Espacio, mucho más rápido", "Storage, much faster"], text: ["Analiza el disco con el mismo motor de búsqueda de Finder.", "It scans the disk with the same search engine as Finder."], tab: super::control::SPACE, clip: "Free up space" },
     ]),
@@ -48,11 +51,6 @@ const NEWS: [(&str, &[Item]); 4] = [
     ]),
     ("0.53.2", &[
         Item { sort: New, glyph: "\u{e765}", rgb: 0x0a84ff, title: ["El dock, con una tecla", "The dock, with a key"], text: ["Si está escondido, sale con la tecla Windows o Ctrl + Esc.", "When hidden, it shows up with the Windows key or Ctrl + Esc."], tab: START, clip: "Bring up the hidden dock" },
-    ]),
-    ("0.53.1", &[
-        Item { sort: New, glyph: "\u{e718}", rgb: 0x0a84ff, title: ["Fijar al dock", "Pin to Dock"], text: ["Clic derecho en cualquier app, en el escritorio, Finder o Inicio.", "Right-click any app on the desktop, Finder or the Start menu."], tab: APPS, clip: "Pin an app" },
-        Item { sort: Better, glyph: "\u{e722}", rgb: 0xff453a, title: ["Captura sin pausas", "Smoother capture"], text: ["Al elegir la zona muy rápido, la pantalla ya no se congela.", "Choosing the area quickly no longer freezes the screen."], tab: ITEMS, clip: "Take a screenshot" },
-        Item { sort: Better, glyph: "\u{e8bb}", rgb: 0xffbd2e, title: ["Botones de Steam", "Steam buttons"], text: ["Las apps que dibujan sus propios botones se quedan con ellos.", "Apps that draw their own window buttons now keep them."], tab: super::control::STYLE, clip: "Traffic lights on windows" },
     ]),
 ];
 
