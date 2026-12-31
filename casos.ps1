@@ -54,7 +54,7 @@ $hd = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons
 foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c5-5595fe6b30ee}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}') { Set-ItemProperty $hd $g 0 -Type DWord }
 mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
 Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.40.0'
+Add-Content "$cfg\config.ini" 'novedades = 0.41.0'
 $in = 'HKCU:\Control Panel\International'; Set-ItemProperty $in sShortTime 'hh:mm tt'; Set-ItemProperty $in s1159 'a. m.'; Set-ItemProperty $in s2359 'p. m.'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
@@ -130,7 +130,7 @@ Add-Type -Namespace X -Name Sh -MemberDefinition '[DllImport("shell32.dll")] pub
 public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"DockitoBarra",null))!=IntPtr.Zero){ R r; GetWindowRect(h,out r); if(r.Ri-r.L<900) return h; } return h; }
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
-& $conf "novedades = 0.40.0"
+& $conf "novedades = 0.41.0"
 
 
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
@@ -156,7 +156,7 @@ $calc = "$env:WINDIR\System32\win32calc.exe"; $paint = "$env:WINDIR\System32\msp
 $apps = @("$env:WINDIR\explorer.exe","$env:WINDIR\System32\notepad.exe",$calc,$paint,$wp,"$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:ProgramFiles\Mozilla Firefox\firefox.exe") | ? { Test-Path $_ }
 & $log "apps $($apps -join ' | ')"
 $base = ($apps | % { "app = $_" }) -join "`n"
-$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.40.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.41.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
 & $sim 3; & $conf
 
 # ---------- grabar ----------
@@ -231,34 +231,60 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-$solo = @('12.3'); $script:turno = -1; Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
-Add-Type @"
-using System; using System.Threading; using System.Runtime.InteropServices;
-public static class R {
-  [DllImport("user32.dll")] static extern void mouse_event(uint f,int x,int y,int d,IntPtr e);
-  [DllImport("user32.dll")] static extern bool SetCursorPos(int x,int y);
-  [StructLayout(LayoutKind.Sequential)] public struct P { public int x, y; }
-  [StructLayout(LayoutKind.Sequential)] public struct CI { public int cb; public int f; public IntPtr c; public P p; }
-  [DllImport("user32.dll")] static extern bool GetCursorPos(out P p); [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CI i);
-  public static void To(int x,int y){ SetCursorPos(x,y); }
-  public static void By(int x,int y,int n,int ms){ for(int i=0;i<n;i++){ mouse_event(1,x,y,0,IntPtr.Zero); Thread.Sleep(ms); } }
-  public static string At(){ P p; GetCursorPos(out p); return p.x+","+p.y; }
-  public static string Seen(){ var i=new CI(); i.cb=Marshal.SizeOf(typeof(CI)); GetCursorInfo(ref i); return i.f+" "+(i.c!=IntPtr.Zero); }
-}
-"@
-$ol = "$cfg\otro.log"; $n0 = [int]$env:PARTE; $exe = (Resolve-Path ./target/release/dockito.exe).Path
-$otro = { param($t) [IO.File]::WriteAllText("$cfg\otro.tmp", (($t -join "`r`n") + "`r`n.`r`n")); Move-Item "$cfg\otro.tmp" "$cfg\otro.txt" -Force; W8 400 }
-
-$env:OTRO = L 'PC de la sala' 'Living room PC'; Set-Content $cfg\codigo.txt x
-$mata = { Get-Process dockito -ea 0 | ? { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -match '--otro' } | Stop-Process -Force }
-$une = { & $mata; Remove-Item $ol, "$cfg\otro-pc.bin" -ea 0; Ajustes; Aj 13; En 658 174 900; Start-Process $exe '--otro llama'; foreach ($i in 1..40) { W8 250; if ((Test-Path "$cfg\otro-pc.bin") -and (Select-String -Path $ol 'conocidos' -Quiet)) { break } }; W8 1500; & $cierraV 'DockitoAjustes'; W8 3500 }
-$cruza = { param($y) [G]::Go(1919, $y, 900); [R]::By(6, 0, 40, 10) }
-$vuelve = { Key 'Ctrl + Alt + Esc' 'Ctrl + Alt + Esc' @(0x11, 0x12, 0x1B) 900 }
-Clip '12.0' { Mira; Ajustes; Aj 13; W8 500; En 658 174 1600; Mini m1; Start-Process $exe '--otro llama'; foreach ($i in 1..40) { W8 250; if (Test-Path "$cfg\otro-pc.bin") { break } }; W8 2600; Mini m2; Go 1100 640; W8 1200; & $cierraV 'DockitoAjustes'; W8 500; & $mata } $null { & $mata; Remove-Item $ol, "$cfg\otro-pc.bin" -ea 0 }
-Clip '12.1' { Go 1300 500 900; & $cruza 540; W8 1900; Mini m3; [R]::By(-4, 3, 30, 10); W8 900; & $vuelve; W8 700; Go 820 620 900; W8 700; & $mata } $null $une
-Clip '12.2' { Cl 300; Key 'Ctrl + A' 'Ctrl + A' @(0x11, 0x41) 700; Key 'Ctrl + C' 'Ctrl + C' @(0x11, 0x43) 900; & $cruza 540; W8 1500; & $otro "copia|$(L 'Dirección: calle 10 # 5-20' 'Address: 20 Main Street')"; W8 900; Mini m4; & $vuelve; W8 700; Go 900 560 700; Cl 400; Key 'Ctrl + End' 'Ctrl + End' @(0x11, 0x23) 500; Key 'Enter' 'Enter' @(,0x0D) 400; Key 'Ctrl + V' 'Ctrl + V' @(0x11, 0x56) 1800; Mini m5; Stop-Process -Id $nota.Id -Force -ea 0; & $mata } $null { & $une; $script:nota = Abre notepad 560 250 800 520 $null; W8 500; Typ (L 'Nos vemos a las cinco' 'See you at five'); [T]::SetCursorPos(900, 560) | Out-Null }
-Clip '12.3' { W8 500; Ar 3; W8 400; [G]::Down(); W8 250; [G]::Go(1500, 520, 900); [G]::Go(1919, 540, 700); [R]::By(6, 0, 40, 10); W8 900; $c = & $rect 'DockitoManos'; Mini m6; [G]::Go([int](($c.L + $c.Rr) / 2), [int](($c.T + $c.B) / 2), 700); W8 700; [G]::Up(); W8 2600; Mini m7; & $mata } $null { & $une; Fin }
-Remove-Item $cfg\codigo.txt, "$cfg\otro-pc.bin" -ea 0
+# ---------- el celular como control remoto ----------
+Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
+python -m pip install -q playwright opencv-python-headless zxing-cpp 2>&1 | Out-Null
+$pid0 = (Get-Process dockito | ? { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -notmatch '--otro|--finder|--fondo' } | select -First 1).Id
+$mide = { param($t) $p = Get-Process -Id $pid0; $c = $p.TotalProcessorTime.TotalMilliseconds; W8 6000; $p.Refresh(); & $log "$t : privada $([math]::Round($p.PrivateMemorySize64/1MB,1)) MB, cpu en 6 s $([int]($p.TotalProcessorTime.TotalMilliseconds - $c)) ms, escucha $([bool](Get-NetTCPConnection -LocalPort 47821 -State Listen -ea 0))" }
+& $mide 'antes'
+Set-Content $env:TEMP\qr.py "import cv2,sys,zxingcpp`nprint(zxingcpp.read_barcodes(cv2.imread(sys.argv[1]))[0].text)"
+Set-Content $env:TEMP\cel.py @'
+import sys,time,os
+from playwright.sync_api import sync_playwright
+url,out,es=sys.argv[1],sys.argv[2],sys.argv[3]=='es'
+def dice(t): print(t,flush=True)
+def orden(n):
+    p=os.path.join(out,'orden.txt')
+    for i in range(400):
+        if os.path.exists(p):
+            try: t=open(p).read().strip(); os.remove(p); return t
+            except OSError: pass
+        time.sleep(.1)
+    return 'fin'
+with sync_playwright() as w:
+    b=w.chromium.launch(channel='chrome'); c=b.new_context(**w.devices['iPhone 13'],locale='es-CO' if es else 'en-US'); p=c.new_page()
+    p.on('pageerror',lambda e:dice('ERROR '+str(e)))
+    p.goto(url); p.wait_for_timeout(2500); casa=p.url; dice('titulo '+p.inner_text('#t')+' | '+p.inner_text('#p')); p.screenshot(path=out+'/tel-1.png')
+    n=1
+    while True:
+        o=orden(n); n+=1
+        if o=='fin': break
+        if o=='recarga': p.goto(casa); p.wait_for_timeout(2500); dice('recarga '+p.inner_text('body')[:160].replace('\n',' / '))
+        elif o.startswith('vol'): p.locator('#v').evaluate('(e,v)=>{e.value=v;e.dispatchEvent(new Event("input"))}',o[4:])
+        elif o=='foto': p.screenshot(path=out+f'/tel-{n}.png',full_page=True)
+        else:
+            s=f'[data-o={o}],[data-s={o}]'; p.tap(s)
+            if p.locator(f'[data-s={o}]').count() and o!='bloquear': p.wait_for_timeout(200); p.tap(s)
+        dice('hecho '+o)
+    b.close()
+'@
+$ot = "$pwd\out\cel"; mkdir $ot -Force | Out-Null
+$pide = { param($o, $ms = 900) Set-Content "$ot\orden.t" $o; Move-Item "$ot\orden.t" "$ot\orden.txt" -Force; W8 $ms }
+PonAj 13;
+En 681 38 900; [T]::Save('c-1pagina'); En 658 172 1600; [T]::Save('c-2codigo'); & $mide 'con el codigo a la vista'
+$u = python $env:TEMP\qr.py (Get-ChildItem -Recurse -Filter '*c-2codigo*.png' | select -First 1).FullName; & $log "qr: $([bool]($u -match '^http://[\d.]+:47821/[\w-]+/#[\w-]{43}$'))"
+$py = Start-Process python "$env:TEMP\cel.py $u $ot $(L 'es' 'en')" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$ot\cel.log" -RedirectStandardError "$ot\err.log"
+foreach ($i in 1..60) { W8 250; if (Test-Path "$cfg\celulares.bin") { break } }; W8 700; [T]::Save('c-3unido'); W8 2500; [T]::Save('c-4lista')
+& $log "guardado $((Get-Item "$cfg\celulares.bin" -ea 0).Length) bytes, celular = $((Select-String -Path "$cfg\config.ini" '^celular').Line)"; & $cierraV 'DockitoAjustes'
+$nota = Abre notepad 560 250 800 520 $null; W8 400; Typ 'abc'; W8 400
+& $pide atras 700; & $pide atras 700; & $pide empieza 900; & $pide termina 600; Typ '#'; & $pide sigue 700; Typ '!'; W8 300; [T]::Save('c-5teclas')
+[System.Windows.Forms.SendKeys]::SendWait('^a^c'); W8 400; & $log "nota: $(Get-Clipboard)"; Stop-Process -Id $nota.Id -Force -ea 0
+Set-Content "$cfg\cancion.txt" x; W8 3000; & $pide foto 1200; & $pide 'vol 30' 900; & $pide pausa 900; & $pide foto 900; & $mide 'con la pagina abierta'; Remove-Item "$cfg\cancion.txt"
+$r1 = curl.exe -s -m 3 -o NUL -w '%{http_code}' "$($u -replace '#.*')"; & $log "el codigo usado otra vez: $r1"
+& $log "reinicio"; Stop-Process -Id $pid0 -Force; W8 800; Start-Process ./target/release/dockito.exe; W8 4500; $pid0 = (Get-Process dockito | select -First 1).Id; & $pide recarga 3500
+PonAj 13; En 681 38 900; [T]::Save('c-6tras reiniciar'); En 674 290 900; [T]::Save('c-7quitado'); & $pide recarga 3500; & $pide foto 900; & $cierraV 'DockitoAjustes'; W8 1500; & $mide 'sin celulares'
+if ([int]$env:PARTE -eq 1) { & $log 'nada mas' }
+& $pide fin 1500; Get-Content "$ot\cel.log", "$ot\err.log" -ea 0 | % { & $log "cel: $_" }
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
