@@ -2,7 +2,7 @@
 //! Lo que Windows deja cambiar se cambia aquí; lo demás abre su página.
 
 use super::{settings::*, *};
-use crate::{pc, query, quick::{Cmd, Quick, State}, shell::day, space::{self, File, Space}, tune::Tune};
+use crate::{lean::{Go, Lean, THINGS}, pc, query, quick::{Cmd, Quick, State}, shell::day, space::{self, File, Space}, tune::Tune};
 
 /// Desde aquí, las pestañas son de Windows y no de Dockito.
 pub const PC: usize = 100;
@@ -148,6 +148,7 @@ pub struct Pc {
     facts: pc::Facts,
     /// Solo mientras se ve Optimizar.
     pub tune: Option<Tune>,
+    pub lean: Option<Lean>,
     /// Se conserva mientras se esté en "Mi PC": volver a mirar el disco tarda.
     pub space: Option<Space>,
 }
@@ -191,7 +192,7 @@ pub fn scored(text: &str) -> Vec<(usize, Hit)> {
     let sections = SECTIONS.iter().enumerate().map(|(i, s)| (s.0, tr("Mi PC", "My PC"), s, Do::Tab(PC + i)));
     let own = TABS.iter().enumerate().map(|(i, s)| (s.0, "Dockito", s, Do::Tab(i)));
     let pages = PAGES.iter().map(|&(i, name, page)| (name, SECTIONS[i].0[l], &SECTIONS[i], Do::Open(page)));
-    let mut out: Vec<(usize, Hit)> = sections.chain(own).chain(pages).chain([(["Borrar archivos temporales", "Delete temporary files"], SECTIONS[15].0[l], &SECTIONS[15], Do::Tab(TUNE)), (["Archivos duplicados", "Duplicate files"], SECTIONS[16].0[l], &SECTIONS[16], Do::Tab(SPACE)), (["Desinstalar apps", "Uninstall apps"], SECTIONS[16].0[l], &SECTIONS[16], Do::Tab(SPACE))])
+    let mut out: Vec<(usize, Hit)> = sections.chain(own).chain(pages).chain([(["Borrar archivos temporales", "Delete temporary files"], SECTIONS[15].0[l], &SECTIONS[15], Do::Tab(TUNE)), (["Aligerar Windows: telemetría, servicios, consumo", "Lighten Windows: telemetry, services, usage"], SECTIONS[15].0[l], &SECTIONS[15], Do::Tab(TUNE)), (["Archivos duplicados", "Duplicate files"], SECTIONS[16].0[l], &SECTIONS[16], Do::Tab(SPACE)), (["Desinstalar apps", "Uninstall apps"], SECTIONS[16].0[l], &SECTIONS[16], Do::Tab(SPACE))])
         // Vale en cualquiera de los dos idiomas: se ve el nombre en el de la app.
         .filter_map(|(name, place, s, act)| Some((name.iter().filter_map(|n| query::score(n, text)).min()?, (name[l], place, s.1, s.2, act))))
         .collect();
@@ -275,7 +276,8 @@ impl Ui<'_> {
     fn tune(&mut self, p: &Pc, first: usize) {
         let Some(t) = &p.tune else { return };
         let f = *t.found.lock().unwrap();
-        self.button(tr("Optimizar todo", "Optimize All"), W - 24.0 - 130.0, 38.0, 130.0, self.fg, Do::Sweep(true));
+        self.halves(halves_of_tune(), false);
+        self.button(tr("Optimizar todo", "Optimize All"), W - 24.0 - 220.0 - 10.0 - 120.0, 38.0, 120.0, self.fg, Do::Sweep(true));
         self.card(2);
         let wait = tr("Calculando…", "Calculating…").to_string();
         let temp = match (f.busy, f.freed, f.temp) {
@@ -315,6 +317,61 @@ impl Ui<'_> {
             self.fit(b.label(), SIDE + 40.0, self.y - ROW / 2.0, 0.0, 14.0, 400, self.fg, IN - 100.0);
         }
         self.scrollbar(top, first, t.boot.len(), BOOTS);
+    }
+
+    /// Lo que Windows trae encendido de más, y lo que gasta.
+    fn lean(&mut self, p: &Pc) {
+        let Some(l) = &p.lean else { return };
+        self.halves(halves_of_tune(), true);
+        let s = l.seen.lock().unwrap().clone();
+        self.card(1);
+        let cy = self.y + ROW / 2.0;
+        self.text(tr("Memoria en uso", "Memory in use"), SIDE + 40.0, cy - 8.0, 0.0, 14.0, 400, self.fg);
+        if s.ram.1 > 0 {
+            let text = say!("{} de {} · {} procesos", "{} of {} · {} processes", query::bytes(s.ram.0), query::bytes(s.ram.1), s.procs);
+            self.text(&text, W - 40.0, cy - 8.0, 1.0, 12.5, 400, self.dim());
+            self.gauge(SIDE + 40.0, cy + 11.0, IN - 32.0, s.ram.1 - s.ram.0, s.ram.1);
+        }
+        self.y += ROW + 14.0;
+        let here = || THINGS.iter().enumerate().filter_map(|(i, t)| Some((i, t, (*s.things.get(i)?)?)));
+        self.card(here().count().max(1));
+        if s.things.is_empty() {
+            self.row(tr("Mirando qué tiene encendido Windows…", "Checking what Windows has on…"));
+        }
+        for (i, t, (on, mem)) in here() {
+            let y = self.y;
+            self.switch(t.name(), t.hint(), l.shown(i, on), Do::Lean(Go::Flip(i)));
+            if on && mem > 0 {
+                self.text(&query::bytes(mem), W - 40.0 - 54.0, y + ROW / 2.0 - 8.0, 1.0, 12.5, 400, self.dim());
+            }
+        }
+        self.y += 26.0;
+        let moved = l.want.iter().any(Option::is_some);
+        let left = here().any(|(_, t, (on, _))| t.usual && on);
+        let text = match (s.busy, s.saved) {
+            (true, _) => tr("Un momento…", "One moment…").to_string(),
+            (_, Some(n)) if n > 0 && !moved => say!("Lo que apagaste usaba {}.", "What you turned off was using {}.", query::bytes(n)),
+            _ if moved || left => tr("Windows te pedirá permiso una vez.", "Windows will ask for permission once.").into(),
+            _ => tr("Windows ya va ligero.", "Windows is already light.").into(),
+        };
+        self.text(&text, SIDE + 32.0, self.y, 0.0, 12.5, 400, self.fg);
+        if !s.busy && !s.things.is_empty() {
+            if moved || left {
+                self.button(if moved { tr("Aplicar", "Apply") } else { tr("Aligerar Windows", "Lighten Windows") }, W - 24.0 - 140.0, self.y, 140.0, self.fg, Do::Lean(Go::Apply));
+            }
+            if s.saved.is_some() && !moved {
+                let x = if left { W - 24.0 - 140.0 - 10.0 - 110.0 } else { W - 24.0 - 110.0 };
+                self.button(tr("Como estaba", "Put It Back"), x, self.y, 110.0, self.fg, Do::Lean(Go::Back));
+            }
+        }
+        self.y += 32.0;
+        for t in [
+            tr("Se anota cómo estaba todo, y vuelve igual al desinstalar Dockito.", "How everything was is noted, and it goes back when you uninstall Dockito."),
+            tr("No toca el antivirus, las actualizaciones ni la búsqueda.", "It does not touch the antivirus, updates or search."),
+        ] {
+            self.text(t, SIDE + 32.0, self.y, 0.0, 12.0, 400, self.dim());
+            self.y += 18.0;
+        }
     }
 
     /// El escáner: en qué se va el disco, y qué se puede borrar.
@@ -793,6 +850,7 @@ impl Ui<'_> {
                 self.button(tr("Buscar actualizaciones", "Check for Updates"), W - 40.0 - 160.0, cy, 160.0, self.fg, Do::Open("ms-settings:windowsupdate-action"));
             }
             STYLE => return self.style(second),
+            TUNE if second => return self.lean(p),
             TUNE => return self.tune(p, first),
             SPACE => return self.space(p, first),
             _ => self.y -= 14.0,
@@ -829,6 +887,11 @@ fn halves_of_sound() -> [&'static str; 2] {
     [tr("Salida", "Output"), tr("Potenciador", "Booster")]
 }
 
+/// Las dos mitades de Optimizar.
+fn halves_of_tune() -> [&'static str; 2] {
+    [tr("Limpieza", "Cleanup"), tr("Windows ligero", "Light Windows")]
+}
+
 /// Resolución y escala de la pantalla principal.
 fn size() -> String {
     let r = App::screen();
@@ -847,7 +910,7 @@ impl App {
         if s.tab < PC {
             s.pc = None;
         } else if s.pc.is_none() {
-            s.pc = Some(Pc { quick: Quick::new(s.hwnd, WM_QUICK, Some(0), false), facts: pc::facts(s.hwnd, WM_QUICK, (60.0 * self.dpi) as i32), tune: None, space: None });
+            s.pc = Some(Pc { quick: Quick::new(s.hwnd, WM_QUICK, Some(0), false), facts: pc::facts(s.hwnd, WM_QUICK, (60.0 * self.dpi) as i32), tune: None, lean: None, space: None });
         }
         let Some(p) = &mut s.pc else { return };
         if s.tab == SPACE && p.space.is_none() {
@@ -856,11 +919,12 @@ impl App {
             p.space = Some(x);
         }
         if s.tab != TUNE {
-            p.tune = None;
+            (p.tune, p.lean) = (None, None);
         } else if p.tune.is_none() {
             let t = Tune::new();
             t.look(s.hwnd, WM_QUICK, false);
             p.tune = Some(t);
+            p.lean = Some(Lean::new(s.hwnd, WM_QUICK));
         }
     }
 
@@ -922,6 +986,12 @@ impl App {
                 }
             }
         }
+    }
+
+    pub fn run_lean(&mut self, go: Go) {
+        let Some(s) = &mut self.settings else { return };
+        s.pc.iter_mut().filter_map(|p| p.lean.as_mut()).for_each(|l| l.run(go, s.hwnd, WM_QUICK));
+        s.dirty = true;
     }
 
     /// Los botones de Optimizar.

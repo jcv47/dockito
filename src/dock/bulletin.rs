@@ -16,7 +16,12 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 22] = [
+const NEWS: [(&str, &[Item]); 23] = [
+    ("0.38.0", &[
+        ("\u{ec4a}", 0x30b158, ["Windows ligero", "Light Windows"], ["Apaga lo que Windows trae de más, en Optimizar.", "Turn off the extras Windows brings, in Optimize."], TUNE),
+        ("\u{e9d9}", 0x0a84ff, ["Lo que gasta cada cosa", "What each thing uses"], ["Medido en tu PC, antes de decidir.", "Measured on your PC, before you decide."], TUNE),
+        ("\u{e7a7}", 0xff9f0a, ["Con marcha atrás", "You can go back"], ["Un botón lo deja como estaba.", "One button puts it back as it was."], TUNE),
+    ]),
     ("0.37.0", &[
         ("\u{e8f1}", 0x0a84ff, ["Pilas en el escritorio", "Desktop stacks"], ["Tus archivos por tipo, sin mover ninguno.", "Your files by kind, without moving any."], GADGETS),
         ("\u{e744}", 0x5e5ce6, ["Esquinas activas", "Hot corners"], ["Lleva el mouse a una esquina y pasa algo.", "Move the mouse to a corner to do something."], BEHAVIOR),

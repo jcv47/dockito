@@ -17,4 +17,11 @@ Texto para *Submission options > Restricted capabilities*:
   through per-user settings that Explorer must be able to read. Every change is chosen by the user in Settings, is
   recorded, and is undone with *Settings > Updates > Restore* before uninstalling.
 
+Para las notas de la revisión (*Notes for certification*), porque «Windows ligero» pide permiso de administrador:
+
+> *Settings > My PC > Optimize > Light Windows* can turn off optional Windows features (telemetry, widgets, Edge in the
+> background, update sharing, offline maps, printing). It is off by default, the user starts it, Windows asks for consent,
+> only the documented policies and Windows' own tools are used, and one button puts everything back. It never changes
+> Defender, Windows Update or the firewall.
+
 La Store revisa a mano estos permisos y puede pedir cambios o rechazarla.

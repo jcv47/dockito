@@ -152,6 +152,8 @@ pub enum Do {
     Saver,
     Bin,
     Boot(usize),
+    /// Apagar o encender lo que Windows trae de más.
+    Lean(crate::lean::Go),
     /// Vuelve a mostrar las novedades.
     Bulletin,
     Undress,
@@ -1260,6 +1262,7 @@ impl App {
             Do::Start => self.toggle_start(false),
             Do::Sweep(_) | Do::Bin | Do::Boot(_) => self.run_tune(act),
             Do::Space(act) => self.run_space(act, owner),
+            Do::Lean(go) => self.run_lean(go),
             Do::Mode(_) | Do::Calm | Do::Shut(_) => self.run_modes(act),
             Do::Wear(act) => self.run_style(act, owner),
             Do::Bulletin => self.open_bulletin(),
