@@ -40,6 +40,8 @@ const CHANGE: usize = 999;
 const NEWS: [(&str, &[Item]); 4] = [
     ("0.54.0", &[
         Item { sort: New, glyph: "\u{e91b}", rgb: 0x32ade6, title: ["Tu foto en Finder", "Your photo in Finder"], text: ["Ponle un fondo a tus carpetas y elige cuánto se ve.", "Give your folders a background and choose how much it shows."], tab: ITEMS, clip: "Put a photo behind Finder" },
+        Item { sort: Better, glyph: "\u{e8a7}", rgb: 0x5e5ce6, title: ["El notch ya no estorba", "The notch steps aside"], text: ["Si tapa las pestañas de una ventana, se aparta al acercar el mouse.", "If it covers a window's tabs, it moves away when the mouse gets there."], tab: ITEMS, clip: "Bar that hides" },
+        Item { sort: Better, glyph: "\u{e706}", rgb: 0xff9f0a, title: ["Un solo cuadro de brillo", "Only one brightness box"], text: ["El de Windows ya no sale debajo del de Dockito.", "The Windows one no longer shows below the Dockito one."], tab: super::control::STYLE, clip: "Brightness and Caps Lock" },
     ]),
     ("0.53.2", &[
         Item { sort: New, glyph: "\u{e765}", rgb: 0x0a84ff, title: ["El dock, con una tecla", "The dock, with a key"], text: ["Si está escondido, sale con la tecla Windows o Ctrl + Esc.", "When hidden, it shows up with the Windows key or Ctrl + Esc."], tab: START, clip: "Bring up the hidden dock" },

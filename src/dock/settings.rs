@@ -847,7 +847,7 @@ impl Ui<'_> {
         } else {
             self.card(10);
             self.top_bar();
-            self.flag(tr("Esconder la barra superior", "Hide the top bar"), tr("Sale al llevar el mouse arriba. El notch se queda siempre.", "It shows when the mouse goes to the top. The notch always stays."), "barra_oculta");
+            self.flag(tr("Esconder la barra superior", "Hide the top bar"), tr("Sale al llevar el mouse arriba. El notch se queda, y se aparta si tapa una ventana.", "It shows when the mouse goes to the top. The notch stays, and steps aside over windows."), "barra_oculta");
             self.flag(tr("Botón de inicio", "Start button"), tr("Abre el menú Inicio.", "Opens the Start menu."), "inicio");
             self.flag(tr("Papelera", "Recycle Bin"), tr("Clic derecho para vaciarla.", "Right-click to empty it."), "papelera");
             self.flag(tr("Reloj", "Clock"), tr("Hora y fecha. Al hacer clic abre las notificaciones.", "Time and date. Click it to open your notifications."), "reloj");
