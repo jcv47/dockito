@@ -135,27 +135,22 @@ impl Space {
             (f.busy, f.adding) = (true, true);
         }
         std::thread::spawn(move || {
-            if let Ok(how) = fs::read_to_string(shell::dir().join("mide.txt")) {
-                let how = how.trim().to_string();
-                if let Ok(n) = how.parse() { swift::MANOS.store(n, Relaxed); }
-                let (alto, t) = (Arc::new(AtomicBool::new(false)), Instant::now());
-                let (a2, vistos) = (alto.clone(), Arc::new(std::sync::atomic::AtomicUsize::new(0)));
-                let v2 = vistos.clone();
-                let fin = Arc::new(AtomicBool::new(false)); let fin2 = fin.clone();
-                let reloj = std::thread::spawn(move || {
-                    use std::io::Write;
-                    let mut o = fs::File::create(shell::dir().join("medida.txt")).unwrap();
-                    for s in 1..=90 { std::thread::sleep(std::time::Duration::from_secs(1)); if fin2.load(Relaxed) { break } if s % 15 == 0 || s == 5 { let _ = writeln!(o, "medida {how} a los {s} s: {}", v2.load(Relaxed)); } }
-                    a2.store(true, Relaxed);
-                    while !fin2.load(Relaxed) { std::thread::sleep(std::time::Duration::from_millis(20)); }
-                    let _ = writeln!(o, "medida {how} acaba en {} ms con {}", t.elapsed().as_millis(), v2.load(Relaxed));
-                    let _ = writeln!(o, "medida fin");
-                });
-                let own = personal();
-                if fs::read_to_string(shell::dir().join("mide.txt")).unwrap().trim() == "viejo" { crate::viejo::walk(&crate::viejo::roots(), &own, 0, &alto, &mut |n| vistos.store(n, Relaxed)); }
-                else { walk(&roots(), &own, 0, &alto, &mut |n| vistos.store(n, Relaxed)); }
-                fin.store(true, Relaxed);
-                let _ = reloj.join();
+            if shell::dir().join("mide.txt").exists() {
+                use std::io::Write;
+                let mut o = fs::File::create(shell::dir().join("medida.txt")).unwrap();
+                let root = vec![(PathBuf::from("X:\\arbol"), None)];
+                for how in ["viejo", "8", "9", "32", "9", "32", "viejo", "8", "32", "8", "9", "viejo"] {
+                    let _ = std::process::Command::new("cmd").args(["/c", "C:\\frio\\otra.cmd"]).output();
+                    for _ in 0..50 { if Path::new("X:\\arbol").exists() { break } std::thread::sleep(std::time::Duration::from_millis(100)); }
+                    if let Ok(n) = how.parse() { swift::MANOS.store(n, Relaxed); }
+                    let t = Instant::now();
+                    let n = if how == "viejo" { crate::viejo::walk(&root, &[], 0, &stop, &mut |_| ()).2 } else { walk(&root, &[], 0, &stop, &mut |_| ()).2 };
+                    let a = t.elapsed().as_millis();
+                    let t = Instant::now();
+                    if how == "viejo" { crate::viejo::walk(&root, &[], 0, &stop, &mut |_| ()); } else { walk(&root, &[], 0, &stop, &mut |_| ()); }
+                    let _ = writeln!(o, "medida {how}: frio {a} ms, otra vez {} ms, {n} archivos", t.elapsed().as_millis());
+                }
+                let _ = writeln!(o, "medida fin");
             }
             let mut last = Instant::now();
             let mut tick = |n| {
