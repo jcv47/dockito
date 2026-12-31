@@ -22,6 +22,8 @@ pub enum Kind {
     Install,
     /// Alguien ve la pantalla desde el celular.
     Seen,
+    /// La transformación (ver `dock::change`).
+    Change,
 }
 
 #[derive(Clone, PartialEq, Debug)]

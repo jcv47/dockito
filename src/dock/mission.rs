@@ -186,7 +186,7 @@ impl App {
         if self.mission.is_some() {
             return self.leave_mission(None);
         }
-        if self.fullscreen || self.game.is_some() {
+        if self.fullscreen || self.game.is_some() || self.change.is_some() {
             return;
         }
         // Sin otra tecla de por medio, soltar Windows abriría su menú.
@@ -418,6 +418,9 @@ impl App {
     }
 
     pub fn mission_key(&mut self, k: usize) {
+        if self.change.is_some() {
+            return self.change_key(KEYS[k]);
+        }
         let Some(m) = self.mission.as_mut().filter(|m| !m.leaving) else { return };
         let to = match KEYS[k] {
             VK_ESCAPE => return self.leave_mission(None),

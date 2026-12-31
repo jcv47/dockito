@@ -193,6 +193,11 @@ pub fn dress(c: &Config, dir: PathBuf) {
     });
 }
 
+/// Si aún se está cambiando algo.
+pub fn busy() -> bool {
+    BUSY.try_lock().is_err()
+}
+
 /// Todo como estaba, al desinstalar.
 pub fn undress(dir: &Path) {
     // En otro hilo: el de la bienvenida no puede esperar por WinRT.
