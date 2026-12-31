@@ -363,6 +363,13 @@ impl App {
                     if trust || ui.c.hidden(&spans, ((AIR + 44.0) * d) as i32, base) < 0.5 {
                         ui.c.fade(base);
                     }
+                    // Por los huecos de los números el clic se iría al escritorio: también se agarra de ahí.
+                    if let (Some(a), Some(z)) = (spans.first(), spans.last()) {
+                        let (w, top, end) = (ui.c.w as usize, ((AIR + 44.0) * d) as usize, ((AIR + SIZES[kind].1) * d) as usize);
+                        for row in ui.c.px.chunks_mut(w).take(end).skip(top) {
+                            row[a.0.max(0) as usize..(z.1.max(0) as usize).min(w)].iter_mut().filter(|p| **p >> 24 == 0).for_each(|p| *p = 1 << 24);
+                        }
+                    }
                     return;
                 }
                 ui.c.px.copy_from_slice(base);
