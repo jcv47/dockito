@@ -1333,7 +1333,7 @@ impl App {
             Do::Watch(name, title) => _ = std::env::current_exe().and_then(|me| std::process::Command::new(me).args(["--manual", &name, &title]).spawn()),
             Do::Quit(path, name) => {
                 let text = say!("¿Cerrar {name}?\n\nDejará de avisarte, sincronizar o sonar hasta que la vuelvas a abrir. Lo que no hayas guardado en ella se pierde.", "Close {name}?\n\nIt will stop notifying you, syncing or playing until you open it again. Anything you have not saved in it is lost.");
-                let ok = unsafe { MessageBoxW(owner, PCWSTR(wide(&text).as_ptr()), w!("Dockito"), MB_OKCANCEL | MB_ICONQUESTION) };
+                let ok = ask(owner, &text, MB_OKCANCEL | MB_ICONQUESTION);
                 if ok == IDOK {
                     self.settings.iter_mut().for_each(|s| s.closing.push((path.clone(), Instant::now())));
                     std::thread::spawn(move || {
@@ -1440,9 +1440,7 @@ impl App {
                 }
             }
             Do::Reset => {
-                let ok = unsafe {
-                    MessageBoxW(owner, &HSTRING::from(tr("¿Volver a los ajustes originales? Tus apps fijadas se conservan.", "Go back to the original settings? Your pinned apps are kept.")), w!("Dockito"), MB_OKCANCEL | MB_ICONQUESTION)
-                };
+                let ok = ask(owner, tr("¿Volver a los ajustes originales? Tus apps fijadas se conservan.", "Go back to the original settings? Your pinned apps are kept."), MB_OKCANCEL | MB_ICONQUESTION);
                 if ok == IDOK {
                     let old = std::mem::take(&mut self.cfg);
                     // El fondo, los calendarios y la ciudad son del usuario, no ajustes de aspecto.

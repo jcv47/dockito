@@ -35,10 +35,11 @@ struct Item {
 
 /// Lo nuevo de cada versión, primero la última. Publicar una versión sin sus novedades no pasa las pruebas.
 /// Las viejas se quitan cuando ya no caben: solo se muestran las `MOST` primeras.
-const NEWS: [(&str, &[Item]); 4] = [
+const NEWS: [(&str, &[Item]); 3] = [
     ("0.48.0", &[
         Item { sort: New, glyph: "\u{e950}", rgb: 0x5e5ce6, title: ["Dockito-Z: tu PC por dentro", "Dockito-Z: inside your PC"], text: ["Qué procesador, memoria, gráfica y discos tienes, y a qué velocidad van ahora.", "Which processor, memory, graphics and disks you have, and how fast they run now."], tab: ZED, clip: "Dockito-Z" },
         Item { sort: Better, glyph: "\u{e789}", rgb: 0x0a84ff, title: ["Novedades con video", "News with video"], text: ["Toca una novedad y un video corto te muestra cómo se usa.", "Click a piece of news and a short video shows you how it works."], tab: UPDATES, clip: "Get the latest version" },
+        Item { sort: Better, glyph: "\u{e8bd}", rgb: 0xff9f0a, title: ["Mensajes de cristal", "Glass messages"], text: ["Las preguntas y los avisos de Dockito ya no salen con la ventana de Windows.", "Dockito's questions and warnings no longer use the Windows box."], tab: GLASS, clip: "Dockito messages" },
     ]),
     ("0.47.0", &[
         Item { sort: New, glyph: "\u{e77b}", rgb: 0x0a84ff, title: ["Bienvenida", "Welcome"], text: ["Al entrar o desbloquear el PC te saluda con tu foto y tu fondo.", "When you sign in or unlock, it greets you with your picture and wallpaper."], tab: STYLE, clip: "Welcome" },
@@ -46,9 +47,6 @@ const NEWS: [(&str, &[Item]); 4] = [
     ]),
     ("0.46.0", &[
         Item { sort: New, glyph: "\u{e8bb}", rgb: 0xff5f57, title: ["Botones del Mac en tus ventanas", "Mac buttons on your windows"], text: ["Rojo, amarillo y verde para cerrar, minimizar y agrandar cualquier app.", "Red, yellow and green to close, minimize and enlarge any app."], tab: STYLE, clip: "Traffic lights on windows" },
-    ]),
-    ("0.45.0", &[
-        Item { sort: New, glyph: "\u{e7c4}", rgb: 0xff9f0a, title: ["Todas las ventanas a la vez", "All windows at once"], text: ["Con Windows + Tab ves todo lo que tienes abierto y eliges con un clic.", "Windows + Tab shows everything you have open, and you pick with a click."], tab: BEHAVIOR, clip: "All windows at once" },
     ]),
 ];
 
@@ -142,6 +140,8 @@ impl App {
             Some((_, Do::Tab(tab))) => self.open_settings(Some(tab)),
             Some((_, act @ Do::Watch(..))) => {
                 b.opening = true;
+                // Que el video quede por delante.
+                let _ = unsafe { SetWindowPos(b.pane.hwnd, Some(HWND_NOTOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
                 self.run(act);
             }
             Some(_) => {

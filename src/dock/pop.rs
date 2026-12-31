@@ -39,11 +39,11 @@ struct Level {
     top: usize,
 }
 
-struct Style {
-    cfg: Config,
-    dpi: f32,
-    tint: u32,
-    scr: RECT,
+pub struct Style {
+    pub cfg: Config,
+    pub dpi: f32,
+    pub tint: u32,
+    pub scr: RECT,
 }
 
 /// Dónde sale: un punto y qué parte del menú cae en él, de 0 a 1.
@@ -102,7 +102,7 @@ fn plain(t: &str) -> (String, Option<char>) {
 }
 
 impl Style {
-    fn new(p: POINT) -> Self {
+    pub fn new(p: POINT) -> Self {
         let cfg = shell::config();
         let light = match &*cfg.theme { "claro" => true, "oscuro" => false, _ => shell::light_theme() };
         let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
@@ -401,7 +401,7 @@ impl Level {
     }
 }
 
-fn cursor() -> POINT {
+pub fn cursor() -> POINT {
     let mut p = POINT::default();
     let _ = unsafe { GetCursorPos(&mut p) };
     p
