@@ -577,17 +577,24 @@ impl Ui<'_> {
     }
 
     pub fn parts(&mut self, names: &[&str], at: usize) {
-        let w = 110.0;
-        let x = W - 24.0 - w * names.len() as f32;
-        self.fill(x, 24.0, w * names.len() as f32, 28.0, 14.0, self.fg, 0.1);
-        for (i, t) in names.iter().enumerate() {
-            let x = x + i as f32 * w;
+        self.pills(&names.iter().map(|n| (*n, 110.0)).collect::<Vec<_>>(), at);
+    }
+
+    /// Lo mismo, con el ancho de cada una. Devuelve dónde empiezan.
+    pub fn pills(&mut self, names: &[(&str, f32)], at: usize) -> f32 {
+        let all: f32 = names.iter().map(|n| n.1).sum();
+        let start = W - 24.0 - all;
+        self.fill(start, 24.0, all, 28.0, 14.0, self.fg, 0.1);
+        let mut x = start;
+        for (i, &(t, w)) in names.iter().enumerate() {
             self.zone(x, 24.0, w, 28.0, Do::Guide((i > 0).then_some(i)));
             if i == at {
                 self.fill(x + 2.0, 26.0, w - 4.0, 24.0, 12.0, accent(), 1.0);
             }
             self.text(t, x + w / 2.0, 38.0, 0.5, 12.5, 400, if i == at { 0xffffff } else { self.fg });
+            x += w;
         }
+        start
     }
 
     /// La pestaña de ajustes.

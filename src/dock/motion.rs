@@ -164,7 +164,7 @@ fn capture(r: RECT) -> Option<Shot> {
 
 impl App {
     fn animates(&self) -> bool {
-        self.cfg.effect != "no" && shell::animations_enabled() && !self.fullscreen
+        self.cfg.effect != "no" && !self.cfg.base && shell::animations_enabled() && !self.fullscreen
     }
 
     /// Prepara las ventanas nuevas y recuerda dónde está cada una: al

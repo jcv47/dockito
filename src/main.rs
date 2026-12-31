@@ -37,6 +37,8 @@ mod glass;
 mod install;
 #[cfg(windows)]
 mod lean;
+#[cfg(windows)]
+mod ram;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod link;
 #[cfg_attr(not(windows), allow(dead_code))]

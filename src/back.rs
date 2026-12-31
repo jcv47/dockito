@@ -17,6 +17,8 @@ pub struct Group {
     /// El proceso principal va primero.
     pub pids: Vec<u32>,
     pub mem: u64,
+    /// Alguno tiene una ventana abierta.
+    pub shown: bool,
 }
 
 const WEBVIEW: &str = r"\msedgewebview2.exe";
@@ -39,7 +41,7 @@ fn system(path: &str) -> bool {
     path.contains(r"\windows defender\") || path.contains(r"\windowsapps\microsoftwindows.")
 }
 
-/// Apps sin ninguna ventana. Lo que vive en `windir` es de Windows y no sale.
+/// Las apps abiertas. Lo que vive en `windir` es de Windows y no sale.
 pub fn groups(mut procs: Vec<Proc>, windir: &str, me: &str) -> Vec<Group> {
     procs.iter_mut().for_each(|p| p.path = p.path.to_lowercase());
     let windir = format!(r"{}\", windir.to_lowercase().trim_end_matches('\\'));
@@ -53,7 +55,7 @@ pub fn groups(mut procs: Vec<Proc>, windir: &str, me: &str) -> Vec<Group> {
         }
         i
     };
-    let mut out: Vec<(Group, bool)> = vec![];
+    let mut out: Vec<Group> = vec![];
     for (i, p) in procs.iter().enumerate() {
         let r = root(i);
         let path = &procs[r].path;
@@ -62,17 +64,17 @@ pub fn groups(mut procs: Vec<Proc>, windir: &str, me: &str) -> Vec<Group> {
         }
         let n = out.iter().position(|g| {
             // En una app de la Store, todo lo de su paquete es ella, lo haya abierto quien sea.
-            g.0.path == *path || (path.contains(r"\windowsapps\") && home(path) == home(&g.0.path))
+            g.path == *path || (path.contains(r"\windowsapps\") && home(path) == home(&g.path))
         }).unwrap_or_else(|| {
-            out.push((Group { path: path.clone(), pids: vec![], mem: 0 }, false));
+            out.push(Group { path: path.clone(), pids: vec![], mem: 0, shown: false });
             out.len() - 1
         });
-        let (g, shown) = &mut out[n];
+        let g = &mut out[n];
         g.pids.insert(if r == i { 0 } else { g.pids.len() }, p.pid);
         g.mem += p.mem;
-        *shown |= p.shown;
+        g.shown |= p.shown;
     }
-    out.into_iter().filter(|g| !g.1).map(|g| g.0).collect()
+    out
 }
 
 #[cfg(test)]
@@ -84,7 +86,7 @@ mod tests {
     }
 
     fn list(procs: Vec<Proc>) -> Vec<(String, Vec<u32>)> {
-        groups(procs, r"C:\Windows", r"C:\d\dockito.exe").into_iter().map(|g| (g.path.rsplit('\\').next().unwrap().into(), g.pids)).collect()
+        groups(procs, r"C:\Windows", r"C:\d\dockito.exe").into_iter().filter(|g| !g.shown).map(|g| (g.path.rsplit('\\').next().unwrap().into(), g.pids)).collect()
     }
 
     #[test]
