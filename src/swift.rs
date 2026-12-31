@@ -1,0 +1,285 @@
+//! Lo rápido del Finder: copiar muchos archivos a la vez y buscar por nombre recorriendo el disco con
+//! varios hilos. Lo raro (choques de nombres, enlaces, discos de los que giran) se le deja a Windows.
+
+use crate::{query, shell::wide};
+use std::{
+    collections::VecDeque, fs, os::windows::fs::MetadataExt, path::{Path, PathBuf},
+    sync::{Arc, Condvar, Mutex, atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering::Relaxed}, mpsc::SyncSender},
+};
+use windows::{
+    Win32::{
+        Foundation::*, Storage::FileSystem::*,
+        System::{Com::*, IO::DeviceIoControl, Ioctl::*, Threading::*},
+        UI::Shell::*,
+    },
+    core::*,
+};
+
+/// Con menos no se nota, y así Ctrl + Z de Windows sigue sirviendo para lo de todos los días.
+const MANY: usize = 100;
+const HANDS: usize = 8;
+
+/// Lo que hay que hacer para copiar, ya mirado.
+struct Plan {
+    dirs: Vec<(PathBuf, PathBuf)>,
+    files: Vec<(PathBuf, PathBuf)>,
+    bytes: u64,
+}
+
+#[derive(Default)]
+pub struct Copy {
+    /// Cero mientras se mira qué hay.
+    pub total: AtomicUsize,
+    pub done: AtomicUsize,
+    /// Un BOOL de Windows: cortar también para el archivo que va por la mitad.
+    stop: AtomicI32,
+    pub over: AtomicBool,
+    /// Lo que no se pudo, y por qué.
+    pub failed: Mutex<Vec<(PathBuf, String)>>,
+}
+
+/// Mira qué se va a copiar. `None` si es algo para lo que Windows es mejor.
+fn plan(from: &[PathBuf], to: &Path) -> Option<Plan> {
+    let mut p = Plan { dirs: vec![], files: vec![], bytes: 0 };
+    let add = |src: PathBuf, m: &fs::Metadata, dst: PathBuf, p: &mut Plan| {
+        // Enlaces, y archivos de la nube que todavía no están aquí.
+        let odd = FILE_ATTRIBUTE_REPARSE_POINT.0 | FILE_ATTRIBUTE_OFFLINE.0 | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS.0 | FILE_ATTRIBUTE_ENCRYPTED.0;
+        if m.file_attributes() & odd != 0 {
+            return None;
+        }
+        if m.is_dir() {
+            p.dirs.push((src, dst));
+        } else {
+            p.bytes += m.len();
+            p.files.push((src, dst));
+        }
+        Some(())
+    };
+    for src in from {
+        let dst = to.join(src.file_name()?);
+        // Ya hay algo con ese nombre, o la carpeta va dentro de ella misma: que pregunte Windows.
+        if dst.symlink_metadata().is_ok() || to.starts_with(src) {
+            return None;
+        }
+        add(src.clone(), &src.symlink_metadata().ok()?, dst, &mut p)?;
+    }
+    let mut at = 0;
+    while at < p.dirs.len() {
+        let (src, dst) = p.dirs[at].clone();
+        for f in fs::read_dir(&src).ok()? {
+            let f = f.ok()?;
+            add(f.path(), &f.metadata().ok()?, dst.join(f.file_name()), &mut p)?;
+        }
+        at += 1;
+    }
+    (p.files.len() >= MANY && free(to)? > p.bytes && flash(&from[0]) && flash(to)).then_some(p)
+}
+
+fn free(to: &Path) -> Option<u64> {
+    let mut n = 0;
+    unsafe { GetDiskFreeSpaceExW(PCWSTR(wide(&to.to_string_lossy()).as_ptr()), Some(&mut n), None, None) }.ok()?;
+    Some(n)
+}
+
+/// Si el disco no gira. En los que giran, varios archivos a la vez van más lento que uno por uno.
+fn flash(path: &Path) -> bool {
+    let mut root = [0u16; 260];
+    unsafe {
+        if GetVolumePathNameW(PCWSTR(wide(&path.to_string_lossy()).as_ptr()), &mut root).is_err() || GetDriveTypeW(PCWSTR(root.as_ptr())) != 3 {
+            return false;
+        }
+        let name = format!(r"\\.\{}", crate::shell::text_of(&root).trim_end_matches('\\'));
+        // Sin pedir leer ni escribir: preguntar no necesita ser administrador.
+        let Ok(h) = CreateFileW(PCWSTR(wide(&name).as_ptr()), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None) else { return false };
+        let ask = STORAGE_PROPERTY_QUERY { PropertyId: StorageDeviceSeekPenaltyProperty, QueryType: PropertyStandardQuery, ..Default::default() };
+        let (mut out, mut n) = (DEVICE_SEEK_PENALTY_DESCRIPTOR::default(), 0);
+        let ok = DeviceIoControl(h, IOCTL_STORAGE_QUERY_PROPERTY, Some((&raw const ask).cast()), size_of_val(&ask) as u32, Some((&raw mut out).cast()), size_of_val(&out) as u32, Some(&mut n), None).is_ok();
+        let _ = CloseHandle(h);
+        // Un disco virtual no sabe contestar: se trata como los de ahora.
+        !ok || !out.IncursSeekPenalty
+    }
+}
+
+impl Copy {
+    pub fn cancel(&self) {
+        self.stop.store(1, Relaxed);
+    }
+
+    fn stopped(&self) -> bool {
+        self.stop.load(Relaxed) != 0
+    }
+
+    /// Copia con varios hilos y espera a que acaben.
+    fn run(&self, p: Plan) {
+        self.total.store(p.files.len(), Relaxed);
+        let fail = |path: &Path, e: String| self.failed.lock().unwrap().push((path.into(), e));
+        for (src, dst) in &p.dirs {
+            // Con los atributos de la original.
+            if let Err(e) = unsafe { CreateDirectoryExW(PCWSTR(long(src).as_ptr()), PCWSTR(long(dst).as_ptr()), None) } {
+                fail(src, e.message());
+            }
+        }
+        let next = AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..HANDS.min(p.files.len()) {
+                s.spawn(|| {
+                    while let Some((src, dst)) = p.files.get(next.fetch_add(1, Relaxed)).filter(|_| !self.stopped()) {
+                        let r = unsafe { CopyFileExW(PCWSTR(long(src).as_ptr()), PCWSTR(long(dst).as_ptr()), None, None, Some(self.stop.as_ptr().cast()), COPY_FILE_FAIL_IF_EXISTS) };
+                        match r {
+                            Ok(()) => _ = self.done.fetch_add(1, Relaxed),
+                            Err(_) if self.stopped() => return,
+                            Err(e) => fail(src, e.message()),
+                        }
+                    }
+                });
+            }
+        });
+    }
+}
+
+/// Si son muchos archivos: para pocos, Windows ya va bien y además deja deshacer.
+pub fn many(from: &[PathBuf]) -> bool {
+    let (mut n, mut dirs) = (from.len(), from.to_vec());
+    while n < MANY && let Some(d) = dirs.pop() {
+        for f in fs::read_dir(d).into_iter().flatten().flatten() {
+            n += 1;
+            if f.file_type().is_ok_and(|t| t.is_dir()) {
+                dirs.push(f.path());
+            }
+        }
+    }
+    n >= MANY
+}
+
+/// Copia todo eso a `to`, aparte. Si no es para esto, lo hace Windows con sus preguntas.
+pub fn paste(from: Vec<PathBuf>, to: PathBuf) -> Arc<Copy> {
+    let c = Arc::new(Copy::default());
+    let out = c.clone();
+    std::thread::spawn(move || {
+        match plan(&from, &to) {
+            Some(p) => c.run(p),
+            None => _ = by_windows(&from, &to),
+        }
+        c.over.store(true, Relaxed);
+    });
+    out
+}
+
+fn by_windows(from: &[PathBuf], to: &Path) -> Result<()> {
+    unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+        let item = |p: &Path| SHCreateItemFromParsingName::<_, _, IShellItem>(PCWSTR(wide(&p.to_string_lossy()).as_ptr()), None);
+        let op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
+        // En su misma carpeta, Windows las llama "copia".
+        let twin = from.iter().any(|f| f.parent() == Some(to));
+        op.SetOperationFlags(FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR | if twin { FOF_RENAMEONCOLLISION } else { FILEOPERATION_FLAGS(0) })?;
+        let to = item(to)?;
+        for f in from {
+            op.CopyItem(&item(f)?, &to, None, None)?;
+        }
+        op.PerformOperations()
+    }
+}
+
+/// Con el prefijo que deja pasar de 260 letras.
+fn long(p: &Path) -> Vec<u16> {
+    let s = p.to_string_lossy();
+    wide(&if s.starts_with(r"\\") { s.into() } else { format!(r"\\?\{s}") })
+}
+
+/// Lo que se manda a buscar: los nombres van llegando por `out`. Se corta con `stop`, o si nadie escucha.
+/// ponytail: sin índice propio, que ocuparía memoria siempre; en un disco entero tarda lo que tarde en recorrerlo.
+pub fn search(roots: Vec<PathBuf>, text: &str, stop: Arc<AtomicBool>, out: SyncSender<PathBuf>) {
+    let words: Vec<String> = query::fold(text).split_whitespace().map(String::from).collect();
+    // Por carpetas, primero las de más arriba. `busy` son las que faltan por mirar, contando las que alguien mira.
+    let busy = Arc::new(AtomicI32::new(roots.len() as i32));
+    let todo = Arc::new((Mutex::new(VecDeque::from(roots)), Condvar::new()));
+    for _ in 0..HANDS {
+        let (todo, busy, stop, out, words) = (todo.clone(), busy.clone(), stop.clone(), out.clone(), words.clone());
+        std::thread::spawn(move || {
+            // Que no le quite el sitio a lo que se está usando.
+            let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+            loop {
+                let dir = {
+                    let mut q = todo.0.lock().unwrap();
+                    loop {
+                        if stop.load(Relaxed) || busy.load(Relaxed) == 0 {
+                            todo.1.notify_all();
+                            return;
+                        }
+                        match q.pop_front() {
+                            Some(d) => break d,
+                            None => q = todo.1.wait(q).unwrap(),
+                        }
+                    }
+                };
+                let mut more = vec![];
+                each(&dir, |name, attributes| {
+                    let folded = query::fold(name);
+                    if words.iter().all(|w| folded.contains(w.as_str())) && out.send(dir.join(name)).is_err() {
+                        stop.store(true, Relaxed);
+                    }
+                    // Un enlace a otra carpeta puede dar vueltas sin fin.
+                    if attributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0 && attributes & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0 {
+                        more.push(dir.join(name));
+                    }
+                    !stop.load(Relaxed)
+                });
+                let mut q = todo.0.lock().unwrap();
+                busy.fetch_add(more.len() as i32 - 1, Relaxed);
+                q.extend(more);
+                todo.1.notify_all();
+            }
+        });
+    }
+}
+
+/// Lo que hay en una carpeta, sin lo oculto del sistema: nombre y atributos.
+fn each(dir: &Path, mut f: impl FnMut(&str, u32) -> bool) {
+    let mut d = WIN32_FIND_DATAW::default();
+    unsafe {
+        // Sin nombres cortos y pidiendo mucho de una vez: en carpetas grandes es varias veces más rápido.
+        let Ok(h) = FindFirstFileExW(PCWSTR(long(&dir.join("*")).as_ptr()), FindExInfoBasic, (&raw mut d).cast(), FindExSearchNameMatch, None, FIND_FIRST_EX_LARGE_FETCH) else { return };
+        loop {
+            let name = crate::shell::text_of(&d.cFileName);
+            let secret = FILE_ATTRIBUTE_HIDDEN.0 | FILE_ATTRIBUTE_SYSTEM.0;
+            if name != "." && name != ".." && d.dwFileAttributes & secret != secret && !f(&name, d.dwFileAttributes) || FindNextFileW(h, &mut d).is_err() {
+                break;
+            }
+        }
+        let _ = FindClose(h);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc::sync_channel;
+
+    #[test]
+    fn copies_everything_and_finds_it() {
+        let root = std::env::temp_dir().join(format!("dockito-swift-{}", std::process::id()));
+        let (a, b) = (root.join("a"), root.join("b"));
+        fs::create_dir_all(a.join("uno/dos")).unwrap();
+        fs::create_dir_all(&b).unwrap();
+        for i in 0..300 {
+            fs::write(a.join(["", "uno", "uno/dos"][i % 3]).join(format!("Canción {i}.txt")), i.to_string().repeat(i)).unwrap();
+        }
+        // Pocos: los copia Windows.
+        assert!(many(std::slice::from_ref(&a)) && !many(&[a.join("Canción 0.txt")]));
+        let p = plan(std::slice::from_ref(&a), &b).expect("un disco normal");
+        assert_eq!(p.files.len(), 300);
+        let c = Copy::default();
+        c.run(p);
+        assert_eq!((c.done.load(Relaxed), c.failed.lock().unwrap().len()), (300, 0));
+        assert_eq!(fs::read_to_string(b.join("a/uno/dos/Canción 299.txt")).unwrap(), "299".repeat(299));
+        // Ya está ahí, y dentro de sí misma: que pregunte Windows.
+        assert!(plan(std::slice::from_ref(&a), &b).is_none() && plan(std::slice::from_ref(&a), &a.join("uno")).is_none());
+
+        let (tx, rx) = sync_channel(64);
+        search(vec![root.clone()], "CANCION 29", Default::default(), tx);
+        // 29 y del 290 al 299, en las dos carpetas.
+        assert_eq!(rx.iter().count(), 22);
+        fs::remove_dir_all(root).unwrap();
+    }
+}
