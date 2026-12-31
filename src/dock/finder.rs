@@ -816,6 +816,7 @@ impl Finder {
 
     /// La lista de resultados no se entera del tema oscuro como las demás: se le pone a la vista y a su lista.
     /// El orden cuenta: primero el permiso a las dos, luego el tema, y al final el aviso. De otra forma sale blanca.
+    // ponytail: la barra de desplazamiento sigue clara; ni el tema ni el permiso la cambian.
     fn darken(&self) {
         let Some(v) = self.view().filter(|_| !self.light) else { return };
         unsafe {
@@ -834,20 +835,6 @@ impl Finder {
             for h in [view, list] {
                 SendMessageW(h, WM_THEMECHANGED, None, None);
             }
-        }
-    }
-
-    /// Las barras de desplazamiento son controles aparte, y nacen cuando los resultados ya no caben.
-    fn darken_bars(&self) {
-        unsafe extern "system" fn bar(h: HWND, _: LPARAM) -> BOOL {
-            if shell::class_is(h, w!("ScrollBar")) {
-                allow_dark(h);
-                let _ = unsafe { windows::Win32::UI::Controls::SetWindowTheme(h, w!("DarkMode_Explorer"), None) };
-            }
-            true.into()
-        }
-        if !self.light {
-            let _ = unsafe { EnumChildWindows(Some(self.hwnd), Some(bar), LPARAM(0)) };
         }
     }
 
@@ -900,7 +887,6 @@ impl Finder {
             h.stop.store(true, Relaxed);
             m.title = say!("Resultados de “{q}”", "Results for “{q}”");
             drop(m);
-            self.darken_bars();
             self.redraw();
         }
     }
