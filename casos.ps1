@@ -231,6 +231,26 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
+# ---------- barra que se esconde ----------
+[void][T]::PostMessage((& $win 'Dockito'), 0x10, $z, $z); W8 4000; Get-Process notepad -ea 0 | Stop-Process
+Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`napp = C:\Windows\System32\notepad.exe`ntema = oscuro`nidioma = $(if ($env:PARTE -eq '1') {'en'} else {'es'})`nfinder_listo = no`nacento = #ff9500`ntamano = 60`nsemaforo = no`nbarra_oculta = si`nnovedades = 0.50.0" -Encoding utf8
+$tira = { param($n) [T]::Save("b-$n"); & $log "bar $n cpu $($p.Refresh(); [int]$p.TotalProcessorTime.TotalMilliseconds) area $([Windows.Forms.SystemInformation]::WorkingArea)" }
+[T]::Move(900, 600); $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; W8 7000; & $tira '1-escondida'
+$c0 = $p.TotalProcessorTime.TotalMilliseconds; W8 5000; $p.Refresh(); & $log "bar reposo escondida $([int]($p.TotalProcessorTime.TotalMilliseconds - $c0)) ms en 5 s"
+[T]::Move(300, 0); W8 60; [T]::Save('b-2-recien'); W8 900; & $tira '3-arriba'
+[T]::Move(300, 14); W8 1500; & $tira '4-sigue'; $p.Refresh(); $c0 = $p.TotalProcessorTime.TotalMilliseconds; W8 4000; $p.Refresh(); & $log "bar reposo a la vista $([int]($p.TotalProcessorTime.TotalMilliseconds - $c0)) ms en 4 s"
+[T]::Move(300, 500); W8 480; [T]::Save('b-5-yendose'); W8 900; & $tira '6-ida'
+[T]::Move(960, 10); W8 1200; & $tira '7-notch'; [T]::Move(900, 600); W8 900
+[T]::Move(1200, 0); W8 900; & $clic 1890 14 1500; [T]::Move(1700, 400); W8 1500; & $tira '8-panel-abierto'; [X.K]::Tap(0x1B); W8 1800; & $tira '9-panel-cerrado'
+# La X de una ventana maximizada: el clic en la mera esquina la cierra.
+$n = Start-Process notepad -WindowStyle Maximized -PassThru; W8 3000; & $tira 'A-maximizada'
+[T]::Move(1919, 0); [T]::Click(); W8 1500; & $log "bar clic en la esquina cerro: $($n.Refresh(); $n.HasExited -or -not (Get-Process notepad -ea 0))"; & $tira 'B-tras-clic'
+[T]::Move(900, 600); W8 1200; Get-Process notepad -ea 0 | Stop-Process
+& $conf 'barra_oculta = no'; W8 2500; & $tira 'C-apagada'; & $conf 'barra_oculta = si'; W8 2500; & $tira 'D-encendida'
+[T]::Move((Bar 0), 0); W8 900; PonAj 10; [T]::Move(300, 600); W8 900; & $tira 'E-elementos'
+$r = & $rect 'DockitoAjustes'; [T]::Move($r.L + 600, $r.T + 400); 1..3 | % { [G]::Wheel(-360); W8 400 }; & $tira 'F-elementos-abajo'
+& $tab 0; W8 900; & $tira 'G-apariencia'; [T]::Move($r.L + 600, $r.T + 400); 1..3 | % { [G]::Wheel(-360); W8 400 }; & $tira 'H-apariencia-abajo'
+
 # ---------- 0.50.0: transformación ----------
 $foto = {
   $o = @()
@@ -274,7 +294,6 @@ $ini = Get-Content "$cfg\config.ini"
 & $toca 840 265; & $toca 815 265; [T]::Move(5, 300); W8 500; & $pas '14-barra'
 & $toca 813 480 0; [T]::Move(5, 300); 1..10 | % { W8 700; [T]::Save("t-15-$('{0:d2}' -f $_)") }; W8 4000; & $pas '16-final'
 & $toca 89 480 6000; & $pas '17-atras'; & $dif 'volver atras 2' $b0 (& $foto); & $dif 'config' $ini (Get-Content "$cfg\config.ini")
-[T]::Move(1187, 14); & $clic 1187 14 2000; & $pas '18-ajustes'
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
