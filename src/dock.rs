@@ -1599,6 +1599,7 @@ pub static PERF: [std::sync::atomic::AtomicU64; 8] = [const { std::sync::atomic:
 pub struct Mide(pub usize, pub Instant);
 impl Drop for Mide { fn drop(&mut self) { PERF[self.0].fetch_add(1, std::sync::atomic::Ordering::Relaxed); PERF[self.0 + 1].fetch_add(self.1.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed); } }
 fn update_layered(hwnd: HWND, pos: POINT, size: SIZE, dc: HDC, alpha: f32) {
+    let _m = Mide(0, Instant::now());
     update_part(hwnd, pos, size, dc, 0, alpha);
 }
 
