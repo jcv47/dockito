@@ -12,7 +12,7 @@ use windows::Win32::{
     Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives},
     Storage::EnhancedStorage::PKEY_ItemNameDisplay,
     System::{DataExchange::*, Memory::{GlobalLock, GlobalUnlock}, Ole::{IObjectWithSite, OleInitialize}, Search::{Common::COP_VALUE_CONTAINS, *}, SystemServices::SFGAO_FOLDER, Variant::VARIANT},
-    UI::{Accessibility::*, Controls::{LVBKIF_TYPE_WATERMARK, LVBKIMAGEW, LVM_SETBKIMAGEW, LVM_SETSELECTEDCOLUMN, LVM_SETTEXTBKCOLOR, MARGINS}, Shell::Common::ITEMIDLIST},
+    UI::{Accessibility::*, Controls::{LVBKIF_TYPE_WATERMARK, LVBKIMAGEW, LVM_GETSELECTEDCOLUMN, LVM_SETBKIMAGEW, LVM_SETSELECTEDCOLUMN, LVM_SETTEXTBKCOLOR, MARGINS}, Shell::Common::ITEMIDLIST},
 };
 
 const SIDE: f32 = 200.0;
@@ -157,6 +157,8 @@ struct Finder {
     under: Cell<Option<u32>>,
     /// La lista es la clásica: en la clara, los iconos blancos no se distinguen del color liso.
     classic: Cell<bool>,
+    /// La imagen que tiene la lista clásica.
+    hung: Cell<HBITMAP>,
     s: Cell<f32>,
     // Llamar a Windows puede volver a entrar aquí: nunca se retiene prestado
     // mientras se llama a algo que no sea dibujar.
@@ -625,7 +627,7 @@ impl Finder {
         }
     }
 
-    /// Le da a la lista clásica su pedazo de la foto. La imagen queda siendo de ella.
+    /// Le da a la lista clásica su pedazo de la foto.
     unsafe fn hang(&self, list: HWND) {
         let (x, y, r, b) = self.room();
         let (w, h) = (r - x, b - y);
@@ -637,8 +639,9 @@ impl Finder {
                 image.hbm = bmp;
             }
             SendMessageW(list, LVM_SETTEXTBKCOLOR, None, Some(LPARAM(0xffff_ffff)));
-            SendMessageW(list, LVM_SETSELECTEDCOLUMN, Some(WPARAM(usize::MAX)), None);
             SendMessageW(list, LVM_SETBKIMAGEW, None, Some(LPARAM(&image as *const _ as isize)));
+            // Unos Windows la borran con la lista y otros no: borrarla dos veces no hace nada.
+            let _ = DeleteObject(self.hung.replace(image.hbm).into());
         }
     }
 
@@ -1736,8 +1739,9 @@ unsafe extern "system" fn behind(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: u
     unsafe {
         let Some(f) = this().filter(|f| f.under.get().is_some()) else { return DefSubclassProc(h, msg, wp, lp) };
         // La columna por la que se ordena la llenaría de blanco.
-        if msg == LVM_SETSELECTEDCOLUMN {
-            return DefSubclassProc(h, msg, WPARAM(usize::MAX), lp);
+        if msg == WM_PAINT && f.classic.get() && SendMessageW(h, LVM_GETSELECTEDCOLUMN, None, None).0 as i32 != -1 {
+            SendMessageW(h, LVM_SETSELECTEDCOLUMN, Some(WPARAM(usize::MAX)), None);
+            let _ = InvalidateRect(Some(h), None, false);
         }
         let t1 = Instant::now();
         let Some(f) = Some(f).filter(|f| msg == WM_PAINT && !f.classic.get()) else { return DefSubclassProc(h, msg, wp, lp) };
@@ -1939,7 +1943,7 @@ fn open_window(start: Option<IShellItem>, pick: Option<IShellItem>, from: Option
         let browser = RefCell::new(viewer(hwnd, mode, is_classic)?);
         let swap = |c: u32| COLORREF((c & 255) << 16 | c & 0xff00 | c >> 16 & 255);
         let f = Rc::new(Finder {
-            hwnd, edit, browser, light, picking, cfg, brush: CreateSolidBrush(swap(field(light))), font: Default::default(), back: Default::default(), under: Default::default(), classic: Cell::new(is_classic), s: Cell::new(GetDpiForWindow(hwnd) as f32 / 96.0),
+            hwnd, edit, browser, light, picking, cfg, brush: CreateSolidBrush(swap(field(light))), font: Default::default(), back: Default::default(), under: Default::default(), classic: Cell::new(is_classic), hung: Default::default(), s: Cell::new(GetDpiForWindow(hwnd) as f32 / 96.0),
             m: RefCell::new(Model { mode, tabs: vec![Tab::default()], places: places(), pick, from: from.map(|h| (h, 0)), mouse: (-1.0, -1.0), waiting: wait.then_some(was), ..Default::default() }),
         });
         THIS.with(|t| _ = t.set(f.clone()));
