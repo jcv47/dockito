@@ -16,7 +16,11 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 31] = [
+const NEWS: [(&str, &[Item]); 32] = [
+    ("0.46.0", &[
+        ("\u{e8bb}", 0xff5f57, ["Semáforo en tus ventanas", "Traffic lights on your windows"], ["Actívalo en Mi PC > Estilo Dockito > Detalles.", "Turn it on in My PC > Dockito Style > Details."], STYLE),
+        ("\u{e8a9}", 0x0a84ff, ["App por app", "App by app"], ["Clic derecho en su icono del dock para quitarlo.", "Right-click its Dock icon to turn it off."], STYLE),
+    ]),
     ("0.45.0", &[
         ("\u{e7c4}", 0xff9f0a, ["Todas las ventanas a la vez", "All windows at once"], ["Con Windows + Tab: se apartan y eliges una.", "With Windows + Tab: they spread out, you pick one."], BEHAVIOR),
         ("\u{e8a9}", 0x0a84ff, ["Tus escritorios, arriba", "Your desktops, at the top"], ["Cambia, crea o cierra uno desde ahí.", "Switch, add or close one from there."], BEHAVIOR),

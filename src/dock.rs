@@ -6,6 +6,7 @@ mod control;
 pub mod deskmenu;
 pub mod finder;
 mod guide;
+mod lights;
 mod liquid;
 mod look;
 mod modes;
@@ -114,6 +115,8 @@ enum Ev {
     Switch(u32, LPARAM),
     Stage(HWND, u32, LPARAM),
     Mission(HWND, u32, LPARAM),
+    /// La ventana de delante se movió (ver `lights`).
+    Moved(HWND),
     /// Mensaje de la ventana de búsqueda, tal cual.
     Spot(u32, WPARAM, LPARAM),
     /// Mensaje del panel de notificaciones, tal cual.
@@ -325,6 +328,8 @@ struct App {
     switch: Option<switch::Switch>,
     stage: Option<stage::Stage>,
     mission: Option<mission::Mission>,
+    lights: lights::Lights,
+    light_texts: settings::Texts,
     keys: switch::Keys,
     /// Aviso de Windows cuando el Explorador abre una carpeta.
     folders: finder::Watch,
@@ -607,6 +612,7 @@ impl App {
         self.check_top();
         self.stage_sync();
         self.check_full();
+        self.sync_lights();
     }
 
     fn update_clock(&mut self) {
@@ -1094,6 +1100,7 @@ impl App {
                 self.tick_bulletin();
                 self.tick_glance();
                 self.tick_mission();
+                self.sync_lights();
                 self.tick_pets();
                 self.each_minute();
                 self.tick_gadgets();
@@ -1161,6 +1168,7 @@ impl App {
             Ev::Hotkey(id) => self.hotkey(id),
             Ev::Switch(msg, lp) => self.switch_event(msg, lp),
             Ev::Stage(h, msg, lp) => self.stage_event(h, msg, lp),
+            Ev::Moved(h) => self.follow(h),
             Ev::Mission(h, msg, lp) => self.mission_event(h, msg, lp),
             Ev::Spot(msg, wp, lp) => self.spot_event(msg, wp, lp),
             Ev::Panel(msg, wp, lp) => self.panel_event(msg, wp, lp),
@@ -1470,6 +1478,16 @@ impl App {
             }
             if !it.wins.is_empty() {
                 m.add(root, if it.wins.len() > 1 { tr("Cerrar todas", "Close All") } else { tr("Cerrar", "Close") }, false, Act::Close(it.wins.clone()));
+                if let Some(path) = self.app_path(it.wins[0]).filter(|_| self.cfg.lights) {
+                    let mut no = self.cfg.unlit.clone();
+                    let had = no.len();
+                    no.retain(|p| !p.eq_ignore_ascii_case(path));
+                    let on = no.len() == had;
+                    if on {
+                        no.push(path.into());
+                    }
+                    m.add(root, tr("Semáforo en sus ventanas", "Traffic lights on its windows"), on, Act::Set("semaforo_no", no.join("|")));
+                }
             }
             m.sep(root);
         } else if hit.is_some_and(|i| self.items[i].kind == Kind::Link) {
@@ -1927,7 +1945,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, buds: None, hands: Default::default(), phones: Default::default(), ears: None, met: None, tips: [None; 4], tipped: None, desktop_piles: Default::default(), fan: None, touch: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, switch: None, stage: None, mission: None, keys: Default::default(), folders: Default::default(), finder: None,
+            hwnd, buds: None, hands: Default::default(), phones: Default::default(), ears: None, met: None, tips: [None; 4], tipped: None, desktop_piles: Default::default(), fan: None, touch: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, switch: None, stage: None, mission: None, lights: Default::default(), light_texts: Default::default(), keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
@@ -1981,7 +1999,7 @@ pub fn run() {
             }
             let dt = last.elapsed().as_secs_f32().min(0.05);
             last = Instant::now();
-            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_glance(dt) | app.step_toast(dt) | app.step_volume(dt) | app.step_buds(dt) | app.step_hands(dt) | app.step_pile(dt) | app.step_switch(dt) | app.step_slide() | app.step_stage(dt) | app.step_mission(dt);
+            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_glance(dt) | app.step_toast(dt) | app.step_volume(dt) | app.step_buds(dt) | app.step_hands(dt) | app.step_pile(dt) | app.step_switch(dt) | app.step_slide() | app.step_stage(dt) | app.step_mission(dt) | app.step_lights();
             app.draw_top();
             app.draw_spot();
             app.draw_panel();
