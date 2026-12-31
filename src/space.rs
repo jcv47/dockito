@@ -136,17 +136,19 @@ impl Space {
         }
         std::thread::spawn(move || {
             let mut last = Instant::now();
-            let mut tick = |n| {
+            let mut tick = |n, kinds: &[u64; KINDS]| {
                 if last.elapsed().as_millis() > 300 {
                     last = Instant::now();
-                    out.lock().unwrap().seen = n;
+                    let mut f = out.lock().unwrap();
+                    (f.seen, f.kinds) = (n, *kinds);
+                    drop(f);
                     tell(hwnd, msg);
                 }
             };
             out.lock().unwrap().apps = programs();
             // Primero sus carpetas, que son pocas: el resto del disco puede tardar minutos.
             let own = personal();
-            let (kinds, mine, seen) = walk(&own.iter().map(|p| (p.clone(), None)).collect::<Vec<_>>(), &own, 0, &stop, &mut tick);
+            let (kinds, mine, seen) = walk(&own.iter().map(|p| (p.clone(), None)).collect::<Vec<_>>(), &own, Default::default(), &stop, &mut tick);
             let mut big: Vec<File> = mine.iter().filter(|f| f.size >= BIG).cloned().collect();
             big.sort_by_key(|f| std::cmp::Reverse(f.size));
             big.truncate(100);
@@ -159,9 +161,9 @@ impl Space {
                 (f.groups, f.big, f.disk, f.busy, f.done) = (groups, big, pc::disk(), false, true);
             }
             tell(hwnd, msg);
-            let (rest, ..) = walk(&roots(), &own, seen, &stop, &mut tick);
+            let (kinds, ..) = walk(&roots(), &own, (seen, kinds), &stop, &mut tick);
             let mut f = out.lock().unwrap();
-            (f.kinds, f.adding) = (std::array::from_fn(|i| kinds[i] + rest[i]), false);
+            (f.kinds, f.adding) = (kinds, false);
             tell(hwnd, msg);
         });
     }
@@ -257,12 +259,12 @@ fn personal() -> Vec<PathBuf> {
     all
 }
 
-/// Las personales solo se miran si se piden: dentro de otra ya se contaron.
-fn walk(roots: &[(PathBuf, Option<usize>)], personal: &[PathBuf], seen: usize, stop: &AtomicBool, tick: &mut (impl FnMut(usize) + Send)) -> ([u64; KINDS], Vec<File>, usize) {
+/// Las personales solo se miran si se piden: dentro de otra ya se contaron. Sigue sumando desde `from`.
+fn walk(roots: &[(PathBuf, Option<usize>)], personal: &[PathBuf], from: (usize, [u64; KINDS]), stop: &AtomicBool, tick: &mut (impl FnMut(usize, &[u64; KINDS]) + Send)) -> ([u64; KINDS], Vec<File>, usize) {
     let system = std::env::var("SystemDrive").unwrap_or("C:".into()).to_lowercase();
     let local = std::env::var("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default();
     let (data, programs) = (local.parent().map(Path::to_path_buf).unwrap_or_default(), local.join("Programs"));
-    let sum = Mutex::new(([0; KINDS], vec![], seen, tick));
+    let sum = Mutex::new((from.1, vec![], from.0, tick));
     let todo = roots.iter().map(|(p, k)| (p.clone(), (*k, personal.contains(p)))).collect();
     swift::sweep(todo, true, stop, |dir, (all, own)| {
         let mut items = vec![];
@@ -302,8 +304,8 @@ fn walk(roots: &[(PathBuf, Option<usize>)], personal: &[PathBuf], seen: usize, s
         s.0.iter_mut().zip(kinds).for_each(|(a, b)| *a += b);
         s.1.append(&mut mine);
         s.2 += n;
-        let seen = s.2;
-        (s.3)(seen);
+        let (kinds, seen) = (s.0, s.2);
+        (s.3)(seen, &kinds);
         more
     });
     let (kinds, mine, seen, _) = sum.into_inner().unwrap();
@@ -537,10 +539,10 @@ mod tests {
             fs::write(app.join(n), body(1)).unwrap();
         }
         let stop = AtomicBool::new(false);
-        let (_, mine, seen) = walk(&[(dir.clone(), None)], &[dir.clone()], 0, &stop, &mut |_| ());
+        let (_, mine, seen) = walk(&[(dir.clone(), None)], &[dir.clone()], Default::default(), &stop, &mut |_, _| ());
         assert_eq!((mine.len(), seen), (4, 7));
         // Lo personal no se cuenta dos veces.
-        assert_eq!(walk(&[(dir.clone(), None)], &[app.clone()], 0, &stop, &mut |_| ()).2, 4);
+        assert_eq!(walk(&[(dir.clone(), None)], &[app.clone()], Default::default(), &stop, &mut |_, _| ()).2, 4);
         let all = repeated(mine, &stop);
         assert_eq!(all.iter().map(|g| (g.same, g.files.len())).collect::<Vec<_>>(), [(true, 2), (false, 2)]);
         assert_eq!(all[0].files[0].name(), "foto.jpg");
