@@ -1021,7 +1021,7 @@ impl Ui<'_> {
             return;
         }
         self.text(tr("Un solo mouse y teclado para dos PC", "One mouse and keyboard for two PCs"), SIDE + 24.0, self.y + 10.0, 0.0, 16.0, 600, self.fg);
-        self.text(tr("Lleva el mouse al borde de la pantalla y pasa al otro PC. Copia en uno y pega en el otro.", "Move the mouse to the edge of the screen and it crosses to the other PC. Copy on one, paste on the other."), SIDE + 24.0, self.y + 34.0, 0.0, 12.0, 400, dim);
+        self.text(tr("Lleva el mouse al borde de la pantalla y pasa al otro PC. Copia en uno y pega en el otro.", "Push the mouse against the edge and it crosses over. Copy on one PC, paste on the other."), SIDE + 24.0, self.y + 34.0, 0.0, 12.0, 400, dim);
         self.text(tr("Los dos con Dockito y en la misma red. Lo que pasa entre ellos va cifrado.", "Both with Dockito and on the same network. Everything between them is encrypted."), SIDE + 24.0, self.y + 52.0, 0.0, 12.0, 400, dim);
         self.y += 74.0;
         self.sheet(if v.code.is_some() { 132.0 } else { 64.0 });
