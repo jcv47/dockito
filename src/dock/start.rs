@@ -355,7 +355,10 @@ impl App {
         let pinned = self.menu_pins().iter().any(|p| p.eq_ignore_ascii_case(&path));
         m.add(root, tr("Abrir", "Open"), false, Act::Launch(path.clone()));
         m.add(root, if pinned { tr("Quitar del menú", "Remove from Menu") } else { tr("Fijar en el menú", "Pin to Menu") }, false, Act::PinMenu(path.clone(), !pinned));
-        m.add(root, tr("Mantener en el dock", "Keep in Dock"), false, Act::Pin(path.clone()));
+        match pin_of(&self.cfg.pins, &path) {
+            Some(p) => m.add(root, tr("Quitar del dock", "Remove from Dock"), false, Act::Unpin(p)),
+            None => m.add(root, tr("Fijar al dock", "Pin to Dock"), false, Act::Pin(path.clone())),
+        }
         m.sep(root);
         m.add(root, tr("Más opciones…", "More Options…"), false, Act::More(owner, path));
         self.choose(m, root, owner, None);

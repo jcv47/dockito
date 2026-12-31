@@ -1,6 +1,6 @@
 # Dockito: lo que hay y lo que viene
 
-Estado a la versión **0.53.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
+Estado a la versión **0.53.1** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
 este documento cuenta qué existe, cómo está hecho, qué se descartó y qué sigue.
 
 1. [Qué es](#1-qué-es)
@@ -109,6 +109,7 @@ El número es la versión en la que llegó.
 | Memoria para los juegos: quién la usa, y liberarla con un botón o sola al abrir uno | 0.52 |
 | Windows base: sin nada del estilo Mac, con lo útil en un icono junto al reloj | 0.52 |
 | Limpieza de memoria a fondo, como RAMMap, y seis cosas más en Windows ligero | 0.53 |
+| Fijar una app al dock con clic derecho en el escritorio, Finder, Inicio o la lupa | 0.53.1 |
 | Control universal: un mouse, un teclado y lo copiado para dos PC, y archivos por el borde | 0.40 |
 | Celular como control remoto: música, volumen, diapositivas y apagado, desde el navegador | 0.41 |
 | Seguir en el PC: un enlace del celular espera en el dock, y el texto pasa en los dos sentidos | 0.42 |
@@ -306,7 +307,8 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 - El aviso de brillo depende de que la pantalla le cuente a Windows su brillo: pasa en portátiles, y casi nunca en monitores externos.
 - En la vista de todas las ventanas no salen las minimizadas (siguen en el dock) ni se arrastra una a otro escritorio: Windows no deja
   moverlas a un programa ajeno. Los escritorios se ven por su nombre, sin foto.
-- Firefox y otras apps que dibujan sus propios botones se quedan con ellos, sin semáforo. Y en las miniaturas de las ventanas se ven los de Windows.
+- Steam, Firefox y otras apps que dibujan sus propios botones sin decirle a Windows dónde están se quedan con ellos, sin semáforo:
+  puesto encima, un color quedaría sobre otro botón. Y en las miniaturas de las ventanas se ven los de Windows.
 - La transformación fotografía solo la pantalla principal.
 - La bienvenida sale solo en la pantalla principal, y no sale si al entrar ya hay una app abierta delante.
 - Dockito-Z no muestra voltaje ni temperatura del procesador, latencias de la RAM, multiplicador ni BCLK. CPU-Z los lee con un controlador
@@ -391,6 +393,7 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 | 0.51 | Seis mascotas nuevas, con el búho con gafas |
 | 0.52 | Dos pedidos más: usar Dockito sin el estilo Mac, y dejarle la memoria libre a los juegos |
 | 0.53 | Otro pedido: bajar la RAM a fondo, como RAMMap y Windows IoT LTSC |
+| 0.53.1 | Otro pedido: fijar con clic derecho, y arreglar el semáforo en Steam y la captura que se congelaba |
 | Después | Arreglos de lo que aparezca al usarlo, y detalles pequeños |
 | **1.0** | Cuando se cumpla la lista de abajo |
 

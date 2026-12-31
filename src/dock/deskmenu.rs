@@ -249,9 +249,10 @@ impl App {
             }
             let menu = menu_of(v, self.hwnd)?;
             shell::focus(self.hwnd);
-            shell::context_menu(&menu, self.hwnd, self.hwnd, CMF_CANRENAME, None, None, |verb| {
+            let app = finder::chosen(v).map(|i| finder::called(&i, SIGDN_FILESYSPATH)).unwrap_or_default();
+            shell::context_menu(&menu, self.hwnd, self.hwnd, CMF_CANRENAME, None, pin_word(&app), |verb| {
                 self.yield_desk();
-                verb == "rename" && v.DoRename().is_ok()
+                verb == "rename" && v.DoRename().is_ok() || verb == "extra" && ask_pin(&app)
             });
             self.yield_desk();
             Ok(())
