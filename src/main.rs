@@ -63,6 +63,7 @@ mod pods;
 mod quick;
 #[cfg(windows)]
 mod space;
+mod viejo;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod specs;
 #[cfg(windows)]
