@@ -125,6 +125,7 @@ fn show(owner: Option<HWND>, text: &str, style: MESSAGEBOX_STYLE) -> Option<MESS
             break;
         }
         let hit = |p: &Pane| match p.hit() { Some((_, Do::Guide(i))) => i, _ => None };
+        if msg.message != WM_TIMER && msg.message != WM_MOUSEMOVE { use std::io::Write; let _ = std::fs::OpenOptions::new().create(true).append(true).open(shell::dir().join("mensajes.log")).map(|mut f| writeln!(f, "{:x} {} {} foco {}", msg.message, msg.wParam.0, if msg.hwnd == pane.hwnd { "suyo" } else { "otro" }, unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() == pane.hwnd })); }
         if msg.hwnd != pane.hwnd {
             unsafe {
                 let _ = TranslateMessage(&msg);
