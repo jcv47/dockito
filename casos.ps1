@@ -231,19 +231,12 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-# ---------- escenas repetidas del lanzamiento ----------
 $pf = { param($n) $q = "$env:TEMP\onda$n.jpg"; Copy-Item "muestras\onda$n.jpg" $q -Force; [void][X.W]::SystemParametersInfo(20, 0, $q, 3); W8 900 }
 Get-ChildItem $desk | Remove-Item -Recurse -Force -ea 0
-$solo = @(); $fondo0 = $fondo; $fondo = "$env:TEMP\onda1.jpg"; & $pf 1; Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
-$sinm = { Remove-Item "$cfg\cancion.txt" -ea 0 }
-$nota = "$docs\$(L 'Ideas para el viaje' 'Trip ideas').txt"
-$carga = { & $sinm; Set-Content $nota (L "IDEAS PARA EL VIAJE`r`n`r`n- Playa el sabado`r`n- Caminata al mirador`r`n- Fotos al atardecer`r`n- Cena con amigos`r`n`r`nLLEVAR`r`n`r`n- Camara y cargador`r`n- Audifonos`r`n- Chaqueta" "TRIP IDEAS`r`n`r`n- Beach on Saturday`r`n- Hike to the viewpoint`r`n- Photos at sunset`r`n- Dinner with friends`r`n`r`nTO PACK`r`n`r`n- Camera and charger`r`n- Headphones`r`n- Jacket") -Encoding utf8
-  $script:v4 = @(); $script:v4 += Abre notepad 90 100 700 460 "`"$nota`""; $script:v4 += Abre mspaint 880 90 960 640 "`"$fotos\$($nf[1]).jpg`""; $script:v4 += Abre $calc 1300 480 420 480; Fin $fotos; [void][T]::MoveWindow((& $win 'DockitoFinder'), 420, 380, 860, 540, $true); W8 800 }
-$script:turno = 2
-Clip 'L.ventanas' { W8 700; Key 'x' 'x' @(0x5B, 9) 1700; Go 560 330 600; Go 1300 330 700; Mini todas; W8 500; Cl 1500 } '' $carga
+$solo = @(); $fondo0 = $fondo; $fondo = "$env:TEMP\onda3.jpg"; & $pf 3; $script:turno = 2
 Clip 'L.widgets' { W8 1200; Go 960 860; W8 1500; Mini widgets } "escritorio_widgets = reloj 420 200, clima 700 200, calendario 1090 200, musica 420 470`nclima_lugar = 4.61,-74.08 Bogota" { Set-Content "$cfg\cancion.txt" x; & $pf 3; W8 4000 }
-Clip 'L.notch' { Go 960 12 700; W8 2200; Go 845 212 500; Cl 1600; Go 891 212 400; Cl 1600; Mini notch; Go 960 520 700; W8 900 } '' { Set-Content "$cfg\cancion.txt" x; & $conf; W8 2000 }
-$script:v4 | % { Stop-Process -Id $_.Id -Force -ea 0 }; & $sinm; $fondo = $fondo0
+if ($env:PARTE -eq '2') { & $conf "escritorio_widgets = reloj 420 200"; Set-Content "$cfg\config.ini" ((Get-Content "$cfg\config.ini" -Encoding utf8) + 'escritorio_tamano = 1.5') -Encoding utf8; W8 3500; Mini grande }
+$fondo = $fondo0
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
