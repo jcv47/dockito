@@ -116,11 +116,24 @@ fn flat(t: &str, most: usize) -> String {
 
 /// Lo recién copiado, si es texto y no viene marcado como privado.
 fn copied(owner: HWND) -> Option<String> {
+    let (_, text) = clip(owner, &[TEXT], LONGEST * 2)?;
+    let text: Vec<u16> = text.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).take_while(|c| *c != 0).collect();
+    Some(String::from_utf16_lossy(&text)).filter(|t| !t.trim().is_empty())
+}
+
+/// Formatos del portapapeles.
+pub const TEXT: u32 = 13;
+pub const IMAGE: u32 = 8;
+pub const FILES: u32 = 15;
+
+/// Lo copiado, en el primero de esos formatos que tenga. Nada si quien copió pidió que nadie lo mirara.
+pub fn clip(owner: HWND, kinds: &[u32], most: usize) -> Option<(u32, Vec<u8>)> {
     unsafe {
         let secret = RegisterClipboardFormatW(w!("ExcludeClipboardContentFromMonitorProcessing"));
-        if IsClipboardFormatAvailable(secret).is_ok() || IsClipboardFormatAvailable(13).is_err() {
+        if IsClipboardFormatAvailable(secret).is_ok() {
             return None;
         }
+        let kind = *kinds.iter().find(|k| IsClipboardFormatAvailable(**k).is_ok())?;
         // Quien copió a veces aún lo tiene abierto.
         if !(0..5).any(|i| { if i > 0 { std::thread::sleep(Duration::from_millis(10)); } OpenClipboard(Some(owner)).is_ok() }) {
             return None;
@@ -129,15 +142,14 @@ fn copied(owner: HWND) -> Option<String> {
             let g = HGLOBAL(GetClipboardData(f).ok()?.0);
             let n = GlobalSize(g);
             let p = GlobalLock(g).cast::<u8>();
-            let b = (!p.is_null() && n <= LONGEST * 2).then(|| std::slice::from_raw_parts(p, n).to_vec());
+            let b = (!p.is_null() && n <= most).then(|| std::slice::from_raw_parts(p, n).to_vec());
             let _ = GlobalUnlock(g);
             b
         };
         let keep = bytes(RegisterClipboardFormatW(w!("CanIncludeInClipboardHistory"))).is_none_or(|b| b.first() != Some(&0));
-        let text = if keep { bytes(13) } else { None };
+        let b = if keep { bytes(kind) } else { None };
         let _ = CloseClipboard();
-        let text: Vec<u16> = text?.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).take_while(|c| *c != 0).collect();
-        Some(String::from_utf16_lossy(&text)).filter(|t| !t.trim().is_empty())
+        Some((kind, b?))
     }
 }
 
@@ -204,18 +216,22 @@ fn history(hwnd: HWND, ask: Ask) {
 }
 
 pub fn copy(owner: HWND, text: &str) -> bool {
-    let w = wide(text);
+    put(owner, TEXT, &wide(text).into_iter().flat_map(u16::to_le_bytes).collect::<Vec<_>>())
+}
+
+/// Pone algo en el portapapeles, en ese formato.
+pub fn put(owner: HWND, kind: u32, b: &[u8]) -> bool {
     unsafe {
-        let Ok(g) = GlobalAlloc(GMEM_MOVEABLE, w.len() * 2) else { return false };
-        let p = GlobalLock(g).cast::<u16>();
+        let Ok(g) = GlobalAlloc(GMEM_MOVEABLE, b.len()) else { return false };
+        let p = GlobalLock(g).cast::<u8>();
         if !p.is_null() {
-            std::ptr::copy_nonoverlapping(w.as_ptr(), p, w.len());
+            std::ptr::copy_nonoverlapping(b.as_ptr(), p, b.len());
         }
         let _ = GlobalUnlock(g);
         let mut done = false;
         if !p.is_null() && OpenClipboard(Some(owner)).is_ok() {
             // Desde aquí la memoria es de Windows.
-            done = EmptyClipboard().is_ok() && SetClipboardData(13, Some(HANDLE(g.0))).is_ok();
+            done = EmptyClipboard().is_ok() && SetClipboardData(kind, Some(HANDLE(g.0))).is_ok();
             let _ = CloseClipboard();
         }
         if !done {
@@ -384,13 +400,21 @@ impl App {
         if idle > Duration::from_secs(300) || hidden && !idle.is_zero() {
             self.tray.drop = None;
         }
+        self.shelve(got);
+        self.touch_top();
+    }
+
+    /// Lo que llegó queda a mano en la bandeja.
+    pub fn shelve(&mut self, got: Vec<PathBuf>) {
         if !got.is_empty() {
             self.tray.files.splice(0..0, got.into_iter().map(|p| (p.to_string_lossy().into_owned(), None)));
             self.tray.files.truncate(MOST);
             self.tray_files();
+            // Se guarda la bandeja, se vea o no.
+            let page = std::mem::replace(&mut self.tray.page, SHELF);
             self.tray.save();
+            self.tray.page = page;
         }
-        self.touch_top();
     }
 
     /// Los que ya no existen se van solos, y los demás quedan con su icono.
@@ -406,7 +430,8 @@ impl App {
         if want != self.tray.watch.is_some() {
             self.tray.watch = want.then(Watch::new);
         }
-        let now = self.tray.watch.as_ref().map(Watch::list).unwrap_or_default();
+        let mut now = self.tray.watch.as_ref().map(Watch::list).unwrap_or_default();
+        now.extend(self.hands_job().filter(|_| want));
         // Con varias se turnan: hay que volver a dibujar aunque nada cambie.
         if now != self.tray.jobs || !now.is_empty() {
             if now.len() > self.tray.jobs.len() {
