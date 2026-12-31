@@ -59,8 +59,8 @@ struct Known {
 /// manera, como Steam, que tiene cuatro y más angostos: encima de ellos el semáforo engañaría.
 fn buttons(h: HWND, known: &mut Option<Known>) -> Option<RECT> {
     let (mut b, mut w) = (RECT::default(), RECT::default());
-    let style = unsafe { GetWindowLongW(h, GWL_STYLE) } as u32;
     unsafe {
+        let style = GetWindowLongW(h, GWL_STYLE) as u32;
         // Con uno de los dos, Windows dibuja los tres y apaga el otro; sin ninguno, solo cerrar.
         if IsIconic(h).as_bool() || [WS_CAPTION, WS_SYSMENU].iter().any(|s| style & s.0 != s.0) || style & (WS_MINIMIZEBOX | WS_MAXIMIZEBOX).0 == 0 {
             return None;
@@ -84,8 +84,10 @@ fn buttons(h: HWND, known: &mut Option<Known>) -> Option<RECT> {
                 // ponytail: el Explorador de Windows 11 no contesta, y sus botones miden 36 y no 30. Medido a 100, 125 y 150 %.
                 r.bottom += 6 * unsafe { GetDpiForWindow(h) } as i32 / 96;
             }
-            let all = [WS_MINIMIZEBOX, WS_MAXIMIZEBOX].iter().all(|s| style & s.0 != 0);
-            Known { of, real: shift(&asked(h, &r, all).or(explorer.then_some(r))?, -w.right, -w.top) }
+            // Con la barra que pone Windows no hay nada que preguntar.
+            let mut inner = POINT::default();
+            let usual = unsafe { ClientToScreen(h, &mut inner) }.as_bool() && inner.y >= r.bottom - 2;
+            Known { of, real: shift(&if usual { r } else { asked(h, &r).or(explorer.then_some(r))? }, -w.right, -w.top) }
         }
     };
     *known = Some(k);
@@ -98,9 +100,9 @@ fn ceiling(h: HWND, zoomed: bool) -> i32 {
     if zoomed && unsafe { GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut mi) }.as_bool() { mi.rcWork.top } else { i32::MIN }
 }
 
-/// Le pregunta a la ventana qué hay en cada punto, como hace Windows con el mouse. `all`: los tres encendidos.
-fn asked(h: HWND, b: &RECT, all: bool) -> Option<RECT> {
-    let hit = |x: i32, y: i32| {
+/// Le pregunta a la ventana qué hay en cada punto, como hace Windows con el mouse.
+fn asked(h: HWND, b: &RECT) -> Option<RECT> {
+    let hit = |h: HWND, x: i32, y: i32| {
         let mut r = 0;
         let at = LPARAM(((y & 0xffff) << 16 | (x & 0xffff)) as isize);
         // ponytail: 30 ms por pregunta; a una ventana ocupada se le vuelve a preguntar en la próxima vuelta.
@@ -118,14 +120,13 @@ fn asked(h: HWND, b: &RECT, all: bool) -> Option<RECT> {
             return Some(RECT { top: own.top.max(b.top), ..own });
         }
     }
-    if !hit(x, y) {
-        return None;
-    }
+    // En la Terminal contesta una ventana de adentro, la que recibe el mouse.
+    let to = if unsafe { GetAncestor(child, GA_ROOT) } == h { child } else { h };
+    let to = [h, to].into_iter().find(|t| hit(*t, x, y))?;
+    let hit = |x: i32, y: i32| hit(to, x, y);
     let left = reach(x, b.left - bw / 3, |x| hit(x, y));
     let r = RECT { left, top: b.top, right: reach(x, b.right + bh, |x| hit(x, y)) + 1, bottom: reach(y, y + 2 * bh, |y| hit(x, y)) + 1 };
-    let wide = (r.right - r.left) * 4 >= bw * 3 && r.bottom - r.top >= 16;
-    // Un botón apagado puede no contestar: el ancho saldría de menos, y ahí se le cree a Windows.
-    if wide { Some(r) } else { (!all).then_some(*b) }
+    ((r.right - r.left) * 4 >= bw * 3 && r.bottom - r.top >= 16).then_some(r)
 }
 
 /// Lo más lejos que llega `ok` yendo de `from`, donde sí, hacia `to`.

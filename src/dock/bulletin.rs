@@ -37,7 +37,7 @@ const CHANGE: usize = 999;
 
 /// Lo nuevo de cada versión, primero la última. Publicar una versión sin sus novedades no pasa las pruebas.
 /// Las viejas se quitan cuando ya no caben: solo se muestran las `MOST` primeras.
-const NEWS: [(&str, &[Item]); 4] = [
+const NEWS: [(&str, &[Item]); 3] = [
     ("0.53.1", &[
         Item { sort: New, glyph: "\u{e718}", rgb: 0x0a84ff, title: ["Fijar al dock", "Pin to Dock"], text: ["Clic derecho en cualquier app, en el escritorio, Finder o Inicio.", "Right-click any app on the desktop, Finder or the Start menu."], tab: APPS, clip: "Pin an app" },
         Item { sort: Better, glyph: "\u{e722}", rgb: 0xff453a, title: ["Captura sin pausas", "Smoother capture"], text: ["Al elegir la zona muy rápido, la pantalla ya no se congela.", "Choosing the area quickly no longer freezes the screen."], tab: ITEMS, clip: "Take a screenshot" },
@@ -50,9 +50,6 @@ const NEWS: [(&str, &[Item]); 4] = [
     ("0.52.0", &[
         Item { sort: New, glyph: "\u{e7fc}", rgb: 0x30b158, title: ["Memoria para tus juegos", "Memory for your games"], text: ["Mira qué app gasta la RAM y déjala libre sola al abrir un juego.", "See which app uses your RAM and free it when a game opens."], tab: super::control::TUNE, clip: "Memory for your games" },
         Item { sort: New, glyph: "\u{e782}", rgb: 0x0a84ff, title: ["Windows base", "Plain Windows"], text: ["Quita el estilo Mac y quédate con lo útil: sonido, memoria y limpieza.", "Drop the Mac look and keep what helps: sound, memory and cleanup."], tab: 0, clip: "Plain Windows" },
-    ]),
-    ("0.51.0", &[
-        Item { sort: Better, glyph: "\u{e76e}", rgb: 0xffa94d, title: ["Seis mascotas nuevas", "Six new pets"], text: ["Búho con gafas, pingüino, capibara, rana, zorro y panda, para tu dock.", "An owl with glasses, a penguin, a capybara, a frog, a fox and a panda."], tab: PETS, clip: "Pets" },
     ]),
 ];
 
