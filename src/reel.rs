@@ -470,7 +470,7 @@ mod tests {
         for (i, x) in [20, 21, 21, 40].into_iter().enumerate() {
             g.frame(&sample(64, 40, x), i as f64 * 0.5).unwrap();
         }
-        g.finish(2.0).unwrap();
+        eprintln!("gif escrito"); g.finish(2.0).unwrap(); eprintln!("gif cerrado");
         let b = fs::read(&to).unwrap();
         assert!(b.windows(11).any(|w| w == b"NETSCAPE2.0"));
         // Tres cuadros, sin el repetido, y el retardo de cada uno: 50, 100 y 50 centésimas.
