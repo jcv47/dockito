@@ -231,60 +231,98 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-# ---------- sondeo: aviso de brillo, escritorio, mayúsculas y fuente ----------
+# ---------- 0.44: escritorio, píldoras, tema completo ----------
 Add-Type @"
-using System; using System.Text; using System.Threading; using System.Collections.Generic; using System.Runtime.InteropServices;
+using System; using System.Text; using System.Runtime.InteropServices; using System.Collections.Generic;
 public static class Q {
-  public delegate bool EP(IntPtr h, IntPtr l);
   [StructLayout(LayoutKind.Sequential)] public struct RR { public int L,T,R,B; }
-  [StructLayout(LayoutKind.Sequential)] public struct PT { public int x,y; }
+  delegate bool EP(IntPtr h, IntPtr l);
   [DllImport("user32.dll")] static extern bool EnumWindows(EP f, IntPtr l);
-  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, EP f, IntPtr l);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RR r);
   [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
-  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
-  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
-  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(PT p);
-  [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr h);
-  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
-  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
-  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern uint RegisterWindowMessage(string s);
-  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
-  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
-  [DllImport("user32.dll")] static extern short GetKeyState(int k); [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
   [DllImport("user32.dll")] static extern void keybd_event(byte k,byte s,uint f,IntPtr e);
   [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern bool SystemParametersInfo(uint a, uint n, ref NCM m, uint f);
   [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] public struct LF { public int h,w,e,o,wt; public byte i,u,s,c,op,cp,q,pf; [MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)] public string face; }
   [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] public struct NCM { public int cb, border, sw, sh, cw, ch; public LF cap; public int scw, sch; public LF sm; public int mw, mh; public LF menu, status, msg; public int pad; }
-  public static string C(IntPtr h){ var s=new StringBuilder(200); GetClassName(h,s,200); return s.ToString(); }
-  static string D(IntPtr h){ RR r; GetWindowRect(h,out r); uint p; GetWindowThreadProcessId(h,out p); int cl=0; DwmGetWindowAttribute(h,14,out cl,4); var t=new StringBuilder(100); GetWindowText(h,t,100); string n="?"; try{ n=System.Diagnostics.Process.GetProcessById((int)p).ProcessName; }catch{}
-    return h+" ["+C(h)+"] '"+t+"' "+n+" "+r.L+","+r.T+","+r.R+","+r.B+" cl"+cl+" ex"+GetWindowLong(h,-20).ToString("x"); }
-  public static Dictionary<IntPtr,string> All(){ var d=new Dictionary<IntPtr,string>(); EnumWindows((h,l)=>{ if(IsWindowVisible(h)) d[h]=D(h); return true; },IntPtr.Zero); return d; }
-  public static string Diff(Dictionary<IntPtr,string> a){ var o=new List<string>(); foreach(var k in All()) if(!a.ContainsKey(k.Key)||a[k.Key]!=k.Value){ string s=k.Value; EnumChildWindows(k.Key,(h,l)=>{ s+=" > "+C(h); return true; },IntPtr.Zero); o.Add(s);} return string.Join("\n     ",o.ToArray()); }
-  public static void Hook(int w,int l){ PostMessage(FindWindow("Shell_TrayWnd",null),RegisterWindowMessage("SHELLHOOK"),(IntPtr)w,(IntPtr)l); }
-  public static string Under(int x,int y){ PT p; p.x=x;p.y=y; var h=WindowFromPoint(p); string s=""; while(h!=IntPtr.Zero){ s+=C(h)+" < "; h=GetParent(h);} return s; }
-  public static void Tap(byte k){ keybd_event(k,0,0,IntPtr.Zero); Thread.Sleep(40); keybd_event(k,0,2,IntPtr.Zero); }
-  static volatile bool stop; public static List<string> Seen=new List<string>();
-  public static void Spy(){ stop=false; new Thread(()=>{ string old=""; while(!stop){ string n=(GetKeyState(20)&1)+"/"+(GetAsyncKeyState(20)&1)+"/"+(Console.CapsLock?1:0); if(n!=old){ lock(Seen) Seen.Add(n); old=n; } Thread.Sleep(15);} }).Start(); }
-  public static void End(){ stop=true; }
-  public static string Font(string f){ var m=new NCM(); m.cb=Marshal.SizeOf(typeof(NCM)); bool a=SystemParametersInfo(0x29,(uint)m.cb,ref m,0); string o=m.cap.face+"|"+m.menu.face+"|"+m.msg.face+" "+m.msg.h; if(f!=null){ m.cap.face=m.sm.face=m.menu.face=m.status.face=m.msg.face=f; a&=SystemParametersInfo(0x2A,(uint)m.cb,ref m,3); } return a+" "+o; }
+  public static void Tap(byte k){ keybd_event(k,0,0,IntPtr.Zero); System.Threading.Thread.Sleep(40); keybd_event(k,0,2,IntPtr.Zero); }
+  public static string Font(){ var m=new NCM(); m.cb=Marshal.SizeOf(typeof(NCM)); SystemParametersInfo(0x29,(uint)m.cb,ref m,0); return m.cap.face+"|"+m.menu.face+"|"+m.msg.face; }
+  public static string Vis(string c){ var o=new List<string>(); EnumWindows((h,l)=>{ var s=new StringBuilder(200); GetClassName(h,s,200); if(IsWindowVisible(h)&&s.ToString()==c){ RR r; GetWindowRect(h,out r); o.Add(r.L+","+r.T+","+r.R+","+r.B+" medio "+((r.L+r.R)/2)); } return true; },IntPtr.Zero); return string.Join(" ; ",o.ToArray()); }
 }
 "@
-Get-Process dockito -ea 0 | select -First 0
-$desk = [Environment]::GetFolderPath('Desktop'); 1..5 | % { Set-Content "$desk\Nota $_.txt" hola }; New-Item "$desk\Carpeta" -ItemType Directory -Force | Out-Null; W8 1500
-[T]::Save('p-0escritorio')
-foreach ($p in @(40,60),@(40,150),@(700,500),@(1500,800)) { & $log "bajo $($p -join ','): $([Q]::Under($p[0],$p[1]))" }
-$mira = { param($q, $hace) $a = [Q]::All(); & $hace; foreach ($i in 1..12) { W8 80; $d = [Q]::Diff($a); if ($d) { & $log "$q +$($i*80) ms:`n     $d"; break } }; W8 250; & $log "$q al final:`n     $([Q]::Diff($a))"; [T]::Save("p-$q"); W8 3500 }
-& $mira 'brillo' { [Q]::Hook(0x37, 0) }
-& $mira 'volumen-gancho' { [Q]::Hook(0xC, 0xA0000) }
-& $mira 'volumen-tecla' { [Q]::Tap(0xAF) }
-# Bloq Mayús, con otra app delante y mirando desde un hilo sin ventanas.
-$q = Abre notepad 560 250 800 520 $null; W8 600; [Q]::Spy(); W8 300; foreach ($i in 1..4) { [Q]::Tap(0x14); W8 400 }; [Q]::End(); W8 100; & $log "mayus: $([Q]::Seen -join ' ')"
-# La fuente de las ventanas.
-[T]::Save('p-f0'); & $log "fuente: $([Q]::Font('Bahnschrift'))"; W8 2500; [T]::Save('p-f1')
-$j = Start-Process powershell '-NoProfile -Command Add-Type -A System.Windows.Forms; [void][System.Windows.Forms.MessageBox]::Show(''Hola, así se ve una pregunta'',''Título'',4,32)' -PassThru; W8 3000; [T]::Save('p-f2'); Stop-Process -Id $j.Id -Force -ea 0
-Start-Process explorer 'shell:ControlPanelFolder'; Start-Process taskmgr -ea 0; W8 5000; [T]::Save('p-f3'); & $log "ahora: $([Q]::Font('Segoe UI'))"; W8 2500; [T]::Save('p-f4')
+Remove-Item $cfg\cancion.txt -ea 0
+$desk = [Environment]::GetFolderPath('Desktop'); $pub = 'C:\Users\Public\Desktop'
+1..5 | % { Set-Content "$desk\Nota$_.txt" "hola $_" }; New-Item "$desk\Carpeta" -ItemType Directory -Force | Out-Null; Set-Content "$pub\Comun.txt" 'de todos'; & $conf; W8 2500
+$pid0 = (Get-Process dockito | ? { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -notmatch '--otro|--finder|--fondo' } | select -First 1).Id
+$iconos = { param($n) & $log "esc: $n | $(./target/release/examples/iconos.exe ver $env:TEMP\ref44.txt)" }
+./target/release/examples/iconos.exe ref $env:TEMP\ref44.txt | Out-Null
+$lista = { (Get-ChildItem $desk,$pub | % Name | sort) -join ', ' }
+$que = { param($n) & $log "esc: $n | cristal '$([Q]::Vis('DockitoMenu'))' windows '$([Q]::Vis('#32768'))' | $([X.K]::Fg())" }
+$dere = { param($x, $y, $ms = 900) [T]::Move($x, $y); W8 250; [X.V]::B(8); W8 70; [X.V]::B(16); W8 $ms }
+$cpu = { param($n) $q = Get-Process -Id $pid0; $c = $q.TotalProcessorTime.TotalMilliseconds; [G]::Go(300, 800, 1100); [G]::Go(1500, 300, 1100); [G]::Go(900, 600, 1100); $q.Refresh(); & $log "esc: cpu moviendo 3,3 s ($n) $([int]($q.TotalProcessorTime.TotalMilliseconds - $c)) ms, privada $([math]::Round($q.PrivateMemorySize64/1MB,1)) MB" }
+(New-Object -ComObject Shell.Application).MinimizeAll(); W8 1200
+if ($env:PARTE -eq '1') {
+[T]::Save('e-00'); & $log "esc: hay $(& $lista)"
+& $cpu 'escritorio a la vista'
+# --- fondo
+& $dere 1200 600; & $que 'fondo'; [T]::Save('e-01fondo')
+& $dere 1350 450; & $que 'segundo clic'; [T]::Save('e-02segundo')
+[X.K]::Tap(27); W8 500; & $que 'cerrado'
+# --- un icono (el primero de la columna)
+$primero = 40, 45
+& $dere $primero[0] $primero[1]; & $que 'icono'; [T]::Save('e-03icono'); [X.K]::Tap(27); W8 500
+# --- varios, con uno de todos los usuarios
+[T]::Move(200, 700); W8 200; [X.V]::B(2); W8 150; [G]::Go(5, 2, 700); W8 150; [X.V]::B(4); W8 500; [T]::Save('e-04elegidos')
+& $dere $primero[0] $primero[1] 1200; & $que 'varios'; [T]::Save('e-05varios'); [X.K]::Tap(27); W8 500
+# --- con Mayús, el de Windows
+[T]::Move(1200, 600); [X.K]::Down(16); [X.V]::B(8); W8 60; [X.V]::B(16); W8 60; [X.K]::Up(16); W8 1000; & $que 'mayus'; [T]::Save('e-06mayus'); [X.K]::Tap(27); W8 300; [X.K]::Tap(27); W8 400
+# --- arrastrar con el derecho
+[T]::Move($primero[0], $primero[1]); W8 250; [X.V]::B(8); W8 100; [G]::Go(700, 500, 700); W8 200; [X.V]::B(16); W8 1000; & $que 'arrastre'; [T]::Save('e-07arrastre'); [X.K]::Tap(27); W8 600
+& $iconos 'después de los menús'
+# --- nueva carpeta: primera entrada
+$elige = { param($abajo) 1..$abajo | % { [X.K]::Tap(40); W8 60 }; [X.K]::Tap(13) }
+& $dere 1200 600; & $elige 1; W8 1800; [T]::Save('e-08carpeta'); [System.Windows.Forms.SendKeys]::SendWait('Viajes{ENTER}'); W8 1200; [T]::Save('e-09nombre'); & $log "esc: con carpeta $(& $lista)"
+& $iconos 'después de crear'
+# --- cambiar nombre desde el icono
+& $dere $primero[0] $primero[1] 1200; [T]::Save('e-10icono')
+[X.K]::Tap(27); W8 400
+# --- tecla del menú no pasa por aquí; ver y ordenar
+& $dere 1200 600; [X.K]::Tap(40); W8 60; [X.K]::Tap(40); W8 60; [X.K]::Tap(39); W8 700; [T]::Save('e-11ver'); & $que 'ver'; [X.K]::Tap(27); W8 300; [X.K]::Tap(27); W8 300; [X.K]::Tap(27); W8 400
+# --- más opciones: la última
+& $dere 1200 600; [X.K]::Tap(38); W8 80; [X.K]::Tap(13); W8 1200; & $que 'el de Windows'; [T]::Save('e-12windows'); [X.K]::Tap(27); W8 300; [X.K]::Tap(27); W8 400
+# --- copiar y pegar el archivo: Ctrl+C no; con el menú de cristal
+Set-Clipboard -Path "$pub\Comun.txt"; W8 300; & $dere 1500 700 1100; [T]::Save('e-13pegar'); [X.K]::Tap(27); W8 400
+}
+if ($env:PARTE -eq '2') {
+# --- mayúsculas y brillo
+$np = Abre notepad 560 250 800 520 $null; W8 600
+[Q]::Tap(20); W8 350; & $log "esc: mayus '$([Q]::Vis('DockitoVolumen'))' $([Console]::CapsLock)"; [T]::Save('e-20mayus'); [Q]::Tap(20); W8 350; [T]::Save('e-21minus'); W8 1800
+foreach ($v in 60, 30, 85) { powercfg /setacvalueindex scheme_current sub_video aded5e82-b909-4619-9949-f5d71dac0bcb $v; powercfg /setdcvalueindex scheme_current sub_video aded5e82-b909-4619-9949-f5d71dac0bcb $v; powercfg /setactive scheme_current; W8 400; & $log "esc: brillo $v '$([Q]::Vis('DockitoVolumen'))'"; [T]::Save("e-22brillo$v"); W8 1900 }
+[Q]::Tap(0xAF); W8 400; [T]::Save('e-23volumen'); W8 1800
+$np | Stop-Process -Force -ea 0; W8 500
+# --- maximizada: el gancho se quita
+$np = Abre notepad 560 250 800 520 $null; [void][T]::ShowWindow($np.MainWindowHandle, 3); W8 1500; & $cpu 'maximizada'; $np | Stop-Process -Force -ea 0; W8 1200
+& $dere 1200 600; & $que 'tras maximizada'; [X.K]::Tap(27); W8 400
+# --- el reloj grande no se corre al cambiar de tamaño
+& $conf "escritorio_widgets = profundidad 696 72, clima 40 480`nescritorio_tamano = 1"; W8 3500; $reloj = { param($n) & $log "esc: reloj $n | $([Q]::Vis('DockitoEscritorio')) | $((Select-String -Path "$cfg\config.ini" '^escritorio_(widgets|tamano)').Line -join ' ; ')" }
+& $reloj 'al 100 %'; [T]::Save('e-30reloj')
+PonAj 3; & $at 681 38 900; $r = & $rect 'DockitoAjustes'; [void][T]::MoveWindow((& $win), 30, 390, 760, 620, $true); W8 700
+foreach ($x in 641, 480, 540) { & $at $x 544 1800; & $reloj "clic en $x"; [T]::Save("e-31x$x") }
+$r = & $rect 'DockitoAjustes'; [T]::Move($r.L + 540, $r.T + 544); W8 200; [G]::Down(); foreach ($x in 560, 600, 641) { [T]::Move($r.L + $x, $r.T + 544); W8 700; & $reloj "arrastrando $x" }; [G]::Up(); W8 1500; & $reloj 'soltado'
+& $at 540 544 1500; & $cierraV 'DockitoAjustes'; W8 600
+# --- el logo en el botón de Inicio
+& $conf 'inicio_dibujo = dockito'; W8 2500; PonAj 6; & $at 681 38 900; [T]::Save('e-32inicio'); & $at 475 38 100; & $cierraV 'DockitoAjustes'; W8 500
+# --- el estilo, página por página
+& $conf; W8 2000; PonAj; & $at 55 56 900; & $at 100 543 1200; [T]::Save('e-33colores'); & $at 571 38 900; [T]::Save('e-34detalles'); & $at 630 278 900; & $que 'letras'; [T]::Save('e-35letras'); [X.K]::Tap(27); W8 500
+& $at 681 38 900; [T]::Save('e-36cristal'); & $at 461 38 700; & $at 693 158 2500; [T]::Save('e-37tema'); [X.K]::Tap(27); W8 900; $dl = [T]::FindWindow('#32770', 'Dockito'); & $log "esc: pregunta por carpetas $($dl -ne $z)"; if ($dl -ne $z) { [void][T]::PostMessage($dl, 0x10, $z, $z); W8 700 }; [T]::Save('e-38tema'); & $cierraV 'DockitoAjustes'; W8 600
+$tema = { param($n) $q = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'; $c = Get-ItemProperty 'HKCU:\Control Panel\Cursors'; $w = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\DWM'; & $log "esc: tema $n | claro $($q.AppsUseLightTheme)/$($q.SystemUsesLightTheme) puntero '$($c.Arrow)' bordes $($w.ColorPrevalence) acento $('{0:x}' -f $w.AccentColor) realce '$((Get-ItemProperty 'HKCU:\Control Panel\Colors').Hilight)' sonido '$((Get-ItemProperty 'HKCU:\AppEvents\Schemes\Apps\.Default\.Default\.Current' -ea 0).'(default)')' letra $([Q]::Font())" }
+& $conf; W8 2500; & $tema 'antes'
+& $conf "tema_windows = si`nletra_windows = Trebuchet MS"; W8 6000; & $tema 'puesto'; [T]::Save('e-40tema')
+Start-Process explorer 'shell:ControlPanelFolder'; W8 3500; [T]::Save('e-41panel'); (New-Object -ComObject Shell.Application).Windows() | % { $_.Quit() }; W8 800
+& $conf "tema = claro`ntema_windows = si`npunteros = blanco"; W8 6000; & $tema 'claro'; [T]::Save('e-42claro')
+& $conf 'punteros = blanco'; W8 6000; & $tema 'quitado, puntero propio'
+& $conf; W8 6000; & $tema 'sin nada'; & $iconos 'tras el tema'
+}
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
