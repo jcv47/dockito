@@ -807,13 +807,23 @@ impl Finder {
         Some(old)
     }
 
-    /// La lista de resultados no se entera del tema oscuro como las demás.
+    /// La lista de resultados no se entera del tema oscuro como las demás: se le pone a ella y a lo que lleva dentro.
     fn darken(&self) {
-        if !self.light && let Some(p) = self.view().and_then(|v| v.cast::<IVisualProperties>().ok()) {
+        unsafe extern "system" fn dark(h: HWND, _: LPARAM) -> BOOL {
             unsafe {
-                let _ = p.SetTheme(w!("DarkMode_ItemsView"), None);
-                let _ = p.SetColor(VPCF_BACKGROUND, COLORREF(paper(false)));
-                let _ = p.SetColor(VPCF_TEXT, COLORREF(0xffffff));
+                // `AllowDarkModeForWindow` tampoco tiene nombre público: es el 133.
+                if let Some(f) = shell::function(w!("uxtheme.dll"), PCSTR(std::ptr::without_provenance(133))) {
+                    std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "system" fn(HWND, bool) -> bool>(f)(h, true);
+                }
+                let _ = windows::Win32::UI::Controls::SetWindowTheme(h, w!("DarkMode_Explorer"), None);
+                SendMessageW(h, WM_THEMECHANGED, None, None);
+            }
+            true.into()
+        }
+        if !self.light && let Some(h) = self.view().and_then(|v| unsafe { v.cast::<IShellView>().ok()?.GetWindow() }.ok()) {
+            unsafe {
+                let _ = dark(h, LPARAM(0));
+                let _ = EnumChildWindows(Some(h), Some(dark), LPARAM(0));
             }
         }
     }
@@ -845,6 +855,7 @@ impl Finder {
                 match h.found.try_recv() {
                     Ok(p) if h.n < HUNTED => (h.folder.clone(), p),
                     Err(TryRecvError::Empty) => {
+                        drop(m);
                         self.count();
                         return;
                     }
