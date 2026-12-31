@@ -179,7 +179,7 @@ impl Ui<'_> {
             self.toggle(W - 40.0 - 42.0, cy, on);
             self.y += ROW;
         }
-        self.scrollbar(top, first, all.len(), SEEN);
+        self.scrollbar(top, SEEN as f32 * ROW, first, all.len(), SEEN);
         self.text(tr("Solo apps sin ventana, y siempre te las muestra antes de cerrarlas.", "Only apps without a window, and it always shows them to you before closing."), SIDE + 24.0, H - 40.0, 0.0, 11.5, 400, self.dim());
     }
 }

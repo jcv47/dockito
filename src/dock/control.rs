@@ -2,7 +2,8 @@
 //! Lo que Windows deja cambiar se cambia aquí; lo demás abre su página.
 
 use super::{settings::*, *};
-use crate::{lean::{Go, Lean, THINGS}, pc, query, quick::{Cmd, Quick, State}, shell::day, space::{self, File, Space}, tune::Tune};
+use crate::{lean::{Go, Lean, THINGS}, pc, query, quick::{Cmd, Quick, State}, shell::day, space::{self, File, Space}, specs::{self, Specs}, tune::Tune};
+use std::sync::{Arc, atomic::Ordering::Relaxed};
 
 /// Desde aquí, las pestañas son de Windows y no de Dockito.
 pub const PC: usize = 100;
@@ -18,14 +19,14 @@ const TIME: usize = PC + 9;
 const GAMES: usize = PC + 10;
 const ACCESS: usize = PC + 11;
 const WINDOWS: usize = PC + 13;
-/// Aplicaciones.
-pub const PROGRAMS: usize = PC + 7;
 pub const STYLE: usize = PC + 14;
 pub const TUNE: usize = PC + 15;
 pub const SPACE: usize = PC + 16;
+/// Dockito-Z (ver `specs`).
+pub const ZED: usize = PC + 17;
 /// Apps de inicio que caben a la vez.
 const BOOTS: usize = 4;
-pub const SECTIONS: [([&str; 2], &str, u32); 17] = [
+pub const SECTIONS: [([&str; 2], &str, u32); 18] = [
     (["Inicio", "Home"], "\u{e80f}", 0x0a84ff),
     (["Red e Internet", "Network"], "\u{e774}", 0x32ade6),
     (["Dispositivos", "Devices"], "\u{e702}", 0x0a84ff),
@@ -43,6 +44,7 @@ pub const SECTIONS: [([&str; 2], &str, u32); 17] = [
     (["Estilo Dockito", "Dockito Style"], "\u{e790}", 0xff2d92),
     (["Optimizar", "Optimize"], "\u{ec4a}", 0x30b158),
     (["Espacio", "Storage"], "\u{eda2}", 0xff9f0a),
+    (["Dockito-Z", "Dockito-Z"], "\u{e950}", 0x5e5ce6),
 ];
 
 /// Páginas de la Configuración de Windows: sección, nombre y dirección. Si una
@@ -151,6 +153,8 @@ pub struct Pc {
     pub lean: Option<Lean>,
     /// Se conserva mientras se esté en "Mi PC": volver a mirar el disco tarda.
     pub space: Option<Space>,
+    /// Solo mientras se ve Dockito-Z.
+    pub specs: Option<Arc<Specs>>,
 }
 
 #[derive(Clone)]
@@ -168,10 +172,16 @@ pub enum Clean {
 
 /// Filas que caben en las listas del escáner.
 const SEEN: usize = 9;
+/// Las de Dockito-Z, y lo que mide cada una.
+const THIN: usize = 17;
+const LOW: f32 = 26.0;
 
 impl Pc {
     /// Filas de la lista que se desliza, y cuántas caben.
     pub fn list(&self, tab: usize) -> (usize, usize) {
+        if let Some(z) = self.specs.as_ref().filter(|_| tab == ZED) {
+            return (z.pages.lock().unwrap()[z.page.load(Relaxed)].len(), THIN);
+        }
         match (&self.tune, &self.space) {
             (_, Some(s)) if tab == SPACE => (s.rows(), SEEN),
             (Some(t), _) => (t.boot.len(), BOOTS),
@@ -192,7 +202,7 @@ pub fn scored(text: &str) -> Vec<(usize, Hit)> {
     let sections = SECTIONS.iter().enumerate().map(|(i, s)| (s.0, tr("Mi PC", "My PC"), s, Do::Tab(PC + i)));
     let own = TABS.iter().enumerate().map(|(i, s)| (s.0, "Dockito", s, Do::Tab(i)));
     let pages = PAGES.iter().map(|&(i, name, page)| (name, SECTIONS[i].0[l], &SECTIONS[i], Do::Open(page)));
-    let mut out: Vec<(usize, Hit)> = sections.chain(own).chain(pages).chain([(["Borrar archivos temporales", "Delete temporary files"], SECTIONS[15].0[l], &SECTIONS[15], Do::Tab(TUNE)), (["Aligerar Windows: telemetría, servicios, consumo", "Lighten Windows: telemetry, services, usage"], SECTIONS[15].0[l], &SECTIONS[15], Do::Tab(TUNE)), (["Archivos duplicados", "Duplicate files"], SECTIONS[16].0[l], &SECTIONS[16], Do::Tab(SPACE)), (["Desinstalar apps", "Uninstall apps"], SECTIONS[16].0[l], &SECTIONS[16], Do::Tab(SPACE))])
+    let mut out: Vec<(usize, Hit)> = sections.chain(own).chain(pages).chain([(["Borrar archivos temporales", "Delete temporary files"], SECTIONS[15].0[l], &SECTIONS[15], Do::Tab(TUNE)), (["Aligerar Windows: telemetría, servicios, consumo", "Lighten Windows: telemetry, services, usage"], SECTIONS[15].0[l], &SECTIONS[15], Do::Tab(TUNE)), (["Archivos duplicados", "Duplicate files"], SECTIONS[16].0[l], &SECTIONS[16], Do::Tab(SPACE)), (["Desinstalar apps", "Uninstall apps"], SECTIONS[16].0[l], &SECTIONS[16], Do::Tab(SPACE)), (["Componentes del PC: procesador, memoria, gráfica, discos", "PC components: processor, memory, graphics, disks"], SECTIONS[17].0[l], &SECTIONS[17], Do::Tab(ZED))])
         // Vale en cualquiera de los dos idiomas: se ve el nombre en el de la app.
         .filter_map(|(name, place, s, act)| Some((name.iter().filter_map(|n| query::score(n, text)).min()?, (name[l], place, s.1, s.2, act))))
         .collect();
@@ -316,7 +326,7 @@ impl Ui<'_> {
             self.switch("", "", b.on, Do::Boot(i));
             self.fit(b.label(), SIDE + 40.0, self.y - ROW / 2.0, 0.0, 14.0, 400, self.fg, IN - 100.0);
         }
-        self.scrollbar(top, first, t.boot.len(), BOOTS);
+        self.scrollbar(top, BOOTS as f32 * ROW, first, t.boot.len(), BOOTS);
     }
 
     /// Lo que Windows trae encendido de más, y lo que gasta.
@@ -375,6 +385,49 @@ impl Ui<'_> {
     }
 
     /// El escáner: en qué se va el disco, y qué se puede borrar.
+    /// Las partes de una página, a todo lo ancho.
+    fn sorts(&mut self, names: &[&str], on: usize, act: fn(usize) -> Do) {
+        let w = IN / names.len() as f32;
+        self.fill(SIDE + 24.0, self.y, IN, 32.0, 16.0, self.fg, 0.1);
+        for (i, name) in names.iter().enumerate() {
+            let at = SIDE + 24.0 + i as f32 * w;
+            self.zone(at, self.y, w, 32.0, act(i));
+            if i == on {
+                self.fill(at + 2.0, self.y + 2.0, w - 4.0, 28.0, 14.0, accent(), 1.0);
+            }
+            self.text(name, at + w / 2.0, self.y + 16.0, 0.5, 12.5, 400, if i == on { 0xffffff } else { self.fg });
+        }
+        self.y += 44.0;
+    }
+
+    /// Dockito-Z: cada componente, renglón por renglón.
+    fn specs(&mut self, z: &Specs, page: usize, first: usize) {
+        let page = page.min(specs::PAGES - 1);
+        z.page.store(page, Relaxed);
+        self.button(if z.copied.load(Relaxed) { tr("Copiado", "Copied") } else { tr("Copiar todo", "Copy All") }, W - 24.0 - 110.0, 38.0, 110.0, self.fg, Do::Report);
+        self.sorts(&specs::titles(), page, |i| Do::Guide(Some(i)));
+        let all = &z.pages.lock().unwrap()[page];
+        let first = first.min(all.len().saturating_sub(THIN));
+        self.sheet(all.len().clamp(1, THIN) as f32 * LOW);
+        if all.is_empty() {
+            self.text(tr("Leyendo tu PC…", "Reading your PC…"), SIDE + 40.0, self.y + LOW / 2.0, 0.0, 13.0, 400, self.dim());
+        }
+        let top = self.y;
+        for (i, (name, value)) in all.iter().skip(first).take(THIN).enumerate() {
+            let cy = self.y + LOW / 2.0;
+            if value.is_empty() {
+                self.fill(SIDE + 24.0, self.y, IN, LOW, if i == 0 { 12.0 } else { 0.0 }, self.fg, 0.07);
+                self.fit(name, SIDE + 40.0, cy, 0.0, 12.5, 600, self.fg, IN - 32.0);
+            } else {
+                self.fit(name, SIDE + 40.0, cy, 0.0, 12.5, 400, self.dim(), 190.0);
+                self.fit(value, W - 40.0, cy, 1.0, 12.5, 400, self.fg, IN - 32.0 - 180.0);
+            }
+            self.y += LOW;
+        }
+        self.scrollbar(top, THIN as f32 * LOW, first, all.len(), THIN);
+        self.fit([tr("La velocidad se mide cada segundo, solo mientras miras esta página.", "Speed is measured every second, only while you look at this page."), "", "", tr("Lo que tu tarjeta no le cuenta a Windows no sale.", "What your card does not tell Windows is left out."), ""][page], SIDE + 24.0, H - 22.0, 0.0, 11.5, 400, self.dim(), IN);
+    }
+
     fn space(&mut self, p: &Pc, first: usize) {
         let Some(x) = &p.space else { return };
         let f = x.found.lock().unwrap();
@@ -384,17 +437,7 @@ impl Ui<'_> {
         } else {
             self.button(tr("Volver a analizar", "Scan Again"), W - 24.0 - 130.0, 38.0, 130.0, self.fg, Do::Space(Clean::Scan));
         }
-        let w = IN / 4.0;
-        self.fill(SIDE + 24.0, self.y, IN, 32.0, 16.0, self.fg, 0.1);
-        for (i, name) in [tr("Resumen", "Summary"), tr("Duplicados", "Duplicates"), tr("Más pesados", "Largest"), "Apps"].into_iter().enumerate() {
-            let at = SIDE + 24.0 + i as f32 * w;
-            self.zone(at, self.y, w, 32.0, Do::Space(Clean::View(i)));
-            if i == x.view {
-                self.fill(at + 2.0, self.y + 2.0, w - 4.0, 28.0, 14.0, accent(), 1.0);
-            }
-            self.text(name, at + w / 2.0, self.y + 16.0, 0.5, 12.5, 400, if i == x.view { 0xffffff } else { self.fg });
-        }
-        self.y += 44.0;
+        self.sorts(&[tr("Resumen", "Summary"), tr("Duplicados", "Duplicates"), tr("Más pesados", "Largest"), "Apps"], x.view, |i| Do::Space(Clean::View(i)));
         if x.view == 0 {
             return self.summary(&f);
         }
@@ -438,7 +481,7 @@ impl Ui<'_> {
                 }
             }
         }
-        self.scrollbar(top, first, total, SEEN);
+        self.scrollbar(top, SEEN as f32 * ROW, first, total, SEEN);
         let note = self.gone(&f).unwrap_or_else(|| match x.view {
             1 => tr("Clic en uno para verlo. No mira carpetas de programas.", "Click one to see it. Program folders are left out.").into(),
             2 => tr("De tus carpetas personales, de 20 MB en adelante.", "From your personal folders, 20 MB and up.").into(),
@@ -842,7 +885,8 @@ impl Ui<'_> {
                 self.card(4);
                 self.used(tr("Almacenamiento", "Storage"), pc::disk());
                 self.used(tr("Memoria", "Memory"), pc::memory());
-                self.info(tr("Procesador", "Processor"), &p.facts.cpu, 0.0);
+                let cy = self.info(tr("Procesador", "Processor"), &p.facts.cpu, 90.0);
+                self.button(tr("Detalles", "Details"), W - 40.0 - 80.0, cy, 80.0, self.fg, Do::Tab(ZED));
                 self.info("Windows", &p.facts.windows, 0.0);
             }
             INSTALLED => {
@@ -881,6 +925,7 @@ impl Ui<'_> {
             TUNE if second => return self.lean(p),
             TUNE => return self.tune(p, first),
             SPACE => return self.space(p, first),
+            ZED => return p.specs.iter().for_each(|z| self.specs(z, page, first)),
             _ => self.y -= 14.0,
         }
         self.pages(tab - PC);
@@ -938,13 +983,18 @@ impl App {
         if s.tab < PC {
             s.pc = None;
         } else if s.pc.is_none() {
-            s.pc = Some(Pc { quick: Quick::new(s.hwnd, WM_QUICK, Some(0), false), facts: pc::facts(s.hwnd, WM_QUICK, (60.0 * self.dpi) as i32), tune: None, lean: None, space: None });
+            s.pc = Some(Pc { quick: Quick::new(s.hwnd, WM_QUICK, Some(0), false), facts: pc::facts(s.hwnd, WM_QUICK, (60.0 * self.dpi) as i32), tune: None, lean: None, space: None, specs: None });
         }
         let Some(p) = &mut s.pc else { return };
         if s.tab == SPACE && p.space.is_none() {
             let x = Space::new();
             x.scan(s.hwnd, WM_QUICK);
             p.space = Some(x);
+        }
+        if s.tab != ZED {
+            p.specs = None;
+        } else if p.specs.is_none() {
+            p.specs = Some(Specs::new(s.hwnd, WM_QUICK));
         }
         if s.tab != TUNE {
             (p.tune, p.lean) = (None, None);
@@ -966,7 +1016,7 @@ impl App {
 
     pub fn run_folders(&mut self, on: bool, owner: Option<HWND>) {
         let text = tr("Las carpetas especiales ya cambiaron. Las normales son de todo el PC, y Windows pide permiso para cambiarlas.\n\nSolo lo pide esta vez y al quitarlas; cambiar de color no lo vuelve a pedir. Las del escritorio se ven al reiniciar.", "Special folders have already changed. Regular ones belong to the whole PC, and Windows asks for permission to change them.\n\nIt only asks now and when you remove them; changing color does not ask again. The ones on the desktop update after a restart.");
-        if on && unsafe { MessageBoxW(owner, PCWSTR(wide(text).as_ptr()), w!("Dockito"), MB_OKCANCEL | MB_ICONINFORMATION) } != IDOK {
+        if on && ask(owner, text, MB_OKCANCEL | MB_ICONINFORMATION) != IDOK {
             return;
         }
         std::thread::spawn(move || crate::theme::all_folders(on, &shell::dir()));
@@ -975,7 +1025,7 @@ impl App {
     /// La flecha de los accesos directos, con permiso de administrador.
     pub fn run_arrows(&mut self, hide: bool, owner: Option<HWND>) {
         let text = tr("La flecha de los accesos directos es de todo el PC, y Windows pide permiso para cambiarla. Se ve al reiniciar.", "The shortcut arrow belongs to the whole PC, and Windows asks for permission to change it. You will see it after a restart.");
-        if unsafe { MessageBoxW(owner, PCWSTR(wide(text).as_ptr()), w!("Dockito"), MB_OKCANCEL | MB_ICONINFORMATION) } == IDOK {
+        if ask(owner, text, MB_OKCANCEL | MB_ICONINFORMATION) == IDOK {
             std::thread::spawn(move || crate::theme::arrows(hide, &shell::dir()));
         }
     }
@@ -984,7 +1034,7 @@ impl App {
     pub fn run_space(&mut self, act: Clean, owner: Option<HWND>) {
         let Some(s) = &mut self.settings else { return };
         let (hwnd, Some(x)) = (s.hwnd, s.pc.as_mut().and_then(|p| p.space.as_mut())) else { return };
-        let sure = |text: String| unsafe { MessageBoxW(owner, PCWSTR(wide(&text).as_ptr()), w!("Dockito"), MB_OKCANCEL | MB_ICONQUESTION) } == IDOK;
+        let sure = |text: String| ask(owner, &text, MB_OKCANCEL | MB_ICONQUESTION) == IDOK;
         let bin = tr("Puedes recuperarlo desde la Papelera. El espacio se libera al vaciarla.", "You can get it back from the Recycle Bin. The space is freed when you empty it.");
         let name = |p: &str| p.rsplit('\\').next().unwrap_or(p).to_string();
         match act {
@@ -1093,6 +1143,8 @@ mod tests {
         assert!(matches!(results("sonido")[0].4, Do::Tab(SOUND)));
         assert!(matches!(results("temporales")[0].4, Do::Tab(TUNE)));
         assert!(matches!(results("duplicados")[0].4, Do::Tab(SPACE)));
+        assert!(matches!(results("dockito-z")[0].4, Do::Tab(ZED)));
+        assert!(matches!(results("componentes")[0].4, Do::Tab(ZED)));
         assert!(results("zzzz").is_empty());
     }
 }

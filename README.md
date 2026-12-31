@@ -60,7 +60,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   brisa (corren el cielo y el agua, se mecen las plantas), agua, lluvia, nieve, luces y niebla.
 - **Mascotas** que pasean, se sientan y duermen en el borde del dock. Los clics las atraviesan, y
   se van con una app maximizada o un juego.
-- **Novedades**: después de cada actualización, una tarjeta pequeña cuenta lo nuevo.
+- **Mensajes**: las preguntas y los avisos de Dockito salen de cristal, no con la ventana de Windows.
+- **Novedades**: después de cada actualización, una tarjeta cuenta lo nuevo. Al tocar una sale su video.
 - **Optimizar** (Ajustes > Mi PC): borra los archivos temporales en un clic (solo lo que lleva más de un día sin usarse y
   ningún programa tiene abierto), vacía la papelera, elige qué apps abren con Windows y apaga sugerencias y anuncios.
 - **Windows ligero** (Ajustes > Mi PC > Optimizar): mide y apaga lo que Windows deja encendido y casi nadie usa: telemetría, sus widgets,
@@ -101,6 +102,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   muestra sin abrirlo: imágenes, PDF, texto, video, música y lo que tu Office permita.
 - **Espacio**: en qué se va el disco, archivos duplicados o de nombre parecido, los más pesados y
   las apps. Solo mira tus carpetas personales, y lo que borras va a la Papelera.
+- **Dockito-Z**: en Ajustes > Mi PC, el procesador, la placa, la memoria, la gráfica y los discos a detalle, y a qué
+  velocidad va cada hilo ahora. Solo mide mientras lo miras, y no instala ningún controlador.
 - **Reproductor de video** con controles de cristal que se esconden solos: velocidad, siempre
   visible y pantalla completa. Se elige con clic derecho > Abrir con > Dockito.
   En sus tres puntos se edita: recortar, girar, quitar el sonido (siempre en una copia) o guardar un

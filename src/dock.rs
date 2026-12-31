@@ -33,6 +33,8 @@ mod toast;
 mod pets;
 pub mod desktop;
 mod settings;
+mod notice;
+pub use notice::ask;
 pub mod shot;
 mod slide;
 mod spot;
@@ -1653,6 +1655,14 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             }
             push(Ev::Settings(msg, wp, lp));
             return LRESULT(0);
+        }
+        if class[..n] == *w!("DockitoMensaje").as_wide() {
+            // Los demás los atiende `notice`. Cerrarlo de otra forma es como Escape.
+            if msg == WM_CLOSE {
+                let _ = PostMessageW(Some(h), WM_KEYDOWN, WPARAM(VK_ESCAPE.0 as usize), LPARAM(0));
+                return LRESULT(0);
+            }
+            return DefWindowProcW(h, msg, wp, lp);
         }
         if class[..n] == *w!("DockitoMenu").as_wide() {
             // Sus mensajes los atiende `pop` antes de que lleguen aquí.
