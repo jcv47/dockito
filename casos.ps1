@@ -235,7 +235,7 @@ $solo = @(); $script:turno = -1; Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8
 Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced IconsOnly 0 -Type DWord; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero)
 Add-Type -A System.Drawing; $pics_ = [Environment]::GetFolderPath('MyPictures'); Copy-Item "$fotos\*" $pics_ -ea 0
 Clip '8.12' { Mira; Ajustes; W8 400; En 681 38 900; Mini g0; En 546 105 2600; Mini g1; En 415 209 2600; En 546 313 2600; Mini g2; En 284 105 2600; & $cierraV 'DockitoAjustes'; W8 500 } $null $null
-Clip '5.12' { Mira; W8 300; En 614 150 2600; Mini e1; $r = & $rect 'DockitoFinder'; Go ($r.L + 310) ($r.T + 170); Cl 1200; Mini e2; Go ($r.R - 68) ($r.B - 30); Cl 3000; Mini e3; & $cierraV 'DockitoAjustes'; W8 500 } $null { Remove-Item $cfg\finder-elegir.txt -ea 0; PonAj 2; W8 800 }
+Clip '5.12' { Mira; W8 300; En 614 150 2600; Mini e1; $r = & $rect 'DockitoFinder'; Go ($r.L + 310) ($r.T + 170); Cl 1200; Mini e2; Go ($r.Ri - 68) ($r.B - 30); Cl 3000; Mini e3; & $cierraV 'DockitoAjustes'; W8 500 } $null { Remove-Item $cfg\finder-elegir.txt -ea 0; PonAj 2; W8 800 }
 
 # ---------- estilos: lo del usuario no se pierde ----------
 if ([int]$env:PARTE -eq 1) {
@@ -265,7 +265,7 @@ if ([int]$env:PARTE -eq 2) {
   $dk_ = (Resolve-Path ./target/release/dockito.exe).Path
   $pide_ = { param($k) Remove-Item $cfg\salida.txt -ea 0; $script:pe_ = Start-Process $dk_ "--finder --elegir $k 0" -RedirectStandardOutput "$cfg\salida.txt" -PassThru; W8 3000 }
   $dijo_ = { param($n) W8 1200; & $log "elegir ${n}: termino $($pe_.HasExited), dijo [$((Get-Content $cfg\salida.txt -Encoding utf8 -ea 0) -join '|')]"; if (-not $pe_.HasExited) { Stop-Process $pe_ -Force } }
-  $pf_ = { param([int]$x, [int]$y, $ms = 900) $r_ = & $rect 'DockitoFinder'; if ($x -lt 0) { $x = $r_.R - $r_.L + $x }; if ($y -lt 0) { $y = $r_.B - $r_.T + $y }; [T]::Move($r_.L + $x, $r_.T + $y); W8 200; [T]::Click(); W8 $ms }
+  $pf_ = { param([int]$x, [int]$y, $ms = 900) $r_ = & $rect 'DockitoFinder'; if ($x -lt 0) { $x = $r_.Ri - $r_.L + $x }; if ($y -lt 0) { $y = $r_.B - $r_.T + $y }; [T]::Move($r_.L + $x, $r_.T + $y); W8 200; [T]::Click(); W8 $ms }
   & $pide_ 2; [T]::Save('p-1'); & $pf_ 560 200; [T]::Save('p-2'); & $pf_ -68 -26; & $dijo_ 'foto'
   & $pide_ 2; & $pf_ -180 -26; & $dijo_ 'cancelar'
   & $pide_ 2; [X.K]::Tap(0x1B); & $dijo_ 'Esc'
