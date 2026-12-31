@@ -5,6 +5,10 @@
 Dock estilo macOS para Windows 10/11, en Rust y Win32 puro: sin navegador
 embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 
+[![Video de lanzamiento de Dockito](https://raw.githubusercontent.com/jcv47/dockito/videos/lanzamiento/portada-es.jpg)](https://github.com/jcv47/dockito/blob/videos/lanzamiento/dockito-es.mp4)
+
+**[Ver el video](https://github.com/jcv47/dockito/blob/videos/lanzamiento/dockito-es.mp4)** (1:16, con la instalación al final) · **[Watch in English](https://github.com/jcv47/dockito/blob/videos/lanzamiento/dockito-en.mp4)**
+
 - **Clic**: abrir, enfocar o minimizar. Con varias ventanas, rota entre ellas.
 - **Dejar el mouse** en una app con varias ventanas: se ven todas en vivo, para entrar o cerrar la que sea.
 - **Clic central**: ventana nueva.
