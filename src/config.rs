@@ -185,6 +185,9 @@ pub struct Config {
     pub mission: bool,
     /// Los botones de las ventanas como los del Mac, y las apps que se quedan con los suyos.
     pub lights: bool,
+    /// El saludo al entrar y al desbloquear, y lo que acompaña al reloj del salvapantallas.
+    pub welcome: bool,
+    pub saver_cards: bool,
     pub unlit: Vec<String>,
     /// El clic derecho del escritorio, con los menús de cristal.
     pub desk_menu: bool,
@@ -345,6 +348,8 @@ impl Default for Config {
             hints: true,
             mission: true,
             lights: false,
+            welcome: true,
+            saver_cards: true,
             unlit: vec![],
             desk_menu: true,
             full: false,
@@ -561,6 +566,8 @@ impl Config {
             "indicadores" => flag(&mut self.hints, v),
             "ventanas" => flag(&mut self.mission, v),
             "semaforo" => flag(&mut self.lights, v),
+            "bienvenida" => flag(&mut self.welcome, v),
+            "salvapantallas_widgets" => flag(&mut self.saver_cards, v),
             "semaforo_no" => self.unlit = v.split('|').map(str::trim).filter(|p| !p.is_empty()).map(Into::into).collect(),
             "clic_escritorio" => flag(&mut self.desk_menu, v),
             "tema_windows" => flag(&mut self.full, v),
@@ -794,7 +801,7 @@ impl Config {
         s += &format!("# Modos: normal | estudio | trabajo | juego | stream. Cada uno recuerda su dock y su fondo\nmodo = {}\nmodo_sin_avisos = {}\n", self.mode, self.calm.join(","));
         s += &format!("# Esquinas: arriba izquierda, arriba derecha, abajo izquierda, abajo derecha. Gestos de tres dedos: arriba, abajo, izquierda, derecha, toque\n# {}\nesquinas = {}\ngestos = {}\n", MOVES.join(" | "), self.corners.join(","), self.swipes.join(","));
         s += &format!("# El mismo mouse y teclado para otro PC. otro_lado: derecha | izquierda\ncontrol_universal = {}\notro_lado = {}\notro_copia = {}\n# Control remoto desde el celular\ncelular = {}\ncelular_pantalla = {}\n", b(self.hands), self.hands_side, b(self.hands_copy), b(self.phone), b(self.phone_screen));
-        s += &format!("# Todo Windows según el estilo puesto, y la letra de sus menús y ventanas (windows = la suya)\ntema_windows = {}\nletra_windows = {}\n# Brillo y Bloq Mayús de cristal, y el clic derecho del escritorio\nindicadores = {}\nclic_escritorio = {}\n# Todas las ventanas a la vez con Windows + Tab\nventanas = {}\n# Los botones de las ventanas como los del Mac, y las apps que se quedan con los suyos, separadas por |\nsemaforo = {}\nsemaforo_no = {}\n", b(self.full), self.font, b(self.hints), b(self.desk_menu), b(self.mission), b(self.lights), self.unlit.join("|"));
+        s += &format!("# Todo Windows según el estilo puesto, y la letra de sus menús y ventanas (windows = la suya)\ntema_windows = {}\nletra_windows = {}\n# Brillo y Bloq Mayús de cristal, y el clic derecho del escritorio\nindicadores = {}\nclic_escritorio = {}\n# Todas las ventanas a la vez con Windows + Tab\nventanas = {}\n# Los botones de las ventanas como los del Mac, y las apps que se quedan con los suyos, separadas por |\nsemaforo = {}\nsemaforo_no = {}\n# Un saludo al entrar y al desbloquear; clima, evento y batería en el salvapantallas\nbienvenida = {}\nsalvapantallas_widgets = {}\n", b(self.full), self.font, b(self.hints), b(self.desk_menu), b(self.mission), b(self.lights), self.unlit.join("|"), b(self.welcome), b(self.saver_cards));
         for (m, app) in &self.shut {
             s += &format!("modo_cierra = {m} | {app}\n");
         }

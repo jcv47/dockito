@@ -68,9 +68,23 @@ fn parse(text: &str) -> Vec<Entry> {
     all
 }
 
+/// Lo último que se bajó de ese enlace.
+fn load(f: &Feed, failed: bool) -> Source {
+    Source { list: parse(&fs::read(cache(&f.url)).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default()), feed: f.clone(), failed }
+}
+
 impl Book {
     pub fn new() -> Self {
         Self { own: agenda::parse_own(&fs::read_to_string(file()).unwrap_or_default()), ..Default::default() }
+    }
+
+    /// Con lo ya guardado de los calendarios de internet, sin pedir nada.
+    pub fn stored(feeds: &[Feed]) -> Self {
+        let book = Self::new();
+        if let Ok(mut f) = book.feeds.lock() {
+            *f = feeds.iter().map(|f| load(f, false)).collect();
+        }
+        book
     }
 
     fn save(&self) {
@@ -96,7 +110,6 @@ impl Book {
         let (feeds, out, busy, to) = (feeds.to_vec(), self.feeds.clone(), self.busy.clone(), hwnd.0 as isize);
         std::thread::spawn(move || {
             let tell = || _ = unsafe { PostMessageW(Some(HWND(to as *mut _)), WM_NEWS, WPARAM(0), LPARAM(0)) };
-            let load = |f: &Feed, failed| Source { list: parse(&fs::read(cache(&f.url)).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default()), feed: f.clone(), failed };
             let put = |s: Source| if let Ok(mut o) = out.lock() {
                 match o.iter_mut().find(|x| x.feed.url == s.feed.url) { Some(x) => *x = s, None => o.push(s) }
             };

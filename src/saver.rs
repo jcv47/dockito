@@ -2,9 +2,11 @@
 //! el rato que se eligió, y se va al mover el mouse o tocar una tecla. Es un cuadro quieto que
 //! cambia cada minuto, así que casi no gasta; el reloj se corre un poco para no marcar la pantalla.
 
-use crate::{draw::{Canvas, Photo, Rect}, live, media, pc, shell};
+use crate::{dock::Idle, draw::{Canvas, Photo, Rect}, live, media, pc, shell};
 use std::cell::RefCell;
 use windows::{Win32::{Foundation::*, Graphics::Gdi::*, System::LibraryLoader::GetModuleHandleW, UI::WindowsAndMessaging::*}, core::*};
+
+const WM_NEWS: u32 = WM_APP + 1;
 
 struct Screen {
     hwnd: HWND,
@@ -21,6 +23,7 @@ struct Saver {
     tint: u32,
     time: String,
     turn: usize,
+    idle: Option<Idle>,
     /// Dónde estaba el mouse al empezar.
     mouse: Option<(i32, i32)>,
 }
@@ -39,7 +42,7 @@ pub fn asked(args: &[String]) -> Option<bool> {
 }
 
 impl Screen {
-    fn draw(&mut self, time: &str, date: &str, style: &str, tint: u32, turn: usize) {
+    fn draw(&mut self, time: &str, date: &str, style: &str, tint: u32, turn: usize, idle: Option<&mut Idle>) {
         let (w, h) = (self.w as f32, self.h as f32);
         self.px.fill(0xff101014);
         let mut c = Canvas { w: self.w, h: self.h, px: &mut self.px };
@@ -56,6 +59,9 @@ impl Screen {
         c.text(&m, x + 1, y + 1, 0x000000, 0.35);
         c.text(&m, x, y, 0xffffff, 0.92);
         c.clock(time, style, s, mid as i32, top, self.photo.as_ref().unwrap_or(&plain), tint, |t, size, weight| shell::text(&[(t, size, weight)]));
+        if let Some(i) = idle {
+            i.draw(&mut self.px, (self.w, self.h), s / 1.7 * 1.25, mid, h * (0.76 + dy), self.photo.as_ref().unwrap_or(&plain));
+        }
         let _ = unsafe { InvalidateRect(Some(self.hwnd), None, false) };
     }
 }
@@ -66,11 +72,20 @@ impl Saver {
         if time == self.time {
             return;
         }
+        self.time = time;
+        self.turn += 1;
+        if let (Some(i), Some(s)) = (&mut self.idle, self.all.first()) {
+            i.look(s.hwnd, WM_NEWS);
+        }
+        self.draw(&date);
+    }
+
+    fn draw(&mut self, date: &str) {
+        let time = &self.time;
         let digits: String = time.chars().filter(|c| c.is_ascii_digit() || ":.".contains(*c)).collect();
         for s in &mut self.all {
-            s.draw(digits.trim_matches('.'), &date, &self.style, self.tint, self.turn);
+            s.draw(digits.trim_matches('.'), date, &self.style, self.tint, self.turn, self.idle.as_mut());
         }
-        (self.time, self.turn) = (time, self.turn + 1);
     }
 }
 
@@ -87,6 +102,8 @@ extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
             let _ = EndPaint(h, &ps);
         }),
         WM_TIMER => SAVER.with_borrow_mut(Saver::tick),
+        // Llegó el clima.
+        WM_NEWS => SAVER.with_borrow_mut(|v| v.draw(&shell::clock().1)),
         WM_SETCURSOR => {
             unsafe { SetCursor(None) };
             return LRESULT(1);
@@ -126,7 +143,7 @@ pub fn run() -> Result<()> {
         let windows: Vec<HWND> = all.iter().map(|s| s.hwnd).collect();
         let first = *windows.first().ok_or(E_FAIL)?;
         SAVER.with_borrow_mut(|v| {
-            *v = Saver { all, style: cfg.clock_style.clone(), tint: if cfg.board_tint == "cristal" { 0xffffff } else { cfg.accent }, ..Default::default() };
+            *v = Saver { all, style: cfg.clock_style.clone(), tint: if cfg.board_tint == "cristal" { 0xffffff } else { cfg.accent }, idle: Some(Idle::new(cfg)), ..Default::default() };
             v.tick();
         });
         windows.iter().for_each(|h| _ = ShowWindow(*h, SW_SHOWNA));
