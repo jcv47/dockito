@@ -25,6 +25,9 @@ pub struct Lights {
     /// Los avisos de que se mueve la de delante, y de qué hilo.
     hook: Option<(HWINEVENTHOOK, u32)>,
     check: Option<Instant>,
+    looked: Option<Instant>,
+    /// Mientras se mueve, lo que hay en la pantalla va un paso atrás: no se mira.
+    moved: Option<Instant>,
 }
 
 impl Drop for Lights {
@@ -116,7 +119,7 @@ impl App {
         }
         if changed {
             self.lights.check = Some(Instant::now());
-        } else if self.lights.check.is_none() {
+        } else if self.lights.check.is_none() && self.lights.looked.is_none_or(|t| t.elapsed().as_secs() >= 4) && self.lights.moved.is_none_or(|t| t.elapsed() > SETTLE) {
             self.look_lights();
         }
         // Solo la de delante se arrastra: escuchar a todas despertaría al dock sin parar.
@@ -150,6 +153,11 @@ impl App {
         if (at.right - at.left, at.bottom - at.top) != (l.at.right - l.at.left, l.at.bottom - l.at.top) {
             return self.sync_lights();
         }
+        if at != l.at {
+            let now = Instant::now();
+            self.lights.moved = Some(now);
+            self.lights.check = self.lights.check.map(|_| now);
+        }
         l.at = at;
         unsafe {
             let over = GetWindow(h, GW_HWNDPREV).unwrap_or_default();
@@ -176,6 +184,7 @@ impl App {
     /// Con un pequeño cambio de color de la app, el parche cambia con ella.
     pub fn look_lights(&mut self) {
         let d = self.dpi;
+        self.lights.looked = Some(Instant::now());
         for l in &mut self.lights.all {
             // Las de atrás no cambian de color solas.
             if l.drawn && !l.front {
