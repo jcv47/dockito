@@ -231,54 +231,23 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-$solo = @(); $script:turno = -1; Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
-Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced IconsOnly 0 -Type DWord; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero)
-Add-Type -A System.Drawing; $pics_ = [Environment]::GetFolderPath('MyPictures'); Copy-Item "$fotos\*" $pics_ -ea 0
-Clip '8.12' { Mira; Ajustes; W8 400; En 681 38 900; Mini g0; En 546 105 2600; Mini g1; En 415 209 2600; En 546 313 2600; Mini g2; En 284 105 2600; & $cierraV 'DockitoAjustes'; W8 500 } $null $null
-Clip '5.12' { Mira; W8 300; En 614 150 2600; Mini e1; $r = & $rect 'DockitoFinder'; Go ($r.L + 310) ($r.T + 170); Cl 1200; Mini e2; Go ($r.Rr - 68) ($r.B - 30); Cl 3000; Mini e3; & $cierraV 'DockitoAjustes'; W8 500 } $null { Remove-Item $cfg\finder-elegir.txt -ea 0; PonAj 2; W8 800 }
+# ---------- reloj con profundidad ----------
+$pon = { param($f) $p = "$env:TEMP\rel-$f.jpg"; Copy-Item "muestras\$f.jpg" $p -Force; [void][X.W]::SystemParametersInfo(20,0,$p,3) }
+Remove-Item $cfg\cancion.txt -ea 0
+$n0 = [int]$env:PARTE
+$relo = "escritorio_widgets = profundidad 680 72`nreloj_estilo = $(@('lleno','plantilla','alto')[$n0])"
+& $pon torre; & $conf $relo; W8 5000; [T]::Save('r-1torre')
+# Arrastrarlo: en el aire va entero, y al soltarlo se esconde detrás.
 
-# ---------- estilos: lo del usuario no se pierde ----------
-if ([int]$env:PARTE -eq 1) {
-  Add-Type -A System.Drawing; $foto_ = "$cfg\mi foto.jpg"; $bm_ = New-Object Drawing.Bitmap 1920, 1080; $gr_ = [Drawing.Graphics]::FromImage($bm_); $gr_.Clear([Drawing.Color]::SteelBlue); $gr_.FillEllipse([Drawing.Brushes]::Gold, 700, 300, 500, 500); $bm_.Save($foto_, [Drawing.Imaging.ImageFormat]::Jpeg); $gr_.Dispose(); $bm_.Dispose()
-  Remove-Item $cfg\cancion.txt, $cfg\estilo*.txt -ea 0; [void][X.W]::SystemParametersInfo(20, 0, $foto_, 3)
-  & $conf "fondo = $foto_`ntamano = 56`nacento = #ff9500`nredondeo = 9`nmenu_columnas = 7`nopacidad = 0.6"; W8 2500
-  $aj_ = { param($x, $y, $ms = 3000) $r_ = & $rect 'DockitoAjustes'; [T]::Move($r_.L + $x, $r_.T + $y); W8 150; [T]::Click(); W8 $ms }
-  $ver_ = { (Get-Content $cfg\config.ini -Encoding utf8 | ? { $_ -match '^(tema|color|opacidad|redondeo|margen|espaciado|tamano|zoom|acento|iconos|iconos_tinte|cristal_\w+|menu_\w+|fondo|fondo_\w+|vivo|reloj_estilo|inicio_\w+) = ' -and $_ -notmatch '^menu_apps' }) -join "`n" }
-  $dif_ = { param($a, $n) $h_ = & $ver_; $d_ = @(Compare-Object ($a -split "`n") ($h_ -split "`n") | % { $_.SideIndicator + $_.InputObject }); & $log "estilos ${n}: $(if ($d_) { $d_ -join ' ; ' } else { 'IGUAL' })" }
-  PonAj 0; & $aj_ 681 38 900; [T]::Save('t-1')
-  $mio_ = & $ver_; & $log "lo mio: $($mio_ -replace "`n", ' ; ')"
-  & $aj_ 677 313 5000; [T]::Save('t-2'); & $dif_ $mio_ 'con Neon'
-  & $aj_ 546 313; [T]::Save('t-3'); & $dif_ $mio_ 'con Minimalista'
-  & $aj_ 284 417 5000; & $aj_ 546 105; & $aj_ 284 105 4000; [T]::Save('t-4'); & $dif_ $mio_ 'lo tuyo'
-  & $aj_ 546 105; & $aj_ 553 38 900; [T]::Save('t-5'); & $aj_ 480 236 900; [T]::Save('t-6'); & $aj_ 681 38 900; & $dif_ $mio_ 'medianoche retocada'
-  & $aj_ 677 209 3000; [T]::Save('t-7'); & $log "guardados: $((Get-Content $cfg\estilos.txt -Encoding utf8 -ea 0) -join ' | ')"
-  [T]::Move(1500, 700); W8 300; [T]::Save('t-8')
-  & $cierraV 'DockitoAjustes'; Remove-Item $cfg\estilo*.txt, $foto_ -ea 0; [void][X.W]::SystemParametersInfo(20, 0, $fondo, 3); & $conf; W8 1500
-}
-
-# ---------- elegir archivos con el Finder ----------
-if ([int]$env:PARTE -eq 2) {
-  Remove-Item $cfg\cancion.txt, $cfg\finder-elegir.txt -ea 0; & $conf; W8 2000
-  Add-Type -A System.Drawing; $pics_ = [Environment]::GetFolderPath('MyPictures'); $cols_ = 'Tomato','Gold','SeaGreen','SteelBlue','Orchid'
-  foreach ($i_ in 0..4) { $bm_ = New-Object Drawing.Bitmap 1600, 900; $gr_ = [Drawing.Graphics]::FromImage($bm_); $gr_.Clear([Drawing.Color]::($cols_[$i_])); $gr_.FillEllipse([Drawing.Brushes]::White, 600, 250, 400, 400); $bm_.Save("$pics_\Foto $i_.jpg", [Drawing.Imaging.ImageFormat]::Jpeg); $gr_.Dispose(); $bm_.Dispose() }
-  'no soy foto' > "$pics_\nota.txt"; mkdir "$pics_\Viaje" -Force | Out-Null; Copy-Item "$pics_\Foto 1.jpg" "$pics_\Viaje\Playa.jpg"
-  $dk_ = (Resolve-Path ./target/release/dockito.exe).Path
-  $pide_ = { param($k) Remove-Item $cfg\salida.txt -ea 0; $script:pe_ = Start-Process $dk_ "--finder --elegir $k 0" -RedirectStandardOutput "$cfg\salida.txt" -PassThru; W8 3000 }
-  $dijo_ = { param($n) W8 1200; & $log "elegir ${n}: termino $($pe_.HasExited), dijo [$((Get-Content $cfg\salida.txt -Encoding utf8 -ea 0) -join '|')]"; if (-not $pe_.HasExited) { Stop-Process $pe_ -Force } }
-  $pf_ = { param([int]$x, [int]$y, $ms = 900) $r_ = & $rect 'DockitoFinder'; if ($x -lt 0) { $x = $r_.Rr - $r_.L + $x }; if ($y -lt 0) { $y = $r_.B - $r_.T + $y }; [T]::Move($r_.L + $x, $r_.T + $y); W8 200; [T]::Click(); W8 $ms }
-  & $pide_ 2; [T]::Save('p-1'); & $pf_ 560 200; [T]::Save('p-2'); & $pf_ -68 -26; & $dijo_ 'foto'
-  & $pide_ 2; & $pf_ -180 -26; & $dijo_ 'cancelar'
-  & $pide_ 2; [X.K]::Tap(0x1B); & $dijo_ 'Esc'
-  & $pide_ 2; & $pf_ 320 200 80; [T]::Click(); W8 1500; [T]::Save('p-3'); & $pf_ 320 200 80; [T]::Click(); & $dijo_ 'doble clic, carpeta y foto'
-  & $pide_ 4; [T]::Save('p-4'); & $pf_ -68 -26; & $dijo_ 'carpeta a la vista'
-  & $pide_ 0; [T]::Save('p-5'); & $pf_ -180 -26; & $dijo_ 'app, cancelada'
-  & $pide_ 2; [X.K]::Down(0x11); [X.K]::Tap(0x46); [X.K]::Up(0x11); W8 400; [System.Windows.Forms.SendKeys]::SendWait("a"); W8 2500; [T]::Save('p-6'); & $pf_ -180 -26; & $dijo_ 'buscando'
-  # De verdad, desde Ajustes.
-  PonAj 2; W8 600; [T]::Save('p-7'); $r_ = & $rect 'DockitoAjustes'; [T]::Move($r_.L + 614, $r_.T + 150); W8 200; [T]::Click(); W8 3000; [T]::Save('p-8'); & $log "delante: $([X.K]::Fg())"
-  & $pf_ 560 200; & $pf_ -68 -26 4000; & $log "despues: $([X.K]::Fg()); $((Get-Content $cfg\config.ini -Encoding utf8 | ? { $_ -match '^fondo = ' }))"; [T]::Save('p-9')
-  $r_ = & $rect 'DockitoAjustes'; [T]::Move($r_.L + 75, $r_.T + 94); W8 200; [T]::Click(); W8 900; [T]::Save('p-10')
-  & $cierraV 'DockitoAjustes'; Remove-Item "$pics_\Foto *.jpg", "$pics_\nota.txt", "$pics_\Viaje" -Recurse -ea 0; [void][X.W]::SystemParametersInfo(20, 0, $fondo, 3); & $conf; W8 1500
-}
+[T]::Move(960, 190); W8 300; [G]::Down(); W8 150; foreach ($k in 1..30) { [T]::Move(960 - 6 * $k, 190 + 3 * $k); W8 16 }; [T]::Save('r-2aire'); [G]::Up(); W8 1500; [T]::Move(1500, 900); W8 300; [T]::Save('r-3suelto')
+# Pasar el mouse por encima no debe costar.
+$c0 = (Get-Process dockito | measure CPU -Sum).Sum; foreach ($k in 1..120) { [T]::Move(700 + 2 * $k, 260); W8 10 }; $c1 = (Get-Process dockito | measure CPU -Sum).Sum; & $log "cpu al pasar el mouse por el reloj: $([math]::Round($c1 - $c0, 2)) s"
+[T]::Move(1500, 900)
+# Otra foto: no puede quedar el recorte de la anterior.
+& $conf $relo; W8 1500; & $pon flor; W8 900; [T]::Save('r-4cambio'); W8 6000; [T]::Save('r-5flor'); & $pon paisaje4; W8 6000; [T]::Save('r-6paisaje')
+# Con la foto en movimiento el reloj va delante.
+& $pon torre; W8 1000; & $conf "$relo`nvivo = foto camara`nfondo = $env:TEMP\rel-torre.jpg"; W8 7000; [T]::Save('r-7vivo'); & $conf; W8 1500
+[void][X.W]::SystemParametersInfo(20,0,$fondo,3); W8 800
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
