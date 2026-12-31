@@ -52,6 +52,8 @@ pub struct Desktop {
     angle: f32,
     turned: Option<Instant>,
     month: i64,
+    /// Cuándo se volvió a leer el fondo, y cómo era: Windows avisa antes de terminar de cambiarlo.
+    seen: Option<(Instant, Photo)>,
     pub cut: Option<Cut>,
     making: Option<std::thread::JoinHandle<Cut>>,
     /// Los toques mandan atrás, en vez de adelante.
@@ -61,6 +63,7 @@ pub struct Desktop {
 /// Lo que está delante en el fondo de pantalla, en pequeño.
 pub struct Cut {
     of: String,
+    touches: Vec<cut::Touch>,
     photo: Photo,
     mask: Vec<u8>,
 }
@@ -87,6 +90,18 @@ pub fn host() -> Option<HWND> {
     let mut h = HWND::default();
     let _ = unsafe { EnumWindows(Some(look), LPARAM(&raw mut h as isize)) };
     (!h.is_invalid()).then_some(h)
+}
+
+/// Cuál foto es: la fecha sola no basta, que dos copiadas a la vez tienen la misma.
+fn which() -> (String, Option<std::time::SystemTime>) {
+    let path = crate::pc::current_wallpaper();
+    let at = fs::metadata(&path).and_then(|m| m.modified()).ok();
+    (path, at)
+}
+
+/// El fondo en pequeño, unos 240 puntos de ancho.
+fn small(scr: RECT) -> Option<Photo> {
+    shell::wallpaper(scr, ((scr.right - scr.left) / 240).max(1))
 }
 
 /// La hora sin "a. m.", como en el iPhone: con él no cabe.
@@ -155,6 +170,12 @@ impl App {
         self.dpi * self.cfg.board_size
     }
 
+    /// Windows avisó de otro fondo, u otra forma de acomodarlo.
+    pub fn new_wall(&mut self) {
+        self.desktop.look.clear();
+        (self.desktop.cut, self.desktop.making) = (None, None);
+    }
+
     /// Cada segundo, y al cambiar de ventana.
     pub fn tick_desktop(&mut self) {
         self.tick_piles();
@@ -173,13 +194,18 @@ impl App {
         };
         let (d, scr) = (self.board_scale(), Self::screen());
         let pins: String = self.cfg.pins.iter().map(|p| &*p.path).collect();
+        // Si al rato el fondo ya es otro, lo leído era el de antes o uno a medio cambiar.
+        if self.desktop.seen.as_ref().is_some_and(|s| s.0.elapsed() > Duration::from_secs(3)) && let Some((_, old)) = self.desktop.seen.take() && small(scr).is_some_and(|p| p.grid() != old.grid()) {
+            self.new_wall();
+        }
         self.keep_cut();
-        let cut = self.desktop.cut.as_ref().map_or("", |c| &c.of);
-        let look = format!("{cut} {d} {tint:?} {:?} {} {} {scr:?} {:?} {pins}", self.cfg.glass, self.cfg.glass_radius, self.background(), fs::metadata(crate::pc::current_wallpaper()).and_then(|m| m.modified()).ok());
+        let cut = self.desktop.cut.as_ref().map(|c| (&c.of, &c.touches));
+        let look = format!("{cut:?} {} {d} {tint:?} {:?} {} {} {scr:?} {:?} {pins}", self.moves(), self.cfg.glass, self.cfg.glass_radius, self.background(), which());
         if self.desktop.look != look {
             self.desktop.list.iter_mut().for_each(|b| b.base.clear());
             self.desktop.icons.clear();
             self.desktop.look = look;
+            self.desktop.seen = small(scr).map(|p| (Instant::now(), p));
         }
         // Los que faltan, y los que sobran.
         let want: Vec<(usize, (f32, f32))> = self.cfg.boards.iter().filter_map(|(id, x, y)| Some((BOARDS.iter().position(|b| b == id)?, (*x, *y)))).collect();
@@ -210,10 +236,10 @@ impl App {
                 p.pop_front();
             }
         }
-        // Tapados del todo no hace falta mantenerlos al día.
+        // Tapados del todo no hace falta mantenerlos al día; solo la hora, que al destaparla ya debe ser la de ahora.
         let covered = self.fullscreen || unsafe { IsZoomed(GetForegroundWindow()) }.as_bool();
-        if !covered {
-            self.renew_boards(song.as_deref(), tint);
+        if !self.fullscreen {
+            self.renew_boards(song.as_deref(), tint, covered);
         }
         self.sink_boards();
         let spin = !covered && self.on_desktop("disco") && song.is_some_and(|s| s.playing);
@@ -246,9 +272,10 @@ impl App {
     }
 
     /// Hace los cristales que falten y marca los que cambiaron.
-    fn renew_boards(&mut self, song: Option<&Song>, tint: Option<u32>) {
+    fn renew_boards(&mut self, song: Option<&Song>, tint: Option<u32>, covered: bool) {
         let (d, scr) = (self.board_scale(), Self::screen());
-        if self.desktop.list.iter().any(|b| b.base.is_empty()) {
+        let moves = self.moves();
+        if !covered && self.desktop.list.iter().any(|b| b.base.is_empty()) {
             // El fondo se lee una vez para todos y se suelta: solo queda cada cristal.
             let photo = shell::wallpaper(Self::screen(), 4).unwrap_or_else(|| Photo::plain(self.background()));
             let mut liquid = Liquid::new(photo);
@@ -261,7 +288,7 @@ impl App {
                     // Sin cristal: solo qué parte del reloj deja ver la foto.
                     b.base = vec![256; (size.cx * size.cy) as usize];
                     let real = shell::wallpaper(scr, 1);
-                    if let (Some(c), Some((px, sw, sh))) = (&self.desktop.cut, real.as_ref().map(Photo::grid)) {
+                    if let (Some(c), Some((px, sw, sh))) = (self.desktop.cut.as_ref().filter(|_| !moves), real.as_ref().map(Photo::grid)) {
                         for (i, k) in b.base.iter_mut().enumerate() {
                             let (x, y) = (b.at.x - scr.left + i as i32 % size.cx, b.at.y - scr.top + i as i32 / size.cx);
                             if (0..sw as i32).contains(&x) && (0..sh as i32).contains(&y) {
@@ -270,7 +297,7 @@ impl App {
                             }
                         }
                     }
-                    b.behind = real.as_ref().map(|p| p.part((b.at.x - scr.left, b.at.y - scr.top), (size.cx, size.cy), 2).blurred(3.0 * d));
+                    b.behind = real.as_ref().map(|p| p.part((b.at.x - scr.left, b.at.y - scr.top), (size.cx, size.cy), 2).blurred(if moves { 16.0 } else { 3.0 } * d));
                     b.pane.dirty = true;
                     continue;
                 }
@@ -287,7 +314,7 @@ impl App {
             self.desktop.icons = self.cfg.pins.iter().enumerate().filter_map(|(i, p)| Some((i, Rc::new(shell::icon(&p.path, (44.0 * d) as i32, false)?)))).take(8).collect();
         }
         let today = shell::today();
-        for b in &mut self.desktop.list {
+        for b in self.desktop.list.iter_mut().filter(|b| !covered || ["reloj", "profundidad"].contains(&BOARDS[b.kind])) {
             let said = match BOARDS[b.kind] {
                 "reloj" | "profundidad" => format!("{}{}", shell::minute(), self.cfg.clock_style),
                 "musica" => song.map_or(String::new(), |s| format!("{}{}{}{}", s.title, s.artist, s.playing, s.position() as i32)),
@@ -320,6 +347,8 @@ impl App {
         // Con un color propio, la letra se lee sobre él.
         let tint = match &*self.cfg.board_tint { "fondo" => self.wall_color(), "caratula" => song.as_ref().and_then(|s| Some(s.art.as_ref()?.tint)).unwrap_or(self.background()), _ => self.background() };
         let wall = self.wall_color();
+        // Quien corrigió el recorte a mano ya decidió qué va delante.
+        let trust = desk.cut.as_ref().is_some_and(|c| !c.touches.is_empty());
         // Blanco como en iOS, salvo que se quiera de color.
         let glass = if self.cfg.board_tint == "cristal" { 0xffffff } else { tint };
         let show = Show { song: song.as_deref(), weather: weather.as_ref(), past: &desk.past, icons: &desk.icons, angle: desk.angle, month: desk.month, busy: &busy, piles: &self.desktop_piles.all };
@@ -329,8 +358,19 @@ impl App {
             b.pane.paint(&self.cfg, d, &mut desk.texts, if deep { ink(behind.map_or(wall, top_shade)) } else { ink(tint) }, b.at, i32::MAX, |ui| {
                 if deep {
                     ui.board(kind, &show);
-                    ui.glass_clock(behind, glass);
-                    return ui.c.fade(base);
+                    let spans = ui.glass_clock(behind, glass);
+                    // Si no se fuera a leer la hora, mejor delante.
+                    if trust || ui.c.hidden(&spans, ((AIR + 44.0) * d) as i32, base) < 0.5 {
+                        ui.c.fade(base);
+                    }
+                    // Por los huecos de los números el clic se iría al escritorio: también se agarra de ahí.
+                    if let (Some(a), Some(z)) = (spans.first(), spans.last()) {
+                        let (w, top, end) = (ui.c.w as usize, ((AIR + 44.0) * d) as usize, ((AIR + SIZES[kind].1) * d) as usize);
+                        for row in ui.c.px.chunks_mut(w).take(end).skip(top) {
+                            row[a.0.max(0) as usize..(z.1.max(0) as usize).min(w)].iter_mut().filter(|p| **p >> 24 == 0).for_each(|p| *p = 1 << 24);
+                        }
+                    }
+                    return;
                 }
                 ui.c.px.copy_from_slice(base);
                 ui.board(kind, &show);
@@ -347,6 +387,11 @@ impl App {
         k.list.iter_mut().filter(|b| BOARDS[b.kind] == "disco").for_each(|b| b.pane.dirty = true);
     }
 
+    /// Si la foto que se ve se mueve: ahí el recorte no puede seguirla, y el reloj va delante.
+    fn moves(&self) -> bool {
+        !self.cfg.live.is_empty() && self.live.bad.is_empty() && !["nieve", "luces", "niebla"].contains(&crate::config::motion(&self.cfg.live).unwrap_or_default())
+    }
+
     /// De qué foto es el recorte.
     fn cut_of(&self) -> String {
         if self.cfg.wall.is_empty() { crate::pc::current_wallpaper() } else { self.cfg.wall.clone() }
@@ -359,24 +404,26 @@ impl App {
             k.cut = k.making.take().and_then(|t| t.join().ok());
             self.settings.iter_mut().for_each(|s| s.dirty = true);
         }
-        if !self.on_desktop("profundidad") {
+        if !self.on_desktop("profundidad") || self.moves() {
             self.desktop.cut = None;
             return;
         }
         let (scr, name) = (Self::screen(), self.cut_of());
         let touches = if self.cfg.cut.1 == name { self.cfg.cut.0.clone() } else { vec![] };
-        let of = format!("{touches:?} {scr:?} {:?}", fs::metadata(crate::pc::current_wallpaper()).and_then(|m| m.modified()).ok());
-        if self.desktop.making.is_some() || self.desktop.cut.as_ref().is_some_and(|c| c.of == of) {
+        let of = format!("{scr:?} {:?}", which());
+        // El recorte de otra foto estorba más que ninguno.
+        self.desktop.cut.take_if(|c| c.of != of);
+        if self.desktop.making.is_some() || self.desktop.cut.as_ref().is_some_and(|c| c.touches == touches) {
             return;
         }
-        let Some(photo) = shell::wallpaper(scr, ((scr.right - scr.left) / 240).max(1)) else { return };
+        let Some(photo) = small(scr) else { return };
         let me = self.hwnd.0 as isize;
         self.desktop.making = Some(std::thread::spawn(move || {
             let (px, w, h) = photo.grid();
             let mask = cut::cut(px, w, h, &touches);
             // Que se vea ya, sin esperar al próximo segundo.
             let _ = unsafe { PostMessageW(Some(HWND(me as *mut _)), WM_TIMER, WPARAM(1), LPARAM(0)) };
-            Cut { of, photo, mask }
+            Cut { of, touches, photo, mask }
         }));
     }
 
@@ -405,7 +452,8 @@ impl App {
     pub fn board_event(&mut self, h: HWND, msg: u32, lp: LPARAM) {
         let (d, scr) = (self.board_scale(), Self::screen());
         let Some(b) = self.desktop.list.iter_mut().find(|b| b.pane.hwnd == h) else { return };
-        b.pane.dirty = true;
+        // Pasar por encima del reloj no lo cambia, y dibujarlo cuesta.
+        b.pane.dirty |= BOARDS[b.kind] != "profundidad";
         let mut m = POINT::default();
         let _ = unsafe { GetCursorPos(&mut m) };
         b.pane.mouse = if msg == WM_MOUSELEAVE { (-1.0, -1.0) } else { (lp.0 as i16 as f32, (lp.0 >> 16) as i16 as f32) };
@@ -416,9 +464,17 @@ impl App {
             }
             WM_MOUSEMOVE => {
                 if let Some((from, was, moved)) = &mut b.grab {
+                    let first = !*moved;
                     *moved |= (m.x - from.x).abs() + (m.y - from.y).abs() > 5;
                     if *moved {
                         b.at = POINT { x: was.x + m.x - from.x, y: was.y + m.y - from.y };
+                        // En el aire va entero: el recorte es de donde estaba. Después solo se corre la ventana.
+                        b.pane.dirty = first;
+                        if first && BOARDS[b.kind] == "profundidad" {
+                            b.base.fill(256);
+                        } else {
+                            b.pane.show(b.at, i32::MAX);
+                        }
                     }
                 }
             }
@@ -530,11 +586,11 @@ impl Ui<'_> {
     }
 
     /// La hora en números de cristal, que doblan la foto de atrás.
-    fn glass_clock(&mut self, photo: Option<&Photo>, tint: u32) {
+    fn glass_clock(&mut self, photo: Option<&Photo>, tint: u32) -> Vec<(i32, i32)> {
         let mid = ((AIR + SIZES[1].0 / 2.0) * self.s) as i32;
         let time = digits(&shell::clock().0);
         let plain = Photo::plain(tint);
-        self.c.clock(&time, &self.cfg.clock_style, self.s, mid, AIR * self.s, photo.unwrap_or(&plain), tint, |c, size, weight| shell::text(&[(c, size, weight)]));
+        self.c.clock(&time, &self.cfg.clock_style, self.s, mid, AIR * self.s, photo.unwrap_or(&plain), tint, |c, size, weight| shell::text(&[(c, size, weight)]))
     }
 
     /// Un vinilo con la carátula en el centro.
@@ -606,7 +662,7 @@ impl Ui<'_> {
         self.button(tr("Automático", "Automatic"), W - 24.0 - 212.0, cy, 104.0, self.fg, Do::Uncut);
         self.button(tr("Listo", "Done"), W - 24.0 - 100.0, cy, 100.0, self.fg, Do::Guide(Some(1)));
         self.text(tr("Lo que está en color tapa el reloj. Si algo no quedó bien, elige si va delante o detrás y tócalo.", "What is in color covers the clock. If something is wrong, choose in front or behind and click it."), x, cy + 34.0, 0.0, 12.0, 400, self.dim());
-        self.text(tr("Arrastra el reloj en el escritorio para que quede medio escondido.", "Drag the clock on the desktop so that it is half hidden."), x, cy + 52.0, 0.0, 12.0, 400, self.dim());
+        self.text(tr("Arrastra el reloj en el escritorio para que algo lo tape un poco. Si no se fuera a leer la hora, va delante.", "Drag the clock on the desktop so that something covers it. If you could not read the time, it goes in front."), x, cy + 52.0, 0.0, 12.0, 400, self.dim());
     }
 
     /// La página de ajustes.

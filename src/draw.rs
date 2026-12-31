@@ -650,9 +650,10 @@ impl Canvas<'_> {
     }
 
     /// La hora en números de cristal: `lleno`, `plantilla` (cortados), `rieles` (solo el contorno) o
-    /// `alto`. `mid` y `top`: su centro y desde dónde hay sitio, con la fecha arriba.
+    /// `alto`. `mid` y `top`: su centro y desde dónde hay sitio, con la fecha arriba. Devuelve de dónde
+    /// a dónde va cada número.
     #[allow(clippy::too_many_arguments)]
-    pub fn clock(&mut self, time: &str, style: &str, s: f32, mid: i32, top: f32, photo: &Photo, tint: u32, mask: impl Fn(&str, f32, i32) -> Mask) {
+    pub fn clock(&mut self, time: &str, style: &str, s: f32, mid: i32, top: f32, photo: &Photo, tint: u32, mask: impl Fn(&str, f32, i32) -> Mask) -> Vec<(i32, i32)> {
         let (size, weight, grow, bevel, opacity) = match style {
             "plantilla" => (150.0, 600, 6.5, 14.0, 0.34),
             "rieles" => (150.0, 600, 4.0, 3.0, 0.62),
@@ -669,7 +670,7 @@ impl Canvas<'_> {
         // Cada número aparte: engordados, se tocarían.
         let mut all = Mask { w: parts.iter().map(|m| m.w + gap).sum(), h: parts.iter().map(|m| m.h).max().unwrap_or(0), a: vec![] };
         all.a = vec![0; (all.w * all.h) as usize];
-        let (mut x, mut slits) = (0, vec![]);
+        let (mut x, mut slits, mut spans) = (0, vec![], vec![]);
         for (m, c) in parts.iter().zip(time.chars()) {
             for (i, a) in m.a.iter().enumerate() {
                 all.a[((i as i32 / m.w + (all.h - m.h) / 2) * all.w + x + i as i32 % m.w) as usize] = *a;
@@ -678,11 +679,13 @@ impl Canvas<'_> {
             if matches!(style, "plantilla" | "rieles") && c.is_ascii_digit() && !"17".contains(c) {
                 slits.push(x as f32 + m.w as f32 / 2.0);
             }
+            spans.push((x, x + m.w));
             x += m.w + gap;
         }
         let at = (mid - (all.w - gap) / 2, (top + if style == "alto" { 160.0 } else { 118.0 } * s) as i32 - all.h / 2);
         let lens = Lens { tint, opacity, bend: 20.0 * s, shine: 1.2, radius: 0.0, air: 14.0 * s };
         self.letters(&all, at, grow * s, bevel * s, if style == "rieles" { 2.7 * s } else { 0.0 }, (&slits, 2.6 * s), photo, (0.0, 0.0), &lens);
+        spans.iter().map(|x| (x.0 + at.0, x.1 + at.0)).collect()
     }
 
     /// Unas letras de cristal, engordadas `grow` píxeles: así quedan llenitas y sin esquinas.
@@ -790,6 +793,21 @@ impl Canvas<'_> {
     /// Deja ver de cada punto solo lo que diga `keep`, de 0 a 256.
     pub fn fade(&mut self, keep: &[u32]) {
         self.px.iter_mut().zip(keep).for_each(|(p, k)| *p = scale(*p, *k));
+    }
+
+    /// Cuánto quedaría tapado, de 0 a 1, el número peor parado si se aplicara `fade`. Desde la fila `top`.
+    pub fn hidden(&self, spans: &[(i32, i32)], top: i32, keep: &[u32]) -> f32 {
+        spans.iter().map(|&(from, to)| {
+            let (mut all, mut gone) = (0u64, 0u64);
+            for y in top.max(0)..self.h {
+                for x in from.max(0)..to.min(self.w) {
+                    let i = (y * self.w + x) as usize;
+                    let a = (self.px[i] >> 24) as u64;
+                    (all, gone) = (all + a * 256, gone + a * (256 - keep[i].min(256)) as u64);
+                }
+            }
+            gone as f32 / all.max(1) as f32
+        }).fold(0.0, f32::max)
     }
 
     /// Un vinilo que llena `r`, girado `turn` radianes, con la carátula en el centro.
@@ -1358,6 +1376,15 @@ mod tests {
         // Filas de 5 píxeles: 15 bytes y uno de relleno.
         let b = Photo::new(&[0x010203; 10], 5, 2, (0.0, 0.0), 1).bmp();
         assert_eq!((b.len(), &b[..2], &b[54..57], b[69], &b[28..30]), (54 + 32, &b"BM"[..], &[3, 2, 1][..], 0, &[24, 0][..]));
+    }
+
+    #[test]
+    fn a_hidden_number_is_noticed() {
+        let mut px = vec![0xffffffff; 40];
+        let c = Canvas { w: 10, h: 4, px: &mut px };
+        // Tapa la mitad de abajo del segundo.
+        let keep: Vec<u32> = (0..40).map(|i| if i >= 20 && i % 10 >= 5 { 0 } else { 256 }).collect();
+        assert_eq!((c.hidden(&[(0, 5)], 0, &keep), c.hidden(&[(0, 5), (5, 10)], 0, &keep), c.hidden(&[], 0, &keep)), (0.0, 0.5, 0.0));
     }
 
     /// Para verlos sin Windows: DOCKITO_FONDOS=archivo.bmp cargo test wallpapers_sample
