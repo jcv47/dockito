@@ -812,6 +812,22 @@ impl Finder {
 
     /// La lista de resultados no se entera del tema oscuro como las demás.
     fn darken(&self) {
+        unsafe {
+            let v = self.view();
+            let p = v.as_ref().map(|v| v.cast::<IVisualProperties>());
+            anota(&format!("oscuro: vista {} propiedades {:?}", v.is_some(), p.as_ref().map(|p| p.as_ref().map(|_| ()).map_err(|e| e.code()))));
+            if let Some(Ok(p)) = &p {
+                anota(&format!("  color antes {:?} {:?}", p.GetColor(VPCF_BACKGROUND), p.GetColor(VPCF_TEXT)));
+                anota(&format!("  tema {:?} fondo {:?} texto {:?}", p.SetTheme(w!("DarkMode_ItemsView"), None), p.SetColor(VPCF_BACKGROUND, COLORREF(paper(false))), p.SetColor(VPCF_TEXT, COLORREF(0xffffff))));
+                anota(&format!("  color ahora {:?} {:?}", p.GetColor(VPCF_BACKGROUND), p.GetColor(VPCF_TEXT)));
+            }
+            if let Some(w) = v.and_then(|v| v.cast::<IShellView>().ok()).and_then(|v| v.GetWindow().ok()) {
+                let mut l: Vec<HWND> = vec![w];
+                let mut i = 0;
+                while i < l.len() { let mut c = None; while let Ok(n) = FindWindowExW(Some(l[i]), c, None, None) { l.push(n); c = Some(n); } i += 1; }
+                for w in l { let mut b = [0u16; 64]; let n = GetClassNameW(w, &mut b); anota(&format!("  ventana {}", String::from_utf16_lossy(&b[..n as usize]))); }
+            }
+        }
         if !self.light && let Some(p) = self.view().and_then(|v| v.cast::<IVisualProperties>().ok()) {
             unsafe {
                 let _ = p.SetTheme(w!("DarkMode_ItemsView"), None);
@@ -866,7 +882,7 @@ impl Finder {
             let mut m = self.m.borrow_mut();
             let Some(h) = &mut m.hunt else { return };
             h.over = true; anota(&format!("hallados {}", h.n));
-            h.stop.store(true, Relaxed);
+            h.stop.store(true, Relaxed); drop(m); self.darken(); let mut m = self.m.borrow_mut();
             m.title = say!("Resultados de “{q}”", "Results for “{q}”");
             drop(m);
             self.redraw();
