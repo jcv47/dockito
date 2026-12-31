@@ -1,7 +1,7 @@
 //! Lo que el potenciador le hace al sonido: volumen extra, graves, claridad y un
 //! limitador para que nada se rompa por más que se suba. Estéreo, a 48 kHz.
 
-use crate::{config::Config, shell};
+use crate::{config::Config, draw::Img, shell};
 use std::{collections::{HashMap, VecDeque}, fs, io::Read, path::PathBuf, process::{Child, Command, Stdio}, sync::{Arc, atomic::{AtomicBool, Ordering::Relaxed}, mpsc}, time::{Duration, Instant}};
 use windows::{
     Win32::{
@@ -266,6 +266,55 @@ fn sessions(m: &IAudioSessionManager2) -> Result<Vec<Session>> {
             CoTaskMemFree(Some(p.0 as _));
             Some(Session { id, pid: s.GetProcessId().ok().filter(|p| *p != 0)?, active: s.GetState().ok()? == AudioSessionStateActive, volume: s.cast().ok()? })
         }).collect())
+    }
+}
+
+/// Una app en el mezclador: todas sus sesiones van juntas.
+#[derive(Clone)]
+pub struct Voice {
+    pub exe: String,
+    pub name: String,
+    pub icon: Option<Arc<Img>>,
+    pub level: f32,
+    pub mute: bool,
+}
+
+/// El volumen que se ve: si el potenciador la tiene bajada, el suyo de verdad.
+fn shown(level: f32, was: Option<f32>) -> f32 {
+    was.filter(|w| low(level, *w)).unwrap_or(level)
+}
+
+/// Las apps que están abiertas en la salida de ahora, por nombre. `icons` se conserva entre llamadas.
+pub fn voices(icons: &mut HashMap<String, (String, Option<Arc<Img>>)>, n: i32) -> Vec<Voice> {
+    let Ok(all) = output().and_then(|d| manager(&d)).and_then(|m| sessions(&m)) else { return vec![] };
+    let (book, me) = (Book::load(), std::env::current_exe().unwrap_or_default().to_string_lossy().to_lowercase());
+    let mut out: Vec<Voice> = vec![];
+    for s in all {
+        let Some(exe) = shell::exe_of_pid(s.pid).filter(|e| e.to_lowercase() != me) else { continue };
+        let level = shown(s.level(), book.0.get(&s.id).copied());
+        let mute = unsafe { s.volume.GetMute() }.is_ok_and(|m| m.as_bool());
+        match out.iter_mut().find(|v| v.exe == exe) {
+            Some(v) => (v.level, v.mute) = (v.level.max(level), v.mute && mute),
+            None => {
+                let (name, icon) = icons.entry(exe.clone()).or_insert_with(|| (shell::name(&exe), shell::icon(&exe, n, false).map(Arc::new))).clone();
+                out.push(Voice { exe, name, icon, level, mute });
+            }
+        }
+    }
+    out.sort_by_key(|v| v.name.to_lowercase());
+    out
+}
+
+/// Cambia el volumen de una app, o la calla. Casi en cero también se calla: el potenciador
+/// tomaría un cero por uno de los suyos.
+pub fn speak(exe: &str, level: Option<f32>, mute: bool) {
+    let Ok(all) = output().and_then(|d| manager(&d)).and_then(|m| sessions(&m)) else { return };
+    for s in all.iter().filter(|s| shell::exe_of_pid(s.pid).is_some_and(|e| e == exe)) {
+        let quiet = mute || level.is_some_and(|v| v < 0.02);
+        if let Some(v) = level.filter(|_| !quiet) {
+            s.set(v.min(1.0));
+        }
+        let _ = unsafe { s.volume.SetMute(quiet, std::ptr::null()) };
     }
 }
 
@@ -858,6 +907,7 @@ mod tests {
             assert!(out.iter().filter(|o| o.0 < 150).all(|(_, v)| (v - 0.6).abs() < 0.01) && out.iter().filter(|o| o.0 > 165).all(|(_, v)| (v - 0.3).abs() < 0.01));
         }
         assert!(low(0.0, 0.8) && low(0.008, 0.8) && !low(0.02, 0.8));
+        assert_eq!((shown(0.008, Some(0.8)), shown(0.5, Some(0.8)), shown(0.3, None)), (0.8, 0.5, 0.3));
     }
 
     #[test]

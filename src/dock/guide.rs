@@ -58,6 +58,7 @@ const TOPICS: [Topic; 12] = [
             (["Fecha y hora", "Date and time"], ["Abre el panel de notificaciones.", "Opens the notification panel."], Do::Guide(Some(3))),
             (["Notch", "Notch"], ["Pasa el mouse para pausar, cambiar de canción y mover el volumen. También con la rueda.", "Hover to pause, change the song and set the volume. The mouse wheel works too."], Do::Guide(Some(10))),
             (["Modos", "Modes"], ["La luna: Estudio, Trabajo, Juego o Stream. Cada uno con su dock y su fondo, con o sin avisos.", "The moon: Study, Work, Gaming or Stream. Each with its own dock and wallpaper, with or without notifications."], Do::Tab(super::settings::MODE)),
+            (["Audífonos que se conectan", "Headphones that connect"], ["Una tarjeta con su nombre y su batería. En los AirPods, cada uno y el estuche.", "A card with their name and battery. For AirPods, each one and the case."], Do::Tab(ITEMS)),
         ],
     },
     Topic {
@@ -84,6 +85,9 @@ const TOPICS: [Topic; 12] = [
             (["Tu computador", "Your computer"], ["“cuántas fotos tengo” o “cuánto espacio me queda”.", "“how many photos do I have” or “how much space is left”."], Do::Nothing),
             (["Ordenar", "Tidy up"], ["“ordenar descargas” separa los archivos por tipo; “deshacer” los devuelve.", "“sort downloads” puts the files in folders by type; “undo” brings them back."], Do::Nothing),
             (["Teclas", "Keys"], ["Flechas para elegir, Ctrl + Enter abre su carpeta, Esc cierra.", "Arrows to choose, Ctrl + Enter opens its folder, Esc closes."], Do::Nothing),
+            (["Medidas y monedas", "Units and currencies"], ["“5 km a millas”, “72 f a c”, “100 usd a cop”. Las monedas necesitan internet.", "“5 km to miles”, “72 f to c”, “100 usd to eur”. Currencies need internet."], Do::Nothing),
+            (["Hacer cosas", "Do things"], ["“apagar”, “captura”, “volumen 40”, “temporizador 10”, “nota…”, “modo juego”.", "“shut down”, “screenshot”, “volume 40”, “timer 10”, “note…”, “gaming mode”."], Do::Nothing),
+            (["Ajustes de Windows", "Windows settings"], ["Escribe “bluetooth”, “impresoras” o “duplicados” y Enter te lleva.", "Type “bluetooth”, “printers” or “duplicate” and Enter takes you there."], Do::Nothing),
         ],
     },
     Topic {
@@ -144,6 +148,8 @@ const TOPICS: [Topic; 12] = [
             (["Terminal y cursor", "Terminal and cursor"], ["En Estilo Dockito > Detalles: consolas de cristal y cursor de texto más ancho.", "In Dockito Style > Details: glass consoles and a wider text cursor."], Do::Tab(super::control::STYLE)),
             (["Salvapantallas", "Screen saver"], ["Tu fondo con el reloj de cristal, en Estilo Dockito > Detalles.", "Your wallpaper with the glass clock, in Dockito Style > Details."], Do::Tab(super::control::STYLE)),
             (["El Explorador a tu gusto", "File Explorer your way"], ["Nombres completos, más compacto y accesos directos sin flecha.", "Full names, more compact and shortcuts without the arrow."], Do::Tab(super::control::STYLE)),
+            (["Galería de estilos", "Style gallery"], ["En Apariencia > Estilos: un clic cambia colores, cristal, iconos y fondo. “Deshacer” vuelve atrás.", "In Appearance > Styles: one click changes colors, glass, icons and wallpaper. “Undo” goes back."], Do::Tab(0)),
+            (["Compartir tu estilo", "Share your style"], ["“Copiar código” y pégalo en un chat. Quien lo reciba usa “Pegar código”. Solo lleva la apariencia.", "“Copy Code” and paste it in a chat. Whoever gets it uses “Paste Code”. It only carries the look."], Do::Tab(0)),
         ],
     },
     Topic {
@@ -167,7 +173,7 @@ const TOPICS: [Topic; 12] = [
         ],
     },
     Topic {
-        name: ["Las pestañas del notch", "The notch tabs"], hint: ["Portapapeles, archivos, notas, temporizador y recordatorios.", "Clipboard, files, notes, timer and reminders."], glyph: "\u{e77f}", rgb: 0xffd60a, try_it: None,
+        name: ["Las pestañas del notch", "The notch tabs"], hint: ["Volumen por app, portapapeles, archivos, notas y más.", "Volume per app, clipboard, files, notes and more."], glyph: "\u{e77f}", rgb: 0xffd60a, try_it: None,
         rows: &[
             (["Portapapeles", "Clipboard"], ["Los textos que copiaste, los mismos de Windows + V. Toca uno y pégalo.", "The texts you copied, same as Windows + V. Click one and paste it."], Do::Nothing),
             (["Tu privacidad", "Your privacy"], ["No se guarda en disco ni entra lo que tu gestor marca como contraseña. Se puede apagar.", "Never saved to disk, and what your manager marks as a password stays out. You can turn it off."], Do::Nothing),
@@ -177,6 +183,7 @@ const TOPICS: [Topic; 12] = [
             (["Recordatorios", "Reminders"], ["Como lo dirías: “llamar a mamá mañana a las 9” o “en 20 minutos sacar la ropa”.", "As you would say it: “call mom tomorrow at 9” or “in 20 minutes take out the laundry”."], Do::Nothing),
             (["Dockito Drop", "Dockito Drop"], ["En la bandeja, “Al celular”: escanea el código QR y pasa archivos en los dos sentidos por tu Wi-Fi. Todo viaja cifrado.", "On the shelf, “To phone”: scan the QR code and move files both ways over your Wi-Fi. It all travels encrypted."], Do::Nothing),
             (["Actividades en vivo", "Live activities"], ["Copias, descargas e instalaciones salen solas en el notch. Tócalas para ver el archivo o la ventana.", "Copies, downloads and installs show up on the notch by themselves. Click one to see its file or window."], Do::Nothing),
+            (["Volumen por app", "Volume per app"], ["Una barrita para cada programa que tiene sonido. Un toque en su icono lo calla; la rueda sobre la barrita lo ajusta fino.", "A slider for each program with sound. Click its icon to mute it; the wheel over the slider fine-tunes it."], Do::Nothing),
         ],
     },
     Topic {

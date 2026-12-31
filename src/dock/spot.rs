@@ -316,6 +316,13 @@ impl App {
         let ready = s.found.query == text.trim() && !s.found.hits.is_empty();
         s.enter = !ready && !text.trim().is_empty();
         let Some(h) = s.found.hits.get(s.sel).filter(|_| ready).cloned() else { return };
+        if h.kind == What::Sum && h.path.is_empty() {
+            return;
+        }
+        if let Some(ask) = super::orders::sure(&h) {
+            (s.found.hits, s.sel, s.first) = (ask, 0, 0);
+            return;
+        }
         if h.kind == What::Sum {
             unsafe {
                 let _ = SetWindowTextW(s.edit, PCWSTR(wide(&h.path).as_ptr()));
@@ -323,6 +330,10 @@ impl App {
                 SendMessageW(s.edit, WM_COPY, None, None);
             }
             return self.close_search(true);
+        }
+        if let What::Go(..) = h.kind {
+            self.close_search(true);
+            return self.run_order(&h.path);
         }
         self.close_search(false);
         match h.kind {
@@ -436,6 +447,7 @@ impl Ui<'_> {
                 What::Tidy => "\u{e8de}",
                 What::Undo => "\u{e7a7}",
                 What::App => "\u{ecaa}",
+                What::Go(glyph, _) => glyph,
             };
             match &hit.icon {
                 Some(img) => {
@@ -444,6 +456,10 @@ impl Ui<'_> {
                 }
                 // Al icono de verdad le falta un instante.
                 None if !l.done && [What::App, What::File].contains(&hit.kind) => {}
+                None if let What::Go(_, rgb) = hit.kind => {
+                    self.fill(mx - 14.0, my - 14.0, 28.0, 28.0, 8.0, rgb, 1.0);
+                    self.text(glyph, mx, my, 0.5, 15.0, 400, 0xffffff);
+                }
                 None => self.text(glyph, mx, my, 0.5, 21.0, 400, fg),
             }
             self.fit(&hit.name, r.x + 64.0, my - 9.0, 0.0, 14.5, 400, fg, r.w - 64.0 - 28.0);

@@ -2,7 +2,7 @@
 //! Bluetooth y los avisos de las apps. Vive en su propio hilo y solo mientras
 //! el panel está abierto.
 
-use crate::{draw::Img, find::call, shell, wifi::Wifi, wlan::Wlan};
+use crate::{boost::{self, Voice}, draw::Img, find::call, shell, wifi::Wifi, wlan::Wlan};
 use std::{collections::HashMap, sync::{Arc, Mutex, MutexGuard, mpsc::{Receiver, RecvTimeoutError, Sender, channel}}, thread, time::Duration};
 use windows::{
     Devices::Radios::{Radio, RadioKind, RadioState},
@@ -35,6 +35,11 @@ pub enum Cmd {
     Leave,
     Dismiss(u32),
     Clear,
+    /// Desde ahora, también las apps que suenan, con iconos de ese tamaño.
+    Mix(i32),
+    /// El volumen de una app (su .exe), o callarla.
+    Voice(String, f32),
+    Hush(String, bool),
 }
 
 /// Una salida de audio.
@@ -71,6 +76,8 @@ pub struct State {
     pub outputs: Option<Vec<Output>>,
     pub light: Option<f32>,
     pub notes: Vec<Note>,
+    /// Las apps que suenan, si se pidieron.
+    pub voices: Option<Vec<Voice>>,
     /// Si Windows deja leer los avisos; nada mientras no se sabe.
     pub allowed: Option<bool>,
 }
@@ -121,6 +128,9 @@ impl Quick {
             Cmd::Leave => s.wifi.nets.iter_mut().for_each(|n| n.on = false),
             Cmd::Dismiss(id) => s.notes.retain(|n| n.id != id),
             Cmd::Clear => s.notes.clear(),
+            Cmd::Mix(_) => {}
+            Cmd::Voice(ref exe, v) => s.voices.iter_mut().flatten().filter(|a| a.exe == *exe).for_each(|a| (a.level, a.mute) = (v, v < 0.02)),
+            Cmd::Hush(ref exe, on) => s.voices.iter_mut().flatten().filter(|a| a.exe == *exe).for_each(|a| a.mute = on),
         }
         let _ = self.tx.send(cmd);
     }
@@ -140,7 +150,7 @@ fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: Option<i32>, wifi: bool, tell
         Ok(a == Access::Allowed)
     };
     let mut icons: HashMap<String, Option<Arc<Img>>> = HashMap::new();
-    let mut first = true;
+    let (mut first, mut mix, mut faces) = (true, None, HashMap::new());
     let mut wlan = None;
     loop {
         // Cada vez: la salida pudo cambiar, o desconectarse.
@@ -154,10 +164,11 @@ fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: Option<i32>, wifi: bool, tell
             wlan = wlan.or_else(Wlan::open);
         }
         let nets = wlan.as_mut().map_or(Wifi { ready: true, ..Default::default() }, Wlan::look);
+        let voices = mix.map(|n| boost::voices(&mut faces, n));
         let playing = outputs.iter().find(|o| o.on).map(|o| o.id.clone());
         let extras = playing.as_deref().and_then(extras);
         if let Ok(mut s) = out.lock() {
-            (s.wifi, s.extras) = (nets, extras);
+            (s.wifi, s.extras, s.voices) = (nets, extras, voices);
             (s.volume, s.radios, s.network, s.outputs) = (volume, on, network, Some(outputs));
             s.light = lit.map(|v| v as f32 / 100.0);
         }
@@ -183,11 +194,15 @@ fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: Option<i32>, wifi: bool, tell
         while let Some(mut c) = next.take() {
             // Al arrastrar llegan muchos seguidos: solo importa el último.
             while let Ok(b) = rx.try_recv() {
-                if !matches!((&b, &c), (Cmd::Volume(_), Cmd::Volume(_)) | (Cmd::Bass(_), Cmd::Bass(_)) | (Cmd::Light(_), Cmd::Light(_))) {
+                if !matches!((&b, &c), (Cmd::Volume(_), Cmd::Volume(_)) | (Cmd::Bass(_), Cmd::Bass(_)) | (Cmd::Light(_), Cmd::Light(_))) && !matches!((&b, &c), (Cmd::Voice(x, _), Cmd::Voice(y, _)) if x == y) {
                     next = Some(b);
                     break;
                 }
                 c = b;
+            }
+            if let Cmd::Mix(n) = c {
+                mix = Some(n);
+                continue;
             }
             match (&c, wlan.as_mut()) {
                 (Cmd::Join(name, key), Some(w)) => w.join(name, key.as_deref()),
@@ -222,7 +237,9 @@ fn obey(c: &Cmd, sound: Option<&IAudioEndpointVolume>, screen: Option<&IDispatch
             Cmd::Output(ref id) => _ = sound_through(id),
             Cmd::Light(v) => _ = screen.map(|s| call(s, w!("WmiSetBrightness"), vec![1i32.into(), ((v * 100.0).round() as i32).into()])),
             Cmd::Radio(i, on) => _ = radios[i].as_ref().map(|r| r.SetStateAsync(if on { RadioState::On } else { RadioState::Off }).and_then(|r| r.join())),
-            Cmd::Join(..) | Cmd::Leave | Cmd::Bass(_) | Cmd::Even(_) => {}
+            Cmd::Join(..) | Cmd::Leave | Cmd::Bass(_) | Cmd::Even(_) | Cmd::Mix(_) => {}
+            Cmd::Voice(ref exe, v) => boost::speak(exe, Some(v), false),
+            Cmd::Hush(ref exe, on) => boost::speak(exe, None, on),
             Cmd::Dismiss(id) => _ = listener.map(|l| l.RemoveNotification(id)),
             Cmd::Clear => _ = listener.map(clear),
         }
@@ -233,9 +250,11 @@ fn sound(all: &IMMDeviceEnumerator) -> Result<IAudioEndpointVolume> {
     unsafe { all.GetDefaultAudioEndpoint(eRender, eMultimedia)?.Activate(CLSCTX_ALL, None) }
 }
 
+/// Qué es una salida de audio: parlantes, audífonos, un monitor…
+pub const FORM: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0x1da5d803_d492_4edd_8c23_e0c0ffee7f0e), pid: 0 };
+
 fn outputs(all: &IMMDeviceEnumerator) -> Result<Vec<Output>> {
     const NAME: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0xa45c254e_df1c_4efd_8020_67d146a850e0), pid: 14 };
-    const FORM: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0x1da5d803_d492_4edd_8c23_e0c0ffee7f0e), pid: 0 };
     unsafe {
         let id = |d: &IMMDevice| -> Result<String> {
             let p = d.GetId()?;

@@ -9,8 +9,10 @@ mod liquid;
 mod look;
 mod modes;
 mod motion;
+pub mod orders;
 mod panel;
 pub mod pop;
+mod buds;
 mod calendar;
 mod cinema;
 pub use cinema::TYPES as VIDEOS;
@@ -27,6 +29,7 @@ mod slide;
 mod spot;
 mod start;
 mod stage;
+mod styles;
 mod switch;
 mod top;
 mod tray;
@@ -55,6 +58,8 @@ const WM_NEWS: u32 = WM_APP + 7;
 const WM_TOAST: u32 = WM_APP + 9;
 /// Llegó el historial de Windows + V (ver `tray`).
 const WM_CLIPS: u32 = WM_APP + 10;
+/// Noticias de la salida de sonido (ver `pods`).
+const WM_PODS: u32 = WM_APP + 11;
 /// Cambiaron los iconos de Windows.
 pub const WM_ICONS: u32 = WM_APP + 8;
 
@@ -101,6 +106,9 @@ enum Ev {
     Calendar(u32, WPARAM, LPARAM),
     Bulletin(u32, LPARAM),
     Glance(u32, LPARAM),
+    /// Mensaje de la tarjeta de los audífonos, tal cual, y lo que se sabe de ellos.
+    Buds(u32, LPARAM),
+    Pods(usize, isize),
     /// Mensaje de la tarjeta de un aviso, tal cual.
     Toast(u32, LPARAM),
     ToastNews,
@@ -191,7 +199,8 @@ struct App {
     icons: HashMap<String, Option<Rc<Img>>>,
     /// Con qué estilo se cargaron, y el color del fondo de escritorio.
     dressed: (Skin, bool),
-    wall_tint: std::cell::Cell<Option<u32>>,
+    /// El color que domina en el fondo, y el promedio.
+    wall_tint: std::cell::Cell<Option<(u32, u32)>>,
     icon_px: i32,
     names: HashMap<String, String>,
     targets: HashMap<String, String>,
@@ -247,6 +256,11 @@ struct App {
     cal: Option<calendar::Cal>,
     bulletin: Option<bulletin::Bulletin>,
     glance: Option<glance::Glance>,
+    buds: Option<buds::Card>,
+    /// Avisa cuando cambia la salida de sonido.
+    ears: Option<crate::pods::Listener>,
+    /// Los últimos audífonos que saludó, y cuándo.
+    met: Option<(String, Instant)>,
     /// Sobre qué app descansa el mouse y desde cuándo; sin hora, ya no hay que mostrar nada.
     dwell: (String, Option<Instant>),
     toast: Option<toast::Toast>,
@@ -420,6 +434,7 @@ impl App {
         if std::mem::replace(&mut self.dressed, now) != now {
             self.icons.clear();
         }
+        self.keep_buds();
         if self.docked.is_none_or(|d| d.2 != self.cfg.hide_taskbar) {
             desk::hold();
         }
@@ -554,11 +569,21 @@ impl App {
         self.dirty = true;
     }
 
-    /// El color que domina en el fondo de pantalla.
-    fn wall_color(&self) -> u32 {
-        let c = self.wall_tint.get().or_else(|| Some(shell::wallpaper(Self::screen(), 16)?.tint())).unwrap_or(self.cfg.accent);
+    fn wall_tones(&self) -> (u32, u32) {
+        let c = self.wall_tint.get().or_else(|| shell::wallpaper(Self::screen(), 16).map(|p| (p.tint(), p.mean()))).unwrap_or((self.cfg.accent, self.background()));
         self.wall_tint.set(Some(c));
         c
+    }
+
+    /// El color que domina en el fondo de pantalla.
+    fn wall_color(&self) -> u32 {
+        self.wall_tones().0
+    }
+
+    /// Color de la letra sobre el dock y la barra. Si casi no tienen color, manda lo que hay detrás.
+    fn letters(&self) -> u32 {
+        let bg = self.background();
+        ink(if self.cfg.opacity < 0.3 { mixed(self.wall_tones().1, bg, self.cfg.opacity) } else { bg })
     }
 
     /// El estilo de iconos con ese nombre, con los colores de ahora.
@@ -798,8 +823,7 @@ impl App {
         let slide = self.slide();
         let mut texts = std::mem::take(&mut self.gadgets.texts);
         let map = |p, plen, q, qlen| self.map(p, plen, q, qlen);
-        let bg = self.background();
-        let fg = ink(bg);
+        let (bg, fg) = (self.background(), self.letters());
 
         // Franja casi invisible hasta el borde: tirar el mouse contra el borde
         // cuenta como estar sobre el dock, y lo hace aparecer si está escondido.
@@ -1057,6 +1081,8 @@ impl App {
             Ev::ToastNews => self.toast_news(),
             Ev::Bulletin(msg, lp) => self.bulletin_event(msg, lp),
             Ev::Glance(msg, lp) => self.glance_event(msg, lp),
+            Ev::Buds(msg, lp) => self.buds_event(msg, lp),
+            Ev::Pods(what, more) => self.buds_news(what, more),
             Ev::Volume => self.volume_news(),
             Ev::Calendar(msg, wp, lp) => self.calendar_event(msg, wp, lp),
             Ev::News(true) => {
@@ -1097,6 +1123,7 @@ impl App {
         if on != self.fullscreen {
             self.fullscreen = on;
             self.toast = None;
+            self.buds = None;
             self.bulletin = None;
             self.dirty = true;
             self.hotkeys();
@@ -1536,14 +1563,15 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
         }
         let toast = class[..n] == *w!("DockitoAviso").as_wide();
         let glance = class[..n] == *w!("DockitoVistas").as_wide();
-        if toast || glance || class[..n] == *w!("DockitoNovedades").as_wide() {
+        let buds = class[..n] == *w!("DockitoAudifonos").as_wide();
+        if toast || glance || buds || class[..n] == *w!("DockitoNovedades").as_wide() {
             match msg {
                 WM_MOUSEMOVE => track_leave(h),
                 WM_MOUSELEAVE | WM_LBUTTONUP => {}
                 WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
                 _ => return DefWindowProcW(h, msg, wp, lp),
             }
-            push(if toast { Ev::Toast(msg, lp) } else if glance { Ev::Glance(msg, lp) } else { Ev::Bulletin(msg, lp) });
+            push(if toast { Ev::Toast(msg, lp) } else if glance { Ev::Glance(msg, lp) } else if buds { Ev::Buds(msg, lp) } else { Ev::Bulletin(msg, lp) });
             return LRESULT(0);
         }
         if class[..n] == *w!("DockitoVolumen").as_wide() {
@@ -1629,6 +1657,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             WM_FOUND => push(Ev::Spot(msg, wp, lp)),
             WM_CLIPBOARDUPDATE => push(Ev::Copied),
             WM_CLIPS => push(Ev::Clips),
+            WM_PODS => push(Ev::Pods(wp.0, lp.0)),
             WM_COPYDATA => match shot::heard(lp) {
                 Some(t) => {
                     push(Ev::Shot(t));
@@ -1734,7 +1763,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, switch: None, stage: None, keys: Default::default(), folders: Default::default(), finder: None,
+            hwnd, buds: None, ears: None, met: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, switch: None, stage: None, keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
@@ -1787,7 +1816,7 @@ pub fn run() {
             }
             let dt = last.elapsed().as_secs_f32().min(0.05);
             last = Instant::now();
-            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_glance(dt) | app.step_toast(dt) | app.step_volume(dt) | app.step_switch(dt) | app.step_slide() | app.step_stage(dt);
+            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_glance(dt) | app.step_toast(dt) | app.step_volume(dt) | app.step_buds(dt) | app.step_switch(dt) | app.step_slide() | app.step_stage(dt);
             app.draw_top();
             app.draw_spot();
             app.draw_panel();
@@ -1796,6 +1825,7 @@ pub fn run() {
             app.draw_glance();
             app.draw_toast();
             app.draw_volume();
+            app.draw_buds();
             app.draw_boards();
             app.draw_switch();
             app.draw_stage();

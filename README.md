@@ -10,7 +10,7 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Esquina inferior derecha**: mostrar el escritorio.
 - **Barra superior**: inicio, app activa, Wi-Fi, ajustes, controles rápidos y reloj. El notch del
   centro muestra lo que suena; al pasar el mouse crece con los controles y el volumen, que
-  también cambia con la rueda. Trae pestañas: historial del portapapeles (solo en memoria, y sin
+  también cambia con la rueda. Trae pestañas: volumen de cada app por separado, historial del portapapeles (solo en memoria, y sin
   lo que un gestor marca como contraseña), bandeja para dejar archivos y arrastrarlos a otra app,
   notas, temporizador y recordatorios escritos como se dicen. Al abrir un juego la barra se quita sola y vuelve al cerrarlo.
 - **Menú Inicio** propio, de cristal: se abre con la tecla Windows o desde el dock. Apps
@@ -19,10 +19,12 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Sonido**: el altavoz de la barra superior trae el volumen y las salidas de audio, para pasar
   de los altavoces a los audífonos con un clic. En Ajustes > Mi PC > Sonido, más graves y volumen
   parejo con las mejoras del propio Windows, si el controlador de la salida las usa.
+- **Audífonos**: al conectar unos Bluetooth sale una tarjeta con su nombre y su batería; en los AirPods, la de cada
+  uno y la del estuche. Se apaga en Ajustes > Elementos.
 - **Actividades en vivo**: mientras se copia, se descarga o se instala algo, el notch lo muestra. Las
   copias llevan su porcentaje; de una descarga se ve cuánto lleva y la velocidad, porque los
   navegadores no comparten el total. Mira la carpeta Descargas. Se apaga en Ajustes > Elementos.
-- **Potenciador de sonido** (experimental, apagado de fábrica): más volumen, graves y claridad en
+- **Potenciador de sonido** (apagado de fábrica): más volumen, graves y claridad en
   todas las apps, con un limitador para que no distorsione y sin instalar controladores. En Ajustes >
   Mi PC > Sonido > Potenciador. Necesita Windows 11 y añade unas centésimas de segundo de retraso.
 - **Avisos de cristal**: los que llegan salen en una tarjeta de Dockito, arriba o abajo, y ahí mismo se
@@ -83,6 +85,9 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   cuadro como foto.
 - **Lupa** de la barra superior o **Alt + Espacio**: busca apps y archivos, hace cuentas
   y, si no hay nada, busca en la web. Flechas y Enter para abrir, Esc para cerrar.
+  También convierte (`5 km a millas`, `72 f a c`, `100 usd a cop`), abre los ajustes de Windows (`bluetooth`,
+  `impresoras`) y hace cosas: `apagar` (pregunta antes), `captura`, `volumen 40`, `temporizador 10`,
+  `nota comprar pan`, `recuérdame llamar mañana a las 9`, `modo juego`.
 - **Archivos**: en la misma búsqueda, `pdf de ayer`, `videos más grandes en descargas`,
   `fotos de marzo`, `word de más de 5 mb`, `documentos que digan factura`,
   `cuántas fotos tengo` o `cuánto espacio me queda`. Ctrl + Enter lo muestra en su
@@ -102,6 +107,9 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Captura y grabación**: en el notch o con Windows + Mayús + S. Se elige una zona o una ventana, y ahí mismo
   se ponen flechas, cuadros, lápiz y texto, o se tapa lo privado. También graba video (con el sonido del PC y el
   micrófono, si se quiere) y GIF. Nada sale del PC, y solo gasta memoria mientras se usa.
+- **Galería de estilos**: en Ajustes > Apariencia > Estilos hay doce para cambiar colores, cristal, iconos y fondo con
+  un clic, y se puede guardar el propio o compartirlo como código o archivo. Solo viaja la apariencia: ni apps, ni
+  notas, ni calendarios, ni rutas.
 - **Modos**: con la luna de la barra superior (o clic derecho en el dock) se pasa a Estudio, Trabajo, Juego o
   Stream. Cada uno recuerda su dock y su fondo, puede callar los avisos y cerrar apps que corren detrás; siempre
   muestra cuáles antes de cerrarlas. Al volver a Normal vuelve todo lo de antes, menos las apps cerradas.

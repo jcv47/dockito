@@ -1,6 +1,6 @@
 //! Busca apps y archivos en un hilo aparte: escribir nunca espera por el disco.
 
-use crate::{draw::Img, lang::{self, tr}, query::{self, Ask, Job, PLACES, TYPES, bytes, calc, encode, score}, shell, tidy};
+use crate::{dock::orders, units::{Asked, convert}, draw::Img, lang::{self, tr}, query::{self, Ask, Job, PLACES, TYPES, bytes, calc, encode, score}, shell, tidy};
 use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::{Arc, Mutex, mpsc::{Receiver, RecvTimeoutError, Sender, channel}}, thread, time::{Duration, Instant, UNIX_EPOCH}};
 use windows::{
     Win32::{
@@ -22,6 +22,8 @@ pub enum Kind {
     Tidy,
     /// Volver atrás lo último que se ordenó.
     Undo,
+    /// Una acción o un ajuste (ver `orders`): su dibujo y su color.
+    Go(&'static str, u32),
 }
 
 #[derive(Clone)]
@@ -66,10 +68,10 @@ impl Finder {
     pub fn new(hwnd: HWND, msg: u32, n: i32) -> Self {
         let (tx, rx) = channel();
         let found = Arc::new(Mutex::new(Found::default()));
-        let (out, hwnd) = (found.clone(), hwnd.0 as isize);
+        let (out, again, hwnd) = (found.clone(), tx.clone(), hwnd.0 as isize);
         thread::spawn(move || {
             let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
-            work(&rx, n, |f| {
+            work(&rx, &again, n, |f| {
                 if let Ok(mut s) = out.lock() {
                     *s = f;
                 }
@@ -89,17 +91,47 @@ impl Finder {
     }
 }
 
-fn work(rx: &Receiver<String>, n: i32, publish: impl Fn(Found)) {
+/// Llegó el cambio del día: se responde otra vez lo último que se preguntó.
+const RATES: &str = "\0";
+
+/// "100 usd a cop", con el cambio guardado; pide otro si ya está viejo.
+fn money(v: f64, from: &str, to: &str, again: &Sender<String>, tried: &mut Option<Instant>) -> Option<Hit> {
+    let (rates, old) = orders::rates();
+    let waiting = old && tried.is_none_or(|t| t.elapsed() > Duration::from_secs(60));
+    if waiting {
+        *tried = Some(Instant::now());
+        let tx = again.clone();
+        thread::spawn(move || { orders::ask_rates(); tx.send(RATES.into()) });
+    }
+    let hit = |name: String, detail: String, path: String| Some(Hit { kind: Kind::Sum, name, detail, path, icon: None });
+    match rates {
+        Some(r) => {
+            let t = r.change(v, from, to, lang::en())?;
+            hit(format!("= {t}"), say!("Cambio del {}. Enter para copiar", "Rate from {}. Press Enter to copy", r.date), t)
+        }
+        None if waiting => hit(tr("Consultando el cambio de hoy…", "Getting today's rates…").into(), String::new(), String::new()),
+        None => hit(tr("No se pudo leer el cambio de hoy", "Could not get today's rates").into(), tr("Hace falta internet", "It needs internet").into(), String::new()),
+    }
+}
+
+fn work(rx: &Receiver<String>, again: &Sender<String>, n: i32, publish: impl Fn(Found)) {
     let mut apps: Vec<(String, String)> = vec![];
     let mut icons: HashMap<String, Option<Arc<Img>>> = HashMap::new();
     let mut listed: Option<Instant> = None;
-    let mut next = None;
+    let (mut next, mut last, mut tried) = (None, String::new(), None);
+    let home = shell::money();
     loop {
         let Some(mut query) = next.take().or_else(|| rx.recv().ok()) else { return };
         // Solo importa lo último que se escribió.
         while let Ok(q) = rx.try_recv() {
-            query = q;
+            if q != RATES {
+                query = q;
+            }
         }
+        if query == RATES {
+            query = last.clone();
+        }
+        last = query.clone();
         // Se pone al día de vez en cuando, y si lo que se busca no aparece: puede ser recién instalado.
         let missing = !query.is_empty() && !apps.iter().any(|a| score(&a.0, &query).is_some());
         let limit = Duration::from_secs(if missing { 20 } else { 600 });
@@ -114,6 +146,11 @@ fn work(rx: &Receiver<String>, n: i32, publish: impl Fn(Found)) {
         let mut hits = vec![];
         if let Some(v) = calc(&query, lang::en()) {
             hits.push(Hit { kind: Kind::Sum, name: format!("= {v}"), detail: tr("Enter para copiar", "Press Enter to copy").into(), path: v, icon: None });
+        }
+        match convert(&query, lang::en(), &home) {
+            Some(Asked::Done(t)) => hits.push(Hit { kind: Kind::Sum, name: format!("= {t}"), detail: tr("Enter para copiar", "Press Enter to copy").into(), path: t, icon: None }),
+            Some(Asked::Money(v, from, to)) => hits.extend(money(v, &from, &to, again, &mut tried)),
+            None => {}
         }
         let now = Now::get();
         let ask = Ask::parse(&query, now.local);
@@ -132,10 +169,14 @@ fn work(rx: &Receiver<String>, n: i32, publish: impl Fn(Found)) {
         let smart = ask.filter(|a| a.job.is_none());
         let mut found: Vec<_> = apps.iter().filter_map(|a| Some((score(&a.0, &query)?, a))).collect();
         found.sort();
-        hits.extend(found.into_iter().take(4).map(|(_, (name, path))| {
+        let apps_found = found.into_iter().take(4).map(|(rank, (name, path))| {
             let icon = icons.get(path).cloned().flatten();
-            Hit { kind: Kind::App, name: name.clone(), detail: tr("Aplicación", "App").into(), path: path.clone(), icon }
-        }));
+            (rank, Hit { kind: Kind::App, name: name.clone(), detail: tr("Aplicación", "App").into(), path: path.clone(), icon })
+        });
+        // A igual parecido, primero la app.
+        let mut found: Vec<_> = apps_found.chain(orders::find(&query)).collect();
+        found.sort_by_key(|f| f.0 / 1000);
+        hits.extend(found.into_iter().map(|f| f.1));
         // Primero los nombres: sacar un icono por primera vez toma su tiempo.
         publish(Found { query: query.clone(), hits: hits.clone(), ..Default::default() });
         let mut with_icon = |mut h: Hit| {

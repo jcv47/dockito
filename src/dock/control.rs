@@ -183,6 +183,10 @@ impl Pc {
 type Hit = (&'static str, &'static str, &'static str, u32, Do);
 
 pub fn results(text: &str) -> Vec<Hit> {
+    scored(text).into_iter().map(|h| h.1).take(10).collect()
+}
+
+pub fn scored(text: &str) -> Vec<(usize, Hit)> {
     let l = lang::en() as usize;
     let sections = SECTIONS.iter().enumerate().map(|(i, s)| (s.0, tr("Mi PC", "My PC"), s, Do::Tab(PC + i)));
     let own = TABS.iter().enumerate().map(|(i, s)| (s.0, "Dockito", s, Do::Tab(i)));
@@ -192,7 +196,7 @@ pub fn results(text: &str) -> Vec<Hit> {
         .filter_map(|(name, place, s, act)| Some((name.iter().filter_map(|n| query::score(n, text)).min()?, (name[l], place, s.1, s.2, act))))
         .collect();
     out.sort_by_key(|h| h.0);
-    out.into_iter().map(|h| h.1).take(10).collect()
+    out
 }
 
 /// Cada clase de `space`, lo de Windows, y los accesos del resumen: nombre, dibujo y color.
@@ -801,7 +805,7 @@ impl Ui<'_> {
     fn booster(&mut self) {
         let unfit = crate::boost::UNFIT.load(std::sync::atomic::Ordering::Relaxed);
         self.card(5);
-        let hint = if unfit { tr("Este Windows no deja tomar el sonido de las apps: hace falta Windows 11.", "This Windows does not let Dockito process app sound: Windows 11 is needed.") } else { tr("Experimental. Más volumen, graves y claridad en tus apps.", "Experimental. More volume, bass and clarity in your apps.") };
+        let hint = if unfit { tr("Este Windows no deja tomar el sonido de las apps: hace falta Windows 11.", "This Windows does not let Dockito process app sound: Windows 11 is needed.") } else { tr("Más volumen, graves y claridad en tus apps.", "More volume, bass and clarity in your apps.") };
         self.flag(tr("Potenciador de sonido", "Sound booster"), hint, "potenciador");
         self.segments(tr("Para", "For"), "potenciador_gusto", &[(tr("Música", "Music"), "4 5 3"), (tr("Películas", "Movies"), "7 4 4"), (tr("Voces", "Voices"), "5 0 6")]);
         let db = |v: f32| if v > 0.0 { format!("+{v:.0} dB") } else { tr("No", "Off").into() };

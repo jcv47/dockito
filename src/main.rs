@@ -13,6 +13,8 @@ mod beam;
 mod boost;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod config;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod style;
 mod cut;
 mod cursor;
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -43,8 +45,12 @@ mod saver;
 mod media;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod query;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod units;
 #[cfg(windows)]
 mod pc;
+#[cfg(windows)]
+mod pods;
 #[cfg(windows)]
 mod quick;
 #[cfg(windows)]

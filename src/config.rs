@@ -177,6 +177,8 @@ pub struct Config {
     pub rec_mic: bool,
     /// Copias, descargas e instalaciones en el notch.
     pub jobs: bool,
+    /// Tarjeta al conectar unos audífonos Bluetooth.
+    pub buds: bool,
     /// Potenciador de sonido, y cuánto sube el volumen, los graves y la claridad (dB).
     pub boost: bool,
     pub boost_gain: f32,
@@ -309,6 +311,7 @@ impl Default for Config {
             rec_sound: true,
             rec_mic: false,
             jobs: true,
+            buds: true,
             boost: false,
             boost_gain: 4.0,
             boost_bass: 5.0,
@@ -490,6 +493,7 @@ impl Config {
             "portapapeles" => flag(&mut self.clips, v),
             "captura" => flag(&mut self.snap, v),
             "vistas" => flag(&mut self.glance, v),
+            "audifonos" => flag(&mut self.buds, v),
             "grabar_sonido" => flag(&mut self.rec_sound, v),
             "grabar_microfono" => flag(&mut self.rec_mic, v),
             "actividades" => flag(&mut self.jobs, v),
@@ -664,7 +668,7 @@ impl Config {
              # gato, perro, conejo, pato, dino, fantasma\nmascotas = {}\nmascotas_tamano = {}\n\
              # Sueltos en el escritorio, con su lugar: reloj 40 60, musica 40 190. Color: cristal | fondo | caratula\n\
              escritorio_widgets = {}\nescritorio_color = {}\nreloj_estilo = {}\nescritorio_tamano = {}\n\
-             punteros = {}\npunteros_tamano = {}\nacento_windows = {}\nbordes_windows = {}\niconos_windows = {}\nsonidos = {}\nbloqueo = {}\nterminaciones = {}\nexplorador_compacto = {}\nterminal = {}\ncursor_texto = {}\nsalvapantallas = {}\nnoche = {}\nvolumen = {}\nportapapeles = {}\ncaptura = {}\nvistas = {}\ngrabar_sonido = {}\ngrabar_microfono = {}\nactividades = {}\npotenciador = {}\npotenciador_volumen = {}\npotenciador_graves = {}\npotenciador_claridad = {}\navisos = {}\nrecorte = {} | {}\n\
+             punteros = {}\npunteros_tamano = {}\nacento_windows = {}\nbordes_windows = {}\niconos_windows = {}\nsonidos = {}\nbloqueo = {}\nterminaciones = {}\nexplorador_compacto = {}\nterminal = {}\ncursor_texto = {}\nsalvapantallas = {}\nnoche = {}\nvolumen = {}\nportapapeles = {}\ncaptura = {}\nvistas = {}\naudifonos = {}\ngrabar_sonido = {}\ngrabar_microfono = {}\nactividades = {}\npotenciador = {}\npotenciador_volumen = {}\npotenciador_graves = {}\npotenciador_claridad = {}\navisos = {}\nrecorte = {} | {}\n\
              # Minutos antes de cada evento; 0 = sin aviso\naviso_eventos = {}\n\n\
              # Fondo de pantalla: la imagen original y sus efectos\n\
              fondo = {}\nfondo_desenfoque = {}\nfondo_luz = {}\nfondo_color = {}\nfondo_tinte = {}\n\
@@ -694,7 +698,7 @@ impl Config {
             self.accent, self.skin, self.skin_tint, b(self.plate),
             self.widgets.join(","), b(self.widgets_small), self.weather_place, self.weather_unit, self.pets.join(","), self.pet_size,
             self.boards.iter().map(|b| format!("{} {} {}", b.0, b.1, b.2)).collect::<Vec<_>>().join(", "), self.board_tint, self.clock_style, self.board_size,
-            self.cursors, self.cursor_size, b(self.win_accent), b(self.win_borders), self.win_icons, self.sounds, b(self.lock_wall), b(self.endings), b(self.compact), b(self.terminal), self.caret, self.saver, b(self.night), b(self.volume), b(self.clips), b(self.snap), b(self.glance), b(self.rec_sound), b(self.rec_mic), b(self.jobs), b(self.boost), self.boost_gain, self.boost_bass, self.boost_clear, self.toasts,
+            self.cursors, self.cursor_size, b(self.win_accent), b(self.win_borders), self.win_icons, self.sounds, b(self.lock_wall), b(self.endings), b(self.compact), b(self.terminal), self.caret, self.saver, b(self.night), b(self.volume), b(self.clips), b(self.snap), b(self.glance), b(self.buds), b(self.rec_sound), b(self.rec_mic), b(self.jobs), b(self.boost), self.boost_gain, self.boost_bass, self.boost_clear, self.toasts,
             self.cut.0.iter().map(|t| format!("{:.3} {:.3} {}", t.0, t.1, t.2 as u8)).collect::<Vec<_>>().join(", "), self.cut.1, self.remind,
             self.wall, self.wall_blur, self.wall_light, self.wall_color, self.wall_tint, self.wall_fit, self.wall_dir, self.wall_every,
             self.live, self.live_speed, self.live_force, self.live_fps, b(self.live_battery),

@@ -90,7 +90,7 @@ pub fn encode(t: &str) -> String {
 }
 
 /// Lo que responde esa dirección. Pasa por un archivo temporal, que se borra.
-fn fetch(url: &str, name: &str) -> Option<String> {
+pub fn fetch(url: &str, name: &str) -> Option<String> {
     let _ = fs::create_dir_all(shell::dir());
     let to = shell::dir().join(name);
     // Son pocos kilobytes, y el servicio a veces deja una petición colgada: vale más

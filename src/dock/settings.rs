@@ -83,6 +83,9 @@ pub enum Do {
     Tile(usize),
     Volume,
     Mute,
+    /// El volumen de una app en el notch, y callarla.
+    Voice(usize),
+    Hush(usize),
     /// Abre la tarjeta de sonido, y elige una de sus salidas.
     Sound,
     Output(usize),
@@ -155,6 +158,8 @@ pub enum Do {
     Tab(usize),
     /// Cambiar de modo, sus avisos y lo que cierra; `Modes`: el menú (ver `modes`).
     Mode(usize),
+    /// De la galería de estilos (ver `styles`).
+    Wear(super::styles::Wear),
     Calm,
     Shut(String),
     Modes,
@@ -216,7 +221,8 @@ pub struct Settings {
     pub tab: usize,
     pub scroll: usize,
     /// Lo escrito en la búsqueda de "Mi PC".
-    text: String,
+    pub text: String,
+    pub shelf: Option<styles::Shelf>,
     /// El cursor está en el campo de la ciudad.
     caret: bool,
     pub pc: Option<Pc>,
@@ -256,6 +262,11 @@ impl Settings {
 
     pub fn mouse(&self) -> (f32, f32) {
         self.mouse
+    }
+
+    /// La página de estilos: lo que se escribe es el nombre.
+    fn styling(&self) -> bool {
+        self.tab == 0 && self.page == Some(1)
     }
 
     /// Si está a la vista la lista de apps de fondo, que cambia sola.
@@ -533,6 +544,7 @@ impl Ui<'_> {
 
     fn appearance(&mut self) {
         self.title(tr("Apariencia", "Appearance"));
+        self.halves([tr("A tu gusto", "Customize"), tr("Estilos", "Styles")], false);
         self.card(6);
         self.segments(tr("Tema", "Theme"), "tema", &[(tr("Automático", "Automatic"), "auto"), (tr("Claro", "Light"), "claro"), (tr("Oscuro", "Dark"), "oscuro")]);
 
@@ -757,23 +769,29 @@ impl Ui<'_> {
         self.segments(tr("Barra superior", "Top bar"), "barra_superior", &[(tr("Completa", "Full"), "completa"), (tr("Solo notch", "Notch only"), "notch"), (tr("No", "Off"), "no")]);
     }
 
-    fn elements(&mut self) {
+    fn elements(&mut self, windows: bool) {
         self.title(tr("Elementos", "Items"));
-        self.card(14);
-        self.top_bar();
-        self.flag(tr("Actividades en vivo", "Live activities"), tr("Copias, descargas e instalaciones, en el notch.", "Copies, downloads and installs, on the notch."), "actividades");
-        self.flag(tr("Ventanas al pasar el mouse", "Windows on hover"), tr("Si una app tiene varias, se ven sobre su icono.", "When an app has several, they show above its icon."), "vistas");
-        self.flag(tr("Capturar con Windows + Mayús + S", "Capture with Windows + Shift + S"), tr("Abre la captura de Dockito. Apagado, la de Windows.", "Opens the Dockito capture. When off, the Windows one."), "captura");
-        self.flag(tr("Buscar con Alt + Espacio", "Search with Alt + Space"), tr("Abre la búsqueda desde cualquier app, sin usar la lupa.", "Opens the search from any app, without the magnifying glass."), "atajo_buscar");
-        self.flag(tr("Cambiar de app como en Mac", "Switch apps like on a Mac"), tr("Alt + Tab muestra una fila con el icono de cada app.", "Alt + Tab shows a row with the icon of each app."), "cambiar_apps");
-        self.flag(tr("Configuración propia", "Own Settings"), tr("Mi PC, en esta ventana, se abre en vez de la de Windows.", "My PC, in this window, opens instead of the Windows one."), "configuracion");
-        self.flag("Finder", tr("Las carpetas se abren en una ventana estilo macOS.", "Folders open in a macOS-style window."), "finder");
-        self.flag(tr("Vista previa con Espacio", "Preview with Space"), tr("Muestra el archivo elegido sin abrirlo, también en el escritorio.", "Shows the selected file without opening it, on the desktop too."), "vista_previa");
-        self.flag(tr("Botón de inicio", "Start button"), tr("Abre el menú Inicio.", "Opens the Start menu."), "inicio");
-        self.flag(tr("Papelera", "Recycle Bin"), tr("Clic derecho para vaciarla.", "Right-click to empty it."), "papelera");
-        self.flag(tr("Reloj", "Clock"), tr("Hora y fecha. Al hacer clic abre las notificaciones.", "Time and date. Click it to open your notifications."), "reloj");
-        self.flag(tr("Nombres", "Names"), tr("Muestra el nombre de la app al pasar el mouse.", "Shows the name of the app on hover."), "etiquetas");
-        self.flag(tr("Botón de escritorio", "Desktop button"), tr("En la esquina inferior derecha. Muestra el escritorio y vuelve.", "In the bottom right corner. Shows the desktop and comes back."), "escritorio");
+        self.halves([tr("Dock y notch", "Dock & Notch"), "Windows"], windows);
+        if windows {
+            self.card(6);
+            self.flag(tr("Capturar con Windows + Mayús + S", "Capture with Windows + Shift + S"), tr("Abre la captura de Dockito. Apagado, la de Windows.", "Opens the Dockito capture. When off, the Windows one."), "captura");
+            self.flag(tr("Buscar con Alt + Espacio", "Search with Alt + Space"), tr("Abre la búsqueda desde cualquier app, sin usar la lupa.", "Opens the search from any app, without the magnifying glass."), "atajo_buscar");
+            self.flag(tr("Cambiar de app como en Mac", "Switch apps like on a Mac"), tr("Alt + Tab muestra una fila con el icono de cada app.", "Alt + Tab shows a row with the icon of each app."), "cambiar_apps");
+            self.flag(tr("Configuración propia", "Own Settings"), tr("Mi PC, en esta ventana, se abre en vez de la de Windows.", "My PC, in this window, opens instead of the Windows one."), "configuracion");
+            self.flag("Finder", tr("Las carpetas se abren en una ventana estilo macOS.", "Folders open in a macOS-style window."), "finder");
+            self.flag(tr("Vista previa con Espacio", "Preview with Space"), tr("Muestra el archivo elegido sin abrirlo, también en el escritorio.", "Shows the selected file without opening it, on the desktop too."), "vista_previa");
+        } else {
+            self.card(9);
+            self.top_bar();
+            self.flag(tr("Botón de inicio", "Start button"), tr("Abre el menú Inicio.", "Opens the Start menu."), "inicio");
+            self.flag(tr("Papelera", "Recycle Bin"), tr("Clic derecho para vaciarla.", "Right-click to empty it."), "papelera");
+            self.flag(tr("Reloj", "Clock"), tr("Hora y fecha. Al hacer clic abre las notificaciones.", "Time and date. Click it to open your notifications."), "reloj");
+            self.flag(tr("Nombres", "Names"), tr("Muestra el nombre de la app al pasar el mouse.", "Shows the name of the app on hover."), "etiquetas");
+            self.flag(tr("Botón de escritorio", "Desktop button"), tr("En la esquina inferior derecha. Muestra el escritorio y vuelve.", "In the bottom right corner. Shows the desktop and comes back."), "escritorio");
+            self.flag(tr("Ventanas al pasar el mouse", "Windows on hover"), tr("Si una app tiene varias, se ven sobre su icono.", "When an app has several, they show above its icon."), "vistas");
+            self.flag(tr("Actividades en vivo", "Live activities"), tr("Copias, descargas e instalaciones, en el notch.", "Copies, downloads and installs, on the notch."), "actividades");
+            self.flag(tr("Tarjeta de audífonos", "Headphones card"), tr("Al conectar unos Bluetooth, su nombre y su batería.", "When Bluetooth ones connect, their name and battery."), "audifonos");
+        }
     }
 
     fn updates(&mut self) {
@@ -926,7 +944,7 @@ impl App {
             // Que Windows vuelva a medir el marco, ahora sin título.
             SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)?;
             let mut s = Settings {
-                hwnd, dirty: true, s, dc, bmp, px, size: (w, h), tab, scroll: 0, text: String::new(), caret: false, closing: vec![], pc: None, page: None, back: vec![], samples: vec![], wall: None, looked: None, zones: vec![], mouse: (-1.0, -1.0),
+                hwnd, dirty: true, s, dc, bmp, px, size: (w, h), tab, scroll: 0, text: String::new(), caret: false, closing: vec![], pc: None, page: None, back: vec![], samples: vec![], wall: None, shelf: None, looked: None, zones: vec![], mouse: (-1.0, -1.0),
                 press: None, focus: None, texts: HashMap::new(), liquid: self.wallpaper(), grab: None, fade: Default::default(),
             };
             // Pintada antes de mostrarse: nunca aparece vacía.
@@ -964,7 +982,13 @@ impl App {
         } else {
             s.wall = None;
         }
+        if !s.styling() {
+            s.shelf = None;
+        } else if s.shelf.is_none() {
+            s.shelf = Some(styles::Shelf::new(&self.cfg, s.s));
+        }
         let total = match (&s.pc, s.tab) {
+            (_, 0) => s.shelf.as_ref().map_or(0, |f| f.rows() + VISIBLE - styles::SEEN),
             (_, WALL) => wall::rows(&s, &self.cfg) + 4,
             (Some(p), _) => p.list(s.tab).0,
             (_, BACK) => s.back.len(),
@@ -1036,7 +1060,10 @@ impl App {
         ui.sidebar(s.tab, &s.text);
         match s.tab {
             PC.. => s.pc.iter().for_each(|p| ui.control(s.tab, s.page.is_some(), s.scroll, p, &s.text, &s.liquid.raw, lens)),
-            0 => ui.appearance(),
+            0 => match &s.shelf {
+                Some(f) => ui.styles(s.scroll, f, &s.text, &s.liquid.raw, lens, self.light),
+                None => ui.appearance(),
+            },
             ICONS => ui.icons(&s.samples, ["normal", "oscuro", "transparente", "tenido"].map(|k| self.skin_like(k))),
             WALL => s.wall.iter().for_each(|w| ui.wallpapers(s.page.unwrap_or(0), s.scroll, w, { let r = Self::screen(); (r.right - r.left, r.bottom - r.top) }, !self.live.bad.is_empty())),
             GADGETS if s.page == Some(1) => ui.boards(),
@@ -1049,7 +1076,7 @@ impl App {
             BEHAVIOR => ui.behavior(),
             MODE => ui.modes(s.scroll, &s.back),
             PETS => ui.pets(),
-            ITEMS => ui.elements(),
+            ITEMS => ui.elements(s.page.is_some()),
             APPS => ui.apps(s.scroll, &rows),
             BACK => ui.background(s.scroll, &s.back, &s.closing),
             UPDATES => ui.updates(),
@@ -1132,7 +1159,8 @@ impl App {
                 s.text.push_str(new.trim());
                 self.retype();
             }
-            WM_CHAR if s.tab >= PC || s.tab == GADGETS => match char::from_u32(wp.0 as u32) {
+            WM_CHAR if wp.0 == 0x16 && s.styling() => self.run_style(styles::Wear::Paste, None),
+            WM_CHAR if s.tab >= PC || s.tab == GADGETS || s.styling() => match char::from_u32(wp.0 as u32) {
                 Some('\u{8}') => {
                     s.text.pop();
                     self.retype();
@@ -1175,6 +1203,9 @@ impl App {
                 }
             }
             VK_SPACE | VK_RETURN => {
+                if key == VK_RETURN && s.styling() && current.is_none() {
+                    return self.run_style(styles::Wear::Keep, None);
+                }
                 if key == VK_RETURN && s.tab == GADGETS && !s.text.is_empty() {
                     return self.run(Do::City);
                 }
@@ -1224,6 +1255,7 @@ impl App {
             Do::Sweep(_) | Do::Bin | Do::Boot(_) => self.run_tune(act),
             Do::Space(act) => self.run_space(act, owner),
             Do::Mode(_) | Do::Calm | Do::Shut(_) => self.run_modes(act),
+            Do::Wear(act) => self.run_style(act, owner),
             Do::Bulletin => self.open_bulletin(),
             Do::Undress => {
                 crate::theme::undress(&shell::dir());
