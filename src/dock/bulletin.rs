@@ -36,7 +36,7 @@ struct Item {
 /// Lo nuevo de cada versión, primero la última. Publicar una versión sin sus novedades no pasa las pruebas.
 /// Las viejas se quitan cuando ya no caben: solo se muestran las `MOST` primeras.
 const NEWS: [(&str, &[Item]); 3] = [
-    ("0.49.2", &[
+    ("0.49.3", &[
         Item { sort: New, glyph: "\u{ed15}", rgb: 0x34c759, title: ["Comunidad", "Community"], text: ["¿Algo falla o tienes una idea? Escríbelo y ayuda a mejorar Dockito.", "Something wrong, or an idea? Write it down and help improve Dockito."], tab: COMMUNITY, clip: "Report a bug or share an idea" },
     ]),
     ("0.48.0", &[

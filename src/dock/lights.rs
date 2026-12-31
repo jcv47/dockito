@@ -13,6 +13,8 @@ struct Light {
     win: HWND,
     pane: Pane,
     at: RECT,
+    /// Lo que contestó la ventana, y para qué medidas suyas vale.
+    known: Option<Known>,
     /// Una columna de su barra, al lado de los botones: así el parche sigue sus rayas y degradados.
     strip: Vec<u32>,
     front: bool,
@@ -26,6 +28,8 @@ pub struct Lights {
     hook: Option<(HWINEVENTHOOK, u32)>,
     check: Option<Instant>,
     looked: Option<Instant>,
+    /// Acaba de cambiar: hay apps que tardan en pintarse, así que se mira otra vez pronto.
+    soon: bool,
     /// Mientras se mueve, lo que hay en la pantalla va un paso atrás: no se mira.
     moved: Option<Instant>,
 }
@@ -44,8 +48,17 @@ impl Lights {
     }
 }
 
-/// Dónde tiene Windows los tres botones de esa ventana, en la pantalla.
-fn buttons(h: HWND) -> Option<RECT> {
+/// Los lados son distancias a la esquina de arriba a la derecha de la ventana: al estirarla no cambian.
+#[derive(Clone, Copy)]
+struct Known {
+    of: (RECT, bool),
+    real: RECT,
+    /// Las veces que falta preguntarle, si no contestó: puede que apenas se esté abriendo.
+    left: u8,
+}
+
+/// Dónde tiene los tres botones esa ventana, en la pantalla.
+fn buttons(h: HWND, known: &mut Option<Known>, retry: bool) -> Option<RECT> {
     let (mut b, mut w) = (RECT::default(), RECT::default());
     unsafe {
         let style = GetWindowLongW(h, GWL_STYLE) as u32;
@@ -57,7 +70,72 @@ fn buttons(h: HWND) -> Option<RECT> {
         GetWindowRect(h, &mut w).ok()?;
     }
     let r = RECT { left: w.left + b.left, top: w.top + b.top, right: w.left + b.right, bottom: w.top + b.bottom };
-    sane(&r, &w).then_some(r)
+    if !sane(&r, &w) {
+        return None;
+    }
+    // Eso es lo que Windows supone. Los navegadores dibujan los suyos, y maximizados los ponen más abajo y más altos.
+    let shift = |r: &RECT, x: i32, y: i32| RECT { left: r.left + x, top: r.top + y, right: r.right + x, bottom: r.bottom + y };
+    let of = (shift(&r, -w.right, -w.top), unsafe { IsZoomed(h) }.as_bool());
+    let same = known.filter(|k| k.of == of);
+    let k = match same {
+        Some(k) if k.left == 0 || !retry => k,
+        _ => {
+            let mut r = RECT { top: r.top.max(ceiling(h, of.1)), ..r };
+            if shell::windows_11() && shell::class_is(h, w!("CabinetWClass")) {
+                // ponytail: el Explorador de Windows 11 no contesta, y sus botones miden 36 y no 30. Medido a 100, 125 y 150 %.
+                r.bottom += 6 * unsafe { GetDpiForWindow(h) } as i32 / 96;
+            }
+            let real = asked(h, &r);
+            Known { of, real: shift(&real.unwrap_or(r), -w.right, -w.top), left: if real.is_some() { 0 } else { same.map_or(4, |k| k.left - 1) } }
+        }
+    };
+    *known = Some(k);
+    Some(shift(&k.real, w.right, w.top))
+}
+
+/// Maximizada, la ventana se sale un poco de la pantalla por arriba: desde dónde se ve.
+fn ceiling(h: HWND, zoomed: bool) -> i32 {
+    let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    if zoomed && unsafe { GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut mi) }.as_bool() { mi.rcWork.top } else { i32::MIN }
+}
+
+/// Le pregunta a la ventana qué hay en cada punto, como hace Windows con el mouse.
+fn asked(h: HWND, b: &RECT) -> Option<RECT> {
+    let hit = |x: i32, y: i32| {
+        let mut r = 0;
+        let at = LPARAM(((y & 0xffff) << 16 | (x & 0xffff)) as isize);
+        // ponytail: 30 ms por pregunta; a una ventana ocupada se le cree a Windows y se le vuelve a preguntar luego.
+        let ok = unsafe { SendMessageTimeoutW(h, WM_NCHITTEST, WPARAM(0), at, SMTO_ABORTIFHUNG | SMTO_BLOCK, 30, Some(&mut r)) }.0 != 0;
+        ok && [HTMINBUTTON, HTMAXBUTTON, HTCLOSE].contains(&(r as u32))
+    };
+    let (bw, bh) = (b.right - b.left, b.bottom - b.top);
+    let (x, y) = (b.right - bw / 6, b.top + bh / 2);
+    // Algunas apps nuevas de Windows 11 tienen los tres en una ventanita suya.
+    let mut own = RECT::default();
+    let child = unsafe { WindowFromPoint(POINT { x, y }) };
+    if child != h && unsafe { GetAncestor(child, GA_ROOT) == h && GetWindowRect(child, &mut own).is_ok() } {
+        let (cw, ch) = (own.right - own.left, own.bottom - own.top);
+        if cw * 4 >= bw * 3 && cw * 2 <= bw * 3 && ch >= bh / 2 && ch <= bh * 2 {
+            return Some(RECT { top: own.top.max(b.top), ..own });
+        }
+    }
+    if !hit(x, y) {
+        return None;
+    }
+    let left = reach(x, b.left - bw / 3, |x| hit(x, y));
+    let r = RECT { left, top: b.top, right: reach(x, b.right + bh, |x| hit(x, y)) + 1, bottom: reach(y, y + 2 * bh, |y| hit(x, y)) + 1 };
+    // Un botón apagado puede no contestar: ahí el ancho saldría de menos.
+    ((r.right - r.left) * 4 >= bw * 3 && r.bottom - r.top >= 16).then_some(r)
+}
+
+/// Lo más lejos que llega `ok` yendo de `from`, donde sí, hacia `to`.
+fn reach(from: i32, to: i32, ok: impl Fn(i32) -> bool) -> i32 {
+    let (mut yes, mut no) = (from, to);
+    while (no - yes).abs() > 1 {
+        let mid = (yes + no) / 2;
+        if ok(mid) { yes = mid } else { no = mid }
+    }
+    yes
 }
 
 /// Tres botones de tamaño normal, arriba y a la derecha.
@@ -95,13 +173,15 @@ impl App {
         let wins: Vec<HWND> = shell::windows().into_iter().filter(|&h| !self.dull(h)).collect();
         self.lights.all.retain(|l| wins.contains(&l.win));
         for win in wins {
-            let Some(at) = buttons(win) else {
+            let mut known = self.lights.all.iter().find(|l| l.win == win).and_then(|l| l.known);
+            let Some(at) = buttons(win, &mut known, true) else {
                 self.lights.all.retain(|l| l.win != win);
                 continue;
             };
             let size = |r: &RECT| (r.right - r.left, r.bottom - r.top);
             match self.lights.all.iter_mut().find(|l| l.win == win && size(&l.at) == size(&at)) {
                 Some(l) => {
+                    l.known = known;
                     if l.front != (win == front) || !l.drawn {
                         (l.front, l.drawn, changed) = (win == front, false, true);
                     }
@@ -112,14 +192,14 @@ impl App {
                     // Los clics la atraviesan.
                     unsafe { SetWindowLongW(pane.hwnd, GWL_EXSTYLE, GetWindowLongW(pane.hwnd, GWL_EXSTYLE) | WS_EX_TRANSPARENT.0 as i32) };
                     changed = true;
-                    self.lights.all.push(Light { win, pane, at, strip: vec![], front: win == front, drawn: false });
+                    self.lights.all.push(Light { win, pane, at, known, strip: vec![], front: win == front, drawn: false });
                 }
             }
             self.follow(win);
         }
         if changed {
             self.lights.check = Some(Instant::now());
-        } else if self.lights.check.is_none() && self.lights.looked.is_none_or(|t| t.elapsed().as_secs() >= 4) && self.lights.moved.is_none_or(|t| t.elapsed() > SETTLE) {
+        } else if self.lights.check.is_none() && self.lights.looked.is_none_or(|t| t.elapsed().as_secs() >= if self.lights.soon { 1 } else { 4 }) && self.lights.moved.is_none_or(|t| t.elapsed() > SETTLE) {
             self.look_lights();
         }
         // Solo la de delante se arrastra: escuchar a todas despertaría al dock sin parar.
@@ -146,7 +226,7 @@ impl App {
     /// Pone el semáforo donde está ahora su ventana, y justo por encima de ella.
     pub fn follow(&mut self, h: HWND) {
         let Some(l) = self.lights.all.iter_mut().find(|l| l.win == h) else { return };
-        let Some(at) = buttons(h) else {
+        let Some(at) = buttons(h, &mut l.known, false) else {
             let _ = unsafe { ShowWindow(l.pane.hwnd, SW_HIDE) };
             return;
         };
@@ -178,6 +258,7 @@ impl App {
         }
         self.lights.check = None;
         self.look_lights();
+        self.lights.soon = true;
         false
     }
 
@@ -185,6 +266,7 @@ impl App {
     pub fn look_lights(&mut self) {
         let d = self.dpi;
         self.lights.looked = Some(Instant::now());
+        self.lights.soon = false;
         for l in &mut self.lights.all {
             // Las de atrás no cambian de color solas.
             if l.drawn && !l.front {
@@ -249,6 +331,13 @@ mod tests {
         assert!(!sane(&r(100, 100, 100, 100), &w));
         assert!(!sane(&r(754, 400, 892, 430), &w));
         assert!(!sane(&r(100, 100, 900, 131), &w));
+    }
+
+    #[test]
+    fn reaches_the_last_that_says_yes() {
+        assert_eq!(reach(10, 90, |v| v < 48), 47);
+        assert_eq!(reach(100, 20, |v| v >= 55), 55);
+        assert_eq!(reach(10, 11, |_| true), 10);
     }
 
     #[test]
