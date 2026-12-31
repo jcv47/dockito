@@ -65,6 +65,10 @@ struct Shot {
     area: RECT,
     size: (i32, i32),
     base: Vec<u32>,
+    /// La misma foto a oscuras: lo que no se captura.
+    dark: Vec<u32>,
+    /// Cambió algo y falta dibujarlo.
+    stale: bool,
     dc: HDC,
     bmp: HBITMAP,
     px: *mut u32,
@@ -104,7 +108,7 @@ fn dock() -> Option<HWND> {
     unsafe { FindWindowW(w!("Dockito"), None) }.ok()
 }
 
-fn tell(t: &str) {
+pub fn tell(t: &str) {
     let Some(h) = dock() else { return };
     let t = wide(t);
     let d = COPYDATASTRUCT { dwData: MARK, cbData: t.len() as u32 * 2, lpData: t.as_ptr() as *mut _ };
@@ -116,6 +120,10 @@ pub fn heard(lp: LPARAM) -> Option<String> {
     let d = unsafe { (lp.0 as *const COPYDATASTRUCT).as_ref() }.filter(|d| d.dwData == MARK && !d.lpData.is_null() && d.cbData < 4096)?;
     let t = unsafe { std::slice::from_raw_parts(d.lpData.cast::<u16>(), d.cbData as usize / 2) };
     Some(String::from_utf16_lossy(t.split(|c| *c == 0).next().unwrap_or_default()))
+}
+
+fn dim(p: u32) -> u32 {
+    0xff00_0000 | (p >> 1 & 0x7f7f7f)
 }
 
 fn tall(r: &RECT) -> (i32, i32) {
@@ -185,6 +193,7 @@ fn open(kind: Kind, whole: bool) -> Option<()> {
         ReleaseDC(None, screen);
         let _ = GdiFlush();
         let base: Vec<u32> = std::slice::from_raw_parts(px, (size.0 * size.1) as usize).iter().map(|p| p | 0xff00_0000).collect();
+        let dark = base.iter().map(|p| dim(*p)).collect();
         let wins = shell::windows().into_iter().filter_map(|h| {
             let mut r = RECT::default();
             if IsIconic(h).as_bool() || DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, (&raw mut r).cast(), size_of::<RECT>() as u32).is_err() {
@@ -199,12 +208,11 @@ fn open(kind: Kind, whole: bool) -> Option<()> {
         let cfg = shell::config();
         let soft = Photo::new(&base, size.0, size.1, (0.0, 0.0), 4).blurred(18.0 * s);
         let (sound, mic) = (cfg.rec_sound, cfg.rec_mic);
-        let mut shot = Shot { hwnd, kind, area, size, base, dc, bmp, px, s, cfg, texts: Texts::new(), soft, zones: vec![], mouse: (p.x - area.left, p.y - area.top), wins, sel: None, grab: None, marks: vec![], typing: false, tool: ARROW, color: 0, sound, mic };
+        let mut shot = Shot { hwnd, kind, area, size, base, dark, stale: true, dc, bmp, px, s, cfg, texts: Texts::new(), soft, zones: vec![], mouse: (p.x - area.left, p.y - area.top), wins, sel: None, grab: None, marks: vec![], typing: false, tool: ARROW, color: 0, sound, mic };
         if kind != Kind::Photo {
             shot.tool = MOVE;
         }
         shot.sel = whole.then_some(RECT { left: 0, top: 0, right: size.0, bottom: size.1 });
-        shot.draw();
         SHOT.set(Some(shot));
         let _ = ShowWindow(hwnd, SW_SHOW);
         shell::focus(hwnd);
@@ -219,6 +227,9 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
                 let dc = BeginPaint(h, &mut ps);
+                // Se dibuja aquí y no con cada movimiento: un mouse rápido manda más de los que alcanzan a
+                // dibujarse, y Windows no pide pintar mientras queden mensajes. La pantalla se congelaba.
+                shot(&mut |s| if std::mem::take(&mut s.stale) { s.render() });
                 shot(&mut |s| _ = BitBlt(dc, 0, 0, s.size.0, s.size.1, Some(s.dc), 0, 0, SRCCOPY));
                 let _ = EndPaint(h, &ps);
             }
@@ -577,17 +588,26 @@ impl Shot {
     }
 
     fn draw(&mut self) {
+        self.stale = true;
+        let _ = unsafe { InvalidateRect(Some(self.hwnd), None, false) };
+    }
+
+    fn render(&mut self) {
         let (w, h) = self.size;
         let px = unsafe { std::slice::from_raw_parts_mut(self.px, (w * h) as usize) };
-        px.copy_from_slice(&self.base);
-        self.paint_marks(px, true);
         // Lo que no se captura queda a oscuras.
         let lit = self.sel.or_else(|| self.over()).unwrap_or_default();
+        let plain = self.marks.is_empty();
+        px.copy_from_slice(if plain { &self.dark } else { &self.base });
+        self.paint_marks(px, true);
         for (y, row) in px.chunks_mut(w as usize).enumerate() {
             let (a, b) = if (lit.top..lit.bottom).contains(&(y as i32)) { (lit.left as usize, lit.right as usize) } else { (0, 0) };
-            let dim = |p: &mut u32| *p = 0xff00_0000 | (*p >> 1 & 0x7f7f7f);
-            row[..a].iter_mut().for_each(dim);
-            row[b..].iter_mut().for_each(dim);
+            if plain {
+                row[a..b].copy_from_slice(&self.base[y * w as usize..][a..b]);
+                continue;
+            }
+            row[..a].iter_mut().for_each(|p| *p = dim(*p));
+            row[b..].iter_mut().for_each(|p| *p = dim(*p));
         }
         let mouse = if self.grab.is_some() { (-1.0, -1.0) } else { self.at() };
         let (s, sel, kind) = (self.s, self.sel, self.kind);
@@ -611,7 +631,11 @@ impl Shot {
             }
             Some(r) => {
                 let f = Rect { x: r.left as f32, y: r.top as f32, w: tall(&r).0 as f32, h: tall(&r).1 as f32 };
-                ui.c.rrect(Rect { x: f.x - 1.0, y: f.y - 1.0, w: f.w + 2.0, h: f.h + 2.0 }, 0.0, WHITE, 0.9, 1.5 * s);
+                // Cuatro líneas: un marco entero recorrería cada píxel de dentro.
+                let t = 1.5 * s;
+                for r in [(f.x - t, f.y - t, f.w + 2.0 * t, t), (f.x - t, f.y + f.h, f.w + 2.0 * t, t), (f.x - t, f.y, t, f.h), (f.x + f.w, f.y, t, f.h)] {
+                    ui.c.rrect(Rect { x: r.0, y: r.1, w: r.2, h: r.3 }, 0.0, WHITE, 0.9, 0.0);
+                }
                 for (kx, ky) in [(0.0, 0.0), (0.5, 0.0), (1.0, 0.0), (0.0, 0.5), (1.0, 0.5), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)] {
                     let n = 9.0 * s;
                     ui.c.rrect(Rect { x: f.x + f.w * kx - n / 2.0, y: f.y + f.h * ky - n / 2.0, w: n, h: n }, n, WHITE, 1.0, 0.0);
@@ -635,7 +659,6 @@ impl Shot {
             }
         }
         self.zones = std::mem::take(&mut ui.zones);
-        let _ = unsafe { InvalidateRect(Some(self.hwnd), None, false) };
     }
 }
 
@@ -816,6 +839,7 @@ impl App {
                 let k = if k == "grabar_sonido" { "grabar_sonido" } else { "grabar_microfono" };
                 return self.act(Act::Set(k, if l.next() == Some("si") { "si" } else { "no" }.into()));
             }
+            (Some("fija"), Some(path)) if is_app(path) => return self.toggle_pin(path),
             (Some("listo"), Some(path)) if std::path::Path::new(path).is_file() => {
                 self.tray_drop(vec![path.into()]);
                 if self.tray.rec.is_some() || !path.ends_with(".png") { tr("Grabación guardada", "Recording saved") } else { tr("Captura guardada", "Screenshot saved") }

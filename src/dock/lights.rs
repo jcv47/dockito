@@ -53,15 +53,14 @@ impl Lights {
 struct Known {
     of: (RECT, bool),
     real: RECT,
-    /// Las veces que falta preguntarle, si no contestó: puede que apenas se esté abriendo.
-    left: u8,
 }
 
-/// Dónde tiene los tres botones esa ventana, en la pantalla.
-fn buttons(h: HWND, known: &mut Option<Known>, retry: bool) -> Option<RECT> {
+/// Dónde tiene los tres botones esa ventana, en la pantalla. Si no contesta dónde, los dibuja a su
+/// manera, como Steam, que tiene cuatro y más angostos: encima de ellos el semáforo engañaría.
+fn buttons(h: HWND, known: &mut Option<Known>) -> Option<RECT> {
     let (mut b, mut w) = (RECT::default(), RECT::default());
+    let style = unsafe { GetWindowLongW(h, GWL_STYLE) } as u32;
     unsafe {
-        let style = GetWindowLongW(h, GWL_STYLE) as u32;
         // Con uno de los dos, Windows dibuja los tres y apaga el otro; sin ninguno, solo cerrar.
         if IsIconic(h).as_bool() || [WS_CAPTION, WS_SYSMENU].iter().any(|s| style & s.0 != s.0) || style & (WS_MINIMIZEBOX | WS_MAXIMIZEBOX).0 == 0 {
             return None;
@@ -76,17 +75,17 @@ fn buttons(h: HWND, known: &mut Option<Known>, retry: bool) -> Option<RECT> {
     // Eso es lo que Windows supone. Los navegadores dibujan los suyos, y maximizados los ponen más abajo y más altos.
     let shift = |r: &RECT, x: i32, y: i32| RECT { left: r.left + x, top: r.top + y, right: r.right + x, bottom: r.bottom + y };
     let of = (shift(&r, -w.right, -w.top), unsafe { IsZoomed(h) }.as_bool());
-    let same = known.filter(|k| k.of == of);
-    let k = match same {
-        Some(k) if k.left == 0 || !retry => k,
-        _ => {
+    let k = match known.filter(|k| k.of == of) {
+        Some(k) => k,
+        None => {
             let mut r = RECT { top: r.top.max(ceiling(h, of.1)), ..r };
-            if shell::windows_11() && shell::class_is(h, w!("CabinetWClass")) {
+            let explorer = shell::windows_11() && shell::class_is(h, w!("CabinetWClass"));
+            if explorer {
                 // ponytail: el Explorador de Windows 11 no contesta, y sus botones miden 36 y no 30. Medido a 100, 125 y 150 %.
                 r.bottom += 6 * unsafe { GetDpiForWindow(h) } as i32 / 96;
             }
-            let real = asked(h, &r);
-            Known { of, real: shift(&real.unwrap_or(r), -w.right, -w.top), left: if real.is_some() { 0 } else { same.map_or(4, |k| k.left - 1) } }
+            let all = [WS_MINIMIZEBOX, WS_MAXIMIZEBOX].iter().all(|s| style & s.0 != 0);
+            Known { of, real: shift(&asked(h, &r, all).or(explorer.then_some(r))?, -w.right, -w.top) }
         }
     };
     *known = Some(k);
@@ -99,12 +98,12 @@ fn ceiling(h: HWND, zoomed: bool) -> i32 {
     if zoomed && unsafe { GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut mi) }.as_bool() { mi.rcWork.top } else { i32::MIN }
 }
 
-/// Le pregunta a la ventana qué hay en cada punto, como hace Windows con el mouse.
-fn asked(h: HWND, b: &RECT) -> Option<RECT> {
+/// Le pregunta a la ventana qué hay en cada punto, como hace Windows con el mouse. `all`: los tres encendidos.
+fn asked(h: HWND, b: &RECT, all: bool) -> Option<RECT> {
     let hit = |x: i32, y: i32| {
         let mut r = 0;
         let at = LPARAM(((y & 0xffff) << 16 | (x & 0xffff)) as isize);
-        // ponytail: 30 ms por pregunta; a una ventana ocupada se le cree a Windows y se le vuelve a preguntar luego.
+        // ponytail: 30 ms por pregunta; a una ventana ocupada se le vuelve a preguntar en la próxima vuelta.
         let ok = unsafe { SendMessageTimeoutW(h, WM_NCHITTEST, WPARAM(0), at, SMTO_ABORTIFHUNG | SMTO_BLOCK, 30, Some(&mut r)) }.0 != 0;
         ok && [HTMINBUTTON, HTMAXBUTTON, HTCLOSE].contains(&(r as u32))
     };
@@ -124,8 +123,9 @@ fn asked(h: HWND, b: &RECT) -> Option<RECT> {
     }
     let left = reach(x, b.left - bw / 3, |x| hit(x, y));
     let r = RECT { left, top: b.top, right: reach(x, b.right + bh, |x| hit(x, y)) + 1, bottom: reach(y, y + 2 * bh, |y| hit(x, y)) + 1 };
-    // Un botón apagado puede no contestar: ahí el ancho saldría de menos.
-    ((r.right - r.left) * 4 >= bw * 3 && r.bottom - r.top >= 16).then_some(r)
+    let wide = (r.right - r.left) * 4 >= bw * 3 && r.bottom - r.top >= 16;
+    // Un botón apagado puede no contestar: el ancho saldría de menos, y ahí se le cree a Windows.
+    if wide { Some(r) } else { (!all).then_some(*b) }
 }
 
 /// Lo más lejos que llega `ok` yendo de `from`, donde sí, hacia `to`.
@@ -174,7 +174,7 @@ impl App {
         self.lights.all.retain(|l| wins.contains(&l.win));
         for win in wins {
             let mut known = self.lights.all.iter().find(|l| l.win == win).and_then(|l| l.known);
-            let Some(at) = buttons(win, &mut known, true) else {
+            let Some(at) = buttons(win, &mut known) else {
                 self.lights.all.retain(|l| l.win != win);
                 continue;
             };
@@ -226,7 +226,7 @@ impl App {
     /// Pone el semáforo donde está ahora su ventana, y justo por encima de ella.
     pub fn follow(&mut self, h: HWND) {
         let Some(l) = self.lights.all.iter_mut().find(|l| l.win == h) else { return };
-        let Some(at) = buttons(h, &mut l.known, false) else {
+        let Some(at) = buttons(h, &mut l.known) else {
             let _ = unsafe { ShowWindow(l.pane.hwnd, SW_HIDE) };
             return;
         };

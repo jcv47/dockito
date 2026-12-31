@@ -40,6 +40,7 @@ const TOPICS: [Topic; 15] = [
             (["Clic con varias ventanas abiertas", "Click with several windows open"], ["Cada clic pasa a otra ventana de esa app.", "Each click moves to another window of that app."], Do::Nothing),
             (["Clic con la rueda del mouse", "Middle-click"], ["Abre una ventana nueva de la app.", "Opens a new window of the app."], Do::Nothing),
             (["Clic derecho", "Right-click"], ["Elige una ventana, cierra la app, o fíjala y quítala del dock.", "Pick a window, close the app, or pin and unpin it."], Do::Nothing),
+            (["Fijar una app", "Pin an app"], ["Clic derecho en ella, en el escritorio, Finder, el menú Inicio o la lupa, y “Fijar al dock”.", "Right-click it on the desktop, Finder, the Start menu or search, then “Pin to Dock”."], Do::Nothing),
             (["Soltar una app o un archivo en el dock", "Drop an app or a file on the dock"], ["Queda fijo, siempre a mano.", "It stays pinned, always at hand."], Do::Nothing),
             (["Arrastrar un icono fijo", "Drag a pinned icon"], ["Lo cambia de lugar.", "Moves it to another spot."], Do::Nothing),
             (["Papelera", "Recycle Bin"], ["Clic para abrirla. Clic derecho para vaciarla.", "Click to open it. Right-click to empty it."], Do::Nothing),

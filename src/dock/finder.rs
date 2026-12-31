@@ -336,6 +336,14 @@ pub fn desktop() -> Option<IFolderView2> {
     }
 }
 
+/// Lo elegido, si es una sola cosa.
+pub fn chosen(v: &IFolderView2) -> Option<IShellItem> {
+    unsafe {
+        let all = v.GetSelection(false).ok()?;
+        (all.GetCount().ok()? == 1).then(|| all.GetItemAt(0).ok())?
+    }
+}
+
 /// La vista de una ventana del Explorador, cuando ya la tiene.
 pub fn view_of(h: HWND) -> Option<IFolderView2> {
     unsafe {
@@ -559,10 +567,12 @@ impl Finder {
                 GetWindowRect(self.hwnd, &mut r)?;
                 let spot = (at.0 as i32 == -1).then_some((POINT { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }, 0.5, 0.5));
                 let folder = self.chosen_folder();
-                let extra = folder.as_ref().map(|_| tr("Abrir en una pestaña nueva", "Open in new tab"));
+                let app = chosen(&v).map(|i| called(&i, SIGDN_FILESYSPATH)).unwrap_or_default();
+                let extra = if folder.is_some() { Some(tr("Abrir en una pestaña nueva", "Open in new tab")) } else { pin_word(&app) };
                 shell::context_menu(&menu, self.hwnd, self.hwnd, if some { CMF_CANRENAME } else { CMF_NORMAL }, spot, extra, |verb| match verb {
                     "rename" => v.DoRename().is_ok(),
                     "paste" => self.paste(),
+                    "extra" if folder.is_none() => ask_pin(&app),
                     "extra" => {
                         folder.iter().for_each(|i| self.open_tab(i));
                         true
@@ -582,12 +592,8 @@ impl Finder {
 
     /// La carpeta elegida, si es lo único elegido.
     fn chosen_folder(&self) -> Option<IShellItem> {
-        unsafe {
-            let all = self.view()?.GetSelection(false).ok()?;
-            let one: IShellItem = if all.GetCount().ok()? == 1 { all.GetItemAt(0).ok()? } else { return None };
-            // Un .zip también dice ser carpeta, y se abre igual.
-            one.GetAttributes(SFGAO_FOLDER).is_ok_and(|a| a.0 != 0).then_some(one)
-        }
+        // Un .zip también dice ser carpeta, y se abre igual.
+        chosen(&self.view()?).filter(|one| unsafe { one.GetAttributes(SFGAO_FOLDER) }.is_ok_and(|a| a.0 != 0))
     }
 
     fn open_tab(&self, item: &IShellItem) {

@@ -1515,6 +1515,14 @@ impl App {
         }
     }
 
+    /// Fija esa app en el dock, o la quita si ya estaba.
+    fn toggle_pin(&mut self, path: &str) {
+        self.act(match pin_of(&self.cfg.pins, path) {
+            Some(p) => Act::Unpin(p),
+            None => Act::Pin(shell::resolve(path)),
+        });
+    }
+
     fn pins_changed(&mut self) {
         self.save_config();
         self.refresh();
@@ -1537,7 +1545,7 @@ impl App {
             if it.pinned {
                 m.add(root, tr("Quitar del dock", "Remove from Dock"), false, Act::Unpin(it.path.clone()));
             } else {
-                m.add(root, tr("Mantener en el dock", "Keep in Dock"), false, Act::Pin(it.path.clone()));
+                m.add(root, tr("Fijar al dock", "Pin to Dock"), false, Act::Pin(it.path.clone()));
             }
             if !it.wins.is_empty() {
                 m.add(root, if it.wins.len() > 1 { tr("Cerrar todas", "Close All") } else { tr("Cerrar", "Close") }, false, Act::Close(it.wins.clone()));
@@ -1636,6 +1644,29 @@ impl App {
             self.act(m.acts.swap_remove(chosen as usize - 1));
         }
     }
+}
+
+/// Con qué nombre está fijado eso: un acceso directo y su programa son lo mismo.
+fn pin_of(pins: &[Pin], path: &str) -> Option<String> {
+    let real = shell::resolve(path);
+    pins.iter().find(|p| p.path.eq_ignore_ascii_case(path) || shell::resolve(&p.path).eq_ignore_ascii_case(&real)).map(|p| p.path.clone())
+}
+
+fn is_app(path: &str) -> bool {
+    let p = path.to_lowercase();
+    p.starts_with(r"shell:appsfolder\") || [".exe", ".lnk", ".url", ".appref-ms"].iter().any(|e| p.ends_with(e))
+}
+
+/// Lo que dice el clic derecho de un archivo, si es una app y hay dock donde ponerla.
+pub fn pin_word(path: &str) -> Option<&'static str> {
+    let cfg = is_app(path).then(shell::config).filter(|c| !c.base)?;
+    Some(if pin_of(&cfg.pins, path).is_some() { tr("Quitar del dock", "Remove from Dock") } else { tr("Fijar al dock", "Pin to Dock") })
+}
+
+/// Se lo pide al dock, que puede ser otro proceso: Finder vive en el suyo.
+pub fn ask_pin(path: &str) -> bool {
+    shot::tell(&format!("fija\n{path}"));
+    true
 }
 
 struct Menu {
