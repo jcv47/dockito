@@ -993,8 +993,7 @@ fn unpile(b: &[u8]) -> Vec<PathBuf> {
 
 impl Ui<'_> {
     pub fn other_pc(&mut self, v: &View, text: &str) {
-        self.title(tr("Comportamiento", "Behavior"));
-        self.parts(&behaviors(), 2);
+        self.title(tr("Otros aparatos", "Devices"));
         let (left, right, dim) = (SIDE + 40.0, W - 40.0, self.dim());
         if let Some(name) = &v.name {
             self.card(4);
@@ -1061,11 +1060,6 @@ impl Ui<'_> {
             self.button(tr("Firewall", "Firewall"), SIDE + 24.0, self.y + 40.0, 92.0, self.fg, Do::Firewall);
         }
     }
-}
-
-/// Las partes de Comportamiento.
-pub fn behaviors() -> [&'static str; 3] {
-    [tr("General", "General"), tr("Esquinas", "Corners"), tr("Otro PC", "Other PC")]
 }
 
 #[cfg(test)]

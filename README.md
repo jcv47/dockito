@@ -75,7 +75,7 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   en los dos sentidos desde el navegador del celular, sin instalar nada ni salir de la red de la casa. El PC solo escucha mientras se
   ve el código, que es distinto cada vez y se queda con el primer celular que lo abre. Todo va cifrado (XChaCha20-Poly1305) con una
   clave nueva cada vez que solo está en el código QR y nunca viaja por la red.
-- **Control universal** (Comportamiento > Otro PC): un mouse y un teclado para dos PC con Dockito en la misma red. Se unen con un código
+- **Control universal** (Ajustes > Otros aparatos): un mouse y un teclado para dos PC con Dockito en la misma red. Se unen con un código
   y, al empujar el mouse contra el borde, pasa al otro. Lo que copias viaja con él, y un archivo arrastrado hasta el borde llega a las
   Descargas del otro. Ctrl + Alt + Esc siempre te devuelve. Viene apagado, va cifrado, y no cruza en los juegos. Windows no deja usarlo
   en la pantalla de bloqueo ni en ventanas de administrador.

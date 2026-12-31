@@ -205,10 +205,10 @@ const TOPICS: [Topic; 13] = [
     Topic {
         name: ["Tus otros aparatos", "Your other devices"], hint: ["Un mouse y teclado para dos PC.", "One mouse and keyboard for two PCs."], glyph: "\u{e7f4}", rgb: 0x30b158, try_it: None,
         rows: &[
-            (["Unir dos PC", "Link two PCs"], ["Comportamiento > Otro PC: uno muestra un código y en el otro se escribe. En la misma red.", "Behavior > Other PC: one shows a code and you type it on the other. On the same network."], Do::Pair(9)),
-            (["Pasar al otro PC", "Cross to the other PC"], ["Empuja el mouse contra el borde. Vuelve igual, o con Ctrl + Alt + Esc.", "Push the mouse against the edge. Come back the same way, or with Ctrl + Alt + Esc."], Do::Pair(9)),
-            (["Copiar aquí y pegar allá", "Copy here, paste there"], ["Textos, imágenes y archivos de hasta 200 MB viajan con el mouse.", "Texts, images and files of up to 200 MB travel with the mouse."], Do::Pair(9)),
-            (["Enviar archivos al otro PC", "Send files to the other PC"], ["Arrástralos hasta el borde y suéltalos en la tarjeta. Caen en Descargas.", "Drag them to the edge and drop them on the card. They land in Downloads."], Do::Pair(9)),
+            (["Unir dos PC", "Link two PCs"], ["Ajustes > Otros aparatos: uno muestra un código y en el otro se escribe.", "Settings > Devices: one shows a code and you type it on the other."], Do::Tab(DEVICES)),
+            (["Pasar al otro PC", "Cross to the other PC"], ["Empuja el mouse contra el borde. Vuelve igual, o con Ctrl + Alt + Esc.", "Push the mouse against the edge. Come back the same way, or with Ctrl + Alt + Esc."], Do::Tab(DEVICES)),
+            (["Copiar aquí y pegar allá", "Copy here, paste there"], ["Textos, imágenes y archivos de hasta 200 MB viajan con el mouse.", "Texts, images and files of up to 200 MB travel with the mouse."], Do::Tab(DEVICES)),
+            (["Enviar archivos al otro PC", "Send files to the other PC"], ["Arrástralos hasta el borde y suéltalos en la tarjeta. Caen en Descargas.", "Drag them to the edge and drop them on the card. They land in Downloads."], Do::Tab(DEVICES)),
         ],
     },
 ];
