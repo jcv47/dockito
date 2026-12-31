@@ -19,8 +19,8 @@ const IDLE: Duration = Duration::from_secs(3);
 /// Sin cambios se contesta igual, para que el celular sepa que hay alguien.
 const STILL: Duration = Duration::from_millis(900);
 const EACH: Duration = Duration::from_millis(33);
-/// Cada cuánto se mira cuando lleva un segundo sin cambiar.
-const CALM: Duration = Duration::from_millis(120);
+/// Cada cuánto se mira cuando dejó de moverse. Un cursor que parpadea no cuenta como movimiento.
+const CALM: Duration = Duration::from_millis(100);
 /// Más que esto pesa mucho para mandarlo seguido.
 const MOST: (i32, i32) = (2560, 1600);
 
@@ -119,8 +119,9 @@ impl Drop for Sheet {
 #[derive(Default)]
 struct Eye {
     what: String,
+    /// Lo que se manda, ya encogido.
     out: Option<Sheet>,
-    /// La ventana entera, antes de encogerla.
+    /// Lo que se ve, a tamaño real: así solo se encoge cuando cambió.
     whole: Option<Sheet>,
     last: Vec<u32>,
     count: u32,
@@ -140,7 +141,7 @@ impl Eye {
         }
         let until = Instant::now() + STILL;
         loop {
-            let each = if self.moved.is_some_and(|m| m.elapsed() > Duration::from_secs(1)) { CALM } else { EACH };
+            let each = if self.moved.is_some_and(|m| m.elapsed() > EACH * 5) { CALM } else { EACH };
             if let Some(wait) = self.sent.and_then(|s| each.checked_sub(s.elapsed())) {
                 std::thread::sleep(wait);
             }
@@ -150,14 +151,19 @@ impl Eye {
                 (self.out, self.last) = (Some(Sheet::new(size)?), vec![]);
             }
             self.sent = Some(Instant::now());
-            self.shoot(r, window)?;
-            let px = self.out.as_ref()?.px();
-            if had != self.count || self.last != px {
-                self.last.clear();
-                self.last.extend_from_slice(px);
+            let at = self.shoot(r, window)?;
+            let (out, whole) = (self.out.as_ref()?, self.whole.as_ref()?);
+            let px = whole.px();
+            let moved = self.last != px;
+            if moved || had != self.count {
+                if moved {
+                    self.last.clear();
+                    self.last.extend_from_slice(px);
+                    self.moved = Some(Instant::now());
+                }
                 self.count = self.count.wrapping_add(1).max(1);
-                self.moved = Some(Instant::now());
-                let jpeg = reel::jpeg(px, size.0, size.1).ok()?;
+                let ok = unsafe { StretchBlt(out.dc, 0, 0, size.0, size.1, Some(whole.dc), at.0, at.1, r.right - r.left, r.bottom - r.top, SRCCOPY) }.as_bool();
+                let jpeg = reel::jpeg(out.px(), size.0, size.1).ok().filter(|_| ok)?;
                 return Some([&self.count.to_le_bytes()[..], &jpeg].concat());
             }
             if Instant::now() >= until {
@@ -166,30 +172,30 @@ impl Eye {
         }
     }
 
-    fn shoot(&mut self, r: RECT, window: Option<HWND>) -> Option<()> {
-        let out = self.out.as_ref()?;
-        let (rw, rh) = (r.right - r.left, r.bottom - r.top);
+    /// La foto a tamaño real, y dónde empieza lo que se ve: una ventana se pinta con sus bordes invisibles.
+    fn shoot(&mut self, r: RECT, window: Option<HWND>) -> Option<(i32, i32)> {
+        let mut all = r;
+        if let Some(h) = window {
+            unsafe { GetWindowRect(h, &mut all) }.ok()?;
+        }
+        let size = (all.right - all.left, all.bottom - all.top);
+        if self.whole.as_ref().is_none_or(|s| s.size != size) {
+            self.whole = Some(Sheet::new(size)?);
+        }
+        let to = self.whole.as_ref()?;
         let ok = unsafe {
             if let Some(h) = window {
-                // Aunque otra la tape. Se pinta con sus bordes invisibles, que luego no se copian.
-                let mut all = RECT::default();
-                GetWindowRect(h, &mut all).ok()?;
-                let size = (all.right - all.left, all.bottom - all.top);
-                if self.whole.as_ref().is_none_or(|s| s.size != size) {
-                    self.whole = Some(Sheet::new(size)?);
-                }
-                let from = self.whole.as_ref()?;
-                PrintWindow(h, from.dc, PRINT_WINDOW_FLAGS(2)).as_bool() && StretchBlt(out.dc, 0, 0, out.size.0, out.size.1, Some(from.dc), r.left - all.left, r.top - all.top, rw, rh, SRCCOPY).as_bool()
+                // Aunque otra la tape.
+                PrintWindow(h, to.dc, PRINT_WINDOW_FLAGS(2)).as_bool()
             } else {
                 let screen = GetDC(None);
-                // Sin encoger, copiar tal cual cuesta mucho menos.
-                let ok = if out.size == (rw, rh) { BitBlt(out.dc, 0, 0, rw, rh, Some(screen), r.left, r.top, SRCCOPY).is_ok() } else { StretchBlt(out.dc, 0, 0, out.size.0, out.size.1, Some(screen), r.left, r.top, rw, rh, SRCCOPY).as_bool() };
+                let ok = BitBlt(to.dc, 0, 0, size.0, size.1, Some(screen), r.left, r.top, SRCCOPY).is_ok();
                 ReleaseDC(None, screen);
-                reel::pointer(out.dc, r, out.size.0 as f32 / rw as f32);
+                reel::pointer(to.dc, r, 1.0);
                 ok
             }
         };
-        ok.then_some(())
+        ok.then_some((r.left - all.left, r.top - all.top))
     }
 }
 
