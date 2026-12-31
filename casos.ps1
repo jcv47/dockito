@@ -252,7 +252,7 @@ $oye = { param($n = 8) (Get-Content $ol -Tail $n) -join ' / ' }
 Remove-Item $cfg\cancion.txt, $ol, "$cfg\otro-pc.bin" -ea 0; Set-Content $cfg\codigo.txt x; & $conf; W8 1500
 $espera = $n0 -ne 1  # el de verdad muestra el código
 $borde = if ($espera) { 1919 } else { 0 }; $sig = if ($espera) { 1 } else { -1 }
-$ram = { param($q) $d = Get-Process dockito | ? { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -notmatch '--' } | select -First 1; $c = $d.CPU; W8 6000; $d.Refresh(); & $log "$q : privada $([math]::Round($d.PrivateMemorySize64/1MB,1)) MB, cpu en 6 s $([math]::Round(($d.CPU - $c)*1000)) ms" }
+$ram = { param($q) $d = Get-Process dockito | ? { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -notmatch '--otro|--finder|--fondo' } | select -First 1; $c = $d.CPU; W8 6000; $d.Refresh(); & $log "$q : privada $([math]::Round($d.PrivateMemorySize64/1MB,1)) MB, cpu en 6 s $([math]::Round(($d.CPU - $c)*1000)) ms" }
 & $ram 'antes de unir'
 Ajustes; Aj 13; [T]::Save('h-1pagina')
 if ($espera) { En 658 174 1500; [T]::Save('h-2codigo'); Start-Process $exe '--otro llama' }
@@ -279,7 +279,7 @@ Set-Clipboard -Path $f; [R]::To(960, 540); W8 200; [R]::To($borde, 540); [R]::By
 [X.K]::Down(0x11); [X.K]::Down(0x12); W8 50; [X.K]::Tap(0x1B); W8 50; [X.K]::Up(0x12); [X.K]::Up(0x11); W8 700
 # Arrastrar un archivo hasta el borde.
 $d = "$env:TEMP\Envio"; New-Item $d -ItemType Directory -Force | Out-Null; Set-Content "$d\Presupuesto.txt" ('y' * 90000); Stop-Process -Id $q.Id -Force -ea 0; Start-Process explorer $d; W8 5000
-$r = & $rect 'DockitoFinder'; & $log "finder $($r.L) $($r.T) $($r.Rr) $($r.B)"; [T]::Move($r.L + 310, $r.T + 170); W8 400; [T]::Save('h-a1'); [G]::Down(); W8 200; [G]::Go(960, 700, 500); [G]::Go($borde, 540, 700); [R]::By((6 * $sig), 0, 40, 10); W8 700; [T]::Save('h-a2tarjeta')
+$r = & $rect 'DockitoFinder'; & $log "finder $($r.L) $($r.T) $($r.Rr) $($r.B)"; [T]::Move($r.L + 254, $r.T + 90); W8 400; [T]::Save('h-a1'); [G]::Down(); W8 200; [G]::Go(960, 700, 500); [G]::Go($borde, 540, 700); [R]::By((6 * $sig), 0, 40, 10); W8 700; [T]::Save('h-a2tarjeta')
 $c = & $rect 'DockitoManos'; & $log "tarjeta $($c.L) $($c.T) $($c.Rr) $($c.B)"; [G]::Go([int](($c.L + $c.Rr) / 2), [int](($c.T + $c.B) / 2), 500); W8 500; [T]::Save('h-a3encima'); [G]::Up(); W8 2500; [T]::Save('h-a4'); & $log "arrastrado: $((gc $ol | ? { $_ -match 'archivos' }) -join ' / ')"
 # El otro desaparece: el mouse vuelve solo.
 $t = [Diagnostics.Stopwatch]::StartNew(); Get-Process dockito | ? { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -match '--otro' } | Stop-Process -Force; foreach ($i in 1..80) { W8 100; [R]::By(5, 0, 1, 1); if ([R]::Seen() -eq '1 True') { break } }; & $log "se fue el otro: vuelve en $($t.ElapsedMilliseconds) ms, mouse $([R]::At()) $([R]::Seen())"
