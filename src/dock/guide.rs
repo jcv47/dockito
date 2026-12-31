@@ -152,7 +152,7 @@ const TOPICS: [Topic; 12] = [
             (["Terminal y cursor", "Terminal and cursor"], ["En Estilo Dockito > Detalles: consolas de cristal y cursor de texto más ancho.", "In Dockito Style > Details: glass consoles and a wider text cursor."], Do::Tab(super::control::STYLE)),
             (["Salvapantallas", "Screen saver"], ["Tu fondo con el reloj de cristal, en Estilo Dockito > Detalles.", "Your wallpaper with the glass clock, in Dockito Style > Details."], Do::Tab(super::control::STYLE)),
             (["El Explorador a tu gusto", "File Explorer your way"], ["Nombres completos, más compacto y accesos directos sin flecha.", "Full names, more compact and shortcuts without the arrow."], Do::Tab(super::control::STYLE)),
-            (["Galería de estilos", "Style gallery"], ["En Apariencia > Estilos: un clic cambia colores, cristal, iconos y fondo. “Deshacer” vuelve atrás.", "In Appearance > Styles: one click changes colors, glass, icons and wallpaper. “Undo” goes back."], Do::Tab(0)),
+            (["Galería de estilos", "Style gallery"], ["En Apariencia > Estilos: un clic cambia colores, cristal, iconos y fondo. “Lo tuyo” devuelve lo que tenías.", "In Appearance > Styles: one click changes colors, glass, icons and wallpaper. “Yours” brings back what you had."], Do::Tab(0)),
             (["Compartir tu estilo", "Share your style"], ["“Copiar código” y pégalo en un chat. Quien lo reciba usa “Pegar código”. Solo lleva la apariencia.", "“Copy Code” and paste it in a chat. Whoever gets it uses “Paste Code”. It only carries the look."], Do::Tab(0)),
         ],
     },

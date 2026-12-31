@@ -69,6 +69,11 @@ impl Style {
         Self { name: if crate::lang::en() { r.1 } else { r.0 }.into(), pairs: pairs(r.2) }
     }
 
+    /// La del usuario, sin ningún estilo encima.
+    pub fn mine() -> Self {
+        Self { name: crate::lang::tr("Lo tuyo", "Yours").into(), pairs: vec![] }
+    }
+
     /// La apariencia de ahora: solo lo que no es de fábrica.
     pub fn of(c: &Config, name: &str) -> Self {
         let plain = Config::default();
@@ -90,20 +95,16 @@ impl Style {
         format!("{HEAD}nombre={}{}", self.name, list.concat())
     }
 
-    pub fn same(&self, other: &Self) -> bool {
-        let sorted = |s: &Self| { let mut p = s.pairs.clone(); p.sort(); p };
-        sorted(self) == sorted(other)
-    }
-
     /// Trae su propio fondo.
     pub fn wall(&self) -> bool {
         self.pairs.iter().any(|p| p.0 == "fondo")
     }
 
-    /// Pone el estilo. Lo que no dice queda de fábrica, y el fondo, si no trae uno, como estaba.
-    pub fn wear(&self, c: &mut Config) {
+    /// Pone el estilo sobre `mine`, lo del usuario. En uno `whole`, lo que no dice es que era de fábrica.
+    pub fn wear(&self, c: &mut Config, mine: &str, whole: bool) {
         let plain = Config::default();
-        LOOKS.iter().chain(WALL.iter().filter(|_| self.wall())).for_each(|k| c.set(k, &plain.get(k)));
+        undo(c, mine);
+        LOOKS.iter().filter(|_| whole).chain(WALL.iter().filter(|_| self.wall())).for_each(|k| c.set(k, &plain.get(k)));
         self.pairs.iter().filter(|p| self.wall() || !WALL.contains(&&*p.0)).for_each(|(k, v)| c.set(k, v));
     }
 }
@@ -111,6 +112,39 @@ impl Style {
 /// Todo lo que un estilo puede cambiar, con el fondo del usuario: para volver atrás. No se comparte.
 pub fn before(c: &Config) -> String {
     LOOKS.iter().chain(&WALL).map(|k| format!("{k} = {}\n", c.get(k))).collect()
+}
+
+/// Lo que `a`, `b` y `c` dicen de `k`.
+fn said<'a>(k: &str, texts: [&'a str; 3]) -> [&'a str; 3] {
+    texts.map(|t| t.lines().filter_map(|l| l.split_once(" = ")).find(|l| l.0 == k).map_or("", |l| l.1))
+}
+
+/// Si el fondo de ahora lo puso el estilo.
+fn borrowed(mine: &str, worn: &str, now: &str) -> bool {
+    let [_, w, n] = said("fondo", [mine, worn, now]);
+    w == n && WALL.iter().any(|k| { let [m, w, _] = said(k, [mine, worn, now]); m != w })
+}
+
+/// Lo del usuario, al día: lo que tenía antes de ponerse el estilo `worn`, y lo que cambió después sin que
+/// fuera cosa del estilo.
+pub fn merged(mine: &str, worn: &str, c: &Config) -> String {
+    let now = before(c);
+    let lent = borrowed(mine, worn, &now);
+    let line = |k: &&str| {
+        let [m, w, n] = said(k, [mine, worn, &now]);
+        format!("{k} = {}\n", if if WALL.contains(k) { lent } else { m != w } { m } else { n })
+    };
+    LOOKS.iter().chain(&WALL).map(line).collect()
+}
+
+/// Si el usuario retocó algo que era del estilo puesto.
+pub fn retouched(mine: &str, worn: &str, c: &Config) -> bool {
+    let now = before(c);
+    let lent = borrowed(mine, worn, &now);
+    LOOKS.iter().chain(&WALL).any(|k| {
+        let [m, w, n] = said(k, [mine, worn, &now]);
+        w != n && if WALL.contains(k) { lent } else { m != w }
+    })
 }
 
 pub fn undo(c: &mut Config, text: &str) {
@@ -128,7 +162,8 @@ mod tests {
             // Todo lo escrito vale, y nada queda recortado o ignorado al ponerlo.
             assert_eq!(s.pairs.len(), r.2.split(';').filter(|p| !p.is_empty()).count(), "{}", r.0);
             let mut c = Config { wall: r"C:\yo\foto.jpg".into(), ..Default::default() };
-            s.wear(&mut c);
+            let mine = before(&c);
+            s.wear(&mut c, &mine, true);
             s.pairs.iter().for_each(|(k, v)| assert_eq!(c.get(k), *v, "{}", r.0));
             assert_eq!(Style::of(&c, &s.name).code().len(), s.code().len(), "{}", Style::of(&c, &s.name).code());
             assert_eq!(Style::read(&format!("mira:\n{}\nadiós", s.code())), Some(s));
@@ -139,14 +174,51 @@ mod tests {
     }
 
     #[test]
+    fn trying_styles_loses_nothing() {
+        let mut c = Config::parse("fondo = C:\\yo.jpg\nvivo = foto relieve\ntamano = 60\nmenu_columnas = 7\ncolor = #112233");
+        let own = before(&c);
+        let (mut mine, mut worn) = (own.clone(), own.clone());
+        let mut put = |c: &mut Config, i: usize| {
+            mine = merged(&mine, &worn, c);
+            Style::ready(i).wear(c, &mine, false);
+            worn = before(c);
+            mine.clone()
+        };
+        // Pasar por todos, en cualquier orden, deja lo del usuario como estaba y nada pegado del anterior.
+        for i in 0..READY.len() {
+            for j in 0..READY.len() {
+                assert_eq!((put(&mut c, i), put(&mut c, j)), (own.clone(), own.clone()));
+                let mut alone = Config::default();
+                Style::ready(j).wear(&mut alone, &own, false);
+                assert_eq!(before(&c), before(&alone), "{} > {}", READY[i].0, READY[j].0);
+            }
+        }
+        // Con Neón puesto se cambia algo que el estilo no toca (queda para siempre) y algo que sí (es solo de ahí).
+        put(&mut c, 10);
+        let neon = before(&c);
+        c.set("menu_columnas", "4");
+        assert!(!retouched(&own, &neon, &c));
+        c.set("redondeo", "3");
+        assert!(retouched(&own, &neon, &c));
+        put(&mut c, 0);
+        assert_eq!(before(&c), own.replace("menu_columnas = 7", "menu_columnas = 4"));
+        // Un fondo nuevo elegido con un estilo puesto es el del usuario, sin la animación del estilo.
+        put(&mut c, 10);
+        c.set("fondo", "C:\\otra.jpg");
+        c.set("vivo", "");
+        put(&mut c, 0);
+        assert_eq!((c.wall.as_str(), c.live.as_str()), ("C:\\otra.jpg", ""));
+    }
+
+    #[test]
     fn nothing_private_leaves_or_enters() {
         let mut c = Config::parse("fondo = C:\\Users\\ana\\foto.jpg\nvivo = foto relieve\napp = C:\\secreto.exe\nclima_lugar = 4.6,-74.0 Bogotá\ncalendario = #ff0000 | Yo | https://x.com/a.ics\nacento = #ff0000");
         assert_eq!(Style::of(&c, " Mi; estilo=1 ").code(), "dockito:1;nombre=Mi estilo1;acento=#ff0000");
         let old = before(&c);
         let evil = Style::read("dockito:1;nombre=x;fondo=\\\\malo\\a.jpg;vivo=C:\\b.mp4;app=C:\\c.exe;posicion=izquierda;tamano=9999;acento=#00ff00").unwrap();
-        evil.wear(&mut c);
+        evil.wear(&mut c, &old, true);
         assert_eq!((c.wall.as_str(), c.live.as_str(), c.pins.len(), c.edge, c.size, c.accent), (r"C:\Users\ana\foto.jpg", "foto relieve", 1, config::Edge::Bottom, 96.0, 0x00ff00));
-        Style::ready(10).wear(&mut c);
+        Style::ready(10).wear(&mut c, &old, false);
         assert!(c.wall.starts_with('#') && c.live.starts_with("neon"));
         undo(&mut c, &old);
         assert_eq!((c.wall.as_str(), c.live.as_str(), c.accent, c.size), (r"C:\Users\ana\foto.jpg", "foto relieve", 0xff0000, 48.0));
