@@ -20,7 +20,7 @@ pub const TILES: [&str; 13] = ["wifi", "bluetooth", "oscuro", "nocturna", "avion
 /// Las mascotas del dock.
 /// Los que van sueltos en el escritorio.
 pub const BOARDS: [&str; 9] = ["reloj", "profundidad", "musica", "disco", "clima", "sistema", "calendario", "tus_apps", "pilas"];
-pub const PETS: [&str; 6] = ["gato", "perro", "conejo", "pato", "dino", "fantasma"];
+pub const PETS: [&str; 12] = ["gato", "perro", "conejo", "pato", "dino", "fantasma", "buho", "pinguino", "capibara", "rana", "zorro", "panda"];
 /// Lo que puede hacer una esquina o un gesto.
 pub const MOVES: [&str; 14] = ["no", "escritorio", "ventanas", "inicio", "lupa", "avisos", "calendario", "captura", "escritorio_siguiente", "escritorio_anterior", "pausa", "siguiente", "anterior", "bloquear"];
 pub const WIDGETS: [&str; 6] = ["calendario", "clima", "sistema", "tiempo", "musica", "bateria"];
@@ -759,7 +759,7 @@ impl Config {
              iconos = {}\niconos_tinte = {}\niconos_placa = {}\n\n\
              # Widgets del dock, en orden: calendario, clima, sistema, tiempo, musica, bateria\n\
              widgets = {}\nwidgets_compactos = {}\nclima_lugar = {}\nclima_unidad = {}\n\
-             # gato, perro, conejo, pato, dino, fantasma\nmascotas = {}\nmascotas_tamano = {}\n\
+             # gato, perro, conejo, pato, dino, fantasma, buho, pinguino, capibara, rana, zorro, panda\nmascotas = {}\nmascotas_tamano = {}\n\
              # Sueltos en el escritorio, con su lugar: reloj 40 60, musica 40 190. Color: cristal | fondo | caratula\n\
              escritorio_widgets = {}\nescritorio_color = {}\nreloj_estilo = {}\nescritorio_tamano = {}\n\
              punteros = {}\npunteros_tamano = {}\nacento_windows = {}\nbordes_windows = {}\niconos_windows = {}\nsonidos = {}\nbloqueo = {}\nterminaciones = {}\nexplorador_compacto = {}\nterminal = {}\ncursor_texto = {}\nsalvapantallas = {}\nnoche = {}\nvolumen = {}\nportapapeles = {}\ncaptura = {}\nvistas = {}\naudifonos = {}\ngrabar_sonido = {}\ngrabar_microfono = {}\nactividades = {}\npotenciador = {}\npotenciador_volumen = {}\npotenciador_graves = {}\npotenciador_claridad = {}\navisos = {}\nrecorte = {} | {}\n\
