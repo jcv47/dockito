@@ -107,6 +107,8 @@ pub struct Config {
     pub spacing: f32,
     pub blur: bool,
     pub auto_hide: bool,
+    /// La barra de arriba se esconde sola; el notch se queda.
+    pub top_hide: bool,
     pub reserve: bool,
     pub hide_taskbar: bool,
     pub labels: bool,
@@ -297,6 +299,7 @@ impl Default for Config {
             spacing: 8.0,
             blur: false,
             auto_hide: false,
+            top_hide: false,
             reserve: true,
             hide_taskbar: true,
             labels: true,
@@ -490,6 +493,7 @@ impl Config {
             "color" => self.color = color(v),
             "desenfoque" => flag(&mut self.blur, v),
             "auto_ocultar" => flag(&mut self.auto_hide, v),
+            "barra_oculta" => flag(&mut self.top_hide, v),
             "reservar_espacio" => flag(&mut self.reserve, v),
             "ocultar_barra_windows" => flag(&mut self.hide_taskbar, v),
             "etiquetas" => flag(&mut self.labels, v),
@@ -801,7 +805,7 @@ impl Config {
         s += &format!("# Modos: normal | estudio | trabajo | juego | stream. Cada uno recuerda su dock y su fondo\nmodo = {}\nmodo_sin_avisos = {}\n", self.mode, self.calm.join(","));
         s += &format!("# Esquinas: arriba izquierda, arriba derecha, abajo izquierda, abajo derecha. Gestos de tres dedos: arriba, abajo, izquierda, derecha, toque\n# {}\nesquinas = {}\ngestos = {}\n", MOVES.join(" | "), self.corners.join(","), self.swipes.join(","));
         s += &format!("# El mismo mouse y teclado para otro PC. otro_lado: derecha | izquierda\ncontrol_universal = {}\notro_lado = {}\notro_copia = {}\n# Control remoto desde el celular\ncelular = {}\ncelular_pantalla = {}\n", b(self.hands), self.hands_side, b(self.hands_copy), b(self.phone), b(self.phone_screen));
-        s += &format!("# Todo Windows según el estilo puesto, y la letra de sus menús y ventanas (windows = la suya)\ntema_windows = {}\nletra_windows = {}\n# Brillo y Bloq Mayús de cristal, y el clic derecho del escritorio\nindicadores = {}\nclic_escritorio = {}\n# Todas las ventanas a la vez con Windows + Tab\nventanas = {}\n# Los botones de las ventanas como los del Mac, y las apps que se quedan con los suyos, separadas por |\nsemaforo = {}\nsemaforo_no = {}\n# Un saludo al entrar y al desbloquear; clima, evento y batería en el salvapantallas\nbienvenida = {}\nsalvapantallas_widgets = {}\n", b(self.full), self.font, b(self.hints), b(self.desk_menu), b(self.mission), b(self.lights), self.unlit.join("|"), b(self.welcome), b(self.saver_cards));
+        s += &format!("# Todo Windows según el estilo puesto, y la letra de sus menús y ventanas (windows = la suya)\ntema_windows = {}\nletra_windows = {}\n# Brillo y Bloq Mayús de cristal, y el clic derecho del escritorio\nindicadores = {}\nclic_escritorio = {}\n# Todas las ventanas a la vez con Windows + Tab\nventanas = {}\n# Los botones de las ventanas como los del Mac, y las apps que se quedan con los suyos, separadas por |\nsemaforo = {}\nsemaforo_no = {}\n# Un saludo al entrar y al desbloquear; clima, evento y batería en el salvapantallas\nbienvenida = {}\nsalvapantallas_widgets = {}\n# La barra de arriba sale al llevar el mouse al borde; el notch se queda siempre\nbarra_oculta = {}\n", b(self.full), self.font, b(self.hints), b(self.desk_menu), b(self.mission), b(self.lights), self.unlit.join("|"), b(self.welcome), b(self.saver_cards), b(self.top_hide));
         for (m, app) in &self.shut {
             s += &format!("modo_cierra = {m} | {app}\n");
         }

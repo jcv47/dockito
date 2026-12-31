@@ -10,6 +10,9 @@ pierde al cerrar Dockito y omite lo que un gestor marca como contraseña. Los av
 leen para mostrarlos con otro diseño; no se guardan ni se envían. Las capturas y grabaciones se guardan
 solo en tus carpetas de Imágenes y Videos, y el micrófono se usa únicamente si lo enciendes para grabar.
 
+**La transformación** toma dos fotos de tu escritorio, antes y después. Viven en la memoria y se borran al cerrarla. Solo si tocas
+«Compartir imagen» se guardan juntas en tus Capturas de pantalla y en el portapapeles; Dockito no las envía a nadie.
+
 **Dockito-Z** lee qué componentes tiene el PC solo mientras miras esa página. No lee números de serie, no guarda nada ni lo envía:
 «Copiar todo» lo pone en tu portapapeles y tú decides dónde pegarlo.
 

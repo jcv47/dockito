@@ -298,7 +298,7 @@ struct App {
     rects: HashMap<isize, (RECT, bool)>,
     top: Option<top::Top>,
     /// Con qué se creó `top`: rehacerla mueve las ventanas maximizadas.
-    top_made: Option<(String, bool, f32, RECT)>,
+    top_made: Option<(String, bool, bool, f32, RECT)>,
     spot: Option<spot::Spot>,
     panel: Option<panel::Panel>,
     book: calendar::Book,
@@ -1599,9 +1599,13 @@ pub static PERF: [std::sync::atomic::AtomicU64; 8] = [const { std::sync::atomic:
 pub struct Mide(pub usize, pub Instant);
 impl Drop for Mide { fn drop(&mut self) { PERF[self.0].fetch_add(1, std::sync::atomic::Ordering::Relaxed); PERF[self.0 + 1].fetch_add(self.1.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed); } }
 fn update_layered(hwnd: HWND, pos: POINT, size: SIZE, dc: HDC, alpha: f32) {
-    let _m = Mide(0, Instant::now());
+    update_part(hwnd, pos, size, dc, 0, alpha);
+}
+
+/// Solo un pedazo del lienzo, desde la fila `from`.
+fn update_part(hwnd: HWND, pos: POINT, size: SIZE, dc: HDC, from: i32, alpha: f32) {
     let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, SourceConstantAlpha: (alpha * 255.0) as u8, AlphaFormat: AC_SRC_ALPHA as u8, ..Default::default() };
-    let _ = unsafe { UpdateLayeredWindow(hwnd, None, Some(&pos), Some(&size), Some(dc), Some(&POINT::default()), COLORREF(0), Some(&blend), ULW_ALPHA) };
+    let _ = unsafe { UpdateLayeredWindow(hwnd, None, Some(&pos), Some(&size), Some(dc), Some(&POINT { x: 0, y: from }), COLORREF(0), Some(&blend), ULW_ALPHA) };
 }
 
 pub fn create_window(class: PCWSTR, extra: WINDOW_EX_STYLE) -> Result<HWND> {
