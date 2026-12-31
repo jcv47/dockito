@@ -813,28 +813,33 @@ impl Finder {
 
     /// La lista de resultados no se entera del tema oscuro como las demás: se le pone a ella y a lo que lleva dentro.
     fn darken(&self) {
-        unsafe extern "system" fn dark(h: HWND, _: LPARAM) -> BOOL {
+        // Dos vueltas: con 0 se viste cada ventana, y con 1 se les avisa. Avisadas antes de estar todas, sale blanca.
+        unsafe extern "system" fn dark(h: HWND, tell: LPARAM) -> BOOL {
             unsafe {
+                if tell.0 == 1 {
+                    SendMessageW(h, WM_THEMECHANGED, None, None);
+                    return true.into();
+                }
                 // `AllowDarkModeForWindow` tampoco tiene nombre público: es el 133.
                 if let Some(f) = shell::function(w!("uxtheme.dll"), PCSTR(std::ptr::without_provenance(133))) {
                     std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "system" fn(HWND, bool) -> bool>(f)(h, true);
                 }
                 let _ = windows::Win32::UI::Controls::SetWindowTheme(h, w!("DarkMode_Explorer"), None);
-                SendMessageW(h, WM_THEMECHANGED, None, None);
             }
             true.into()
         }
         let Some(v) = self.view().filter(|_| !self.light) else { return };
         unsafe {
-            // Primero el tema y los colores, y después el aviso que hace que los use.
             if let Ok(p) = v.cast::<IVisualProperties>() {
                 let _ = p.SetTheme(w!("DarkMode_ItemsView"), None);
                 let _ = p.SetColor(VPCF_BACKGROUND, COLORREF(paper(false)));
                 let _ = p.SetColor(VPCF_TEXT, COLORREF(0xffffff));
             }
             if let Ok(h) = v.cast::<IShellView>().and_then(|v| v.GetWindow()) {
-                let _ = dark(h, LPARAM(0));
                 let _ = EnumChildWindows(Some(h), Some(dark), LPARAM(0));
+                let _ = dark(h, LPARAM(0));
+                let _ = dark(h, LPARAM(1));
+                let _ = EnumChildWindows(Some(h), Some(dark), LPARAM(1));
             }
         }
     }
