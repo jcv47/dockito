@@ -215,13 +215,20 @@ fn chip() -> Vec<Line> {
 /// Todo, para pegarlo en un chat o en un foro.
 pub fn report(pages: &[Vec<Line>]) -> String {
     let mut out = String::from("Dockito-Z\r\n");
-    for (name, value) in pages.iter().flatten() {
-        out += &if value.is_empty() { format!("\r\n{name}\r\n") } else { format!("  {name}: {value}\r\n") };
+    for (page, title) in pages.iter().zip(titles()) {
+        out += &format!("\r\n=== {title} ===\r\n");
+        for (name, value) in page {
+            out += &if value.is_empty() { format!("{name}\r\n") } else { format!("  {name}: {value}\r\n") };
+        }
     }
     out
 }
 
 pub const PAGES: usize = 5;
+
+pub fn titles() -> [&'static str; PAGES] {
+    [tr("Procesador", "Processor"), tr("Placa", "Board"), tr("Memoria", "Memory"), tr("Gráfica", "Graphics"), tr("Discos", "Disks")]
+}
 
 #[cfg(windows)]
 pub use live::Specs;
@@ -655,6 +662,6 @@ mod tests {
         assert_eq!(signature(0x000b0671), (6, 0xb7, 1));
         assert_eq!(signature(0x00a60f12), (0x19, 0x61, 2));
         assert_eq!((breed(true, 6, 0xb7), breed(false, 0x19, 0x61), breed(true, 6, 0xff)), ("Raptor Lake", "Zen 4", ""));
-        assert!(report(&[vec![("CPU".into(), String::new()), ("A".into(), "B".into())]]).contains("CPU\r\n  A: B"));
+        assert!(report(&[vec![("CPU".into(), String::new()), ("A".into(), "B".into())]]).contains("===\r\nCPU\r\n  A: B"));
     }
 }
