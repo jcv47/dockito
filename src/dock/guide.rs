@@ -43,7 +43,7 @@ const TOPICS: [Topic; 14] = [
             (["Soltar una app o un archivo en el dock", "Drop an app or a file on the dock"], ["Queda fijo, siempre a mano.", "It stays pinned, always at hand."], Do::Nothing),
             (["Arrastrar un icono fijo", "Drag a pinned icon"], ["Lo cambia de lugar.", "Moves it to another spot."], Do::Nothing),
             (["Papelera", "Recycle Bin"], ["Clic para abrirla. Clic derecho para vaciarla.", "Click to open it. Right-click to empty it."], Do::Nothing),
-            (["Mascotas", "Pets"], ["Un gato, un perro o un dinosaurio que pasean por el dock.", "A cat, a dog or a dinosaur that stroll along the dock."], Do::Tab(super::settings::PETS)),
+            (["Mascotas", "Pets"], ["Doce para elegir: un búho con gafas, una capibara, un gato… Pasean por el dock.", "Twelve to choose from: an owl with glasses, a capybara, a cat… They stroll along the dock."], Do::Tab(super::settings::PETS)),
             (["Ver las ventanas de una app", "See the windows of an app"], ["Deja el mouse sobre su icono si tiene varias. Toca una para entrar, o ciérrala con la X.", "Rest the mouse on its icon when it has several. Click one to open it, or close it with the X."], Do::Nothing),
         ],
     },

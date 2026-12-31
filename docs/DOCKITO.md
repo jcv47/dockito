@@ -1,6 +1,6 @@
 # Dockito: lo que hay y lo que viene
 
-Estado a la versión **0.50.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
+Estado a la versión **0.51.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
 este documento cuenta qué existe, cómo está hecho, qué se descartó y qué sigue.
 
 1. [Qué es](#1-qué-es)
@@ -41,7 +41,7 @@ El número es la versión en la que llegó.
 | Ocultarse solo, y salir al llevar el mouse abajo | 0.4 |
 | Widgets: calendario, clima, sistema, tiempo en pantalla, música y batería | 0.15 |
 | Iconos normales, oscuros, transparentes o teñidos | 0.15 |
-| Mascotas que pasean por el borde | 0.18 |
+| Mascotas que pasean por el borde: seis, y doce desde la 0.51 | 0.18 |
 | Ver todas las ventanas de una app al dejar el mouse en su icono | 0.35 |
 
 ### Barra superior y notch
@@ -164,6 +164,7 @@ El número es la versión en la que llegó.
 | 0.48 | Dockito-Z, novedades que abren el video de cada función, y mensajes de cristal |
 | 0.49 | Comunidad: errores e ideas de quienes lo usan |
 | 0.50 | Transformación en un minuto: el asistente de la primera vez, con antes y después; y la barra que se esconde |
+| 0.51 | Seis mascotas nuevas: búho con gafas, pingüino, capibara, rana, zorro y panda |
 
 El detalle de cada una está en [Releases](https://github.com/jcv47/dockito/releases) y en el historial de `main`.
 
@@ -376,8 +377,9 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 |---|---|
 | 0.48 | Tres pedidos más: Dockito-Z, las novedades con video y los mensajes de cristal |
 | 0.49 | Comunidad: un espacio para que quienes lo usan cuenten errores e ideas |
-| 0.50 | Transformación en un minuto: el asistente de la primera vez. **Es la última función nueva antes de la 1.0** |
-| Desde la 0.50 | Nada nuevo: solo arreglos de lo que aparezca al usarlo |
+| 0.50 | Transformación en un minuto: el asistente de la primera vez. **Es la última función grande antes de la 1.0** |
+| 0.51 | Seis mascotas nuevas, con el búho con gafas |
+| Después | Arreglos de lo que aparezca al usarlo, y detalles pequeños |
 | **1.0** | Cuando se cumpla la lista de abajo |
 
 Para llamarla 1.0:

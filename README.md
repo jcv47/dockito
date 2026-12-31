@@ -66,8 +66,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   ventana maximizada o con batería, y en los juegos se cierran del todo.
 - **Fotos animadas**: le da vida a una foto quieta, en el propio PC y sin internet: 3D, cámara,
   brisa (corren el cielo y el agua, se mecen las plantas), agua, lluvia, nieve, luces y niebla.
-- **Mascotas** que pasean, se sientan y duermen en el borde del dock. Los clics las atraviesan, y
-  se van con una app maximizada o un juego.
+- **Mascotas** que pasean, se sientan y duermen en el borde del dock: doce, desde un gato hasta un
+  búho con gafas. Los clics las atraviesan, y se van con una app maximizada o un juego.
 - **Mensajes**: las preguntas y los avisos de Dockito salen de cristal, no con la ventana de Windows.
 - **Novedades**: después de cada actualización, una tarjeta cuenta lo nuevo. Al tocar una sale su video.
 - **Optimizar** (Ajustes > Mi PC): borra los archivos temporales en un clic (solo lo que lleva más de un día sin usarse y
