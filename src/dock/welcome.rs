@@ -82,8 +82,9 @@ impl App {
         unsafe { SetWindowLongW(pane.hwnd, GWL_EXSTYLE, GetWindowLongW(pane.hwnd, GWL_EXSTYLE) | WS_EX_TRANSPARENT.0 as i32) };
         // Que Windows no la tome por un juego a pantalla completa.
         stage::polite(pane.hwnd);
+        let full = Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 };
         // Desenfocada no hace falta grande.
-        let photo = media::picture(&pc::current_wallpaper(), (w as u32 / 4, h as u32 / 4), true).ok().map(|s| Photo::new(&s.px, s.w, s.h, (0.0, 0.0), 1).blurred(10.0));
+        let photo = media::picture(&pc::current_wallpaper(), (w as u32 / 4, h as u32 / 4), true).ok().map(|s| Photo::new(&s.px, s.w, s.h, (0.0, 0.0), 1).fit(full).blurred(40.0 * h as f32 / 1080.0));
         let s = (h as f32 / 1080.0).min(w as f32 / 1100.0);
         let (name, face) = shell::user((132.0 * s) as i32);
         let name = name.split_whitespace().next().unwrap_or_default().to_string();
@@ -92,7 +93,6 @@ impl App {
         let date = shell::clock().1;
         let at = POINT { x: r.left, y: r.top };
         pane.paint(&self.cfg, s, &mut Default::default(), 0xffffff, at, i32::MAX, |ui| {
-            let full = Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 };
             ui.c.px.fill(0xff16161c);
             if let Some(p) = &photo {
                 ui.c.placed(full, p, 0.0);
