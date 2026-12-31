@@ -877,7 +877,7 @@ impl Finder {
             let mut m = self.m.borrow_mut();
             let Some(h) = &mut m.hunt else { return };
             h.over = true; anota(&format!("hallados {}", h.n));
-            h.stop.store(true, Relaxed); drop(m); self.darken(); let mut m = self.m.borrow_mut();
+            h.stop.store(true, Relaxed);
             m.title = say!("Resultados de “{q}”", "Results for “{q}”");
             drop(m);
             self.redraw();
@@ -1277,7 +1277,6 @@ impl Finder {
                 WM_TAKE => self.wake(),
                 WM_TIMER => match wp.0 {
                     T_HUNT => self.hunted(),
-                    98 => self.pasos(),
                     99 => { let n: i32 = fs::read_to_string(shell::dir().join("espero.txt")).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(-1); if self.view().is_some_and(|v| v.ItemCount(SVGIO_ALLVIEW).unwrap_or(0) >= n) { let _ = KillTimer(Some(self.hwnd), 99); if n >= 0 { anota("lista"); } } }
                     T_COPY => self.copying(),
                     T_NEXT => {
@@ -1475,7 +1474,6 @@ extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
 
 /// `--finder [carpeta | --ver archivo | --de ventana | --vista ventana]`
 pub fn run() {
-    std::panic::set_hook(Box::new(|i| anota(&format!("PANICO {i}"))));
     let args: Vec<String> = std::env::args().skip(2).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let _ = unsafe { OleInitialize(None) };
