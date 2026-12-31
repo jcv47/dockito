@@ -58,6 +58,7 @@ impl App {
 
     /// Se soltó Bloq Mayús: Windows ya sabe cómo quedó.
     pub fn caps_key(&mut self) {
+        if shell::dir().join("brillo.txt").exists() { self.pill(Face::Light(0.7)); return hush(); }
         self.pill(Face::Caps(unsafe { GetKeyState(VK_CAPITAL.0 as i32) } & 1 != 0));
     }
 

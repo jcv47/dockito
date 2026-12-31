@@ -683,6 +683,7 @@ impl Finder {
 
     fn shape(&self, v: &IFolderView2) {
         let (_, mode, size) = MODES[self.m.borrow().mode];
+        let size = fs::read_to_string(shell::dir().join("icono.txt")).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(size);
         let _ = unsafe { v.SetViewModeAndIconSize(mode, self.px(size as f32)) };
     }
 
@@ -820,6 +821,7 @@ impl Finder {
     }
 
     fn arrived(&self, item: Option<IShellItem>) {
+        if self.classic.get() { unsafe { use windows::Win32::UI::Controls::*; unsafe extern "system" fn cuenta(h: HWND, l: LPARAM) -> BOOL { if shell::class_is(h, w!("SysListView32")) { unsafe { *(l.0 as *mut i32) += 1 } } true.into() } let mut n = 0i32; let _ = EnumChildWindows(Some(self.hwnd), Some(cuenta), LPARAM(&mut n as *mut _ as isize)); let mut t = format!("listas {n}"); if let Some(l) = self.view().and_then(|v| v.cast::<IShellView>().ok()).and_then(|v| v.GetWindow().ok()).and_then(|v| FindWindowExW(Some(v), None, w!("SysListView32"), None).ok()) { for k in 0..4 { let i = SendMessageW(l, LVM_GETIMAGELIST, Some(WPARAM(k)), None).0; let (mut x, mut y) = (0, 0); if i != 0 { let _ = ImageList_GetIconSize(HIMAGELIST(i), Some(&mut x), Some(&mut y)); t += &format!(" [{k}] {i:x} {x}x{y} n{}", ImageList_GetImageCount(HIMAGELIST(i))); } } } anota(&t); } }
         let asking = std::mem::take(&mut self.m.borrow_mut().asking);
         if asking { anota("llego"); self.oscuro(2); }
         let mut title = say!("Buscando “{}”", "Searching “{}”", self.asked());
