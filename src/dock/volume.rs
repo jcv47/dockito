@@ -2,7 +2,7 @@
 
 use super::{liquid::{AIR, Liquid}, settings::*, top::Pane, *};
 use crate::quick::{Cmd, Quick};
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::Mutex;
 
 const W: f32 = 268.0;
 const H: f32 = 52.0;
@@ -150,29 +150,43 @@ impl App {
     }
 }
 
-/// Esconde el cuadro de brillo de Windows, si llega a salir. Es el mismo que él usa para el volumen;
-/// las otras ventanas de esa clase (Alt + Tab, la Vista de tareas) son mucho más grandes.
+/// Esconde el cuadro de brillo de Windows mientras se cambia y un poco después. Es el mismo que él usa para
+/// el volumen; las otras ventanas de esa clase (Alt + Tab, la Vista de tareas) son mucho más grandes.
 fn hush() {
-    static BUSY: AtomicBool = AtomicBool::new(false);
-    unsafe extern "system" fn look(h: HWND, _: LPARAM) -> BOOL {
-        unsafe {
-            let class = if shell::class_is(h, w!("XamlExplorerHostIslandWindow")) { w!("Windows.UI.Composition.DesktopWindowContentBridge") } else if shell::class_is(h, w!("NativeHWNDHost")) { w!("DirectUIHWND") } else { return true.into() };
-            let mut r = RECT::default();
-            let small = GetWindowRect(h, &mut r).is_ok() && r.right - r.left < GetSystemMetrics(SM_CXSCREEN) / 3 && r.bottom - r.top < GetSystemMetrics(SM_CYSCREEN) / 3;
-            if small && IsWindowVisible(h).as_bool() && FindWindowExW(Some(h), None, class, None).is_ok() {
-                let _ = ShowWindowAsync(h, SW_HIDE);
-            }
-        }
-        true.into()
-    }
-    if BUSY.swap(true, Relaxed) {
+    // Hasta cuándo buscarlo.
+    static UNTIL: Mutex<Option<Instant>> = Mutex::new(None);
+    if UNTIL.lock().unwrap().replace(Instant::now() + Duration::from_secs(3)).is_some() {
         return;
     }
     std::thread::spawn(|| {
-        for _ in 0..40 {
-            let _ = unsafe { EnumWindows(Some(look), LPARAM(0)) };
-            std::thread::sleep(Duration::from_millis(25));
+        // Solo las del Explorador: hay instaladores con ventanas de esa misma clase.
+        let owner = |h| {
+            let mut pid = 0;
+            unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+            pid
+        };
+        let shell = owner(unsafe { GetShellWindow() });
+        loop {
+            unsafe {
+                // El de Windows 11 no sale en `EnumWindows`: hay que buscarlo por su clase.
+                for class in [w!("XamlExplorerHostIslandWindow"), w!("NativeHWNDHost")] {
+                    let mut last = None;
+                    while let Ok(h) = FindWindowExW(None, last, class, None) {
+                        let mut r = RECT::default();
+                        let small = GetWindowRect(h, &mut r).is_ok() && r.right - r.left < GetSystemMetrics(SM_CXSCREEN) / 3 && r.bottom - r.top < GetSystemMetrics(SM_CYSCREEN) / 3;
+                        if small && owner(h) == shell && IsWindowVisible(h).as_bool() {
+                            let _ = ShowWindowAsync(h, SW_HIDE);
+                        }
+                        last = Some(h);
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_millis(20));
+            let mut until = UNTIL.lock().unwrap();
+            if until.is_none_or(|t| Instant::now() > t) {
+                *until = None;
+                return;
+            }
         }
-        BUSY.store(false, Relaxed);
     });
 }
