@@ -88,6 +88,10 @@ mod wlan;
 
 fn main() {
     #[cfg(windows)]
+    if std::env::args().nth(1).as_deref() == Some(ram::ORDER) {
+        return ram::scrub();
+    }
+    #[cfg(windows)]
     dock::run();
     #[cfg(not(windows))]
     eprintln!("Dockito solo funciona en Windows.");

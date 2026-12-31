@@ -1068,7 +1068,7 @@ pub fn elevated(all: &[String]) {
     unsafe {
         // Falla si se dice que no.
         if ShellExecuteExW(&mut e).is_ok() {
-            WaitForSingleObject(e.hProcess, 15000);
+            WaitForSingleObject(e.hProcess, 60000);
             let _ = CloseHandle(e.hProcess);
         }
     }

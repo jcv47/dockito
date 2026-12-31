@@ -17,6 +17,9 @@ O compara `Get-FileHash dockito.exe` con el archivo `dockito.exe.sha256` de la m
 ## Qué hace Dockito para protegerte
 
 - No pide permisos de administrador para funcionar. Algunas opciones de Windows sí, y lo pregunta Windows.
+- La limpieza de memoria a fondo viene apagada. Al activarla, con tu permiso, queda una copia de Dockito en Archivos de
+  programa, donde solo escribe un administrador, y una tarea de Windows que la corre como sistema. Solo corre cuando
+  se la pide quien usa el PC, no recibe nada de fuera, limpia la memoria y se cierra. Al apagarla o desinstalar, se borra.
 - Las actualizaciones bajan solo por HTTPS y se instalan si su huella SHA-256 es la publicada.
 - El programa carga sus DLL solo desde System32.
 - Para su menú del escritorio, Dockito mira los clics derechos: se queda solo con los que caen en el escritorio y no
@@ -47,6 +50,9 @@ builds every version from the public code and, since 0.32.0, signs a statement o
 the `dockito.exe.sha256` file of the same version.
 
 **What Dockito does:** it runs without administrator rights (a few Windows options need them, and Windows asks);
+deep memory clean is off by default, and turning it on, with your permission, leaves a copy of Dockito in Program Files,
+where only an administrator can write, plus a Windows task that runs it as the system: only when the person using the PC asks,
+taking no input, cleaning memory and closing (turning it off or uninstalling removes both);
 updates come over HTTPS only and install only if their SHA-256 matches the published one; its DLLs load from
 System32 only; for its desktop menu it looks at right-clicks, takes only the ones on the desktop and records none, and
 of the keys it only cares about its own shortcuts, volume and Caps Lock, recording nothing; and Dockito Drop encrypts everything and listens only while the QR code is on screen. Universal

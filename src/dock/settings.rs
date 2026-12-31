@@ -184,6 +184,7 @@ pub enum Do {
     Shut(String),
     /// Liberar la memoria que las apps no están usando.
     Free,
+    Deep,
     Modes,
     /// Los ajustes de Dockito, donde se dejaron.
     Settings,
@@ -1045,13 +1046,13 @@ impl App {
         let total = match (&s.pc, s.tab) {
             (_, 0) => s.shelf.as_ref().map_or(0, |f| f.rows() + VISIBLE - styles::SEEN),
             (_, WALL) => wall::rows(&s, &self.cfg) + 4,
-            (Some(p), _) => p.list(s.tab).0,
+            (Some(p), _) => p.list(s.tab, s.page.unwrap_or(0)).0,
             (_, BACK) => s.back.len(),
             (_, MODE) => (s.back.len() + VISIBLE).saturating_sub(modes::SEEN),
             _ => self.cfg.pins.len(),
         };
-        let total = if s.users() { s.back.len().saturating_sub(control::USERS) + s.pc.as_ref().map_or(VISIBLE, |p| p.list(s.tab).1) } else { total };
-        s.scroll = s.scroll.min(total.saturating_sub(s.pc.as_ref().map_or(VISIBLE, |p| p.list(s.tab).1)));
+        let total = if s.users() { s.back.len().saturating_sub(control::USERS) + s.pc.as_ref().map_or(VISIBLE, |p| p.list(s.tab, s.page.unwrap_or(0)).1) } else { total };
+        s.scroll = s.scroll.min(total.saturating_sub(s.pc.as_ref().map_or(VISIBLE, |p| p.list(s.tab, s.page.unwrap_or(0)).1)));
         let mut rows = vec![];
         if s.tab == APPS {
             // Los fijados están en `items` en el mismo orden que en la configuración.
@@ -1367,6 +1368,7 @@ impl App {
                 s.looked = None;
             }),
             Do::Free => self.act(Act::Free),
+            Do::Deep => crate::ram::set_deep(!crate::ram::deep()),
             Do::Say(what) => community::run(what),
             Do::Change(go) => self.run_change(Some(go)),
             Do::Report => {
