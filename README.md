@@ -23,7 +23,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   también cambia con la rueda. Trae pestañas: volumen de cada app por separado, historial del portapapeles (solo en memoria, y sin
   lo que un gestor marca como contraseña), bandeja para dejar archivos y arrastrarlos a otra app,
   notas, temporizador y recordatorios escritos como se dicen. Al abrir un juego la barra se quita sola y vuelve al cerrarlo.
-  También puede esconderse siempre y salir al llevar el mouse arriba; el notch se queda (Ajustes > Elementos).
+  También puede esconderse siempre y salir al llevar el mouse arriba; el notch se queda (Ajustes > Elementos)
+  y se aparta al acercar el mouse si tapa una ventana, para no estorbar en sus pestañas.
 - **Menú Inicio** propio, de cristal: se abre con la tecla Windows, Ctrl + Esc o desde el dock,
   y si el dock está escondido sale con él (o solo el dock, si lo prefieres). Apps
   fijadas o todas, archivos recientes, búsqueda al escribir y apagado. Tres diseños.

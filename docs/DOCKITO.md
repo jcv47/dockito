@@ -53,6 +53,7 @@ El número es la versión en la que llegó.
 | Portapapeles con historial, bandeja de archivos, notas, temporizador y recordatorios | 0.25 |
 | El portapapeles se une con el de Windows + V | 0.27 |
 | La barra se esconde sola y sale con el mouse; el notch se queda | 0.50 |
+| El notch se aparta con el mouse cuando tapa una ventana, y los clics son de ella | 0.54 |
 | Dockito Drop: archivos entre el PC y el celular con un QR | 0.30 |
 | Actividades en vivo: copias, descargas e instalaciones | 0.31 |
 | Modos: Estudio, Trabajo, Juego y Stream | 0.33 |
@@ -397,7 +398,7 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 | 0.53 | Otro pedido: bajar la RAM a fondo, como RAMMap y Windows IoT LTSC |
 | 0.53.1 | Otro pedido: fijar con clic derecho, y arreglar el semáforo en Steam y la captura que se congelaba |
 | 0.53.2 | Otro pedido: que la tecla Windows y Ctrl + Esc saquen el dock escondido |
-| 0.54 | Otro pedido: una foto de fondo en Finder |
+| 0.54 | Otros pedidos: una foto de fondo en Finder, el notch que no estorba y un solo cuadro de brillo |
 | Después | Arreglos de lo que aparezca al usarlo, y detalles pequeños |
 | **1.0** | Cuando se cumpla la lista de abajo |
 
