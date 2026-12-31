@@ -240,7 +240,7 @@ if ($env:PARTE -eq '1') {
 PonAj; W8 500; & $at 143 56 700; & $at 100 586 1000; [T]::Save('m-01pregunta'); & $que 'abierta'
 $r = & $rect 'DockitoMensaje'; & $log "msj: $($r.L) $($r.T) $($r.Rr) $($r.B)"
 [X.K]::Tap(9); W8 400; [T]::Save('m-02tab'); [T]::Move($r.L + 280, $r.B - 60); W8 400; [T]::Save('m-03encima')
-& $at 100 180 700; & $que 'clic detras'; [X.K]::Tap(27); W8 700; & $que 'esc'; [T]::Save('m-04cerrada')
+$q = Get-Process dockito | select -First 1; $c0 = $q.TotalProcessorTime.TotalMilliseconds; & $at 100 180 700; & $que 'clic detras'; W8 5000; $q.Refresh(); & $log "msj: CPU 5 s con el mouse fuera $([int]($q.TotalProcessorTime.TotalMilliseconds - $c0))"; [X.K]::Tap(27); W8 700; & $que 'esc'; [T]::Save('m-04cerrada')
 & $at 100 586 900; $h = & $win 'DockitoMensaje'; [void][T]::PostMessage($h, 0x10, $z, $z); W8 700; & $que 'WM_CLOSE'
 & $at 100 586 900; [T]::Move($r.L + 130, $r.B - 60); W8 300; [T]::Click(); W8 700; & $que 'clic en cancelar'
 & $at 100 586 900; [X.K]::Tap(13); W8 900; & $que 'intro'; [T]::Save('m-05aceptada'); & $cierraV 'DockitoAjustes'
@@ -256,16 +256,29 @@ $p = Start-Process $exe '--desinstalar' -PassThru; W8 3000; [T]::Save('m-21quita
 }
 if ($env:PARTE -eq '0') { Get-Process dockito | ? { $_.Path -ne $exe } | Stop-Process -Force -ea 0; PonAj; & $at 55 56 900; & $at 100 602 2500; & $at 583 84 900; [T]::Save('m-30grafica'); & $at 143 56 500; & $cierraV 'DockitoAjustes' }
 
-# ---------- las notificaciones siguen recibiendo clics ----------
-if ($env:PARTE -eq '0') {
-$rsp = '<toast launch="abre"><visual><binding template="ToastGeneric"><text>Mariana</text><text>' + (L '¿Vamos al cine esta noche?' 'Movies tonight?') + '</text></binding></visual><actions><input id="r" type="text" placeHolderContent="' + (L 'Responder' 'Reply') + '"/><action content="' + (L 'Enviar' 'Send') + '" arguments="enviar" hint-inputId="r"/></actions></toast>'
-$despierta = { & $conf 'panel = no'; [X.K]::Down(0x5B); [X.K]::Tap(0x4E); [X.K]::Up(0x5B); Start-Sleep 3
-  foreach ($h in [X.N]::Core()) { if ([X.N]::One($h) -match 'ShellExperience.*cloak 0') { foreach ($i in [System.Windows.Automation.AutomationElement]::FromHandle($h).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)) { if ($i.Current.AutomationId -eq 'DoNotDisturbButton') { $pt = $i.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern); if ($pt.Current.ToggleState -eq 'On') { $pt.Toggle() }; Start-Sleep 1; & $log "no molestar $($pt.Current.ToggleState)"; break } } } }
-  [X.K]::Tap(27); Start-Sleep 1; Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings' NOC_GLOBAL_SETTING_TOASTS_ENABLED 1 -Type DWord
-  & $conf ''; & $xml ($rsp -replace 'Mariana', 'Hola'); Start-Sleep 9 }
-& $despierta; & $conf; W8 1500; & $xml $rsp; foreach ($n in 1..14) { W8 400; if (& $hay 'DockitoAviso') { break } }; W8 700
-if (& $hay 'DockitoAviso') { $r = & $rect 'DockitoAviso'; & $log "avi: sale $($r.L) $($r.T) $($r.Rr) $($r.B)"; [T]::Move($r.Rr - 250, $r.B - 47); W8 400; [T]::Click(); W8 900; [T]::Save('a-01clic'); Typ 'De una' 700; [T]::Save('a-02texto'); [T]::Move($r.Rr - 74, $r.B - 47); W8 300; [T]::Click(); W8 1500; [T]::Save('a-03enviado'); & $log "avi: despues de enviar $(& $hay 'DockitoAviso')" } else { & $log 'avi: NO HAY AVISO' }
+# ---------- 0.48: Dockito-Z y boletín ----------
+$bios = [Convert]::FromBase64String('AAAAAAAAAAAAGAAAAQIAAAMAAAAAAAAAAAAAAAAAAABBbWVyaWNhbiBNZWdhdHJlbmRzADEuODAAMDUvMTQvMjAyNQAAARsAAAECAwAAAAAAAAAAAAAAAAAAAAAAAAAARG9ja2l0bwBQQyBkZSBwcnVlYmEARGVmYXVsdCBzdHJpbmcAAAIPAAABAgMAAAAAAAAAAERvY2tpdG8AQjY1MCBXaUZpADEuMAAABDAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQU01AAAJEQAAAQAABAAAAAAAAAAAAFBDSUVYMTYAAAkRAAABAAADAAAAAAAAAAAAUENJRVgxXzEAABAXAAAAAwAAAAAMAAAAAAAAAAAAAAAAAAARKAAAAAAAAAAAAAAAAAkAAQAiAADgFQIAAAMBAAAAAHAXAAAAAEYFRElNTV9BMQBLaW5nc3RvbgBLRjU2MEMzNi0xNgAAESgAAAAAAAAAAAAAAEAJAAEAIgAA4BUCAAADAQAAAABwFwAAAABGBURJTU1fQTIAS2luZ3N0b24AS0Y1NjBDMzYtMTYAABEoAAAAAAAAAAAAAAAACQABACIAAOAVAgAAAwEAAAAAcBcAAAAARgVESU1NX0IxAEtpbmdzdG9uAEtGNTYwQzM2LTE2AAARKAAAAAAAAAAAAAAAQAkAAQAiAADgFQIAAAMBAAAAAHAXAAAAAEYFRElNTV9CMgBLaW5nc3RvbgBLRjU2MEMzNi0xNgAAfwQAAAAA')
+Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
+$p0 = Get-Process dockito | ? { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -notmatch '--otro|--finder|--fondo' } | select -First 1
+$est1 = { $p0.Refresh(); "RAM $([math]::Round($p0.PrivateMemorySize64/1MB,1)) MB, CPU $([int]$p0.TotalProcessorTime.TotalMilliseconds) ms, hilos $($p0.Threads.Count), handles $($p0.HandleCount)" }
+if ($env:PARTE -ne '0') {
+if ($env:PARTE -eq '2') { [IO.File]::WriteAllBytes("$cfg\bios.bin", $bios) }
+& $log "zed: antes $(& $est1)"
+PonAj; & $at 55 56 1200; [T]::Save('z-00mipc'); & $log "zed: ajustes $(& $est1)"
+& $at 100 602 1600; [T]::Save('z-01cpu'); & $log "zed: abierta $(& $est1)"
+W8 10000; & $log "zed: 10 s despues $(& $est1)"
+$r = & $rect 'DockitoAjustes'; [T]::Move($r.L+450,$r.T+350); 1..6 | % { [T]::Wheel(-120); W8 120 }; W8 500; [T]::Save('z-02abajo')
+foreach ($i in 1..4) { & $at (276 + 102 * $i) 84 1300; [T]::Save("z-1$i") }
+& $at 378 84 900; $r = & $rect 'DockitoAjustes'; [T]::Move($r.L+450,$r.T+350); 1..6 | % { [T]::Wheel(-120); W8 120 }; W8 400; [T]::Save('z-15')
+& $at 480 84 900; & $at 681 38 700; [T]::Save('z-16copiado'); & $log "zed: copiado`n$(Get-Clipboard -Raw)"
+$antes = (& $est1); & $at 100 574 2500; [T]::Save('z-17espacio'); & $log "zed: saliendo $antes -> $(& $est1)"
+& $cierraV 'DockitoAjustes'; W8 3000; & $log "zed: cerrada $(& $est1)"
+1..5 | % { PonAj; & $at 55 56 500; & $at 100 602 1200; & $cierraV 'DockitoAjustes'; W8 1800 }; & $log "zed: cinco veces $(& $est1)"
+} else {
+& $conf 'novedades = 0.41.0'; W8 3500; [T]::Save('z-20boletin'); $cl = 'DockitoNovedades' | ? { & $hay $_ }; & $log "zed: boletin '$cl'"
+if ($cl) { $r = & $rect $cl; & $log "zed: $($r.L) $($r.T) $($r.Rr) $($r.B)"; [T]::Move($r.L+200, $r.T+130); W8 500; [T]::Save('z-21encima'); [T]::Click(); W8 400; [T]::Save('z-22abriendo'); W8 6000; [T]::Save('z-23video'); 'DockitoVideo' | % { & $log "zed: video $(& $hay $_)"; & $cierraV $_ }; W8 700; $r = & $rect $cl; & $log "zed: sigue $(& $hay $cl)"; [T]::Move(900,700); W8 600; [T]::Save('z-24vuelve'); [T]::Move($r.Rr - 80, $r.T + 126); W8 300; [T]::Click(); W8 1800; [T]::Save('z-25probar'); & $cierraV 'DockitoAjustes' }
 }
+Remove-Item $cfg\bios.bin -ea 0
 
 Get-Content "$cfg\mensajes.log" -ea 0 | select -First 120 | % { & $log "men: $_" }
 
