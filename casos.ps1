@@ -54,7 +54,7 @@ $hd = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons
 foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c5-5595fe6b30ee}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}') { Set-ItemProperty $hd $g 0 -Type DWord }
 mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
 Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.43.0'
+Add-Content "$cfg\config.ini" 'novedades = 0.44.0'
 $in = 'HKCU:\Control Panel\International'; Set-ItemProperty $in sShortTime 'hh:mm tt'; Set-ItemProperty $in s1159 'a. m.'; Set-ItemProperty $in s2359 'p. m.'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
@@ -130,7 +130,7 @@ Add-Type -Namespace X -Name Sh -MemberDefinition '[DllImport("shell32.dll")] pub
 public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"DockitoBarra",null))!=IntPtr.Zero){ R r; GetWindowRect(h,out r); if(r.Ri-r.L<900) return h; } return h; }
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
-& $conf "novedades = 0.43.0"
+& $conf "novedades = 0.44.0"
 
 
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
@@ -156,7 +156,7 @@ $calc = "$env:WINDIR\System32\win32calc.exe"; $paint = "$env:WINDIR\System32\msp
 $apps = @("$env:WINDIR\explorer.exe","$env:WINDIR\System32\notepad.exe",$calc,$paint,$wp,"$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:ProgramFiles\Mozilla Firefox\firefox.exe") | ? { Test-Path $_ }
 & $log "apps $($apps -join ' | ')"
 $base = ($apps | % { "app = $_" }) -join "`n"
-$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.43.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.44.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
 & $sim 3; & $conf
 
 # ---------- grabar ----------
@@ -284,20 +284,24 @@ $elige = { param($abajo) 1..$abajo | % { [X.K]::Tap(40); W8 60 }; [X.K]::Tap(13)
 & $dere 1200 600; & $elige 1; W8 1800; [T]::Save('e-08carpeta'); [System.Windows.Forms.SendKeys]::SendWait('Viajes{ENTER}'); W8 1200; [T]::Save('e-09nombre'); & $log "esc: con carpeta $(& $lista)"
 & $iconos 'después de crear'
 # --- cambiar nombre desde el icono
-& $dere $primero[0] $primero[1] 1200; [T]::Save('e-10icono')
-[X.K]::Tap(27); W8 400
+& $dere 1178 583 1200; 1..2 | % { [X.K]::Tap(38); W8 80 }; [X.K]::Tap(13); W8 900; [T]::Save('e-10renombra'); [System.Windows.Forms.SendKeys]::SendWait('Playa{ENTER}'); W8 1200; & $log "esc: renombrada $(& $lista)"
+# --- borrar varios con el menú
+1..3 | % { Set-Content "$desk\Borra$_.txt" x }; W8 1800; [T]::Save('e-10borra')
 # --- tecla del menú no pasa por aquí; ver y ordenar
-& $dere 1200 600; [X.K]::Tap(40); W8 60; [X.K]::Tap(40); W8 60; [X.K]::Tap(39); W8 700; [T]::Save('e-11ver'); & $que 'ver'; [X.K]::Tap(27); W8 300; [X.K]::Tap(27); W8 300; [X.K]::Tap(27); W8 400
+& $dere 1500 250; [X.K]::Tap(40); W8 60; [X.K]::Tap(40); W8 60; [X.K]::Tap(39); W8 700; [T]::Save('e-11ver'); & $que 'ver'; [X.K]::Tap(27); W8 300; [X.K]::Tap(27); W8 300; [X.K]::Tap(27); W8 400
 # --- más opciones: la última
-& $dere 1200 600; [X.K]::Tap(38); W8 80; [X.K]::Tap(13); W8 1200; & $que 'el de Windows'; [T]::Save('e-12windows'); [X.K]::Tap(27); W8 300; [X.K]::Tap(27); W8 400
+& $dere 1500 250; [X.K]::Tap(38); W8 80; [X.K]::Tap(13); W8 1200; & $que 'el de Windows'; [T]::Save('e-12windows'); [X.K]::Tap(27); W8 300; [X.K]::Tap(27); W8 400
 # --- copiar y pegar el archivo: Ctrl+C no; con el menú de cristal
-Set-Clipboard -Path "$pub\Comun.txt"; W8 300; & $dere 1500 700 1100; [T]::Save('e-13pegar'); [X.K]::Tap(27); W8 400
+[void](ni "$env:TEMP\otra" -ItemType Directory -Force); Set-Content "$env:TEMP\otra\Pegado.txt" hola; Set-Clipboard -Path "$env:TEMP\otra\Pegado.txt"; W8 300; & $dere 1500 700 1100; [T]::Save('e-13pegar'); [X.K]::Tap(27); W8 400
+& $dere 1500 700 900; & $elige 5; W8 2500; & $log "esc: pegado $(& $lista)"; [T]::Save('e-14pegado')
+[Windows.Forms.Clipboard]::Clear(); & $dere $primero[0] $primero[1] 1200; 1..5 | % { [X.K]::Tap(38); W8 80 }; [T]::Save('e-15copiar'); [X.K]::Tap(13); W8 1200; & $log "esc: copiado '$(([Windows.Forms.Clipboard]::GetFileDropList()) -join ',')'"; [X.K]::Tap(27)
+& $iconos 'al final'
 }
 if ($env:PARTE -eq '2') {
 # --- mayúsculas y brillo
 $np = Abre notepad 560 250 800 520 $null; W8 600
 [Q]::Tap(20); W8 350; & $log "esc: mayus '$([Q]::Vis('DockitoVolumen'))' $([Console]::CapsLock)"; [T]::Save('e-20mayus'); [Q]::Tap(20); W8 350; [T]::Save('e-21minus'); W8 1800
-foreach ($v in 60, 30, 85) { powercfg /setacvalueindex scheme_current sub_video aded5e82-b909-4619-9949-f5d71dac0bcb $v; powercfg /setdcvalueindex scheme_current sub_video aded5e82-b909-4619-9949-f5d71dac0bcb $v; powercfg /setactive scheme_current; W8 400; & $log "esc: brillo $v '$([Q]::Vis('DockitoVolumen'))'"; [T]::Save("e-22brillo$v"); W8 1900 }
+foreach ($v in 60, 30, 85) { powercfg /setacvalueindex scheme_current sub_video aded5e82-b909-4619-9949-f5d71dac0bcb $v; powercfg /setdcvalueindex scheme_current sub_video aded5e82-b909-4619-9949-f5d71dac0bcb $v; powercfg /setactive scheme_current; $t0 = Get-Date; do { W8 60; $vv = [Q]::Vis('DockitoVolumen') } while (-not $vv -and ((Get-Date) - $t0).TotalSeconds -lt 4); W8 250; & $log "esc: brillo $v '$vv' a los $([int]((Get-Date) - $t0).TotalMilliseconds) ms"; [T]::Save("e-22brillo$v"); W8 1900 }
 [Q]::Tap(0xAF); W8 400; [T]::Save('e-23volumen'); W8 1800
 $np | Stop-Process -Force -ea 0; W8 500
 # --- maximizada: el gancho se quita
@@ -313,7 +317,7 @@ $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + 540, $r.T + 544); W8 200; [G]::D
 # --- el logo en el botón de Inicio
 & $conf 'inicio_dibujo = dockito'; W8 2500; PonAj 6; & $at 681 38 900; [T]::Save('e-32inicio'); & $at 475 38 100; & $cierraV 'DockitoAjustes'; W8 500
 # --- el estilo, página por página
-& $conf; W8 2000; PonAj; & $at 55 56 900; & $at 100 543 1200; [T]::Save('e-33colores'); & $at 571 38 900; [T]::Save('e-34detalles'); & $at 630 278 900; & $que 'letras'; [T]::Save('e-35letras'); [X.K]::Tap(27); W8 500
+& $conf; W8 2000; PonAj; & $at 55 56 900; & $at 100 543 1200; [T]::Save('e-33colores'); & $at 571 38 900; [T]::Save('e-34detalles'); & $at 630 244 900; & $que 'letras'; [T]::Save('e-35letras'); [X.K]::Tap(27); W8 500
 & $at 681 38 900; [T]::Save('e-36cristal'); & $at 461 38 700; & $at 693 158 2500; [T]::Save('e-37tema'); [X.K]::Tap(27); W8 900; $dl = [T]::FindWindow('#32770', 'Dockito'); & $log "esc: pregunta por carpetas $($dl -ne $z)"; if ($dl -ne $z) { [void][T]::PostMessage($dl, 0x10, $z, $z); W8 700 }; [T]::Save('e-38tema'); & $cierraV 'DockitoAjustes'; W8 600
 $tema = { param($n) $q = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'; $c = Get-ItemProperty 'HKCU:\Control Panel\Cursors'; $w = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\DWM'; & $log "esc: tema $n | claro $($q.AppsUseLightTheme)/$($q.SystemUsesLightTheme) puntero '$($c.Arrow)' bordes $($w.ColorPrevalence) acento $('{0:x}' -f $w.AccentColor) realce '$((Get-ItemProperty 'HKCU:\Control Panel\Colors').Hilight)' sonido '$((Get-ItemProperty 'HKCU:\AppEvents\Schemes\Apps\.Default\.Default\.Current' -ea 0).'(default)')' letra $([Q]::Font())" }
 & $conf; W8 2500; & $tema 'antes'
