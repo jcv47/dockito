@@ -233,11 +233,37 @@ pub fn shifted(rgb: u32, hue: f32, vivid: f32, light: f32) -> u32 {
     })
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Shape {
+    Grid,
+    Windows,
+    Dockito,
+}
+
+/// El logo de Dockito en ese punto de una hoja de 512, si lo hay: el mismo dibujo que `dockito.svg`.
+fn emblem(x: f32, y: f32, back: [u32; 3]) -> Option<u32> {
+    let far = |x: f32, y: f32, k: f32| x.abs().powf(k) + y.abs().powf(k) <= 1.0;
+    if !far((x - 256.0) / 232.0, (y - 256.0) / 232.0, 5.0) {
+        return None;
+    }
+    // La D: recta y con esquinas a la izquierda, redonda a la derecha, y con una raya que la parte.
+    let (dx, dy) = (x - 244.0, y - 256.0);
+    let edge = ((164.0 - x) / 32.0, (dy.abs() - 112.0) / 32.0);
+    let d = if dx > 0.0 { far(dx / 144.0, dy / 144.0, 2.2) } else { x >= 132.0 && dy.abs() <= 144.0 && (edge.0 < 0.0 || edge.1 < 0.0 || far(edge.0, edge.1, 2.0)) };
+    let t = ((x * 0.8 + y) / (1.64 * 512.0)).clamp(0.0, 1.0) * 2.0;
+    let under = if t < 1.0 { mixed(back[0], back[1], t) } else { mixed(back[1], back[2], t - 1.0) };
+    Some(match y {
+        _ if !d => under,
+        _ if y <= 305.0 => mixed(0xffffff, 0xe3edff, (y - 112.0) / 193.0),
+        _ if y >= 327.0 => mixed(0xffffff, back[0], 0.45),
+        _ => under,
+    })
+}
+
 /// Cómo se ve el botón de inicio.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StartLook {
-    /// El logo de Windows en vez de la cuadrícula de colores.
-    pub logo: bool,
+    pub shape: Shape,
     /// Ninguno: los suyos.
     pub color: Option<u32>,
     /// Tono, saturación, brillo, opacidad y tamaño.
@@ -256,7 +282,23 @@ impl StartLook {
         // De la hoja de 1 x 1 al icono, según el tamaño y desde el centro.
         let at = |x: f32, y: f32, side: f32| Rect { x: f * (0.5 + (x - 0.5) * self.tune[4]), y: f * (0.5 + (y - 0.5) * self.tune[4]), w: f * side * self.tune[4], h: f * side * self.tune[4] };
         let white = |rgb: u32, k: f32| [16, 8, 0].iter().fold(0, |out, s| { let v = (rgb >> s & 255) as f32; out << 8 | (v + (255.0 - v) * k) as u32 });
-        if self.logo {
+        if self.shape == Shape::Dockito {
+            let back = self.color.map_or([0x43adff, 0x1c66f5, 0x3420c4], |c| [white(c, 0.3), c, shifted(c, 0.0, 1.0, 0.75)]).map(|c| self.tinted(c));
+            // Llega tan lejos como la cuadrícula.
+            let k = 464.0 / (0.88 * f * self.tune[4]);
+            for (i, p) in c.px.iter_mut().enumerate() {
+                let mut sum = [0.0; 4];
+                for s in 0..16 {
+                    let at = |v: i32, s: i32| (v as f32 + (s as f32 + 0.5) / 4.0 - f / 2.0) * k + 256.0;
+                    if let Some(rgb) = emblem(at(i as i32 % n, s % 4), at(i as i32 / n, s / 4), back) {
+                        [rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255, 255].iter().zip(&mut sum).for_each(|(v, s)| *s += *v as f32 * a / 16.0);
+                    }
+                }
+                *p = sum[..3].iter().fold(sum[3].round() as u32, |out, v| out << 8 | v.round() as u32);
+            }
+            return Img { n, px };
+        }
+        if self.shape == Shape::Windows {
             for (x, y, k) in [(0, 0, 0.3), (1, 0, 0.16), (0, 1, 0.12), (1, 1, 0.0)] {
                 c.rrect(at(0.12 + 0.39 * x as f32, 0.12 + 0.39 * y as f32, 0.37), f * 0.03, white(self.tinted(self.color.unwrap_or(0x0a84ff)), k), a, 0.0);
             }
@@ -1196,6 +1238,18 @@ mod tests {
             }
         }
         assert!(Photo::new(&[0xffffff; 64], 8, 8, (0.0, 0.0), 1).blurred(6.0).px.iter().all(|p| *p == 0xffffff));
+    }
+
+    #[test]
+    fn the_logo_is_a_d() {
+        let look = StartLook { shape: Shape::Dockito, color: None, tune: [0.0, 1.0, 1.0, 1.0, 1.0] };
+        let img = look.icon(128);
+        let at = |x: usize, y: usize| img.px[y * 128 + x];
+        // Esquina vacía, fondo azul, la D blanca, y la raya que la parte.
+        assert_eq!(at(1, 1), 0);
+        assert!(at(12, 64) & 255 > 230 && at(12, 64) >> 16 & 255 < 90);
+        assert!(at(50, 50) & 0xffffff > 0xe00000);
+        assert!(at(50, 80) >> 16 & 255 < 90);
     }
 
     #[test]

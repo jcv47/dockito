@@ -368,15 +368,22 @@ pub fn context_menu(menu: &IContextMenu, owner: HWND, after: HWND, flags: u32, s
         if let Some(e) = extra {
             let _ = InsertMenuW(m, 1, MF_BYPOSITION | MF_STRING, 0x8000, PCWSTR(wide(e).as_ptr()));
         }
+        run_menu(menu, m, owner, after, spot, |id, verb| own(if id == 0x8000 { "extra" } else { verb }) || id == 0x8000)
+    }
+}
+
+/// Lo mismo, con el menú ya armado; `own` recibe también el número. Al terminar lo borra.
+pub fn run_menu(menu: &IContextMenu, m: HMENU, owner: HWND, after: HWND, spot: Option<crate::dock::pop::Spot>, own: impl FnOnce(u32, &str) -> bool) -> bool {
+    unsafe {
         MENU.set(menu.cast().ok());
         let id = crate::dock::pop::track(m, owner, spot);
-        if id == 0x8000 {
-            own("extra");
-        } else if id > 0 {
+        if id > 0 {
             let mut verb = [0u16; 64];
             // Lo que ponen otros programas puede no tener nombre.
-            let _ = menu.GetCommandString((id - 1) as usize, GCS_VERBW, None, PSTR(verb.as_mut_ptr().cast()), verb.len() as u32 - 1);
-            if !own(&text_of(&verb)) {
+            if id < 0x7000 {
+                let _ = menu.GetCommandString((id - 1) as usize, GCS_VERBW, None, PSTR(verb.as_mut_ptr().cast()), verb.len() as u32 - 1);
+            }
+            if !own(id, &text_of(&verb)) {
                 // `after` sigue viva cuando la búsqueda se cierra: es la dueña de lo que se abra.
                 let c = CMINVOKECOMMANDINFO { cbSize: size_of::<CMINVOKECOMMANDINFO>() as u32, hwnd: after, lpVerb: PCSTR((id - 1) as usize as *const u8), nShow: SW_SHOWNORMAL.0, ..Default::default() };
                 let _ = menu.InvokeCommand(&c);
@@ -861,6 +868,20 @@ pub fn pick_color(owner: Option<HWND>, rgb: u32) -> Option<u32> {
         ..Default::default()
     };
     unsafe { ChooseColorW(&mut c) }.as_bool().then(|| swap(c.rgbResult.0))
+}
+
+/// Si esa letra está instalada: Windows da otra cuando no.
+pub fn has_font(name: &str) -> bool {
+    unsafe {
+        let dc = GetDC(None);
+        let font = CreateFontW(20, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, 0, PCWSTR(wide(name).as_ptr()));
+        let (old, mut got) = (SelectObject(dc, font.into()), [0; 32]);
+        GetTextFaceW(dc, Some(&mut got));
+        SelectObject(dc, old);
+        let _ = DeleteObject(font.into());
+        ReleaseDC(None, dc);
+        text_of(&got).eq_ignore_ascii_case(name)
+    }
 }
 
 /// Idioma de los días y los meses.

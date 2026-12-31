@@ -42,6 +42,8 @@ struct Board {
 #[derive(Default)]
 pub struct Desktop {
     list: Vec<Board>,
+    /// El tamaño con el que están guardados los lugares.
+    pub scale: Option<f32>,
     texts: Texts,
     /// Con qué se hicieron los cristales.
     look: String,
@@ -118,9 +120,22 @@ fn top_shade(p: &Photo) -> u32 {
 }
 
 /// Lo más cerca posible, pero siempre dentro de la pantalla.
-fn fit((x, y): (f32, f32), (w, h): (f32, f32), room: (f32, f32)) -> (f32, f32) {
-    let snap = |v: f32, most: f32| ((v / GRID).round() * GRID).clamp(0.0, most.max(0.0));
-    (snap(x, room.0 - w), snap(y, room.1 - h))
+fn hold((x, y): (f32, f32), (w, h): (f32, f32), room: (f32, f32)) -> (f32, f32) {
+    (x.clamp(0.0, (room.0 - w).max(0.0)), y.clamp(0.0, (room.1 - h).max(0.0)))
+}
+
+/// Al soltarlo: alineado, y centrado del todo si quedó casi en el centro.
+fn fit((x, y): (f32, f32), size: (f32, f32), room: (f32, f32)) -> (f32, f32) {
+    let snap = |v: f32| (v / GRID).round() * GRID;
+    let mid = (room.0 - size.0) / 2.0;
+    hold((if (x - mid).abs() < 1.5 * GRID { mid } else { snap(x) }, snap(y)), size, room)
+}
+
+/// El mismo sitio con otro tamaño: crece hacia todos lados, sin moverse del centro. Los lugares se
+/// guardan en puntos del widget, que miden `was` o `now`.
+fn regrow((x, y): (f32, f32), (w, h): (f32, f32), was: f32, now: f32) -> (f32, f32) {
+    let k = was / now;
+    ((x + w / 2.0) * k - w / 2.0, (y + h / 2.0) * k - h / 2.0)
 }
 
 /// El primer hueco, desde arriba a la derecha: a la izquierda están los iconos.
@@ -151,7 +166,7 @@ impl App {
             let room = ((scr.right - scr.left) as f32 / d, (scr.bottom - scr.top) as f32 / d);
             let taken: Vec<Rect> = self.cfg.boards.iter().filter_map(|b| {
                 let (w, h) = SIZES[BOARDS.iter().position(|k| *k == b.0)?];
-                let (x, y) = fit((b.1, b.2), (w, h), room);
+                let (x, y) = hold((b.1, b.2), (w, h), room);
                 Some(Rect { x, y, w, h })
             }).collect();
             let (x, y) = if id == "profundidad" { fit(((room.0 - SIZES[kind].0) / 2.0, 72.0), SIZES[kind], room) } else { spot(SIZES[kind], room, &taken) };
@@ -179,9 +194,20 @@ impl App {
     /// Cada segundo, y al cambiar de ventana.
     pub fn tick_desktop(&mut self) {
         self.tick_piles();
+        let now = self.cfg.board_size;
+        if let Some(was) = self.desktop.scale.replace(now).filter(|w| *w != now && !self.cfg.boards.is_empty()) {
+            for (id, x, y) in &mut self.cfg.boards {
+                if let Some(k) = BOARDS.iter().position(|b| b == id) {
+                    (*x, *y) = regrow((*x, *y), SIZES[k], was, now);
+                }
+            }
+            if self.sliding.is_none() {
+                self.save_config();
+            }
+        }
         if self.cfg.boards.is_empty() || self.game.is_some() {
             if !self.desktop.list.is_empty() {
-                self.desktop = Desktop::default();
+                self.desktop = Desktop { scale: Some(now), ..Default::default() };
                 let _ = unsafe { KillTimer(Some(self.hwnd), PULSE) };
             }
             return;
@@ -213,7 +239,7 @@ impl App {
         for &(kind, at) in &want {
             let (w, h) = SIZES[kind];
             let room = ((scr.right - scr.left) as f32 / d, (scr.bottom - scr.top) as f32 / d);
-            let (x, y) = fit(at, (w, h), room);
+            let (x, y) = hold(at, (w, h), room);
             let at = POINT { x: scr.left + ((x - AIR) * d) as i32, y: scr.top + ((y - AIR) * d) as i32 };
             match self.desktop.list.iter_mut().find(|b| b.kind == kind) {
                 Some(b) if b.grab.is_some() || b.at == at => {}
@@ -712,6 +738,16 @@ mod tests {
         }
         let hours = ["02:26 a. m.", "7:29 AM", "19:05", "9.45", "오후 2:26", "2:26 p.m."].map(digits);
         assert_eq!(hours, ["02:26", "7:29", "19:05", "9.45", "2:26", "2:26"]);
+        // Al cambiar de tamaño, y de vuelta, el centro no se mueve.
+        let (size, wide) = (SIZES[1], |k: f32| (1920.0 / k, 1080.0 / k));
+        let home = fit((676.0, 72.0), size, wide(1.0));
+        assert_eq!(home.0, 680.0);
+        let mut at = home;
+        for (was, now) in [(1.0, 1.05), (1.05, 1.4), (1.4, 0.6), (0.6, 1.0)] {
+            at = regrow(at, size, was, now);
+            assert!(((hold(at, size, wide(now)).0 + size.0 / 2.0) * now - 960.0).abs() < 0.1);
+        }
+        assert!((at.0 - home.0).abs() + (at.1 - home.1).abs() < 0.1);
         // Una pantalla más pequeña que el widget.
         assert_eq!(fit((50.0, 50.0), (900.0, 700.0), (800.0, 600.0)), (0.0, 0.0));
     }
