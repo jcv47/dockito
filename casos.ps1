@@ -231,10 +231,9 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-# ---------- 0.44: escritorio, píldoras, tema completo ----------
 Add-Type @"
 using System; using System.Text; using System.Runtime.InteropServices; using System.Collections.Generic;
-public static class Q {
+public static class Q4 {
   [StructLayout(LayoutKind.Sequential)] public struct RR { public int L,T,R,B; }
   delegate bool EP(IntPtr h, IntPtr l);
   [DllImport("user32.dll")] static extern bool EnumWindows(EP f, IntPtr l);
@@ -245,89 +244,28 @@ public static class Q {
   [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern bool SystemParametersInfo(uint a, uint n, ref NCM m, uint f);
   [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] public struct LF { public int h,w,e,o,wt; public byte i,u,s,c,op,cp,q,pf; [MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)] public string face; }
   [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] public struct NCM { public int cb, border, sw, sh, cw, ch; public LF cap; public int scw, sch; public LF sm; public int mw, mh; public LF menu, status, msg; public int pad; }
-  [DllImport("user32.dll")] static extern void mouse_event(uint f,int x,int y,uint d,IntPtr e); public static void Lleva(int x,int y,int X,int Y,int n){ for(int i=0;i<=n;i++){ mouse_event(0x8001,(int)((x+(X-x)*i/(double)n)*65536/1920)+1,(int)((y+(Y-y)*i/(double)n)*65536/1080)+1,0,IntPtr.Zero); System.Threading.Thread.Sleep(15); } }
   public static void Tap(byte k){ keybd_event(k,0,0,IntPtr.Zero); System.Threading.Thread.Sleep(40); keybd_event(k,0,2,IntPtr.Zero); }
   public static string Font(){ var m=new NCM(); m.cb=Marshal.SizeOf(typeof(NCM)); SystemParametersInfo(0x29,(uint)m.cb,ref m,0); return m.cap.face+"|"+m.menu.face+"|"+m.msg.face; }
   public static string Vis(string c){ var o=new List<string>(); EnumWindows((h,l)=>{ var s=new StringBuilder(200); GetClassName(h,s,200); if(IsWindowVisible(h)&&s.ToString()==c){ RR r; GetWindowRect(h,out r); o.Add(r.L+","+r.T+","+r.R+","+r.B+" medio "+((r.L+r.R)/2)); } return true; },IntPtr.Zero); return string.Join(" ; ",o.ToArray()); }
 }
 "@
-Remove-Item $cfg\cancion.txt -ea 0
-$desk = [Environment]::GetFolderPath('Desktop'); $pub = 'C:\Users\Public\Desktop'
-1..5 | % { Set-Content "$desk\Nota$_.txt" "hola $_" }; New-Item "$desk\Carpeta" -ItemType Directory -Force | Out-Null; Set-Content "$pub\Comun.txt" 'de todos'; & $conf; W8 2500
-$pid0 = (Get-Process dockito | ? { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -notmatch '--otro|--finder|--fondo' } | select -First 1).Id
-$iconos = { param($n) & $log "esc: $n | $(./target/release/examples/iconos.exe ver $env:TEMP\ref44.txt)" }
-./target/release/examples/iconos.exe ref $env:TEMP\ref44.txt | Out-Null
-$lista = { (Get-ChildItem $desk,$pub | % Name | sort) -join ', ' }
-$que = { param($n) & $log "esc: $n | cristal '$([Q]::Vis('DockitoMenu'))' windows '$([Q]::Vis('#32768'))' | $([X.K]::Fg())" }
-$dere = { param($x, $y, $ms = 900) [T]::Move($x, $y); W8 250; [X.V]::B(8); W8 70; [X.V]::B(16); W8 $ms }
-$cpu = { param($n) $q = Get-Process -Id $pid0; $c = $q.TotalProcessorTime.TotalMilliseconds; [G]::Go(300, 800, 1100); [G]::Go(1500, 300, 1100); [G]::Go(900, 600, 1100); $q.Refresh(); & $log "esc: cpu moviendo 3,3 s ($n) $([int]($q.TotalProcessorTime.TotalMilliseconds - $c)) ms, privada $([math]::Round($q.PrivateMemorySize64/1MB,1)) MB" }
-(New-Object -ComObject Shell.Application).MinimizeAll(); W8 1200
-if ($env:PARTE -eq '1') {
-[T]::Save('e-00'); & $log "esc: hay $(& $lista)"
-& $cpu 'escritorio a la vista'
-# --- fondo
-& $dere 1200 600; & $que 'fondo'; [T]::Save('e-01fondo')
-& $dere 1350 450; & $que 'segundo clic'; [T]::Save('e-02segundo')
-[X.K]::Tap(27); W8 500; & $que 'cerrado'
-# --- un icono (el primero de la columna)
-$primero = 40, 45
-& $dere $primero[0] $primero[1]; & $que 'icono'; [T]::Save('e-03icono'); [X.K]::Tap(27); W8 500
-# --- varios, con uno de todos los usuarios
-[T]::Move(200, 700); W8 200; [X.V]::B(2); W8 150; [G]::Go(5, 2, 700); W8 150; [X.V]::B(4); W8 500; [T]::Save('e-04elegidos')
-& $dere $primero[0] $primero[1] 1200; & $que 'varios'; [T]::Save('e-05varios'); [X.K]::Tap(27); W8 500
-# --- con Mayús, el de Windows
-[T]::Move(1200, 600); [X.K]::Down(16); [X.V]::B(8); W8 60; [X.V]::B(16); W8 60; [X.K]::Up(16); W8 1000; & $que 'mayus'; [T]::Save('e-06mayus'); [X.K]::Tap(27); W8 300; [X.K]::Tap(27); W8 400
-# --- arrastrar con el derecho
-[T]::Move($primero[0], $primero[1]); W8 250; [X.V]::B(8); W8 100; [Q]::Lleva($primero[0], $primero[1], 700, 500, 40); W8 300; [X.V]::B(16); W8 1000; & $que 'arrastre'; [T]::Save('e-07arrastre'); [X.K]::Tap(27); W8 600
-& $iconos 'después de los menús'
-# --- nueva carpeta: primera entrada
-$elige = { param($abajo) 1..$abajo | % { [X.K]::Tap(40); W8 60 }; [X.K]::Tap(13) }
-& $dere 1200 600; & $elige 1; W8 1800; [T]::Save('e-08carpeta'); [System.Windows.Forms.SendKeys]::SendWait('Viajes{ENTER}'); W8 1200; [T]::Save('e-09nombre'); & $log "esc: con carpeta $(& $lista)"
-& $iconos 'después de crear'
-# --- cambiar nombre desde el icono
-& $dere 1178 583 1200; 1..2 | % { [X.K]::Tap(38); W8 80 }; [X.K]::Tap(13); W8 900; [T]::Save('e-10renombra'); [System.Windows.Forms.SendKeys]::SendWait('Playa{ENTER}'); W8 1200; & $log "esc: renombrada $(& $lista)"
-# --- borrar varios con el menú
-1..3 | % { Set-Content "$desk\Borra$_.txt" x }; W8 1800; [T]::Save('e-10borra')
-# --- tecla del menú no pasa por aquí; ver y ordenar
-& $dere 1500 250; [X.K]::Tap(40); W8 60; [X.K]::Tap(40); W8 60; [X.K]::Tap(39); W8 700; [T]::Save('e-11ver'); & $que 'ver'; [X.K]::Tap(27); W8 300; [X.K]::Tap(27); W8 300; [X.K]::Tap(27); W8 400
-# --- más opciones: la última
-& $dere 1500 250; [X.K]::Tap(38); W8 80; [X.K]::Tap(13); W8 1200; & $que 'el de Windows'; [T]::Save('e-12windows'); [X.K]::Tap(27); W8 300; [X.K]::Tap(27); W8 400
-# --- copiar y pegar el archivo: Ctrl+C no; con el menú de cristal
-[void](ni "$env:TEMP\otra" -ItemType Directory -Force); Set-Content "$env:TEMP\otra\Pegado.txt" hola; Set-Clipboard -Path "$env:TEMP\otra\Pegado.txt"; W8 300; & $dere 1500 700 1100; [T]::Save('e-13pegar'); [X.K]::Tap(27); W8 400
-& $dere 1500 700 900; & $elige 5; W8 2500; & $log "esc: pegado $(& $lista)"; [T]::Save('e-14pegado')
-[Windows.Forms.Clipboard]::Clear(); & $dere $primero[0] $primero[1] 1200; 1..5 | % { [X.K]::Tap(38); W8 80 }; [T]::Save('e-15copiar'); [X.K]::Tap(13); W8 1200; & $log "esc: copiado '$(([Windows.Forms.Clipboard]::GetFileDropList()) -join ',')'"; [X.K]::Tap(27)
-& $iconos 'al final'
-}
-if ($env:PARTE -eq '2') {
-# --- mayúsculas y brillo
-$np = Abre notepad 560 250 800 520 $null; W8 600
-[Q]::Tap(20); W8 350; & $log "esc: mayus '$([Q]::Vis('DockitoVolumen'))' $([Console]::CapsLock)"; [T]::Save('e-20mayus'); [Q]::Tap(20); W8 350; [T]::Save('e-21minus'); W8 1800
-foreach ($v in 60, 30, 85) { powercfg /setacvalueindex scheme_current sub_video aded5e82-b909-4619-9949-f5d71dac0bcb $v; powercfg /setdcvalueindex scheme_current sub_video aded5e82-b909-4619-9949-f5d71dac0bcb $v; powercfg /setactive scheme_current; $t0 = Get-Date; do { W8 60; $vv = [Q]::Vis('DockitoVolumen') } while (-not $vv -and ((Get-Date) - $t0).TotalSeconds -lt 4); W8 250; & $log "esc: brillo $v '$vv' a los $([int]((Get-Date) - $t0).TotalMilliseconds) ms"; [T]::Save("e-22brillo$v"); W8 1900 }
-[Q]::Tap(0xAF); W8 400; [T]::Save('e-23volumen'); W8 1800
-$np | Stop-Process -Force -ea 0; W8 500
-# --- maximizada: el gancho se quita
-$np = Abre notepad 560 250 800 520 $null; [void][T]::ShowWindow($np.MainWindowHandle, 3); W8 1500; & $cpu 'maximizada'; $np | Stop-Process -Force -ea 0; W8 1200
-& $dere 1200 600; & $que 'tras maximizada'; [X.K]::Tap(27); W8 400
-# --- el reloj grande no se corre al cambiar de tamaño
-& $conf "escritorio_widgets = profundidad 696 72, clima 40 480`nescritorio_tamano = 1"; W8 3500; $reloj = { param($n) & $log "esc: reloj $n | $([Q]::Vis('DockitoEscritorio')) | $((Select-String -Path "$cfg\config.ini" '^escritorio_(widgets|tamano)').Line -join ' ; ')" }
-& $reloj 'al 100 %'; [T]::Save('e-30reloj')
-PonAj 3; & $at 681 38 900; $r = & $rect 'DockitoAjustes'; [void][T]::MoveWindow((& $win), 30, 390, 760, 620, $true); W8 700
-foreach ($x in 641, 480, 540) { & $at $x 544 1800; & $reloj "clic en $x"; [T]::Save("e-31x$x") }
-$r = & $rect 'DockitoAjustes'; [T]::Move($r.L + 540, $r.T + 544); W8 200; [G]::Down(); foreach ($x in 560, 600, 641) { [T]::Move($r.L + $x, $r.T + 544); W8 700; & $reloj "arrastrando $x" }; [G]::Up(); W8 1500; & $reloj 'soltado'
-& $at 540 544 1500; & $cierraV 'DockitoAjustes'; W8 600
-# --- el logo en el botón de Inicio
-& $conf 'inicio_dibujo = dockito'; W8 2500; PonAj 6; & $at 681 38 900; [T]::Save('e-32inicio'); & $at 475 38 100; & $cierraV 'DockitoAjustes'; W8 500
-# --- el estilo, página por página
-& $conf; W8 2000; PonAj; & $at 55 56 900; & $at 100 543 1200; [T]::Save('e-33colores'); & $at 571 38 900; [T]::Save('e-34detalles'); & $at 630 244 900; & $que 'letras'; [T]::Save('e-35letras'); [X.K]::Tap(27); W8 500
-& $at 681 38 900; [T]::Save('e-36cristal'); & $at 461 38 700; & $at 693 158 2500; [T]::Save('e-37tema'); [X.K]::Tap(27); W8 900; $dl = [T]::FindWindow('#32770', 'Dockito'); & $log "esc: pregunta por carpetas $($dl -ne $z)"; if ($dl -ne $z) { [void][T]::PostMessage($dl, 0x10, $z, $z); W8 700 }; [T]::Save('e-38tema'); & $cierraV 'DockitoAjustes'; W8 600
-$tema = { param($n) $q = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'; $c = Get-ItemProperty 'HKCU:\Control Panel\Cursors'; $w = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\DWM'; & $log "esc: tema $n | claro $($q.AppsUseLightTheme)/$($q.SystemUsesLightTheme) puntero '$($c.Arrow)' bordes $($w.ColorPrevalence) acento $('{0:x}' -f $w.AccentColor) realce '$((Get-ItemProperty 'HKCU:\Control Panel\Colors').Hilight)' sonido '$((Get-ItemProperty 'HKCU:\AppEvents\Schemes\Apps\.Default\.Default\.Current' -ea 0).'(default)')' letra $([Q]::Font())" }
-& $conf; W8 2500; & $tema 'antes'
-& $conf "tema_windows = si`nletra_windows = Trebuchet MS"; W8 6000; & $tema 'puesto'; [T]::Save('e-40tema')
-Start-Process explorer 'shell:ControlPanelFolder'; W8 3500; [T]::Save('e-41panel'); (New-Object -ComObject Shell.Application).Windows() | % { $_.Quit() }; W8 800
-& $conf "tema = claro`ntema_windows = si`npunteros = blanco"; W8 6000; & $tema 'claro'; [T]::Save('e-42claro')
-& $conf 'punteros = blanco'; W8 6000; & $tema 'quitado, puntero propio'
-& $conf; W8 6000; & $tema 'sin nada'; & $iconos 'tras el tema'
-}
+
+Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 1500
+$solo = @()
+$desk = [Environment]::GetFolderPath('Desktop')
+$est = { PonAj; & $at 55 42 900; & $at 100 543 1000 }
+$det = { & $est; & $at 571 38 700 }
+$cri = { & $est; & $at 681 38 700 }
+$nota = { param($x = 560, $y = 230) $script:np = Abre notepad $x $y 800 520 $null; W8 400 }
+Clip '9.0' { Mira; En 690 156 3200; Mini todo; W8 800; & $cierraV 'DockitoAjustes'; Cam 960 540 1920; Start-Process explorer 'shell:ControlPanelFolder'; W8 3200; Mini panel; Go 900 500; W8 1200; (New-Object -ComObject Shell.Application).Windows() | % { $_.Quit() }; W8 400 } '' $est
+Clip '2.9' { Cam 960 760 1100; Key 'Bloq Mayús' 'Caps Lock' @(20) 1500; Mini mayus; Key 'Bloq Mayús' 'Caps Lock' @(20) 1900; foreach ($v in 40, 60, 85) { powercfg /setacvalueindex scheme_current sub_video aded5e82-b909-4619-9949-f5d71dac0bcb $v; powercfg /setdcvalueindex scheme_current sub_video aded5e82-b909-4619-9949-f5d71dac0bcb $v; powercfg /setactive scheme_current; W8 800 }; Mini brillo; W8 1500 } '' $nota
+Clip '9.3' { Go 1150 480; Rc 1100; Cam 1200 600 1200; Mini menu; Go 1210 570 ; W8 700; Go 1210 502; Cl 1700; [System.Windows.Forms.SendKeys]::SendWait((L 'Viajes' 'Trips') + '{ENTER}'); W8 1300; Mini carpeta; Go 1350 330; Rc 1500; Mini otro; [X.K]::Tap(27); W8 700; Remove-Item "$desk\Viajes", "$desk\Trips" -Recurse -Force -ea 0 } '' $null
+Clip '9.1' { Mira; En 500 214 1100; En 676 214 1300; En 588 322 1600; Mini piezas; En 698 368 1500; [X.K]::Tap(27); W8 300 } '' $est
+Clip '9.2' { Mira; En 630 244 1200; Mini letras; W8 500; [X.K]::Tap(40); W8 250; [X.K]::Tap(40); W8 250; [X.K]::Tap(40); W8 250; [X.K]::Tap(40); W8 400; [X.K]::Tap(13); W8 2200; Mini puesta; & $cierraV 'DockitoAjustes'; & $nota; Cam 960 460 1000; Go 580 283; Cl 1800; Mini menu; [X.K]::Tap(27); W8 200; [X.K]::Tap(27) } '' $det
+Clip '9.5' { Mira; Tira 438 505 398; Go ((& $rect 'DockitoAjustes').L + 656) ((& $rect 'DockitoAjustes').T + 448); W8 400; Cam 960 540 1920; W8 500; Cl 3800; Mini salva; Go 1100 640; W8 1200 } '' $det
+Clip '9.6' { Mira; En 698 90 1000; En 698 138 1200; W8 400; & $cierraV 'DockitoAjustes'; Fin; Mira; W8 1800; Mini nombres } '' $det
+Clip '3.4' { Mira; En 680 38 1000; En 676 208 1300; Mini logo; En 676 256 1300; En 498 304 1500; Mini naranja; Cam 960 700 1500; W8 1400 } '' { PonAj 6 }
+Clip '9.4' { Mira; W8 700; Mini cristal; En 698 234 1300; Cam 960 540 1920; $script:cn = Start-Process conhost.exe 'powershell.exe -NoLogo -NoExit -Command "Get-ChildItem C:\ | Select -First 6"' -PassThru; W8 3500; Mini term; W8 1500; Stop-Process -Id $script:cn.Id -Force -ea 0 } '' $cri
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
