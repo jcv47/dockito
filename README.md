@@ -1,3 +1,5 @@
+<img src="dockito.svg" width="96" alt="">
+
 # Dockito
 
 Dock estilo macOS para Windows 10/11, en Rust y Win32 puro: sin navegador

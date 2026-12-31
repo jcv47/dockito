@@ -278,8 +278,8 @@ mod tests {
 
         let (tx, rx) = sync_channel(64);
         search(vec![root.clone()], "CANCION 29", Default::default(), tx);
-        // 29 y del 290 al 299, en las dos carpetas.
-        assert_eq!(rx.iter().count(), 22);
+        // 29, 129, 229 y del 290 al 299, en las dos carpetas.
+        assert_eq!(rx.iter().count(), 26);
         fs::remove_dir_all(root).unwrap();
     }
 }

@@ -22,6 +22,7 @@ const NEWS: [(&str, &[Item]); 24] = [
         ("\u{e8c8}", 0x30b158, ["Copia muchos a la vez", "Copies many at once"], ["Al pegar 100 archivos o más, con su avance.", "When pasting 100 files or more, with progress."], ITEMS),
         ("\u{e721}", 0xff9f0a, ["Búsqueda al momento", "Search right away"], ["Los resultados aparecen mientras escribes.", "Results show up while you type."], ITEMS),
         ("\u{e713}", 0x5e5ce6, ["Todo con su interruptor", "A switch for each"], ["En Elementos > Finder. Uno se salta el Explorador.", "In Items > Finder. One skips File Explorer."], ITEMS),
+        ("\u{e790}", 0xff375f, ["Logo nuevo", "A new logo"], ["Una D apoyada en su dock.", "A D resting on its dock."], STYLE),
     ]),
     ("0.38.0", &[
         ("\u{ec4a}", 0x30b158, ["Windows ligero", "Light Windows"], ["Apaga lo que Windows trae de más, en Optimizar.", "Turn off the extras Windows brings, in Optimize."], TUNE),

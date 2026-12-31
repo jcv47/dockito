@@ -126,6 +126,8 @@ fn register(exe: &Path) -> io::Result<()> {
     unsafe {
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
         link.SetPath(PCWSTR(path.as_ptr()))?;
+        // Por su número de recurso: con el puesto, Windows seguiría mostrando el logo anterior a la 0.39.0 que tiene guardado.
+        link.SetIconLocation(PCWSTR(path.as_ptr()), -1)?;
         link.SetDescription(PCWSTR(wide(tr("Dock estilo macOS", "macOS-style dock")).as_ptr()))?;
         link.cast::<IPersistFile>()?.Save(PCWSTR(wide(&shortcut().to_string_lossy()).as_ptr()), true)?;
     }
@@ -134,7 +136,7 @@ fn register(exe: &Path) -> io::Result<()> {
     for (name, value) in [
         (w!("DisplayName"), "Dockito"),
         (w!("DisplayVersion"), env!("CARGO_PKG_VERSION")),
-        (w!("DisplayIcon"), &*exe.to_string_lossy()),
+        (w!("DisplayIcon"), &*format!("{},-1", exe.display())),
         (w!("UninstallString"), &*quoted),
     ] {
         let v = wide(value);
