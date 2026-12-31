@@ -54,7 +54,7 @@ $hd = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons
 foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c5-5595fe6b30ee}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}') { Set-ItemProperty $hd $g 0 -Type DWord }
 mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
 Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.53.1'
+Add-Content "$cfg\config.ini" 'novedades = 0.53.2'
 $in = 'HKCU:\Control Panel\International'; Set-ItemProperty $in sShortTime 'hh:mm tt'; Set-ItemProperty $in s1159 'a. m.'; Set-ItemProperty $in s2359 'p. m.'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
@@ -130,7 +130,7 @@ Add-Type -Namespace X -Name Sh -MemberDefinition '[DllImport("shell32.dll")] pub
 public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"DockitoBarra",null))!=IntPtr.Zero){ R r; GetWindowRect(h,out r); if(r.Ri-r.L<900) return h; } return h; }
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
-& $conf "novedades = 0.53.1"
+& $conf "novedades = 0.53.2"
 
 
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
@@ -156,7 +156,7 @@ $calc = "$env:WINDIR\System32\win32calc.exe"; $paint = "$env:WINDIR\System32\msp
 $apps = @("$env:WINDIR\explorer.exe","$env:WINDIR\System32\notepad.exe",$calc,$paint,$wp,"$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:ProgramFiles\Mozilla Firefox\firefox.exe") | ? { Test-Path $_ }
 & $log "apps $($apps -join ' | ')"
 $base = ($apps | % { "app = $_" }) -join "`n"
-$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.53.1`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.53.2`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
 & $sim 3; & $conf
 
 # ---------- grabar ----------
@@ -233,103 +233,40 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
 
-# ---------- 0.53.1 ----------
-Add-Type @"
-using System; using System.Text; using System.Runtime.InteropServices; using System.Collections.Generic;
-public static class QS {
-  [StructLayout(LayoutKind.Sequential)] public struct RR { public int L,T,R,B; }
-  delegate bool EP(IntPtr h, IntPtr l);
-  [DllImport("user32.dll")] static extern bool EnumWindows(EP f, IntPtr l);
-  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RR r);
-  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
-  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out RR r, int n);
-  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
-  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
-  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
-  [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr v);
-  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
-  [StructLayout(LayoutKind.Sequential)] public struct ID { public uint lo; public int hi; }
-  [StructLayout(LayoutKind.Sequential)] public struct SC { public int type; public int size; public ID ad; public uint id; public int rel; }
-  [DllImport("user32.dll")] static extern int DisplayConfigSetDeviceInfo(ref SC s);
-  [DllImport("user32.dll")] static extern int GetDisplayConfigBufferSizes(uint f, out uint p, out uint m);
-  [DllImport("user32.dll")] static extern int QueryDisplayConfig(uint f, ref uint p, byte[] pp, ref uint m, byte[] mm, IntPtr z);
-  public static string Escala(int paso){ uint p,m; GetDisplayConfigBufferSizes(2,out p,out m); var pp=new byte[p*72]; var mm=new byte[m*64]; int e=QueryDisplayConfig(2,ref p,pp,ref m,mm,IntPtr.Zero); var s=new SC(); s.type=-4; s.size=24; s.ad.lo=BitConverter.ToUInt32(pp,0); s.ad.hi=BitConverter.ToInt32(pp,4); s.id=BitConverter.ToUInt32(pp,8); s.rel=paso; return e+" "+DisplayConfigSetDeviceInfo(ref s); }
-  delegate bool EC(IntPtr h, IntPtr l); [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, EC f, IntPtr l);
-  public static string Hijas(IntPtr p){ var o=new List<string>(); RR w; GetWindowRect(p,out w); EnumChildWindows(p,(h,l)=>{ RR r; GetWindowRect(h,out r); if(IsWindowVisible(h)&&r.T-w.T<30&&r.B-r.T<130&&r.R-r.L<700){ var s=new StringBuilder(200); GetClassName(h,s,200); o.Add(s+" "+r.L+","+r.T+","+r.R+","+r.B); } return true; },IntPtr.Zero); return string.Join(" ; ",o.ToArray()); }
-  public static string All(){ var o=new List<string>(); EnumWindows((h,l)=>{ if(!IsWindowVisible(h)) return true; var s=new StringBuilder(200); GetClassName(h,s,200); var t=new StringBuilder(200); GetWindowText(h,t,200); RR r; GetWindowRect(h,out r); int w=r.R-r.L, a=r.B-r.T; string c=s.ToString();
-    if(c=="DockitoGlass"&&w>60&&w<400&&a>=16&&a<=60) o.Add("LUZ "+r.L+","+r.T+","+r.R+","+r.B);
-    else if((GetWindowLong(h,-16)&0x00C00000)==0x00C00000&&w>200){ RR b; DwmGetWindowAttribute(h,5,out b,16); o.Add(c+" "+t+" botones "+(r.L+b.L)+","+(r.T+b.T)+","+(r.L+b.R)+","+(r.T+b.B)); } return true; },IntPtr.Zero); return string.Join("\n     ",o.ToArray()); }
-}
-"@
-
-
-Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing @"
-using System; using System.Drawing; using System.Runtime.InteropServices; using System.Windows.Forms; using System.Diagnostics; using System.Threading; using System.Collections.Generic;
-public class Vapor : Form {
-  [StructLayout(LayoutKind.Sequential)] public struct M { public int L,R,T,B; }
-  public bool Fijo; protected override void WndProc(ref Message m){ if(m.Msg==0x83&&m.WParam!=IntPtr.Zero&&!Fijo){ m.Result=IntPtr.Zero; return; } if(m.Msg==0x84&&!Fijo){ int y=(short)((long)m.LParam>>16)-Top; m.Result=(IntPtr)1; return; } base.WndProc(ref m); }
-  protected override void OnPaint(PaintEventArgs e){ if(Fijo) return; var g=e.Graphics; g.Clear(Color.FromArgb(23,29,37)); int w=ClientSize.Width; for(int i=0;i<4;i++) g.DrawRectangle(Pens.White,w-118+i*29,12,10,10); }
-  public static void Corre(bool fijo){ var f=new Vapor(); f.Fijo=fijo; f.Text=fijo?"SoloMinimiza":"Vapor"; f.StartPosition=FormStartPosition.Manual; f.Bounds=new Rectangle(300,200,900,500); if(fijo) f.MaximizeBox=false; Application.Run(f); }
-}
-public static class CP {
-  [DllImport("user32.dll")] static extern bool SetCursorPos(int x,int y); [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h); [DllImport("user32.dll")] static extern void mouse_event(uint f,int x,int y,int d,IntPtr e);
-  [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr d,int x,int y,int w,int h,IntPtr s,int a,int b,int r);
-  // Arrastra una zona muy rápido y mira cada cuánto cambia de verdad la pantalla.
-  public static string Mide(int ms,double cada){ bool fin=false; int movs=0; SetCursorPos(300,300); Thread.Sleep(200); mouse_event(2,0,0,0,IntPtr.Zero); Thread.Sleep(100);
-    var t=new Thread(()=>{ var s=Stopwatch.StartNew(); double sig=0; while(!fin){ double a=s.Elapsed.TotalMilliseconds; if(a<sig) { Thread.SpinWait(50); continue; } sig=a+cada; int x=1100+(int)(650*Math.Sin(a/130)), y=620+(int)(280*Math.Cos(a/170)); mouse_event(0x8001,x*65536/1920,y*65536/1080,0,IntPtr.Zero); movs++; } }); t.Start();
-    var bmp=new Bitmap(1600,1); var g=Graphics.FromImage(bmp); IntPtr pant=GetDC(IntPtr.Zero); var w=Stopwatch.StartNew(); int cambios=0; string antes=""; double ult=0,peor=0; int vistas=0;
-    while(w.ElapsedMilliseconds<ms){ IntPtr d=g.GetHdc(); BitBlt(d,0,0,1600,1,pant,305,330,0xCC0020); g.ReleaseHdc(d); var sb=new System.Text.StringBuilder(); for(int x=0;x<1600;x+=3){ sb.Append((char)(bmp.GetPixel(x,0).G)); } string yo=sb.ToString(); vistas++; double a=w.Elapsed.TotalMilliseconds; if(yo!=antes){ cambios++; if(a-ult>peor) peor=a-ult; ult=a; antes=yo; } Thread.Sleep(2); }
-    double cola=w.Elapsed.TotalMilliseconds-ult; if(cola>peor) peor=cola; fin=true; t.Join(); mouse_event(4,0,0,0,IntPtr.Zero); return "movimientos "+movs+" miradas "+vistas+" cambios "+cambios+" pausa mas larga "+(int)peor+" ms"; }
-}
-"@
-[void][QS]::SetThreadDpiAwarenessContext([IntPtr]-4)
-$desk = [Environment]::GetFolderPath('Desktop')
-$lnk = { param($f, $a) $q_ = (New-Object -ComObject WScript.Shell).CreateShortcut($f); $q_.TargetPath = $a; $q_.Save() }
-$fijas = { (Get-Content "$cfg\config.ini" -Encoding utf8 | sls '^app ' | % { $_.Line -replace '^app = ', '' }) -join ' | ' }
-$nom = L 'Mapa de caracteres' 'Character Map'
+# ---------- 0.53.2 ----------
+Add-Type -AssemblyName System.Drawing
+$tira = { $b_ = New-Object Drawing.Bitmap 700, 1; $g_ = [Drawing.Graphics]::FromImage($b_); $g_.CopyFromScreen(610, 1038, 0, 0, $b_.Size); $s_ = 0..699 | ? { $_ % 7 -eq 0 } | % { $b_.GetPixel($_, 0).ToArgb() }; $g_.Dispose(); $b_.Dispose(); , $s_ }
+$fuera = { $a_ = & $tira; $n_ = 0; for ($i_ = 0; $i_ -lt 100; $i_++) { if ($a_[$i_] -ne $script:ref_[$i_]) { $n_++ } }; $n_ -gt 40 }
+$dice = { param($n) & $log "tecla $n | dock $(& $fuera) | menu $(& $hay 'DockitoBuscar') | delante $([X.K]::Fg())" }
+$ce = { [X.K]::Down(0x11); [X.K]::Tap(27); [X.K]::Up(0x11) }
+$pon = { param($t) & $conf $t; W8 1500; (New-Object -ComObject Shell.Application).MinimizeAll(); [T]::Move(960, 400); W8 1500 }
+$auto = 'auto_ocultar = si'
 if ([int]$env:PARTE -eq 0) {
-  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-  $donde = { param($n) $c_ = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $n; $e_ = [Windows.Automation.AutomationElement]::RootElement.FindFirst([Windows.Automation.TreeScope]::Descendants, $c_); if ($e_) { $b_ = $e_.Current.BoundingRectangle; "$([int]($b_.X + $b_.Width / 2)) $([int]($b_.Y + $b_.Height / 3))" } }
-  & $conf; & $lnk "$desk\$nom.lnk" 'C:\Windows\System32\charmap.exe'; W8 2500; (New-Object -ComObject Shell.Application).MinimizeAll(); W8 1000
-  $pt = & $donde $nom; & $log "fijar icono en: $pt"; $px, $py = $pt -split ' ' | % { [int]$_ }
-  & $log "fijar antes: $(& $fijas)"
-  [T]::Move($px, $py); W8 300; Rc 1200; [T]::Save('fij-1escritorio'); [X.K]::Tap(0x28); [X.K]::Tap(0x28); W8 300; [T]::Save('fij-2elegido'); [X.K]::Tap(13); W8 2500; [T]::Save('fij-3fijado'); & $log "fijar escritorio: $(& $fijas)"
-  [T]::Move($px, $py); W8 300; Rc 1200; [T]::Save('fij-4quitar'); [X.K]::Tap(0x28); [X.K]::Tap(0x28); [X.K]::Tap(13); W8 2500; & $log "fijar quitado: $(& $fijas)"
-  $fa_ = "$env:TEMP\apps"; mkdir $fa_ -Force | Out-Null; & $lnk "$fa_\$nom.lnk" 'C:\Windows\System32\charmap.exe'; Set-Content "$fa_\zeta.txt" 'x'
-  Fin $fa_; W8 1500; Ar 0; Rc 1200; [T]::Save('fij-5finder'); [X.K]::Tap(0x28); [X.K]::Tap(0x28); [X.K]::Tap(13); W8 2500; & $log "fijar finder: $(& $fijas)"; [T]::Save('fij-6finder')
-  Ar 1; Rc 1200; [T]::Save('fij-7texto'); [X.K]::Tap(27); W8 600; & $cierraV 'DockitoFinder'
-  [X.K]::Tap(0x5B); W8 1800; Typ 'Character' 1800; Go 900 509; Rc 1300; [T]::Save('fij-8lupa'); [X.K]::Tap(27); W8 400; [X.K]::Tap(27); W8 500; [X.K]::Tap(27); W8 900
-  [X.K]::Tap(0x5B); W8 1800; [T]::Save('fij-9inicio'); Go 740 640; Rc 1200; [T]::Save('fij-10inicio'); [X.K]::Tap(27); W8 500; [X.K]::Tap(27); W8 600
-  $solo = @('1.4'); $script:turno = -1; & $conf
-  Clip '1.4' { Cam 960 540 1920; Go $px $py; W8 500; Cam ([math]::Max(480, $px)) ([math]::Max(270, $py + 60)) 960; Rc 1600; Go ($px + 70) ($py + 52); W8 1100; Mini 'fij-clip'; Cl 500; Cam 960 540 1920; W8 700; Cam 960 860 960; Go 960 1000; W8 2200; Mini 'fij-clip2' } ''
-  Remove-Item "$desk\$nom.lnk"
+  & $pon $auto; $script:ref_ = & $tira; & $dice 'quieto (no, no)'
+  [X.K]::Tap(0x5B); W8 1300; & $dice 'win (si, si)'; [T]::Save('tec-1win'); W8 6000; & $dice 'win 7 s despues (si, si)'
+  Typ 'note' 1500; [T]::Save('tec-2escribe'); [X.K]::Tap(27); W8 400; [X.K]::Tap(27); W8 1200; & $dice 'esc (no, no)'
+  & $ce; W8 1300; & $dice 'ctrl+esc (si, si)'; [T]::Save('tec-3ctrlesc'); Typ 'calc' 1500; [T]::Save('tec-4escribe'); & $ce; W8 1200; & $dice 'ctrl+esc otra vez (no, no)'
+  & $ce; W8 1200; Go (D 1) 1038; W8 500; Cl 2000; & $dice 'clic en el dock con el menu'; [T]::Save('tec-5clic'); [T]::Move(960, 400); W8 1500; & $dice 'mouse fuera (no, no)'
+  & $conf $auto; $solo = @('3.1'); $script:turno = -1
+  Clip '3.1' { Cam 960 540 1920; W8 500; Key 'Windows' 'Windows' @(0x5B) 2300; Mini 'tec-clip'; Key 'Windows' 'Windows' @(0x5B) 1300; Key 'Ctrl + Esc' 'Ctrl + Esc' @(0x11, 27) 2300; Key 'Ctrl + Esc' 'Ctrl + Esc' @(0x11, 27) 1300 } $auto
 }
 if ([int]$env:PARTE -eq 1) {
-  Remove-Item $cfg\cancion.txt -ea 0; & $conf 'semaforo = si'; W8 2000; (New-Object -ComObject Shell.Application).MinimizeAll(); W8 1000
-  $ver = { param($n) $h = [QS]::GetForegroundWindow(); & $log "sem4: $n`n     $([QS]::All())"; [T]::Save("m-$n") }
-  $vp = (Get-Item function:\W8) ; $src = "[Reflection.Assembly]::LoadFrom('$pwd\vapor.dll') | Out-Null"
-  Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -OutputAssembly "$pwd\vapor.dll" @"
-using System; using System.Drawing; using System.Windows.Forms;
-public class Vapor2 : Form {
-  public bool Fijo; protected override void WndProc(ref Message m){ if(m.Msg==0x83&&m.WParam!=IntPtr.Zero&&!Fijo){ m.Result=IntPtr.Zero; return; } if(m.Msg==0x84&&!Fijo){ m.Result=(IntPtr)1; return; } base.WndProc(ref m); }
-  protected override void OnPaint(PaintEventArgs e){ if(Fijo) return; var g=e.Graphics; g.Clear(Color.FromArgb(23,29,37)); int w=ClientSize.Width; for(int i=0;i<4;i++) g.DrawRectangle(Pens.White,w-118+i*29,12,10,10); }
-  public static void Corre(bool fijo){ var f=new Vapor2(); f.Fijo=fijo; f.Text=fijo?"SoloMinimiza":"Vapor"; f.StartPosition=FormStartPosition.Manual; f.Bounds=new Rectangle(300,200,900,500); if(fijo) f.MaximizeBox=false; Application.Run(f); }
-}
-"@
-  foreach ($c_ in 'false', 'true') { $v_ = Start-Process powershell "-NoProfile -WindowStyle Hidden -Command Add-Type -Path '$pwd\vapor.dll' -ReferencedAssemblies System.Windows.Forms; [Vapor2]::Corre(`$$c_)" -PassThru; W8 7000; & $ver "vapor-$c_"; Stop-Process $v_ -Force -ea 0; W8 1200 }
-  foreach ($a_ in @('notepad'), @('regedit'), @('taskmgr'), @('mspaint'), @('cmd'), @('ms-settings:display'), @("${env:ProgramFiles}\Google\Chrome\Application\chrome.exe", '--no-first-run --window-size=1000,600 about:blank')) {
-    $n_ = [IO.Path]::GetFileNameWithoutExtension(($a_[0] -replace ':.*display', '')); if ($a_.Count -gt 1) { Start-Process $a_[0] $a_[1] } else { Start-Process $a_[0] }; W8 5000; [void][T]::SetForegroundWindow([QS]::GetForegroundWindow()); W8 1500; & $ver $n_; [void][QS]::ShowWindow([QS]::GetForegroundWindow(), 3); W8 2200; & $ver "$n_-max"; [void][QS]::ShowWindow([QS]::GetForegroundWindow(), 6); W8 700 }
-  & $conf "semaforo = si`nfinder = no"; W8 1500; Start-Process explorer.exe 'C:\Windows'; W8 6000; & $ver explorador; [void][QS]::ShowWindow([QS]::GetForegroundWindow(), 3); W8 2200; & $ver explorador-max
+  & $pon "$auto`ntecla_saca = dock"; $script:ref_ = & $tira; & $dice 'quieto (no, no)'
+  [X.K]::Tap(0x5B); W8 800; & $dice 'win (si, no)'; [T]::Save('tec-1solo'); W8 6500; & $dice 'win 7 s despues (no, no)'
+  [X.K]::Tap(0x5B); W8 900; [X.K]::Tap(0x5B); W8 900; & $dice 'win dos veces (no, no)'
+  & $ce; W8 900; & $dice 'ctrl+esc (si, no)'; Go (D 1) 1038; W8 6500; & $dice 'mouse encima 6 s (si, no)'; Cl 2500; [T]::Save('tec-2abre'); [T]::Move(960, 300); W8 1200; & $dice 'app abierta, mouse fuera (no, no)'
+  [X.K]::Down(0x11); 1..12 | % { [X.K]::Down(27); W8 40 }; [X.K]::Up(27); [X.K]::Up(0x11); W8 900; & $dice 'ctrl+esc mantenido (si, no)'; W8 6000
+  [X.K]::Down(0x11); [X.K]::Down(0x10); [X.K]::Tap(27); [X.K]::Up(0x10); [X.K]::Up(0x11); W8 4000; & $dice 'ctrl+shift+esc (taskmgr)'; & $log "tecla taskmgr vivo $([bool](Get-Process taskmgr -ea 0))"; Stop-Process -Name taskmgr -Force -ea 0
+  [X.K]::Down(0x5B); [X.K]::Tap(0x44); [X.K]::Up(0x5B); W8 1500; & $dice 'win+d (no, no)'
 }
 if ([int]$env:PARTE -eq 2) {
-  & $conf; W8 1000; $viejo = "$pwd\viejo.exe"; try { Invoke-WebRequest 'https://github.com/jcv47/dockito/releases/download/v0.52.0/dockito.exe' -OutFile $viejo -UseBasicParsing } catch { & $log "captura: sin exe viejo $_" }
-  $abre = { param($e) Start-Process $e '--captura foto'; foreach ($n in 1..60) { W8 50; if (& $hay 'DockitoCaptura') { break } }; W8 900 }
-  foreach ($c_ in 1.0, 0.125) { foreach ($e_ in $viejo, "$pwd\target\release\dockito.exe") { if (!(Test-Path $e_)) { continue }; & $abre $e_; $m_ = [CP]::Mide(3000, $c_); W8 700; if ($c_ -eq 1.0) { [T]::Save("cap-$([IO.Path]::GetFileNameWithoutExtension($e_))") }; & $log "captura $(Split-Path $e_ -Leaf) cada $c_ ms: $m_"; [X.K]::Tap(27); W8 900; & $log "captura cerrada: $(-not (& $hay 'DockitoCaptura'))" } }
-  # Que lo de siempre siga igual: ventana, zona, marcas, guardar.
-  & $abre "$pwd\target\release\dockito.exe"; [T]::Save('cap-1'); [T]::Move(500, 300); W8 300; Drag 1300 800; W8 500; [T]::Save('cap-2zona'); $by = 840; Go 800 400; W8 200; Drag 1000 600; W8 400; [T]::Save('cap-3flecha')
-  [X.K]::Down(0x11); [X.K]::Tap(0x43); [X.K]::Up(0x11); W8 1500; Add-Type -AssemblyName System.Drawing, System.Windows.Forms; $i_ = [System.Windows.Forms.Clipboard]::GetImage(); & $log "captura copiada: $($i_.Width)x$($i_.Height)"; if ($i_) { $i_.Save("$pwd\out\cap-4copiada.png") }
+  & $pon 'tecla_saca = dock'; $script:ref_ = 1..100 | % { 0 }; [X.K]::Tap(0x5B); W8 1200; & $dice 'dock siempre visible, solo dock (si, si)'; [X.K]::Tap(0x5B); W8 900
+  & $pon "$auto`nmenu = no`ntecla_saca = dock"; $script:ref_ = & $tira; [X.K]::Tap(0x5B); W8 900; & $dice 'sin menu propio, solo dock (si, no)'; [X.K]::Tap(0x5B); W8 900
+  & $pon "$auto`nmenu_tecla = no"; & $ce; W8 2000; & $dice 'apagada: ctrl+esc es de Windows (no, no)'; [T]::Save('tec-1apagada'); [X.K]::Tap(27); W8 900
+  foreach ($e_ in 'left', 'right') { & $pon "$auto`nposicion = $(if ($e_ -eq 'left') { 'izquierda' } else { 'derecha' })"; [X.K]::Tap(0x5B); W8 1300; [T]::Save("tec-2$e_"); [X.K]::Tap(0x5B); W8 700 }
+  & $pon $auto; PonAj 6; [T]::Save('tec-3ajustes'); & $cierraV 'DockitoAjustes'
+  Set-Content "$cfg\config.ini" ((Get-Content "$cfg\config.ini" -Raw -Encoding utf8) -replace 'novedades = \S+', 'novedades = 0.53.1') -Encoding utf8; W8 5000; [T]::Save('tec-4boletin'); & $log "tecla config: $((Get-Content "$cfg\config.ini" -Encoding utf8 | sls 'tecla_saca|novedades') -join ' / ')"
+  $q_ = 1..5 | % { $p.Refresh(); $p.PrivateMemorySize64 / 1MB }; & $log "tecla RAM $([math]::Round(($q_ | measure -Average).Average, 1)) MB"
 }
 
 
