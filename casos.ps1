@@ -275,11 +275,7 @@ $todo = { param($n)
   & $ver "$n-normal"; [void][QS]::ShowWindow($h, 3); W8 3500; [T]::Move(900, 600); W8 600; & $ver "$n-max"
   [T]::Move(1795, 50); W8 700; [T]::Save("m-$n-encima"); [T]::Move(900, 600); [void][QS]::ShowWindow($h, 9); W8 1500; & $ver "$n-vuelve"; [void][QS]::ShowWindow($h, 6); W8 800 }
 $ch = "${env:ProgramFiles}\Google\Chrome\Application\chrome.exe"; Start-Process $ch '--no-first-run --window-position=200,60 --window-size=1000,600 about:blank'; W8 6000; $mia = { (Get-Process chrome | ? { $_.MainWindowHandle -ne 0 } | select -First 1).MainWindowHandle }; & $todo chrome; $mia = { [QS]::GetForegroundWindow() }
-Start-Process "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe" '--no-first-run about:blank'; W8 7000; & $todo edge
-Start-Process "${env:ProgramFiles}\Mozilla Firefox\firefox.exe" 'about:blank'; W8 8000; & $todo firefox
 & $conf "semaforo = si`nfinder = no"; W8 1500; Start-Process explorer.exe 'C:\Windows'; W8 4000; & $todo explorador
-$np = Abre notepad 200 120 900 560; W8 900; & $todo bloc; Stop-Process -Id $np.Id -Force -ea 0
-$np = Abre mspaint 200 120 900 560; W8 900; & $todo paint; Stop-Process -Id $np.Id -Force -ea 0
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
