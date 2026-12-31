@@ -268,17 +268,12 @@ public static class OS {
 $mira = { param($n, $haz) $antes = [OS]::All(); $vistas = @{}; & $haz; $t_ = [Diagnostics.Stopwatch]::StartNew(); $foto_ = $false
   while ($t_.ElapsedMilliseconds -lt 2600) { $a_ = [OS]::All(); foreach ($k in $a_.Keys) { if ($antes[$k] -ne $a_[$k] -and $vistas["$k"] -ne $a_[$k]) { $vistas["$k"] = $a_[$k]; & $log "osd $n +$($t_.ElapsedMilliseconds) $k $($a_[$k])" } }; if (!$foto_ -and $t_.ElapsedMilliseconds -gt 700) { $foto_ = $true; [T]::Save("osd-$n") }; W8 40 }
   & $log "osd $n fin ($($vistas.Count))"; W8 1500 }
-$bar = [OS]::FindWindow('Shell_TrayWnd', $null_); if ($bar -eq [IntPtr]::Zero) { $bar = [OS]::FindWindowEx([IntPtr]::Zero, [IntPtr]::Zero, 'Shell_TrayWnd', [NullString]::Value) }
-& $log "osd barra $bar shell $([OS]::GetShellWindow())"
+
 if ([int]$env:PARTE -eq 0) {
-  & $conf ''; & $mira 'a-brillo-barra' { [void][OS]::Hook($bar, 55) }; & $mira 'b-brillo-shell' { [void][OS]::Hook([OS]::GetShellWindow(), 55) }
-  & $mira 'c-volumen-shell' { [void][OS]::Hook([OS]::GetShellWindow(), 12) }
-  $x_ = [IntPtr]::Zero; $n_ = 0; while (($x_ = [OS]::FindWindowEx([IntPtr]::Zero, $x_, 'XamlExplorerHostIslandWindow', [NullString]::Value)) -ne [IntPtr]::Zero -and $n_++ -lt 20) { & $log "osd isla $x_ $([OS]::Kids($x_))" }
-  $x_ = [IntPtr]::Zero; $n_ = 0; while (($x_ = [OS]::FindWindowEx([IntPtr]::Zero, $x_, 'NativeHWNDHost', [NullString]::Value)) -ne [IntPtr]::Zero -and $n_++ -lt 20) { & $log "osd host $x_ $([OS]::Kids($x_))" }
-}
-if ([int]$env:PARTE -eq 1) {
-  & $conf 'avisos_propios = no'; Get-Process dockito -ea 0 | Stop-Process -Force; W8 2500; $bar = [OS]::FindWindowEx([IntPtr]::Zero, [IntPtr]::Zero, 'Shell_TrayWnd', [NullString]::Value)
-  & $mira 'd-sin-dockito-tecla' { [X.K]::Tap(0xAF) }; & $mira 'e-sin-dockito-brillo' { [void][OS]::Hook($bar, 55) }; & $mira 'f-sin-dockito-brillo-shell' { [void][OS]::Hook([OS]::GetShellWindow(), 55) }
+  Remove-Item $cfg\brillo.txt -ea 0; & $conf 'volumen = no'; & $mira '1-windows-sola' { [X.K]::Tap(0xAF) }
+  Set-Content $cfg\brillo.txt 1; & $mira '2-con-arreglo' { [X.K]::Tap(0x14); W8 60; [X.K]::Tap(0xAF) }
+  $t_ = [Diagnostics.Stopwatch]::StartNew(); $malas = 0; $n_ = 0; while ($t_.ElapsedMilliseconds -lt 5000) { [X.K]::Tap(0x14); [X.K]::Tap(0xAF); W8 70; $n_++; if (@([OS]::All().Values -match '^(XamlExplorerHostIslandWindow|NativeHWNDHost).* 2\d\dx').Count) { $malas++ } }; [T]::Save('osd-3-seguido'); & $log "osd seguido: $n_ veces, a la vista en $malas"
+  W8 4500; & $mira '4-despues-vuelve' { [X.K]::Tap(0xAF) }; Remove-Item $cfg\brillo.txt -ea 0
 }
 
 
@@ -291,13 +286,12 @@ $fp = { Get-Process dockito -ea 0 | ? { $_.MainWindowHandle -ne 0 -and $_.Id -ne
 $mide = { param($n) $q_ = & $fp; if ($q_) { $q_.Refresh(); & $log "fondo $n | privada $([math]::Round($q_.PrivateMemorySize64/1MB,1)) MB | gdi $([GR]::GetGuiResources($q_.Handle, 0)) | cpu $([int]$q_.TotalProcessorTime.TotalMilliseconds) ms" } else { & $log "fondo $n | sin finder" } }
 $ctrl = { param($v) [X.K]::Down(17); [X.K]::Tap($v); [X.K]::Up(17); W8 1300 }
 
-if ([int]$env:PARTE -eq 2) {
-  $vuelta = { param($n) 1..10 | % { Ar 0; Dc 600; [X.K]::Down(0x12); [X.K]::Tap(0x25); [X.K]::Up(0x12); W8 500 }; & $mide $n }
-  & $conf "tema = claro`nfinder_fondo = $foto1"; Fin; W8 1500; & $mide 'foto inicio'; & $vuelta 'foto 20'; & $vuelta 'foto 40'; W8 6000; & $mide 'foto 40 y 6 s'
-  & $ctrl 0x46; Typ (L 'fac' 'inv') 2500; Go 1300 700; W8 1200; [T]::Save('ffo-5busqueda'); [X.K]::Tap(27); W8 900
-  & $ctrl 0x32; $r = & $rect 'DockitoFinder'; Go ($r.L + 520) ($r.T + 62); Cl 900; Go 1300 700; W8 900; [T]::Save('ffo-3orden'); & $cierraV 'DockitoFinder'; W8 800
-  & $conf "tema = claro`nfinder_fondo = C:\nada.jpg"; Fin; W8 1500; & $mide 'clasica sin foto inicio'; & $ctrl 0x31; & $vuelta 'clasica sin foto 20'; & $cierraV 'DockitoFinder'; W8 800
-}
+
+$flog = "$cfg\finder.log"
+$vuelta = { param($n) & $mide "$n antes"; 1..8 | % { [X.K]::Tap(0x24); W8 150; [X.K]::Tap(0x0D); W8 700; [X.K]::Down(0x12); [X.K]::Tap(0x25); [X.K]::Up(0x12); W8 600 }; & $mide "$n 16 despues"; $l_ = @((Get-Content $flog -ea 0) -match '^listas'); & $log "fondo $n | $($l_.Count) | $(($l_ | select -Last 3) -join ' ; ')"; Set-Content $flog ''; & $cierraV 'DockitoFinder'; W8 700 }
+$abre = { param($i) Set-Content $flog ''; if ($i) { Set-Content $cfg\icono.txt $i } else { Remove-Item $cfg\icono.txt -ea 0 }; Fin; W8 900; Go 1300 700; Cl 400 }
+if ([int]$env:PARTE -eq 1) { & $conf "tema = claro`nfinder_fondo = $foto1"; foreach ($i in 72, 48, 96) { & $abre $i; & $vuelta "icono $i" }; Remove-Item $cfg\icono.txt -ea 0 }
+if ([int]$env:PARTE -eq 2) { & $conf "tema = claro`nfinder_fondo = $foto1"; & $abre 256; & $vuelta 'icono 256'; & $abre 0; & $ctrl 0x32; & $vuelta 'detalles'; Remove-Item $cfg\icono.txt -ea 0; & $conf "tema = oscuro`nfinder_fondo = $foto1"; & $abre 0; & $vuelta 'oscuro' }
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
