@@ -625,7 +625,7 @@ impl Ui<'_> {
             let (cx, cy) = (x + (i % 2) as f32 * (w / 2.0 + 8.0), self.y + 82.0 + (i / 2) as f32 * 32.0);
             self.fill(cx, cy - 5.0, 10.0, 10.0, 5.0, SORTS[k].2, 1.0);
             self.text(SORTS[k].0[l], cx + 18.0, cy, 0.0, 13.0, 400, self.fg);
-            self.text(&if f.done && !f.adding { query::bytes(n) } else { "…".into() }, cx + w / 2.0 - 16.0, cy, 1.0, 13.0, 400, self.dim());
+            self.text(&if f.done && !f.adding || n > 0 { query::bytes(n) } else { "…".into() }, cx + w / 2.0 - 16.0, cy, 1.0, 13.0, 400, self.dim());
         }
         self.y += 236.0 + 14.0;
         self.card(4);
