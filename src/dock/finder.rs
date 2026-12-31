@@ -412,14 +412,12 @@ fn places() -> Vec<Place> {
 
 #[windows::core::implement(IExplorerBrowserEvents)]
 struct Events;
-static COOKIE: AtomicU32 = AtomicU32::new(0);
 
 impl IExplorerBrowserEvents_Impl for Events_Impl {
     fn OnNavigationPending(&self, _: *const ITEMIDLIST) -> Result<()> {
         Ok(())
     }
     fn OnViewCreated(&self, v: Ref<IShellView>) -> Result<()> {
-        anota("vista creada");
         if let (Some(f), Some(v)) = (this(), v.as_ref()) {
             f.shape(&v.cast()?);
             // El menú de clic derecho lo pide esta ventana.
@@ -430,14 +428,12 @@ impl IExplorerBrowserEvents_Impl for Events_Impl {
     fn OnNavigationComplete(&self, id: *const ITEMIDLIST) -> Result<()> {
         if let Some(f) = this() {
             // La lista de una búsqueda no es un lugar: Windows no le da nombre.
-            anota(&format!("llego {:?}", unsafe { SHCreateItemFromIDList::<IShellItem>(id) }.map(|_| ())));
             f.arrived(unsafe { SHCreateItemFromIDList(id) }.ok());
         }
         Ok(())
     }
     fn OnNavigationFailed(&self, _: *const ITEMIDLIST) -> Result<()> {
         if let Some(f) = this() {
-            anota("no llego");
             let mut m = f.m.borrow_mut();
             (m.moving, m.asking) = (false, false);
         }
