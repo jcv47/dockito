@@ -181,9 +181,10 @@ const TOPICS: [Topic; 14] = [
             (["Quitar lo que no uses", "Turn off what you don't use"], ["En Elementos.", "In Items."], Do::Tab(ITEMS)),
             (["Cambiar el icono de una app", "Change an app's icon"], ["En Apps fijadas.", "In Pinned Apps."], Do::Tab(APPS)),
             (["Liberar espacio", "Free up space"], ["En Mi PC > Espacio: duplicados, pesados y apps. Los temporales, en Optimizar.", "In My PC > Storage: duplicates, large files, apps. Temporary files, in Optimize."], Do::Tab(super::control::SPACE)),
+            (["Dockito-Z", "Dockito-Z"], ["En Mi PC: procesador, placa, memoria, gráfica y discos a detalle, y su velocidad ahora.", "In My PC: processor, board, memory, graphics and disks in detail, and their speed now."], Do::Tab(super::control::ZED)),
             (["Aligerar Windows", "Lighten Windows"], ["En Mi PC > Optimizar: apaga telemetría, widgets y más. Se puede volver atrás.", "In My PC > Optimize: turns off telemetry, widgets and more. You can go back."], Do::Tab(super::control::TUNE)),
             (["Cerrar lo que quedó abierto de fondo", "Close what is still running"], ["En Segundo plano.", "In Background."], Do::Tab(BACK)),
-            (["Tener la última versión", "Get the latest version"], ["Se actualiza solo. En Actualizaciones puedes buscar ya.", "It updates itself. In Updates you can check now."], Do::Tab(UPDATES)),
+            (["Tener la última versión", "Get the latest version"], ["Se actualiza solo y te cuenta lo nuevo: toca una novedad y sale su video.", "It updates itself and tells you what is new: click a piece of news for its video."], Do::Tab(UPDATES)),
             (["Se movieron los iconos del escritorio", "Desktop icons moved"], ["Vuelven solos. Guarda tu orden y restáuralo en Comportamiento.", "They go back alone. Save and restore your layout in Behavior."], Do::Tab(BEHAVIOR)),
             (["Desapareció la barra de arriba", "The top bar disappeared"], ["Se quita sola en los juegos y vuelve al cerrarlos.", "It hides during games and comes back when you close them."], Do::Nothing),
             (["Volver a la barra de Windows", "Go back to the Windows taskbar"], ["Clic derecho en el dock > Salir de Dockito.", "Right-click the dock > Quit Dockito."], Do::Nothing),
@@ -261,6 +262,12 @@ pub fn watch(name: &str, title: &str) {
         }
     }
     cinema::run(Some(to.to_string_lossy().into_owned()));
+}
+
+/// El video de la función que en inglés se llama así, y su título.
+pub fn clip(name: &str) -> Option<Do> {
+    let (t, r) = TOPICS.iter().flat_map(|t| t.rows.iter().map(move |r| (t, r))).find(|(_, r)| r.0[1] == name)?;
+    Some(Do::Watch(slug(t, r), r.0[lang::en() as usize].into()))
 }
 
 impl Ui<'_> {

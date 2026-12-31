@@ -1,6 +1,6 @@
 # Dockito: lo que hay y lo que viene
 
-Estado a la versión **0.47.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
+Estado a la versión **0.48.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
 este documento cuenta qué existe, cómo está hecho, qué se descartó y qué sigue.
 
 1. [Qué es](#1-qué-es)
@@ -108,6 +108,7 @@ El número es la versión en la que llegó.
 | Celular como control remoto: música, volumen, diapositivas y apagado, desde el navegador | 0.41 |
 | Seguir en el PC: un enlace del celular espera en el dock, y el texto pasa en los dos sentidos | 0.42 |
 | Ver y tocar una pantalla o una ventana del PC en el celular o la tablet | 0.43 |
+| Dockito-Z: procesador, placa, memoria, gráfica y discos a detalle, con la velocidad de ahora | 0.48 |
 
 ### Lo que ya cubre ideas que se volvieron a proponer
 
@@ -157,6 +158,7 @@ El número es la versión en la que llegó.
 | 0.45 | Mission Control: todas las ventanas a la vez |
 | 0.46 | Semáforo en las ventanas de las demás apps |
 | 0.47 | Bienvenida y salvapantallas con widgets |
+| 0.48 | Dockito-Z, y novedades que abren el video de cada función |
 
 El detalle de cada una está en [Releases](https://github.com/jcv47/dockito/releases) y en el historial de `main`.
 
@@ -195,6 +197,7 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 | Clic derecho del escritorio | `dock/deskmenu.rs`, `dock/pop.rs` |
 | Semáforo en las demás apps | `dock/lights.rs` |
 | Bienvenida y salvapantallas | `dock/welcome.rs`, `src/saver.rs` |
+| Dockito-Z: lo que cuentan la BIOS, el procesador, la gráfica y los discos | `src/specs.rs`, `dock/control.rs` |
 | Sonido, y los avisos de volumen, brillo y mayúsculas | `src/boost.rs`, `dock/volume.rs`, `src/pods.rs` |
 | Video y captura | `dock/cinema.rs`, `src/film.rs`, `dock/shot.rs`, `src/reel.rs` |
 | Ajustes, manual y novedades | `dock/settings.rs`, `dock/control.rs`, `dock/guide.rs`, `dock/bulletin.rs`, `src/config.rs` |
@@ -288,6 +291,9 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
   moverlas a un programa ajeno. Los escritorios se ven por su nombre, sin foto.
 - Firefox y otras apps que dibujan sus propios botones se quedan con ellos, sin semáforo. Y en las miniaturas de las ventanas se ven los de Windows.
 - La bienvenida sale solo en la pantalla principal, y no sale si al entrar ya hay una app abierta delante.
+- Dockito-Z no muestra voltaje ni temperatura del procesador, latencias de la RAM, multiplicador ni BCLK. CPU-Z los lee con un controlador
+  propio que corre con todos los permisos de Windows, y a esa clase de controlador la bloquean antivirus y juegos con antitrampas. La temperatura y el consumo de la
+  gráfica salen solo si su controlador se los cuenta a Windows, y en un portátil sin RAM detallada en la BIOS faltan renglones.
 - Las actividades en vivo no muestran el porcentaje de una descarga: los navegadores no comparten el total.
 - No se puede probar en las máquinas de prueba, y depende de verlo en PC reales: dos PC unidos por la red, celulares, audífonos Bluetooth,
   paneles táctiles, batería, juegos, varios monitores y pantallas de alta frecuencia.
@@ -340,7 +346,8 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 
 | Versión | Qué trae |
 |---|---|
-| Desde la 0.47 | Nada nuevo: solo arreglos de lo que aparezca al usarlo |
+| 0.48 | Dos pedidos más: Dockito-Z y las novedades con video |
+| Desde la 0.48 | Nada nuevo: solo arreglos de lo que aparezca al usarlo |
 | **1.0** | Cuando se cumpla la lista de abajo |
 
 Para llamarla 1.0:

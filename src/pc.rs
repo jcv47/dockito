@@ -50,7 +50,7 @@ pub fn facts(hwnd: HWND, msg: u32, n: i32) -> Facts {
 }
 
 /// Un texto de la parte del registro que es de todo el PC.
-fn text(key: PCWSTR, name: PCWSTR) -> String {
+pub fn text(key: PCWSTR, name: PCWSTR) -> String {
     let mut b = [0u16; 128];
     let mut n = size_of_val(&b) as u32;
     let r = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, key, name, RRF_RT_REG_SZ, None, Some(b.as_mut_ptr().cast()), Some(&mut n)) };
