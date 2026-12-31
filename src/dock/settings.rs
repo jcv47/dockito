@@ -143,6 +143,8 @@ pub enum Do {
     Wall(String),
     WallColor,
     WallDir,
+    /// La foto de Finder.
+    FinderWall,
     /// Uno en movimiento, o un video por elegir.
     Live(String),
     LiveVideo,
@@ -824,13 +826,18 @@ impl Ui<'_> {
         self.title(tr("Elementos", "Items"));
         self.parts(&[tr("Dock y notch", "Dock & Notch"), "Windows", "Finder"], part);
         if part == 2 {
-            self.card(6);
+            self.card(9);
             self.flag("Finder", tr("Las carpetas se abren en una ventana estilo macOS.", "Folders open in a macOS-style window."), "finder");
             self.flag(tr("Siempre listo", "Always ready"), tr("Una ventana espera de fondo. Usa unos 17 MB de RAM.", "A window waits in the background. It uses about 17 MB of RAM."), "finder_listo");
             self.flag(tr("Sin pasar por el Explorador", "Skip File Explorer"), tr("Las carpetas del escritorio abren directo. Al apagarlo, todo como estaba.", "Desktop folders open straight away. Turn it off and it all goes back."), "finder_directo");
             self.flag(tr("Copia rápida", "Fast copy"), tr("Al pegar 100 archivos o más, copia varios a la vez.", "When pasting 100 files or more, copies several at once."), "finder_copia");
             self.flag(tr("Búsqueda rápida", "Fast search"), tr("Recorre las carpetas al momento, sin el índice de Windows.", "Goes through the folders right away, without the Windows index."), "finder_busca");
             self.flag(tr("Vista previa con Espacio", "Preview with Space"), tr("Muestra el archivo elegido sin abrirlo, también en el escritorio.", "Shows the selected file without opening it, on the desktop too."), "vista_previa");
+            self.segments(tr("Fondo", "Background"), "finder_fondo", &[(tr("Ninguno", "None"), ""), (tr("Escritorio", "Desktop"), "escritorio")]);
+            let own = !["", "escritorio"].contains(&&*self.cfg.finder_wall);
+            self.button(tr("Elegir foto…", "Choose Photo…"), W - 40.0 - 176.0 - 122.0, self.y - ROW / 2.0, 112.0, if own { accent() } else { self.fg }, Do::FinderWall);
+            self.slider(tr("Cuánto se ve", "Visibility"), "finder_fondo_fuerza", (0.1, 0.8, 0.05), percent);
+            self.slider(tr("Desenfoque del fondo", "Background blur"), "finder_fondo_desenfoque", (0.0, 60.0, 1.0), |v| if v < 1.0 { tr("No", "Off").into() } else { format!("{v:.0} px") });
         } else if part == 1 {
             self.card(4);
             self.flag(tr("Capturar con Windows + Mayús + S", "Capture with Windows + Shift + S"), tr("Abre la captura de Dockito. Apagado, la de Windows.", "Opens the Dockito capture. When off, the Windows one."), "captura");
@@ -840,7 +847,7 @@ impl Ui<'_> {
         } else {
             self.card(10);
             self.top_bar();
-            self.flag(tr("Esconder la barra superior", "Hide the top bar"), tr("Sale al llevar el mouse arriba. El notch se queda siempre.", "It shows when the mouse goes to the top. The notch always stays."), "barra_oculta");
+            self.flag(tr("Esconder la barra superior", "Hide the top bar"), tr("Sale al llevar el mouse arriba. El notch se queda, y se aparta si tapa una ventana.", "It shows when the mouse goes to the top. The notch stays, and steps aside over windows."), "barra_oculta");
             self.flag(tr("Botón de inicio", "Start button"), tr("Abre el menú Inicio.", "Opens the Start menu."), "inicio");
             self.flag(tr("Papelera", "Recycle Bin"), tr("Clic derecho para vaciarla.", "Right-click to empty it."), "papelera");
             self.flag(tr("Reloj", "Clock"), tr("Hora y fecha. Al hacer clic abre las notificaciones.", "Time and date. Click it to open your notifications."), "reloj");
@@ -1405,6 +1412,11 @@ impl App {
                 quick.iter().for_each(|q| q.pick(i));
             }
             Do::Wallpaper | Do::Wall(_) | Do::Live(_) | Do::LiveVideo | Do::WallColor | Do::WallDir | Do::WallPlain => self.run_wall(act, owner),
+            Do::FinderWall => {
+                if let Some(p) = shell::pick_file(owner, shell::Pick::Photo) {
+                    self.act(Act::Set("finder_fondo", p));
+                }
+            }
             Do::Flip(key) => {
                 let v = if self.cfg.get(key) == "si" { "no" } else { "si" };
                 self.act(Act::Set(key, v.into()));

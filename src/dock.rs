@@ -1474,6 +1474,9 @@ impl App {
                     self.icons.clear();
                 }
                 self.save_config();
+                if key.starts_with("finder_fondo") {
+                    finder::redress();
+                }
                 self.apply();
                 if key == "windows_base" {
                     if self.cfg.base {

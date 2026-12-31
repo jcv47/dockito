@@ -6,13 +6,13 @@
 
 use super::{settings::*, *};
 use crate::{shell::Pick, swift};
-use std::{cell::{Cell, OnceCell}, path::Path, sync::{Arc, atomic::{AtomicBool, AtomicU32, Ordering::Relaxed}, mpsc::{Receiver, TryRecvError, sync_channel}}};
+use std::{cell::{Cell, OnceCell}, path::Path, sync::{Arc, Mutex, atomic::{AtomicBool, AtomicU32, Ordering::Relaxed}, mpsc::{Receiver, TryRecvError, sync_channel}}};
 use windows::Win32::{
     Graphics::Dwm::*,
     Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives},
     Storage::EnhancedStorage::PKEY_ItemNameDisplay,
     System::{DataExchange::*, Memory::{GlobalLock, GlobalUnlock}, Ole::{IObjectWithSite, OleInitialize}, Search::{Common::COP_VALUE_CONTAINS, *}, SystemServices::SFGAO_FOLDER, Variant::VARIANT},
-    UI::{Accessibility::*, Controls::MARGINS, Shell::Common::ITEMIDLIST},
+    UI::{Accessibility::*, Controls::{LVBKIF_TYPE_WATERMARK, LVBKIMAGEW, LVM_GETSELECTEDCOLUMN, LVM_SETBKIMAGEW, LVM_SETEXTENDEDLISTVIEWSTYLE, LVS_EX_INFOTIP, LVM_SETSELECTEDCOLUMN, LVM_SETTEXTBKCOLOR, MARGINS}, Shell::Common::ITEMIDLIST},
 };
 
 const SIDE: f32 = 200.0;
@@ -33,8 +33,11 @@ const T_NEXT: usize = 5;
 const T_HUNT: usize = 6;
 const T_COPY: usize = 7;
 const T_ALONE: usize = 8;
+const T_BACK: usize = 9;
 /// A la ventana que espera ya le dijeron qué abrir.
 const WM_TAKE: u32 = WM_APP + 1;
+/// Llegó la foto de fondo; con 1, hay que prepararla otra vez.
+const WM_BACK: u32 = WM_APP + 2;
 /// El título de la que espera.
 const WAITING: PCWSTR = w!("DockitoEspera");
 /// Con más resultados ya nadie los mira uno por uno.
@@ -149,6 +152,13 @@ struct Finder {
     picking: Option<(Pick, HWND)>,
     brush: HBRUSH,
     font: Cell<HFONT>,
+    /// La foto de fondo, ya mezclada con el color de la ventana, y el color liso que la lista cambia por ella.
+    back: RefCell<Option<Photo>>,
+    under: Cell<Option<u32>>,
+    /// La lista es la clásica: en la clara, los iconos blancos no se distinguen del color liso.
+    classic: Cell<bool>,
+    /// La imagen que tiene la lista clásica.
+    hung: Cell<HBITMAP>,
     s: Cell<f32>,
     // Llamar a Windows puede volver a entrar aquí: nunca se retiene prestado
     // mientras se llama a algo que no sea dibujar.
@@ -159,6 +169,16 @@ thread_local!(static THIS: OnceCell<Rc<Finder>> = const { OnceCell::new() });
 
 // Cuándo se escribió la última letra: a mitad de un nombre, Espacio no abre la vista previa.
 thread_local!(static WROTE: Cell<u32> = const { Cell::new(0) });
+
+/// Todavía no se sabe sobre qué color pinta la lista.
+const UNSEEN: u32 = u32::MAX;
+
+fn classic(light: bool) -> bool {
+    light && !shell::config().finder_wall.is_empty()
+}
+
+/// La foto que terminó el otro hilo.
+static READY: Mutex<Option<Photo>> = Mutex::new(None);
 
 fn this() -> Option<Rc<Finder>> {
     THIS.with(|t| t.get().cloned())
@@ -185,6 +205,15 @@ pub fn prepare(on: bool) {
             }
         }
     });
+}
+
+/// Las ventanas abiertas cambian de foto al momento.
+pub fn redress() {
+    let mut h = HWND::default();
+    while let Ok(next) = unsafe { FindWindowExW(None, Some(h).filter(|h| !h.is_invalid()), w!("DockitoFinder"), None) } {
+        let _ = unsafe { PostMessageW(Some(next), WM_BACK, WPARAM(1), LPARAM(0)) };
+        h = next;
+    }
 }
 
 /// Cierra la que espera.
@@ -523,17 +552,125 @@ impl Finder {
         paper(self.light)
     }
 
-    fn arrange(&self) {
+    /// Dónde va la lista.
+    fn room(&self) -> (i32, i32, i32, i32) {
         let (w, h) = self.client();
         let top = if self.m.borrow().tabs.len() > 1 { TOP + TABS } else { TOP };
         let foot = if self.picking.is_some() { FOOT + DECIDE } else { FOOT };
-        let r = RECT { left: self.px(SIDE), top: self.px(top), right: w, bottom: h - self.px(foot) };
+        (self.px(SIDE), self.px(top), w, h - self.px(foot))
+    }
+
+    fn arrange(&self) {
+        let (w, h) = self.client();
+        let (left, top, right, bottom) = self.room();
+        let r = RECT { left, top, right, bottom };
         unsafe {
             let _ = self.browser().SetRect(None, r);
             let tall = self.px(18.0);
             let _ = SetWindowPos(self.edit, None, w - self.px(FIND + 16.0 - 30.0), (self.px(TOP) - tall) / 2, self.px(FIND - 58.0), tall, SWP_NOZORDER | SWP_NOACTIVATE);
         }
+        // Al cambiar de tamaño se estira la que hay, y al rato se prepara otra.
+        let size = self.back.borrow().as_ref().map(|p| p.grid()).map(|g| (g.1 as i32, g.2 as i32));
+        if size != Some((w, h)) {
+            self.lay();
+            let _ = unsafe { SetTimer(Some(self.hwnd), T_BACK, if size.is_some() { 150 } else { 1 }, None) };
+        }
         self.redraw();
+    }
+
+    /// Prepara la foto de fondo en otro hilo: abrir una carpeta no la espera.
+    fn dress(&self) {
+        let ((w, h), paper, to) = (self.client(), self.paper(), self.hwnd.0 as isize);
+        self.relist();
+        let cfg = shell::config();
+        if cfg.finder_wall.is_empty() {
+            if self.back.take().is_some() {
+                self.lay();
+                self.redraw();
+            }
+            return;
+        }
+        std::thread::spawn(move || {
+            let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+            let wall = if cfg.finder_wall == "escritorio" { crate::pc::current_wallpaper() } else { cfg.finder_wall };
+            let k = cfg.finder_wall_show;
+            let c = Config { wall, wall_blur: cfg.finder_wall_blur, ..Config::default() };
+            // La borraron o no se puede leer: queda como estaba.
+            let Some(p) = wall::photo(&c, w.max(1), h.max(1)) else { return };
+            let (px, pw, ph) = p.grid();
+            let px: Vec<u32> = px.iter().map(|&c| mixed(paper, c, k)).collect();
+            *READY.lock().unwrap() = Some(Photo::new(&px, pw as i32, ph as i32, (0.0, 0.0), 1));
+            let _ = unsafe { PostMessageW(Some(HWND(to as *mut _)), WM_BACK, WPARAM(0), LPARAM(0)) };
+        });
+    }
+
+    /// Pone la foto detrás de la lista de Windows. Cada carpeta abre una lista nueva.
+    /// La clásica la recibe. La moderna no tiene cómo: se pinta sobre un color liso, y `behind` lo cambia por la foto.
+    fn lay(&self) {
+        let Some(v) = self.view() else { return };
+        let some = self.back.borrow().is_some();
+        if !some && self.under.get().is_none() && !self.classic.get() {
+            return;
+        }
+        self.under.set(some.then_some(UNSEEN));
+        unsafe {
+            let Ok(view) = v.cast::<IShellView>().and_then(|v| v.GetWindow()) else { return };
+            let class = if self.classic.get() { w!("SysListView32") } else { w!("DirectUIHWND") };
+            let Ok(list) = FindWindowExW(Some(view), None, class, None) else { return };
+            let _ = SetWindowSubclass(list, Some(behind), 2, 0);
+            if self.classic.get() {
+                self.hang(list);
+            }
+            let _ = InvalidateRect(Some(list), None, false);
+        }
+    }
+
+    /// Le da a la lista clásica su pedazo de la foto.
+    unsafe fn hang(&self, list: HWND) {
+        let (x, y, r, b) = self.room();
+        let (w, h) = (r - x, b - y);
+        let mut image = LVBKIMAGEW { ulFlags: LVBKIF_TYPE_WATERMARK, ..Default::default() };
+        unsafe {
+            if let Some(p) = &*self.back.borrow() && w > 0 && h > 0 && let Some((dc, bmp, px)) = shell::dib(w, h) {
+                spread(p, std::slice::from_raw_parts_mut(px, (w * h) as usize), (x, y, w), self.client());
+                let _ = DeleteDC(dc);
+                image.hbm = bmp;
+            }
+            // Los globos de información: con ellos, Windows 11 no suelta la lista al cerrarla (unos 7 MB por carpeta).
+            SendMessageW(list, LVM_SETEXTENDEDLISTVIEWSTYLE, Some(WPARAM(LVS_EX_INFOTIP as usize)), Some(LPARAM(0)));
+            SendMessageW(list, LVM_SETTEXTBKCOLOR, None, Some(LPARAM(0xffff_ffff)));
+            SendMessageW(list, LVM_SETBKIMAGEW, None, Some(LPARAM(&image as *const _ as isize)));
+            // Unos Windows la borran con la lista y otros no: borrarla dos veces no hace nada.
+            let _ = DeleteObject(self.hung.replace(image.hbm).into());
+        }
+    }
+
+    /// Cambia de lista si al poner o quitar la foto hace falta la otra.
+    fn relist(&self) {
+        let here = { let m = self.m.borrow(); m.trail.get(m.at).cloned() };
+        let Some(here) = here.filter(|_| classic(self.light) != self.classic.get()) else { return };
+        // Al salir de una búsqueda ya se estrena lista.
+        if self.m.borrow().hunt.is_none() && let Some(old) = self.renew() {
+            let _ = unsafe { old.Destroy() };
+        }
+        self.go(&here);
+    }
+
+    /// Cambia el color liso de la lista, ya pintada en `px`, por su pedazo de la foto. Solo en `r`.
+    fn reveal(&self, px: &mut [u32], w: i32, r: &RECT) {
+        let (Some(p), Some(mut base)) = (&*self.back.borrow(), self.under.get()) else { return };
+        let (x, y, ..) = self.room();
+        if base == UNSEEN {
+            // La orilla izquierda nunca tiene nada encima.
+            base = px.get(px.len().saturating_sub(w as usize)).map_or(0, |c| c & 0xffffff);
+            self.under.set(Some(base));
+        }
+        let mut line = vec![0; (r.right - r.left).max(0) as usize];
+        for j in r.top..r.bottom {
+            spread(p, &mut line, (x + r.left, y + j, r.right - r.left), self.client());
+            let row = &mut px[(j * w + r.left) as usize..];
+            row.iter_mut().zip(&line).for_each(|(c, back)| *c = through(*c, base, *back));
+        }
     }
 
     fn set_font(&self) {
@@ -739,6 +876,7 @@ impl Finder {
         if let Some(p) = pick {
             self.select(&p, SVSI_SELECT.0);
         }
+        self.lay();
         self.redraw();
     }
 
@@ -863,7 +1001,9 @@ impl Finder {
     /// Cambia el visor por uno sin nada abierto. Devuelve el de antes.
     fn renew(&self) -> Option<IExplorerBrowser> {
         let mode = self.m.borrow().mode;
-        let old = self.browser.replace(viewer(self.hwnd, mode).ok()?);
+        let classic = classic(self.light);
+        let old = self.browser.replace(viewer(self.hwnd, mode, classic).ok()?);
+        self.classic.set(classic);
         self.arrange();
         Some(old)
     }
@@ -901,6 +1041,7 @@ impl Finder {
             if folder.is_some() {
                 let _ = old.Destroy();
                 self.darken();
+                self.lay();
             } else {
                 self.m.borrow_mut().asking = false;
                 let _ = self.browser.replace(old).Destroy();
@@ -1250,14 +1391,17 @@ impl Finder {
             // El lienzo solo existe mientras se pinta: no ocupa memoria en reposo.
             if let (Some((from, bmp, px)), Ok(mut m)) = (shell::dib(w, h), self.m.try_borrow_mut()) {
                 let px = std::slice::from_raw_parts_mut(px, (w * h) as usize);
-                px.fill(0xff000000 | self.paper());
+                match &*self.back.borrow() {
+                    Some(p) => spread(p, px, (0, 0, w), (w, h)),
+                    None => px.fill(0xff000000 | self.paper()),
+                }
                 let mut texts = std::mem::take(&mut m.texts);
                 if texts.len() > 150 {
                     texts.clear();
                 }
                 let fg = ink(self.paper());
                 let mut ui = Ui { c: Canvas { w, h, px }, s: self.s.get(), texts: &mut texts, zones: vec![], mouse: m.mouse, cfg: &self.cfg, fg, card: 0, veil: 1.0, y: 0.0, a: 1.0, press: None, deep: None };
-                let look = Look { active: GetForegroundWindow() == self.hwnd, zoomed: IsZoomed(self.hwnd).as_bool(), typing: IsWindowVisible(self.edit).as_bool(), picking: self.picking.map(|p| p.0), side: if self.light { 0xeaeaee } else { 0x2a2a2d } };
+                let look = Look { active: GetForegroundWindow() == self.hwnd, zoomed: IsZoomed(self.hwnd).as_bool(), typing: IsWindowVisible(self.edit).as_bool(), picking: self.picking.map(|p| p.0), photo: self.back.borrow().is_some(), side: if self.light { 0xeaeaee } else { 0x2a2a2d } };
                 ui.finder(&m, w as f32 / self.s.get(), h as f32 / self.s.get(), &look);
                 let zones = ui.zones;
                 m.zones = zones;
@@ -1343,6 +1487,14 @@ impl Finder {
                     return Some(LRESULT(1));
                 }
                 WM_TAKE => self.wake(),
+                WM_BACK if wp.0 == 1 => _ = SetTimer(Some(self.hwnd), T_BACK, 150, None),
+                WM_BACK => {
+                    if let Some(p) = READY.lock().unwrap().take() {
+                        self.back.replace(Some(p));
+                    }
+                    self.lay();
+                    self.redraw();
+                }
                 WM_TIMER => match wp.0 {
                     T_HUNT => self.hunted(),
                     T_COPY => self.copying(),
@@ -1368,6 +1520,10 @@ impl Finder {
                         self.find();
                     }
                     T_NAME => self.name_fresh(),
+                    T_BACK => {
+                        let _ = KillTimer(Some(self.hwnd), T_BACK);
+                        self.dress();
+                    }
                     _ => self.adopt(),
                 },
                 WM_CTLCOLOREDIT => {
@@ -1488,6 +1644,30 @@ pub fn is_light(cfg: &Config) -> bool {
     }
 }
 
+/// Un punto pintado sobre `base`, como si detrás estuviera `back`. Mientras más distinto de `base`, menos la deja ver.
+fn through(c: u32, base: u32, back: u32) -> u32 {
+    let c = c & 0xffffff;
+    if c == base {
+        return back;
+    }
+    let at = |v: u32, s: u32| (v >> s & 255) as i32;
+    let far = [16, 8, 0].iter().map(|&s| (at(c, s) - at(base, s)).abs()).max().unwrap_or(0);
+    let k = (96 - far).max(0);
+    [16, 8, 0].iter().fold(0xff, |v, &s| v << 8 | (at(c, s) + (at(back, s) - at(base, s)) * k / 96).clamp(0, 255) as u32)
+}
+
+/// Pone la foto en `px`, que empieza en (x, y) y tiene `wide` de ancho, como si la foto llenara `(w, h)`.
+fn spread(p: &Photo, px: &mut [u32], (x, y, wide): (i32, i32, i32), (w, h): (i32, i32)) {
+    let (from, pw, ph) = p.grid();
+    let (w, h) = (w.max(1) as usize, h.max(1) as usize);
+    for (j, row) in px.chunks_exact_mut(wide.max(1) as usize).enumerate() {
+        let line = ((y as usize + j) * ph / h).min(ph - 1) * pw;
+        for (i, c) in row.iter_mut().enumerate() {
+            *c = 0xff000000 | from[line + ((x as usize + i) * pw / w).min(pw - 1)];
+        }
+    }
+}
+
 /// Color de la lista de Windows, para que no se note dónde empieza.
 fn paper(light: bool) -> u32 {
     if light { 0xffffff } else { 0x191919 }
@@ -1544,11 +1724,44 @@ fn copied(owner: HWND) -> Option<Vec<PathBuf>> {
     }
 }
 
+/// La lista de Windows pinta primero aquí, y sale a la pantalla ya con la foto detrás.
+unsafe extern "system" fn behind(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: usize, _: usize) -> LRESULT {
+    unsafe {
+        let Some(f) = this().filter(|f| f.under.get().is_some()) else { return DefSubclassProc(h, msg, wp, lp) };
+        // La columna por la que se ordena la llenaría de blanco.
+        if msg == WM_PAINT && f.classic.get() && SendMessageW(h, LVM_GETSELECTEDCOLUMN, None, None).0 as i32 != -1 {
+            SendMessageW(h, LVM_SETSELECTEDCOLUMN, Some(WPARAM(usize::MAX)), None);
+            let _ = InvalidateRect(Some(h), None, false);
+        }
+        let Some(f) = Some(f).filter(|f| msg == WM_PAINT && !f.classic.get()) else { return DefSubclassProc(h, msg, wp, lp) };
+        let mut c = RECT::default();
+        let _ = GetClientRect(h, &mut c);
+        let Some((dc, bmp, px)) = shell::dib(c.right, c.bottom) else { return DefSubclassProc(h, msg, wp, lp) };
+        let mut ps = PAINTSTRUCT::default();
+        let to = BeginPaint(h, &mut ps);
+        let r = ps.rcPaint;
+        if f.under.get() != Some(UNSEEN) {
+            IntersectClipRect(dc, r.left, r.top, r.right, r.bottom);
+        }
+        DefSubclassProc(h, WM_PRINTCLIENT, WPARAM(dc.0 as usize), LPARAM((PRF_CLIENT | PRF_ERASEBKGND) as isize));
+        let _ = GdiFlush();
+        f.reveal(std::slice::from_raw_parts_mut(px, (c.right * c.bottom) as usize), c.right, &r);
+        let _ = BitBlt(to, r.left, r.top, r.right - r.left, r.bottom - r.top, Some(dc), r.left, r.top, SRCCOPY);
+        let _ = EndPaint(h, &ps);
+        let _ = DeleteDC(dc);
+        let _ = DeleteObject(bmp.into());
+        LRESULT(0)
+    }
+}
+
 /// La lista de archivos de Windows, sin nada abierto todavía.
-fn viewer(hwnd: HWND, mode: usize) -> Result<IExplorerBrowser> {
+fn viewer(hwnd: HWND, mode: usize, classic: bool) -> Result<IExplorerBrowser> {
     unsafe {
         let b: IExplorerBrowser = CoCreateInstance(&ExplorerBrowser, None, CLSCTX_INPROC_SERVER)?;
         b.SetOptions(EBO_NOBORDER | EBO_NOTRAVELLOG)?;
+        if classic {
+            b.cast::<IFolderViewOptions>()?.SetFolderViewOptions(FVO_VISTALAYOUT, FVO_VISTALAYOUT)?;
+        }
         let fs = FOLDERSETTINGS { ViewMode: MODES[mode].1.0 as u32, fFlags: (FWF_NOCLIENTEDGE.0 | FWF_SHOWSELALWAYS.0 | FWF_NOHEADERINALLVIEWS.0) as u32 };
         b.Initialize(hwnd, &RECT { right: 100, bottom: 100, ..Default::default() }, Some(&fs))?;
         let events: IExplorerBrowserEvents = Events.into();
@@ -1711,10 +1924,11 @@ fn open_window(start: Option<IShellItem>, pick: Option<IShellItem>, from: Option
         // Sin esto, al quitar el título se pierde la sombra.
         let _ = DwmExtendFrameIntoClientArea(hwnd, &MARGINS { cyTopHeight: 1, ..Default::default() });
         let edit = CreateWindowExW(WINDOW_EX_STYLE(0), w!("EDIT"), None, WS_CHILD | WINDOW_STYLE(ES_AUTOHSCROLL as u32), 0, 0, 10, 10, Some(hwnd), None, None, None)?;
-        let browser = RefCell::new(viewer(hwnd, mode)?);
+        let is_classic = classic(light);
+        let browser = RefCell::new(viewer(hwnd, mode, is_classic)?);
         let swap = |c: u32| COLORREF((c & 255) << 16 | c & 0xff00 | c >> 16 & 255);
         let f = Rc::new(Finder {
-            hwnd, edit, browser, light, picking, cfg, brush: CreateSolidBrush(swap(field(light))), font: Default::default(), s: Cell::new(GetDpiForWindow(hwnd) as f32 / 96.0),
+            hwnd, edit, browser, light, picking, cfg, brush: CreateSolidBrush(swap(field(light))), font: Default::default(), back: Default::default(), under: Default::default(), classic: Cell::new(is_classic), hung: Default::default(), s: Cell::new(GetDpiForWindow(hwnd) as f32 / 96.0),
             m: RefCell::new(Model { mode, tabs: vec![Tab::default()], places: places(), pick, from: from.map(|h| (h, 0)), mouse: (-1.0, -1.0), waiting: wait.then_some(was), ..Default::default() }),
         });
         THIS.with(|t| _ = t.set(f.clone()));
@@ -1756,12 +1970,14 @@ struct Look {
     typing: bool,
     picking: Option<Pick>,
     side: u32,
+    /// Con una foto detrás, lo de los lados la deja ver.
+    photo: bool,
 }
 
 impl Ui<'_> {
     fn finder(&mut self, m: &Model, w: f32, h: f32, l: &Look) {
         let line = 1.0 / self.s;
-        self.fill(0.0, 0.0, SIDE, h, 0.0, l.side, 1.0);
+        self.fill(0.0, 0.0, SIDE, h, 0.0, l.side, if l.photo { 0.6 } else { 1.0 });
         self.fill(SIDE, 0.0, line, h, 0.0, self.fg, 0.14);
 
         // Semáforo: los símbolos aparecen al acercar el mouse, los tres a la vez.
@@ -1854,7 +2070,7 @@ impl Ui<'_> {
                 let (x, on) = (SIDE + each * i as f32, i == m.tab);
                 let hot = self.zone(x, TOP, each, TABS, Do::Finder(Cmd::Tab(i)));
                 if on {
-                    self.fill(x, TOP, each, TABS, 0.0, paper(self.fg < 0x808080), 1.0);
+                    self.fill(x, TOP, each, TABS, 0.0, paper(self.fg < 0x808080), if l.photo { 0.5 } else { 1.0 });
                 } else if hot {
                     self.fill(x, TOP, each, TABS, 0.0, self.fg, 0.05);
                 }
@@ -1934,6 +2150,15 @@ impl Ui<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_photo_shows_only_where_the_list_is_empty() {
+        let (base, back) = (0x202020, 0xff503040);
+        assert_eq!(through(0xff202020, base, back), back);
+        assert_eq!(through(0xffffffff, base, back), 0xffffffff);
+        // Un borde suave queda entre los dos.
+        assert_eq!(through(0x00505050, base, back), 0xff685860);
+    }
 
     #[test]
     fn a_drive_arrives_with_its_quote() {

@@ -52,7 +52,7 @@ const TOPICS: [Topic; 15] = [
         name: ["Barra superior y notch", "Top bar and notch"], hint: ["Música, volumen, Wi-Fi y notificaciones.", "Music, volume, Wi-Fi and notifications."], glyph: "\u{e8d6}", rgb: 0xff375f, try_it: None,
         rows: &[
             (["Botón de la izquierda", "Button on the left"], ["Abre el menú Inicio.", "Opens the Start menu."], Do::Nothing),
-            (["Barra que se esconde", "Bar that hides"], ["En Elementos: se va sola y sale al llevar el mouse arriba. El notch se queda siempre.", "In Items: it leaves by itself and shows when the mouse goes to the top. The notch always stays."], Do::Tab(super::settings::ITEMS)),
+            (["Barra que se esconde", "Bar that hides"], ["En Elementos: se va sola y sale al llevar el mouse arriba. El notch se queda, y si tapa algo de una ventana, como sus pestañas, se aparta al acercar el mouse.", "In Items: it leaves by itself and shows when the mouse goes to the top. The notch stays, and if it covers part of a window, such as its tabs, it steps aside when the mouse gets there."], Do::Tab(super::settings::ITEMS)),
             (["Pulso", "Pulse"], ["Muestra las apps en segundo plano y permite cerrarlas.", "Shows the apps running in the background and lets you close them."], Do::Tab(BACK)),
             (["Lupa", "Magnifying glass"], ["Busca apps y archivos.", "Finds apps and files."], Do::Guide(Some(4))),
             (["Wi-Fi", "Wi-Fi"], ["Elige una red, escribe la contraseña y listo. También desconecta.", "Choose a network, type its password and that's it. It disconnects too."], Do::Nothing),
@@ -111,6 +111,7 @@ const TOPICS: [Topic; 15] = [
             (["Copiar, pegar y borrar", "Copy, paste and delete"], ["Como siempre: Ctrl + C, Ctrl + V, Supr o clic derecho.", "As always: Ctrl + C, Ctrl + V, Delete or right-click."], Do::Nothing),
             (["Más rápido", "Faster"], ["Se abre al instante y copia muchos archivos a la vez. En Elementos > Finder.", "It opens instantly and copies many files at once. In Items > Finder."], Do::Tab(ITEMS)),
             (["Elegir una foto o un archivo", "Choosing a photo or file"], ["Cuando Dockito te pide uno, sale este mismo Finder, solo con lo que sirve.", "When Dockito asks for one, this same Finder shows only what fits."], Do::Nothing),
+            (["Ponerle una foto a Finder", "Put a photo behind Finder"], ["La tuya o la del escritorio. En Elementos > Finder eliges cuánto se ve.", "Yours or the desktop one. In Items > Finder, choose how much it shows."], Do::Tab(ITEMS)),
         ],
     },
     Topic {

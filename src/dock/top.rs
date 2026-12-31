@@ -139,6 +139,8 @@ fn linger(dc: HDC, bmp: HBITMAP, (at, rows): (POINT, i32), wide: i32, alpha: f32
 
 /// El reloj del ecualizador en la ventana del notch. El 1 es el del cursor de las notas.
 const BEAT: usize = 2;
+/// Apartado, cada cuánto mira si el mouse ya se fue.
+const ASIDE: usize = 3;
 
 impl Top {
     fn beat(&mut self, on: bool) {
@@ -170,6 +172,10 @@ pub struct Top {
     left: Instant,
     /// Escondida, desde cuándo está el mouse en el borde.
     near: Option<Instant>,
+    /// El notch que se quita de encima de una ventana: 0 en su sitio, 1 apartado, cuándo se vio ahí el mouse, y desde cuándo toca el borde.
+    aside: f32,
+    away: Option<Instant>,
+    edge: Option<Instant>,
     /// 0 recogido, 1 abierto; lo mueve un resorte.
     open: f32,
     speed: f32,
@@ -258,6 +264,15 @@ impl Pane {
         self.fade.step(px);
         self.show(at, rows);
         true
+    }
+
+    /// Si los clics son de lo que hay debajo.
+    fn click_through(&self, on: bool) {
+        unsafe {
+            let old = GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE);
+            let new = if on { old | WS_EX_TRANSPARENT.0 as isize } else { old & !(WS_EX_TRANSPARENT.0 as isize) };
+            SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, new);
+        }
     }
 
     pub fn show(&self, at: POINT, rows: i32) {
@@ -579,7 +594,7 @@ impl App {
         let glass = if bar.is_some() && self.cfg.blur { Glass::new().ok() } else { None };
         // Múltiplo de 4: la versión pequeña es un cuarto.
         let media = Media::new(island.hwnd, WM_MEDIA, (24.0 * s).ceil() as u32 * 4);
-        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), quick: None, drag: None, held: None, beating: false, hover: false, low: 0.0, left: Instant::now(), near: None, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, tall: 0.0, shown: None, old: None, fresh: 1.0, born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
+        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), quick: None, drag: None, held: None, beating: false, hover: false, low: 0.0, left: Instant::now(), near: None, aside: 0.0, away: None, edge: None, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, tall: 0.0, shown: None, old: None, fresh: 1.0, born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
         if let Some(t) = &self.top {
             unsafe { DragAcceptFiles(t.island.hwnd, true) };
         }
@@ -672,14 +687,9 @@ impl App {
         }
         let h = b.hwnd;
         // Los clics del borde son de la ventana de abajo: ahí está su botón de cerrar.
-        let pass = |on: bool| unsafe {
-            let old = GetWindowLongPtrW(h, GWL_EXSTYLE);
-            let new = if on { old | WS_EX_TRANSPARENT.0 as isize } else { old & !(WS_EX_TRANSPARENT.0 as isize) };
-            SetWindowLongPtrW(h, GWL_EXSTYLE, new);
-        };
         if t.low == 1.0 && t.near.is_none() && b.mouse.1 >= 0.0 {
             t.near = Some(Instant::now());
-            pass(true);
+            b.click_through(true);
         }
         if let Some(since) = t.near {
             let mut p = POINT::default();
@@ -689,7 +699,7 @@ impl App {
                 t.near = Some(Instant::now()); // Arrastrar una ventana arriba no la llama.
             } else if !there || since.elapsed().as_secs_f32() > DWELL {
                 (t.near, b.mouse) = (None, (-1.0, -1.0));
-                pass(false);
+                b.click_through(false);
                 if there {
                     t.left = Instant::now();
                 }
@@ -731,7 +741,69 @@ impl App {
 
     /// Avanza las animaciones. Con música sonando va al ritmo del monitor.
     pub fn step_top(&mut self, dt: f32) -> bool {
-        self.step_strip(dt) | self.step_notch(dt)
+        self.step_strip(dt) | self.step_aside(dt) | self.step_notch(dt)
+    }
+
+    /// Al tocarlo con una ventana debajo, el notch se aparta y los clics son de ella: ahí tiene sus pestañas.
+    fn dodge(&mut self) -> bool {
+        let floats = self.cfg.top_hide || self.cfg.top == "notch";
+        let (scr, d, pinned) = (Self::screen(), self.dpi, self.tray.pinned());
+        let Some(t) = self.top.as_mut().filter(|t| floats && !pinned && !t.hover && t.open == 0.0 && (t.bar.is_none() || t.low == 1.0)) else { return false };
+        if t.away.is_some() {
+            return true;
+        }
+        t.island.click_through(true);
+        let mut p = POINT::default();
+        let covered = unsafe {
+            let _ = GetCursorPos(&mut p);
+            // En su última fila: arriba está la orilla de la barra escondida.
+            let h = GetAncestor(WindowFromPoint(POINT { x: p.x, y: scr.top + (REST * d) as i32 - 1 }), GA_ROOT);
+            let mut pid = 0;
+            GetWindowThreadProcessId(h, Some(&mut pid));
+            pid != 0 && pid != std::process::id() && !shell::class_is(h, w!("Progman")) && !shell::class_is(h, w!("WorkerW"))
+        };
+        if covered {
+            (t.away, t.edge, t.island.mouse) = (Some(Instant::now()), None, (-1.0, -1.0));
+            unsafe { SetTimer(Some(t.island.hwnd), ASIDE, 60, None) };
+        } else {
+            t.island.click_through(false);
+        }
+        covered
+    }
+
+    /// Vuelve cuando el mouse se va de esa zona, con la barra, o al dejarlo quieto en el borde si no hay barra.
+    fn step_aside(&mut self, dt: f32) -> bool {
+        let (scr, d, full) = (Self::screen(), self.dpi, self.fullscreen);
+        let Some(t) = &mut self.top else { return false };
+        let Some(seen) = t.away else { return false };
+        let mut p = POINT::default();
+        let _ = unsafe { GetCursorPos(&mut p) };
+        let (x, y) = ((p.x - (scr.left + scr.right) / 2).abs() as f32 / d, (p.y - scr.top) as f32 / d);
+        if x < t.width / 2.0 + 60.0 && (0.0..REST + 14.0).contains(&y) {
+            t.away = Some(Instant::now());
+        }
+        if t.bar.is_some() || x > t.width / 2.0 || p.y - scr.top > 1 {
+            t.edge = None;
+        } else if unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) } != 0 {
+            // Vino a hacer clic en la ventana: hasta que salga del borde, no.
+            t.edge = Some(Instant::now() + Duration::from_secs(3600));
+        } else if t.edge.get_or_insert_with(Instant::now).elapsed().as_secs_f32() > 0.5 {
+            t.hover = true;
+        }
+        let back = full || t.hover || t.bar.is_some() && t.low < 1.0 || seen.elapsed().as_secs_f32() > 0.35;
+        let (was, goal) = (t.aside, if back { 0.0 } else { 1.0 });
+        t.aside = if back { (t.aside - dt / 0.12).max(0.0) } else { (t.aside + dt / 0.12).min(1.0) };
+        t.island.alpha = 1.0 - t.aside;
+        if t.aside != was && !full {
+            let (at, rows) = t.island.last.get();
+            t.island.show(at, rows);
+        }
+        if back && t.aside == 0.0 {
+            t.away = None;
+            t.island.click_through(false);
+            let _ = unsafe { KillTimer(Some(t.island.hwnd), ASIDE) };
+        }
+        t.aside != goal
     }
 
     fn step_notch(&mut self, dt: f32) -> bool {
@@ -847,6 +919,10 @@ impl App {
     pub fn top_event(&mut self, h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) {
         let Some(t) = &mut self.top else { return };
         let island = h == t.island.hwnd;
+        if msg == WM_TIMER && wp.0 == ASIDE || island && msg == WM_MOUSEMOVE && self.dodge() {
+            return;
+        }
+        let Some(t) = &mut self.top else { return };
         let Some(p) = (if island { Some(&mut t.island) } else { t.bar.as_mut().filter(|b| b.hwnd == h) }) else { return };
         p.dirty = true;
         let from = p.rows.map_or(0, |r| p.size.cy - r) as f32;

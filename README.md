@@ -23,7 +23,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   también cambia con la rueda. Trae pestañas: volumen de cada app por separado, historial del portapapeles (solo en memoria, y sin
   lo que un gestor marca como contraseña), bandeja para dejar archivos y arrastrarlos a otra app,
   notas, temporizador y recordatorios escritos como se dicen. Al abrir un juego la barra se quita sola y vuelve al cerrarlo.
-  También puede esconderse siempre y salir al llevar el mouse arriba; el notch se queda (Ajustes > Elementos).
+  También puede esconderse siempre y salir al llevar el mouse arriba; el notch se queda (Ajustes > Elementos)
+  y se aparta al acercar el mouse si tapa una ventana, para no estorbar en sus pestañas.
 - **Menú Inicio** propio, de cristal: se abre con la tecla Windows, Ctrl + Esc o desde el dock,
   y si el dock está escondido sale con él (o solo el dock, si lo prefieres). Apps
   fijadas o todas, archivos recientes, búsqueda al escribir y apagado. Tres diseños.
@@ -160,6 +161,7 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   índice. Cada cosa tiene su interruptor. «Sin pasar por el Explorador» viene apagado: es el único que cambia
   algo de Windows (con qué abre las carpetas), y vuelve a su sitio al apagarlo o al desinstalar.
   Cuando Dockito pide una foto, un video, una app o una carpeta, sale este mismo Finder.
+  Puede llevar una foto de fondo, tuya o la del escritorio, con cuánto se ve y desenfoque (Ajustes > Elementos > Finder).
 - **Captura y grabación**: en el notch o con Windows + Mayús + S. Se elige una zona o una ventana, y ahí mismo
   se ponen flechas, cuadros, lápiz y texto, o se tapa lo privado. También graba video (con el sonido del PC y el
   micrófono, si se quiere) y GIF. Nada sale del PC, y solo gasta memoria mientras se usa.
