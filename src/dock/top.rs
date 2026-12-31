@@ -732,7 +732,7 @@ impl App {
         if !self.top.as_ref().is_some_and(|t| t.island.dirty || t.bar.as_ref().is_some_and(|b| b.dirty)) {
             return;
         }
-        let name = self.active_name();
+        let name = if self.top.as_ref().is_some_and(|t| t.bar.as_ref().is_some_and(|b| b.dirty)) { self.active_name() } else { String::new() };
         let Some(mut t) = self.top.take() else { return };
         if !self.fullscreen {
             if t.texts.len() > 60 {
