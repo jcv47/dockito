@@ -231,57 +231,19 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-# ---------- 0.49: Comunidad ----------
-Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2000
-$solo = @()
-Clip '10.17' { Mira; Aj 16; W8 700; En 480 200 300; Typ (L 'El reloj del escritorio se ve cortado' 'The desktop clock looks cut off') 900; En 610 84 1100; En 350 84 700; Go ((& $rect 'DockitoAjustes').L + 480) ((& $rect 'DockitoAjustes').T + 342); W8 1200; Mini manual } '' { PonAj }
-if ($env:PARTE -eq '0') {
-  & $cierraV 'DockitoAjustes'; W8 500; PonAj 16; [T]::Save('k-1vacia'); & $at 480 342 1500; & $log "com: vacio no abre, frente $([X.K]::Fg())"
-  Set-Clipboard "Uno`r`nDos ñandú & cía $('palabra ' * 90)"; [X.K]::Down(17); [X.K]::Tap(0x56); [X.K]::Up(17); W8 700; [T]::Save('k-2pegado')
-  [X.K]::Down(17); [X.K]::Tap(8); [X.K]::Up(17); [X.K]::Tap(8); W8 400; [X.K]::Tap(13); W8 700; [T]::Save('k-3borrado'); & $log "com: tras Intro sigue $(& $hay 'DockitoAjustes')"
-  [X.K]::Tap(27); W8 800; & $log "com: tras Esc $(& $hay 'DockitoAjustes')"; PonAj 16; [T]::Save('k-4guardado')
-  & $at 690 268 500; [T]::Save('k-5limpia'); Typ 'Hola ñ & 100%' 400; & $at 610 84 500; [T]::Save('k-6idea')
-  & $at 480 342 6000; [T]::Save('k-7navegador'); & $log "com: $((Get-CimInstance Win32_Process | ? { $_.CommandLine -match 'issues/new' } | select -First 1).CommandLine)"
-  Get-Process chrome, msedge, firefox -ea 0 | Stop-Process -Force -ea 0; W8 700
-  & $conf 'tema = claro'; W8 2500; PonAj 16; [T]::Save('k-8claro'); & $at 675 446 5000; [T]::Save('k-9otros'); & $log "com: $((Get-CimInstance Win32_Process | ? { $_.CommandLine -match 'reactions' } | select -First 1).CommandLine)"
-  Get-Process chrome, msedge, firefox -ea 0 | Stop-Process -Force -ea 0; & $cierraV 'DockitoAjustes'; & $conf; W8 1500
-  [X.K]::Down(0x12); [X.K]::Tap(32); [X.K]::Up(0x12); W8 1200; Typ (L 'reportar' 'report') 1500; [T]::Save('k-10lupa'); [X.K]::Tap(27); W8 500
-}
-
-# ---------- escenas del lanzamiento ----------
+# ---------- escenas repetidas del lanzamiento ----------
 $pf = { param($n) $q = "$env:TEMP\onda$n.jpg"; Copy-Item "muestras\onda$n.jpg" $q -Force; [void][X.W]::SystemParametersInfo(20, 0, $q, 3); W8 900 }
 Get-ChildItem $desk | Remove-Item -Recurse -Force -ea 0
 $solo = @(); $fondo0 = $fondo; $fondo = "$env:TEMP\onda1.jpg"; & $pf 1; Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
-$mus = { Set-Content "$cfg\cancion.txt" x; & $conf; W8 2000 }
 $sinm = { Remove-Item "$cfg\cancion.txt" -ea 0 }
+$nota = "$docs\$(L 'Ideas para el viaje' 'Trip ideas').txt"
+$carga = { & $sinm; Set-Content $nota (L "IDEAS PARA EL VIAJE`r`n`r`n- Playa el sabado`r`n- Caminata al mirador`r`n- Fotos al atardecer`r`n- Cena con amigos`r`n`r`nLLEVAR`r`n`r`n- Camara y cargador`r`n- Audifonos`r`n- Chaqueta" "TRIP IDEAS`r`n`r`n- Beach on Saturday`r`n- Hike to the viewpoint`r`n- Photos at sunset`r`n- Dinner with friends`r`n`r`nTO PACK`r`n`r`n- Camera and charger`r`n- Headphones`r`n- Jacket") -Encoding utf8
+  $script:v4 = @(); $script:v4 += Abre notepad 90 100 700 460 "`"$nota`""; $script:v4 += Abre mspaint 880 90 960 640 "`"$fotos\$($nf[1]).jpg`""; $script:v4 += Abre $calc 1300 480 420 480; Fin $fotos; [void][T]::MoveWindow((& $win 'DockitoFinder'), 420, 380, 860, 540, $true); W8 800 }
 $script:turno = 2
-Clip 'L.genio' { W8 500; Go (D 1) 1038 900; Cl 1900; Go 960 700 500; Go (D 1) 1038 700; Cl 1800; W8 300; Cl 1900 } '' $sinm
-Clip 'L.notch' { Go 960 12 700; W8 2600; Go 960 140 500; W8 900; Go 900 180 500; W8 1500; Go 960 520 700; W8 900 } '' $mus
-Clip 'L.lupa' { Key 'x' 'x' @(0x12, 0x20) 900; Typ (L 'fotos' 'photos') 1500; Mini lupa; 1..6 | % { [X.K]::Tap(8); W8 40 }; Typ '20 usd to eur' 1800; [X.K]::Tap(27); W8 500 } '' $sinm
-Clip 'L.ventanas' { W8 700; Key 'x' 'x' @(0x5B, 9) 1700; Go 560 330 600; Go 1300 330 700; W8 500; Cl 1500; $script:v4 | % { Stop-Process -Id $_.Id -Force -ea 0 } } '' { & $sinm; $script:v4 = @(); $script:v4 += Abre notepad 90 100 700 460; $script:v4 += Abre mspaint 880 110 900 620; $script:v4 += Abre charmap 1260 500 480 420; $script:v4 += Abre notepad 480 400 660 440 }
-Clip 'L.finder' { W8 600; Ar 1; Dc 1500; Ar 0; Cl 500; [X.K]::Tap(32); W8 1900; [X.K]::Tap(39); W8 1200; [X.K]::Tap(39); W8 1200; [X.K]::Tap(27); W8 500 } '' { & $sinm; Fin }
-Clip 'L.estilos' { W8 500; foreach ($q in (415,105),(546,209),(677,209),(284,313),(677,313),(284,105)) { En $q[0] $q[1] 2600 } ; & $cierraV 'DockitoAjustes'; W8 700 } '' { & $sinm; PonAj; & $at 681 38 700 }
-Clip 'L.lupa_dock' { Go ((D 0) - 60) 1000 500; Go ((D 0) - 20) 1036 300; [G]::Go(((D 0) + 700), 1036, 1100); [G]::Go(((D 0) + 100), 1036, 1100); W8 500; Go 960 700; W8 700 } '' $sinm
-Clip 'L.reloj' { W8 3500; Mini reloj } "escritorio_widgets = profundidad 680 72`nreloj_estilo = lleno" { & $sinm; Copy-Item muestras\torre.jpg "$env:TEMP\torre.jpg" -Force; [void][X.W]::SystemParametersInfo(20, 0, "$env:TEMP\torre.jpg", 3); W8 7000 }
-Clip 'L.widgets' { W8 1200; Go 960 760; W8 1500; Mini widgets } "escritorio_widgets = reloj 560 200, clima 820 200, calendario 1080 200, musica 560 460`nclima_lugar = 4.61,-74.08 Bogota" { Set-Content "$cfg\cancion.txt" x; & $pf 3; W8 4000 }
-& $sinm; & $pf 1; & $conf; W8 1000
-if ($env:PARTE -eq '1') {
-  $script:ido = 'x'; Limpia; & $pf 1; [G]::Log('clip|L.barra')
-  [T]::SetCursorPos(900, 560) | Out-Null
-  $h0 = [T]::FindWindow('Dockito', $null_); [void][T]::PostMessage($h0, 0x10, $z, $z); W8 4000; Mini barra; & $log "lan: quedan $(@(Get-Process dockito -ea 0).Count)"
-  $np = Abre notepad 420 200 900 560; W8 1500; [G]::Log('t|normal'); W8 2500; Stop-Process -Id $np.Id -Force; W8 1500
-  [G]::Log('t|llega'); $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; W8 6000; Mini llega; [G]::Log('fin|L.barra')
-}
-if ($env:PARTE -eq '2') {
-  $script:ido = 'x'; Limpia; & $pf 1
-  $ch = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"; Start-Process $ch "--no-first-run --no-default-browser-check --disable-search-engine-choice-screen --user-data-dir=`"$env:TEMP\perfil`" --window-position=260,60 --window-size=1400,860 https://github.com/jcv47/dockito/releases/latest"; W8 7000; [G]::Log('clip|L.pagina'); Mini pagina
-  Go 900 640; 1..5 | % { [T]::Wheel(-120); W8 350 }; W8 1200; Mini pagina2; W8 800; [G]::Log('fin|L.pagina'); Get-Process chrome -ea 0 | Stop-Process -Force -ea 0; W8 800
-  $h0 = [T]::FindWindow('Dockito', $null_); $exe_ = (Resolve-Path ./target/release/dockito.exe).Path; [void][T]::PostMessage($h0, 0x10, $z, $z); W8 4000
-  $dw = "$env:USERPROFILE\Downloads"; Remove-Item "$dw\*" -Recurse -Force -ea 0; Copy-Item $exe_ "$dw\dockito.exe"; Start-Process explorer "/select,`"$dw\dockito.exe`""; W8 4000; $xx = [T]::FindWindow('CabinetWClass', $null_); [void][T]::MoveWindow($xx, 420, 160, 1080, 620, $true); W8 1500; [G]::Log('clip|L.instala'); Mini descargas; W8 1500; [G]::Log('t|abre')
-  Start-Process "$dw\dockito.exe"; W8 3500; Mini instalar; & $log "lan: mensaje $(& $hay 'DockitoMensaje')"; $r = & $rect 'DockitoMensaje'; Go ($r.Rr - 130) ($r.B - 60); W8 700; [G]::Log('t|instalar'); Cl 300; W8 7000; Mini instalado; Go 960 1036; W8 2500; Mini instalado2; [G]::Log('fin|L.instala')
-  & $log "lan: corre $((Get-Process dockito -ea 0 | % Path) -join ' | ')"
-}
-$fondo = $fondo0
+Clip 'L.ventanas' { W8 700; Key 'x' 'x' @(0x5B, 9) 1700; Go 560 330 600; Go 1300 330 700; Mini todas; W8 500; Cl 1500 } '' $carga
+Clip 'L.widgets' { W8 1200; Go 960 860; W8 1500; Mini widgets } "escritorio_widgets = reloj 420 200, clima 700 200, calendario 1090 200, musica 420 470`nclima_lugar = 4.61,-74.08 Bogota" { Set-Content "$cfg\cancion.txt" x; & $pf 3; W8 4000 }
+Clip 'L.notch' { Go 960 12 700; W8 2200; Go 845 212 500; Cl 1600; Go 891 212 400; Cl 1600; Mini notch; Go 960 520 700; W8 900 } '' { Set-Content "$cfg\cancion.txt" x; & $conf; W8 2000 }
+$script:v4 | % { Stop-Process -Id $_.Id -Force -ea 0 }; & $sinm; $fondo = $fondo0
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
