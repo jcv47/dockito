@@ -231,6 +231,11 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
+# ---------- clips de 0.38.0 ----------
+sc.exe config DiagTrack start= auto | Out-Null; sc.exe start DiagTrack | Out-Null
+$solo = @(); $script:turno = -1; Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
+Clip '9.9' { Mira; MiPC; Sec 15; W8 900; Mini li0; En 681 38 1800; Mini li1; $r = & $rect 'DockitoAjustes'; Go ($r.L + 420) ($r.T + 154); W8 900; En 660 444 5200; Mini li2; Go ($r.L + 420) ($r.T + 250); W8 1400; En 681 444 4200; Mini li3 } '' { PonAj }
+
 # ---------- Windows ligero ----------
 Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 1500
 $aj = { param($x, $y) $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + $x, $r.T + $y); W8 150; [T]::Click(); W8 500 }
