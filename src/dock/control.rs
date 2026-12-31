@@ -607,7 +607,7 @@ impl Ui<'_> {
         self.slider(tr("Tamaño del puntero", "Pointer size"), "punteros_tamano", (32.0, 96.0, 16.0), |v| format!("{v:.0} px"));
         self.y += 10.0;
         if c.full {
-            for t in [tr("Puntero, carpetas, colores, bordes, sonidos, pantalla de bloqueo, consolas y modo claro u oscuro", "Pointer, folders, colors, borders, sounds, lock screen, consoles and light or dark mode"), tr("siguen a tu estilo. Lo que tenías elegido vuelve al apagarlo.", "follow your style. What you had chosen comes back when you turn this off.")] {
+            for t in [tr("Puntero, carpetas, colores, bordes, sonidos, pantalla de bloqueo, consolas y modo", "Pointer, folders, colors, borders, sounds, lock screen, consoles and light or"), tr("claro u oscuro siguen a tu estilo. Lo que tenías elegido vuelve al apagarlo.", "dark mode follow your style. What you had chosen comes back when you turn this off.")] {
                 self.y += 18.0;
                 self.text(t, SIDE + 40.0, self.y, 0.0, 12.0, 400, self.dim());
             }
