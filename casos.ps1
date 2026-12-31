@@ -284,7 +284,7 @@ $libre = { "$([int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory /
 
 if ([int]$env:PARTE -eq 0) {
   $solo = @('9.10'); $script:turno = -1
-  Clip '9.10' { Cam 960 540 1920; W8 1800; Ajustes; Cam 960 540 1280; W8 900; En 699 396 1200; W8 1800; & $cierraV 'DockitoAjustes'; Cam 960 540 1920; W8 2200; Mini 'base-clip'; Go 1700 1056 900; W8 700; & $menu_ 0x205; Cam 1500 800 960; W8 2600; Mini 'base-clip-menu'; foreach ($n in 1..3) { [X.K]::Tap(38); W8 300 }; W8 500; [X.K]::Tap(13); Cam 960 540 1920; W8 3800 } "$($mac -replace 'tema_windows = si', 'tema_windows = no')" { W8 1500 }
+  Clip '9.10' { Cam 960 540 1920; W8 1800; Ajustes; Cam 960 540 1280; W8 900; En 699 396 1200; W8 1800; & $cierraV 'DockitoAjustes'; Cam 960 540 1920; W8 2200; Mini 'base-clip'; Go 1700 1056 900; W8 700; & $menu_ 0x205; Cam 1500 800 960; W8 2600; Mini 'base-clip-menu'; Go 1798 997 800; W8 500; Cl 300; Cam 960 540 1920; W8 3800 } "$($mac -replace 'tema_windows = si', 'tema_windows = no')" { W8 1500 }
 }
 if ([int]$env:PARTE -eq 1) {
   # Va y vuelve: ventanas, barra, espacio, configuración e iconos del escritorio.
