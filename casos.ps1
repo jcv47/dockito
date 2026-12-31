@@ -231,6 +231,20 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
+
+
+Add-Type 'using System; using System.Runtime.InteropServices; public static class QF { [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint a, uint n, IntPtr p, uint f); public static void On(){ SystemParametersInfo(0x25, 1, IntPtr.Zero, 3); } }'
+[QF]::On()
+Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 1500
+$solo = @()
+$est = { PonAj; & $at 55 42 900; & $at 100 543 1000 }
+$det = { & $est; & $at 571 38 700 }
+$cri = { & $est; & $at 681 38 700 }
+$nota = { param($x = 560, $y = 230) $script:np = Abre notepad $x $y 800 520 $null; W8 400 }
+
+$tres = { $script:v6 = @(); $script:v6 += Abre notepad 90 100 700 460; $script:v6 += Abre mspaint 1000 90 860 560; & $cri }
+Clip '9.4' { Mira; W8 600; En 698 234 1500; & $cierraV 'DockitoAjustes'; W8 500; Cam 800 420 1500; Go 400 113; W8 200; Cl 1100; Mini luces; [G]::Down(); W8 100; Go 560 240; W8 100; [G]::Up(); W8 700; Go 1340 103; Cl 900; Cam 1500 300 900; Go 1677 105; W8 800; Go 1725 105; W8 300; Cl 1500; Mini grande; Go 1845 35; W8 300; Cam 960 540 1920; W8 300; Cl 1700; $script:v6 | % { Stop-Process -Id $_.Id -Force -ea 0 } } '' $tres
+
 # ---------- 0.46: semáforo ----------
 Add-Type @"
 using System; using System.Text; using System.Runtime.InteropServices; using System.Collections.Generic;
@@ -271,6 +285,7 @@ public static class Q {
 }
 "@
 
+[QF]::On()
 Remove-Item $cfg\cancion.txt -ea 0; & $conf 'semaforo = si'; W8 2500
 $pid0 = (Get-Process dockito | ? { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -notmatch '--otro|--finder|--fondo' } | select -First 1).Id
 (New-Object -ComObject Shell.Application).MinimizeAll(); W8 1200
@@ -281,7 +296,7 @@ $donde = { param($n) & $log "sem: $n (RAM $(& $ram))`n     $([QS]::All())" }
 if ($env:PARTE -eq '1') {
 & $donde 'cuatro'; [T]::Save('l-01cuatro')
 & $gasto 'quieto 10 s' { W8 10000 }; & $conf; W8 2500; & $gasto 'apagado 10 s' { W8 10000 }; & $conf 'semaforo = si'; W8 2500
-[T]::Move(600, 435); W8 200; [G]::Down(); & $gasto 'arrastrar' { [Q]::Lleva(600, 435, 750, 330, 40) }; [T]::Save('l-02a'); [Q]::Lleva(750, 330, 900, 250, 3); [T]::Save('l-02b'); [G]::Up(); W8 500; & $donde 'movida'; [T]::Save('l-02movida')
+[T]::Move(600, 435); W8 200; [G]::Down(); & $gasto 'arrastrar' { 1..6 | % { [Q]::Lleva(600, 435, 750, 330, 20); [Q]::Lleva(750, 330, 600, 435, 20) }; [Q]::Lleva(600, 435, 750, 330, 40) }; [T]::Save('l-02a'); [Q]::Lleva(750, 330, 900, 250, 3); [T]::Save('l-02b'); [G]::Up(); W8 500; & $donde 'movida'; [T]::Save('l-02movida')
 [QS]::ShowWindow($ve[3].MainWindowHandle, 3) | Out-Null; W8 900; & $donde 'maximizada'; [T]::Save('l-03maximizada'); [QS]::ShowWindow($ve[3].MainWindowHandle, 9) | Out-Null; W8 900
 $ve[0].Refresh(); [T]::Move(300, 105); [T]::Click(); W8 900; [T]::Save('l-04otra')
 [T]::Move(757, 106); W8 500; [T]::Save('l-05encima'); [T]::Click(); W8 1200; & $log "sem: cerrada con la roja: $($ve[0].HasExited)"; & $donde 'una menos'
