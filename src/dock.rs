@@ -868,7 +868,7 @@ impl App {
                     let q = if self.vertical() { m.w } else { m.h } as f32;
                     let r = map(p, l, margin + (thick - q) / 2.0, q);
                     if back > 0.0 {
-                        let g = 6.0 * dpi;
+                        let g = (self.pad * 0.6).min(6.0 * dpi);
                         c.rrect(Rect { x: r.x - g, y: r.y - g / 2.0, w: r.w + 2.0 * g, h: r.h + g }, 10.0 * dpi, bg, back, 0.0);
                     }
                     c.text(m, r.x.round() as i32, r.y.round() as i32, fg, 1.0);

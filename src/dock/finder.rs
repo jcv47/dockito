@@ -820,10 +820,7 @@ impl Finder {
 
     /// La lista de resultados no se entera del tema oscuro como las demás: se le pone a la vista y a su lista.
     /// El orden cuenta: primero el permiso a las dos, luego el tema, y al final el aviso. De otra forma sale blanca.
-    fn exacto(&self) { unsafe { let Some(v) = self.view() else { return }; let w = v.cast::<IShellView>().unwrap().GetWindow().unwrap(); let d = FindWindowExW(Some(w), None, w!("DirectUIHWND"), None).unwrap_or_default(); anota(&format!("lista directa {}", !d.is_invalid())); let p = v.cast::<IVisualProperties>().unwrap(); let _ = p.SetTheme(w!("DarkMode_ItemsView"), None); let _ = p.SetColor(VPCF_BACKGROUND, COLORREF(paper(false))); let _ = p.SetColor(VPCF_TEXT, COLORREF(0xffffff)); if let Some(f) = shell::function(w!("uxtheme.dll"), PCSTR(std::ptr::without_provenance(133))) { let f = std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "system" fn(HWND, bool) -> bool>(f); f(w, true); f(d, true); } let _ = windows::Win32::UI::Controls::SetWindowTheme(d, w!("DarkMode_Explorer"), None); let _ = windows::Win32::UI::Controls::SetWindowTheme(w, w!("DarkMode_Explorer"), None); SendMessageW(w, WM_THEMECHANGED, None, None); SendMessageW(d, WM_THEMECHANGED, None, None); anota("exacto"); } }
-
-    fn oscuro(&self, n: i32) { let v: i32 = fs::read_to_string(shell::dir().join("via.txt")).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(1); if v == n { anota(&format!("oscurece {n}")); self.darken(); } }
-
+    // ponytail: la barra de desplazamiento sigue clara; ni el tema ni el permiso la cambian.
     fn darken(&self) {
         let Some(v) = self.view().filter(|_| !self.light) else { return };
         unsafe {
@@ -842,20 +839,6 @@ impl Finder {
             for h in [view, list] {
                 SendMessageW(h, WM_THEMECHANGED, None, None);
             }
-        }
-    }
-
-    /// Las barras de desplazamiento son controles aparte, y nacen cuando los resultados ya no caben.
-    fn darken_bars(&self) {
-        unsafe extern "system" fn bar(h: HWND, _: LPARAM) -> BOOL {
-            if shell::class_is(h, w!("ScrollBar")) {
-                allow_dark(h);
-                let _ = unsafe { windows::Win32::UI::Controls::SetWindowTheme(h, w!("DarkMode_Explorer"), None) };
-            }
-            true.into()
-        }
-        if !self.light {
-            let _ = unsafe { EnumChildWindows(Some(self.hwnd), Some(bar), LPARAM(0)) };
         }
     }
 
@@ -908,7 +891,6 @@ impl Finder {
             h.stop.store(true, Relaxed); drop(m); self.oscuro(4); let mut m = self.m.borrow_mut();
             m.title = say!("Resultados de “{q}”", "Results for “{q}”");
             drop(m);
-            self.darken_bars();
             self.redraw();
         }
     }

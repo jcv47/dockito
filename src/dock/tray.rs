@@ -584,7 +584,7 @@ impl Ui<'_> {
             if hot || i == page {
                 self.fill(x - 18.0, cy - 13.0, 36.0, 26.0, 13.0, 0xffffff, if i == page { 0.2 } else { 0.1 });
             }
-            self.text(glyph, x, cy, 0.5, 14.0, 400, if i == page { WHITE } else { GRAY });
+            self.text(glyph, x, cy, 0.5, 14.0, 400, if i == page { WHITE } else { 0xc8c8ce });
         }
     }
 

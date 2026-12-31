@@ -152,7 +152,7 @@ pub fn ink(bg: u32) -> u32 {
 
 /// Lo opaco que va el fondo de un widget para leerse sobre cualquier ventana, si el dock casi no se ve.
 pub fn plate(opacity: f32) -> f32 {
-    if opacity < 0.5 { (0.72 - opacity) / (1.0 - opacity) } else { 0.0 }
+    if opacity < 0.5 { (0.85 - opacity) / (1.0 - opacity) } else { 0.0 }
 }
 
 /// `a` de color `over` sobre `under`.
