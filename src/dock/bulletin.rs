@@ -16,7 +16,12 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 30] = [
+const NEWS: [(&str, &[Item]); 31] = [
+    ("0.45.0", &[
+        ("\u{e7c4}", 0xff9f0a, ["Todas las ventanas a la vez", "All windows at once"], ["Con Windows + Tab: se apartan y eliges una.", "With Windows + Tab: they spread out, you pick one."], BEHAVIOR),
+        ("\u{e8a9}", 0x0a84ff, ["Tus escritorios, arriba", "Your desktops, at the top"], ["Cambia, crea o cierra uno desde ahí.", "Switch, add or close one from there."], BEHAVIOR),
+        ("\u{e8b0}", 0x5e5ce6, ["Con una esquina o un gesto", "With a corner or a gesture"], ["Se elige en Comportamiento > Esquinas.", "Choose it in Behavior > Corners."], BEHAVIOR),
+    ]),
     ("0.44.0", &[
         ("\u{e771}", 0x5e5ce6, ["Todo Windows con tu estilo", "All of Windows in your style"], ["Un clic en Ajustes > Mi PC > Estilo Dockito.", "One click in Settings > My PC > Dockito Style."], STYLE),
         ("\u{e7c9}", 0x0a84ff, ["Clic derecho de cristal", "Glass right-click"], ["En el escritorio. Con Mayús sale el de Windows.", "On the desktop. Hold Shift for the Windows one."], STYLE),

@@ -70,6 +70,13 @@ pub struct Cut {
     mask: Vec<u8>,
 }
 
+impl Desktop {
+    /// Cada widget suelto y dónde está.
+    pub fn places(&self) -> impl Iterator<Item = (HWND, Rect)> {
+        self.list.iter().map(|b| (b.pane.hwnd, Rect { x: b.at.x as f32, y: b.at.y as f32, w: b.pane.size.cx as f32, h: b.pane.size.cy as f32 }))
+    }
+}
+
 impl Cut {
     /// Cuánto tapa lo de delante un punto de la pantalla; `x`, `y` de 0 a 1.
     fn over(&self, x: f32, y: f32, color: u32) -> f32 {
