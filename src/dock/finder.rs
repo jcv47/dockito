@@ -1739,6 +1739,7 @@ unsafe extern "system" fn behind(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: u
         if msg == LVM_SETSELECTEDCOLUMN {
             return DefSubclassProc(h, msg, WPARAM(usize::MAX), lp);
         }
+        let t1 = Instant::now();
         let Some(f) = Some(f).filter(|f| msg == WM_PAINT && !f.classic.get()) else { return DefSubclassProc(h, msg, wp, lp) };
         let mut c = RECT::default();
         let _ = GetClientRect(h, &mut c);
