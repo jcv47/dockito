@@ -620,7 +620,7 @@ impl Finder {
         let (Some(p), Some(mut base)) = (&*self.back.borrow(), self.under.get()) else { return };
         let (x, y, ..) = self.room();
         if !px.iter().any(|c| c & 0xffffff == base) {
-            // Windows no le hizo caso al color: es el del tema.
+            anota(&format!("color sin caso {base:06x} {:06x} de {}", px.last().unwrap_or(&0), px.len()));
             base = px.last().map_or(base, |c| c & 0xffffff);
         }
         let mut line = vec![0; (r.right - r.left).max(0) as usize];
@@ -1698,6 +1698,7 @@ fn copied(owner: HWND) -> Option<Vec<PathBuf>> {
 /// La lista de Windows pinta primero aquí, y sale a la pantalla ya con la foto detrás.
 unsafe extern "system" fn behind(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: usize, _: usize) -> LRESULT {
     unsafe {
+        let t1 = Instant::now();
         let Some(f) = this().filter(|f| msg == WM_PAINT && f.under.get().is_some()) else { return DefSubclassProc(h, msg, wp, lp) };
         let mut c = RECT::default();
         let _ = GetClientRect(h, &mut c);
@@ -1707,11 +1708,13 @@ unsafe extern "system" fn behind(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: u
         let r = ps.rcPaint;
         DefSubclassProc(h, WM_PRINTCLIENT, WPARAM(dc.0 as usize), LPARAM((PRF_CLIENT | PRF_ERASEBKGND) as isize));
         let _ = GdiFlush();
+        let t0 = Instant::now();
         f.reveal(std::slice::from_raw_parts_mut(px, (c.right * c.bottom) as usize), c.right, &r);
         let _ = BitBlt(to, r.left, r.top, r.right - r.left, r.bottom - r.top, Some(dc), r.left, r.top, SRCCOPY);
         let _ = EndPaint(h, &ps);
         let _ = DeleteDC(dc);
         let _ = DeleteObject(bmp.into());
+        anota(&format!("pinta {}x{} de {}x{} total {:?} foto {:?}", r.right - r.left, r.bottom - r.top, c.right, c.bottom, t1.elapsed(), t0.elapsed()));
         LRESULT(0)
     }
 }
