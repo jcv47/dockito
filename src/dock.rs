@@ -2,6 +2,7 @@
 
 use panel::Part;
 use crate::{config::{Config, Edge, Pin}, desk, draw::*, glass::Glass, install, lang::{self, tr}, shell::{self, wide}, update};
+mod community;
 mod control;
 pub mod deskmenu;
 pub mod finder;

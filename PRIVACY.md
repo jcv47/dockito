@@ -13,6 +13,9 @@ solo en tus carpetas de Imágenes y Videos, y el micrófono se usa únicamente s
 **Dockito-Z** lee qué componentes tiene el PC solo mientras miras esa página. No lee números de serie, no guarda nada ni lo envía:
 «Copiar todo» lo pone en tu portapapeles y tú decides dónde pegarlo.
 
+**Comunidad** no envía nada por su cuenta. Lo que escribes, la versión de Dockito y la de Windows se ponen en la dirección de un
+formulario de GitHub que se abre en tu navegador, y solo se publica si allí tocas enviar. Desde ese momento es público.
+
 ## Con quién se conecta
 
 | Con quién | Para qué | Cuándo |
@@ -63,6 +66,9 @@ open-meteo.com (weather widget, and the screen saver if you typed a city; it rec
 any iCal link you add, cdn.jsdelivr.net or currency-api.pages.dev (the daily exchange rate list, at most
 every 12 hours and only if you convert currencies in the search; they do not receive what you convert), and google.com in your own browser if you choose to search the web. Each of them
 sees your IP address, like any page you visit.
+
+**Community** sends nothing by itself. What you type, the Dockito version and the Windows version go into the address of a GitHub form
+that opens in your browser, and it is only published if you submit it there. From then on it is public.
 
 When Bluetooth headphones connect, the card reads their battery. For AirPods, and only while the card shows,
 it listens to the Bluetooth announcement they broadcast nearby. None of that is stored or sent.

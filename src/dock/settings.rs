@@ -27,7 +27,8 @@ pub const DEVICES: usize = 13;
 pub const PHONES: usize = 113;
 pub const UPDATES: usize = 14;
 pub const GUIDE: usize = 15;
-pub const TABS: [([&str; 2], &str, u32); 16] = [
+pub const COMMUNITY: usize = 16;
+pub const TABS: [([&str; 2], &str, u32); 17] = [
     (["Apariencia", "Appearance"], "\u{e790}", 0x0a84ff),
     (["Iconos", "Icons"], "\u{ecaa}", 0xff2d92),
     (["Fondo de pantalla", "Wallpaper"], "\u{e91b}", 0x30b0c7),
@@ -44,6 +45,7 @@ pub const TABS: [([&str; 2], &str, u32); 16] = [
     (["Otros aparatos", "Devices"], "\u{e7f4}", 0x30d158),
     (["Actualizaciones", "Updates"], "\u{e895}", 0xbf5af2),
     (["Manual", "Guide"], "\u{e897}", 0xff375f),
+    (["Comunidad", "Community"], "\u{ed15}", 0x34c759),
 ];
 const COLORS: [u32; 8] = [0x000000, 0x1e1e2e, 0x0b2545, 0x12372a, 0x4a1d5c, 0x6b1a2a, 0xf5e6d3, 0xffffff];
 /// Rojo, naranja, amarillo, verde, turquesa, azul, morado y rosa.
@@ -187,6 +189,8 @@ pub enum Do {
     Space(super::control::Clean),
     /// Copia todo lo de Dockito-Z.
     Report,
+    /// Contar un error o una idea.
+    Say(super::community::Say),
     Flip(&'static str),
     Pick(&'static str, String),
     Slide(&'static str, f32, f32, f32), // clave, mínimo, máximo, paso
@@ -524,7 +528,7 @@ impl Ui<'_> {
             let n = t.chars().count();
             self.text(&t.chars().skip(n.saturating_sub(20)).collect::<String>(), 40.0, 92.0, 0.0, 12.5, 400, rgb);
         }
-        let (list, first, top, step) = if mine { (&SECTIONS[..], PC, 109.0, 28.2f32) } else { (&TABS[..], 0, 78.0, 30.6) };
+        let (list, first, top, step) = if mine { (&SECTIONS[..], PC, 109.0, 28.2f32) } else { (&TABS[..], 0, 76.0, 29.0) };
         let tab = if mine && !text.trim().is_empty() { usize::MAX } else { tab };
         let h = step.min(34.0);
         for (i, &(name, glyph, rgb)) in list.iter().enumerate() {
@@ -1115,6 +1119,7 @@ impl App {
             DEVICES if s.page.is_some() => ui.phones(&self.phones.seen()),
             DEVICES => ui.other_pc(&self.hands.view(), &s.text),
             UPDATES => ui.updates(),
+            COMMUNITY => ui.community(),
             _ => ui.guide(s.page),
         }
         if let Some((r, _)) = s.focus.and_then(|f| ui.zones.get(f)).cloned() {
@@ -1188,6 +1193,10 @@ impl App {
                 // Allí los renglones son más bajos.
                 let n = if s.tab == control::ZED { 3 } else { 1 };
                 s.scroll = if (wp.0 >> 16) as i16 > 0 { s.scroll.saturating_sub(n) } else { s.scroll + n };
+            }
+            WM_CHAR if s.tab == COMMUNITY => {
+                s.focus = None;
+                community::typed(&if wp.0 == 0x16 { shell::pasted(s.hwnd) } else { char::from_u32(wp.0 as u32).map_or(String::new(), String::from) });
             }
             // Pegar con Ctrl+V.
             WM_CHAR if wp.0 == 0x16 && (s.tab >= PC || s.tab == GADGETS || s.linking()) => {
@@ -1324,6 +1333,7 @@ impl App {
             Do::Board(i) => self.toggle_board(i),
             Do::Touch | Do::Side(_) | Do::Uncut => self.fix_cut(act),
             Do::Guide(page) => self.settings.iter_mut().for_each(|s| (s.page, s.scroll) = (page, 0)),
+            Do::Say(what) => community::run(what),
             Do::Report => {
                 if let Some((h, z)) = self.settings.as_ref().and_then(|s| Some((s.hwnd, s.pc.as_ref()?.specs.as_ref()?))) {
                     let text = crate::specs::report(&*z.pages.lock().unwrap());

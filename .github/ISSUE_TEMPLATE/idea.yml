@@ -1,0 +1,21 @@
+name: Tengo una idea / I have an idea
+description: Algo que te gustaría que Dockito hiciera, o hiciera mejor. / Something you would like Dockito to do, or do better.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Antes mira si alguien ya la propuso: un 👍 ahí cuenta más que una repetida. Esto es público.
+        First check whether someone already suggested it: a 👍 there counts more than a duplicate. This is public.
+  - type: textarea
+    id: que
+    attributes:
+      label: ¿Qué te gustaría? / What would you like?
+      description: Qué haría y para qué te serviría. Puedes arrastrar aquí una imagen. / What it would do and how it would help you. You can drop an image here.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión / Version
+      description: Dockito la llena sola. / Dockito fills it in.

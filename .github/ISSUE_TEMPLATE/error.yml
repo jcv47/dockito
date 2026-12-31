@@ -1,0 +1,24 @@
+name: Algo falla / Something is wrong
+description: Algo no funciona como debería. / Something does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por ayudar a mejorar Dockito. Esto es público: no pongas contraseñas, correos ni datos privados.
+        Thank you for helping improve Dockito. This is public: leave out passwords, emails and private details.
+  - type: textarea
+    id: que
+    attributes:
+      label: ¿Qué pasó? / What happened?
+      description: Qué hiciste, qué pasó y qué esperabas. Puedes arrastrar aquí capturas o un video. / What you did, what happened and what you expected. You can drop screenshots or a video here.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión / Version
+      description: Dockito la llena sola. También está en Ajustes > Actualizaciones. / Dockito fills it in. It is also in Settings > Updates.
+      placeholder: Dockito 0.49.0 · Windows 11 25H2 (26200)
+    validations:
+      required: true

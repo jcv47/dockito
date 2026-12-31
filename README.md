@@ -178,6 +178,14 @@ no conoce, no de que haya encontrado un virus. Descárgalo solo desde
 [Releases](https://github.com/jcv47/dockito/releases); en [SECURITY.md](SECURITY.md) está cómo comprobar
 que es el original, y en [PRIVACY.md](PRIVACY.md), qué datos usa y cuáles no.
 
+## Errores e ideas
+
+En **Ajustes > Comunidad** escribes qué falla o qué te gustaría, y se abre GitHub con todo lleno para revisarlo y enviarlo.
+También puedes hacerlo [desde aquí](https://github.com/jcv47/dockito/issues/new/choose). Es público y hace falta una cuenta gratis de
+GitHub. Si alguien ya lo contó, un 👍 ayuda a saber qué es más urgente.
+
+Something wrong, or an idea? **Settings > Community**, or [here](https://github.com/jcv47/dockito/issues/new/choose).
+
 Qué hay, cómo está hecho y qué sigue: [docs/DOCKITO.md](docs/DOCKITO.md).
 
 ## Publicar una versión

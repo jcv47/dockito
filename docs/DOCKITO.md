@@ -1,6 +1,6 @@
 # Dockito: lo que hay y lo que viene
 
-Estado a la versión **0.48.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
+Estado a la versión **0.49.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
 este documento cuenta qué existe, cómo está hecho, qué se descartó y qué sigue.
 
 1. [Qué es](#1-qué-es)
@@ -109,6 +109,7 @@ El número es la versión en la que llegó.
 | Seguir en el PC: un enlace del celular espera en el dock, y el texto pasa en los dos sentidos | 0.42 |
 | Ver y tocar una pantalla o una ventana del PC en el celular o la tablet | 0.43 |
 | Dockito-Z: procesador, placa, memoria, gráfica y discos a detalle, con la velocidad de ahora | 0.48 |
+| Comunidad: contar un error o una idea, con el formulario de GitHub ya lleno | 0.49 |
 
 ### Lo que ya cubre ideas que se volvieron a proponer
 
@@ -159,6 +160,7 @@ El número es la versión en la que llegó.
 | 0.46 | Semáforo en las ventanas de las demás apps |
 | 0.47 | Bienvenida y salvapantallas con widgets |
 | 0.48 | Dockito-Z, novedades que abren el video de cada función, y mensajes de cristal |
+| 0.49 | Comunidad: errores e ideas de quienes lo usan |
 
 El detalle de cada una está en [Releases](https://github.com/jcv47/dockito/releases) y en el historial de `main`.
 
@@ -198,6 +200,7 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 | Mensajes con botones | `dock/notice.rs` |
 | Semáforo en las demás apps | `dock/lights.rs` |
 | Bienvenida y salvapantallas | `dock/welcome.rs`, `src/saver.rs` |
+| Comunidad: errores e ideas | `dock/community.rs`, `.github/ISSUE_TEMPLATE` |
 | Dockito-Z: lo que cuentan la BIOS, el procesador, la gráfica y los discos | `src/specs.rs`, `dock/control.rs` |
 | Sonido, y los avisos de volumen, brillo y mayúsculas | `src/boost.rs`, `dock/volume.rs`, `src/pods.rs` |
 | Video y captura | `dock/cinema.rs`, `src/film.rs`, `dock/shot.rs`, `src/reel.rs` |
@@ -349,7 +352,8 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 | Versión | Qué trae |
 |---|---|
 | 0.48 | Tres pedidos más: Dockito-Z, las novedades con video y los mensajes de cristal |
-| Desde la 0.48 | Nada nuevo: solo arreglos de lo que aparezca al usarlo |
+| 0.49 | Comunidad: un espacio para que quienes lo usan cuenten errores e ideas |
+| Desde la 0.49 | Nada nuevo: solo arreglos de lo que aparezca al usarlo |
 | **1.0** | Cuando se cumpla la lista de abajo |
 
 Para llamarla 1.0:
