@@ -816,6 +816,8 @@ impl Finder {
     }
 
     /// La lista de resultados no se entera del tema oscuro como las demás: se le pone a ella y a lo que lleva dentro.
+    fn exacto(&self) { unsafe { let Some(v) = self.view() else { return }; let w = v.cast::<IShellView>().unwrap().GetWindow().unwrap(); let d = FindWindowExW(Some(w), None, w!("DirectUIHWND"), None).unwrap_or_default(); let p = v.cast::<IVisualProperties>().unwrap(); let _ = p.SetTheme(w!("DarkMode_ItemsView"), None); let _ = p.SetColor(VPCF_BACKGROUND, COLORREF(paper(false))); let _ = p.SetColor(VPCF_TEXT, COLORREF(0xffffff)); if let Some(f) = shell::function(w!("uxtheme.dll"), PCSTR(std::ptr::without_provenance(133))) { let f = std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "system" fn(HWND, bool) -> bool>(f); f(w, true); f(d, true); } let _ = windows::Win32::UI::Controls::SetWindowTheme(d, w!("DarkMode_Explorer"), None); let _ = windows::Win32::UI::Controls::SetWindowTheme(w, w!("DarkMode_Explorer"), None); SendMessageW(w, WM_THEMECHANGED, None, None); SendMessageW(d, WM_THEMECHANGED, None, None); anota("exacto"); } }
+
     fn oscuro(&self, n: i32) { let v: i32 = fs::read_to_string(shell::dir().join("via.txt")).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(1); if v == n { anota(&format!("oscurece {n}")); self.darken(); } }
 
     fn darken(&self) {
@@ -1297,7 +1299,7 @@ impl Finder {
                 WM_TIMER => match wp.0 {
                     T_HUNT => { self.oscuro(3); self.hunted() }
                     97 => { let _ = KillTimer(Some(self.hwnd), 97); self.oscuro(5); }
-                    96 => { let _ = KillTimer(Some(self.hwnd), 96); self.oscuro(6); }
+                    96 => { let _ = KillTimer(Some(self.hwnd), 96); self.oscuro(6); if fs::read_to_string(shell::dir().join("via.txt")).is_ok_and(|t| t.trim() == "7") { self.exacto(); } }
                     99 => { let n: i32 = fs::read_to_string(shell::dir().join("espero.txt")).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(-1); if self.view().is_some_and(|v| v.ItemCount(SVGIO_ALLVIEW).unwrap_or(0) >= n) { let _ = KillTimer(Some(self.hwnd), 99); if n >= 0 { anota("lista"); } } }
                     T_COPY => self.copying(),
                     T_NEXT => {
