@@ -828,6 +828,10 @@ pub fn step(all: &[Screen], from: (i32, i32), by: (i32, i32)) -> (i32, i32) {
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
+    use crate::shell::chance;
+
+    #[cfg(not(windows))]
     fn chance() -> Option<[u8; 32]> {
         let mut b = [0; 32];
         File::open("/dev/urandom").ok()?.read_exact(&mut b).ok()?;
