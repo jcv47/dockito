@@ -25,6 +25,7 @@ const MUTE: usize = 9;
 const NOTICES: usize = 12;
 pub const SNAP: usize = 13;
 pub const FILES: usize = 14;
+const CAPS: usize = 15;
 
 /// Windows no cede Alt + Tab como atajo normal: hay que tomar la tecla antes de
 /// que le llegue. Va en su propio hilo, que duerme: así escribir nunca espera
@@ -40,6 +41,7 @@ static TABS: AtomicBool = AtomicBool::new(false);
 static WIN: AtomicBool = AtomicBool::new(false);
 static LOOKS: AtomicBool = AtomicBool::new(false);
 static VOLUME: AtomicBool = AtomicBool::new(false);
+static HINTS: AtomicBool = AtomicBool::new(false);
 static WIN_I: AtomicBool = AtomicBool::new(false);
 /// Windows + N y Windows + A: los dos paneles que reemplaza el de Dockito.
 static WIN_N: AtomicBool = AtomicBool::new(false);
@@ -68,33 +70,42 @@ impl Keys {
             return;
         }
         DOCK.store(dock.0 as isize, Relaxed);
-        let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::spawn(move || unsafe {
-            // Con el PC ocupado, Windows quita sin avisar a quien tarda en contestar.
-            let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
-            let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(pressed), None, 0);
-            let _ = tx.send(hook.is_ok().then(|| GetCurrentThreadId()));
-            let Ok(mut hook) = hook else { return };
-            // No hay forma de saber si ya lo quitó: se pone otro cada tanto.
-            SetTimer(None, 0, RENEW, None);
-            let mut msg = MSG::default();
-            while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-                if msg.message == WM_TIMER && let Ok(new) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(pressed), None, 0) {
-                    let _ = UnhookWindowsHookEx(std::mem::replace(&mut hook, new));
-                    // Lo que se soltó mientras no había nadie.
-                    let up = |k: VIRTUAL_KEY| GetAsyncKeyState(k.0 as i32) >= 0;
-                    if up(VK_LWIN) && up(VK_RWIN) {
-                        HELD.store(false, Relaxed);
-                    }
-                    if up(VK_SPACE) {
-                        SPACE.store(false, Relaxed);
-                    }
-                }
+        self.0 = listen(WH_KEYBOARD_LL, pressed, || {
+            // Lo que se soltó mientras no había nadie.
+            let up = |k: VIRTUAL_KEY| unsafe { GetAsyncKeyState(k.0 as i32) >= 0 };
+            if up(VK_LWIN) && up(VK_RWIN) {
+                HELD.store(false, Relaxed);
             }
-            let _ = UnhookWindowsHookEx(hook);
+            if up(VK_SPACE) {
+                SPACE.store(false, Relaxed);
+            }
         });
-        self.0 = rx.recv().ok().flatten();
     }
+}
+
+type Heard = unsafe extern "system" fn(i32, WPARAM, LPARAM) -> LRESULT;
+
+/// Un gancho en su propio hilo, que termina al mandarle `WM_QUIT`.
+pub fn listen(what: WINDOWS_HOOK_ID, heard: Heard, again: fn()) -> Option<u32> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || unsafe {
+        // Con el PC ocupado, Windows quita sin avisar a quien tarda en contestar.
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+        let hook = SetWindowsHookExW(what, Some(heard), None, 0);
+        let _ = tx.send(hook.is_ok().then(|| GetCurrentThreadId()));
+        let Ok(mut hook) = hook else { return };
+        // No hay forma de saber si ya lo quitó: se pone otro cada tanto.
+        SetTimer(None, 0, RENEW, None);
+        let mut msg = MSG::default();
+        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            if msg.message == WM_TIMER && let Ok(new) = SetWindowsHookExW(what, Some(heard), None, 0) {
+                let _ = UnhookWindowsHookEx(std::mem::replace(&mut hook, new));
+                again();
+            }
+        }
+        let _ = UnhookWindowsHookEx(hook);
+    });
+    rx.recv().ok().flatten()
 }
 
 unsafe extern "system" fn pressed(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -132,6 +143,10 @@ unsafe extern "system" fn pressed(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT 
                 let _ = PostMessageW(Some(HWND(DOCK.load(Relaxed) as *mut _)), WM_HOTKEY, WPARAM(MUTE + (k.vkCode as u16 - VK_VOLUME_MUTE.0) as usize), LPARAM(0));
             }
             return LRESULT(1);
+        }
+        // Se cuenta al soltarla: entonces Windows ya la cambió.
+        if code >= 0 && !down && k.vkCode == VK_CAPITAL.0 as u32 && HINTS.load(Relaxed) {
+            let _ = PostMessageW(Some(HWND(DOCK.load(Relaxed) as *mut _)), WM_HOTKEY, WPARAM(CAPS), LPARAM(0));
         }
         let own = match VIRTUAL_KEY(k.vkCode as u16) {
             VK_I if WIN_I.load(Relaxed) => CONTROL,
@@ -219,16 +234,22 @@ impl App {
         WIN_E.store(files, Relaxed);
         WIN_N.store(notices, Relaxed);
         VOLUME.store(volume, Relaxed);
+        let hints = free && self.cfg.hints;
+        HINTS.store(hints, Relaxed);
+        self.clicks.set(self.hwnd, free && !self.filled && self.cfg.desk_menu);
         WIN_I.store(control, Relaxed);
         LOOKS.store(look, Relaxed);
         TABS.store(tabs, Relaxed);
         WIN.store(win, Relaxed);
-        self.keys.set(self.hwnd, tabs || win || look || control || volume || notices || snap || files);
+        self.keys.set(self.hwnd, tabs || win || look || control || volume || notices || snap || files || hints);
     }
 
     pub fn hotkey(&mut self, id: usize) {
         if (MUTE..MUTE + 3).contains(&id) {
             return self.volume_key([0, -1, 1][id - MUTE]);
+        }
+        if id == CAPS {
+            return self.caps_key();
         }
         // Sin otra tecla de por medio, soltar Alt abriría el menú de la app de delante.
         shell::keys(&[VIRTUAL_KEY(0xe8)]);

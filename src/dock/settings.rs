@@ -133,6 +133,8 @@ pub enum Do {
     Pile(usize),
     /// Elegir qué hace una esquina o un gesto.
     Corner(usize),
+    /// Elegir la letra de Windows.
+    Font,
     /// Pone este fondo: una imagen o unos colores.
     Wall(String),
     WallColor,
@@ -705,7 +707,7 @@ impl Ui<'_> {
         self.c.image(&img, r, 1.0);
         self.y += 118.0;
         self.card(8);
-        self.segments(tr("Dibujo", "Picture"), "inicio_dibujo", &[(tr("Cuadrícula", "Grid"), "cuadricula"), ("Windows", "windows")]);
+        self.segments(tr("Dibujo", "Picture"), "inicio_dibujo", &[(tr("Cuadrícula", "Grid"), "cuadricula"), ("Windows", "windows"), ("Dockito", "dockito")]);
         self.segments("Color", "inicio_color", &[("Original", "normal"), (tr("Acento", "Accent"), "acento")]);
         self.colors(tr("O uno de estos", "Or one of these"), "inicio_color", LOGO, crate::config::color(&self.cfg.start_color), false);
         self.slider(tr("Tono", "Hue"), "inicio_tono", (-180.0, 180.0, 5.0), |v| format!("{v:.0}°"));
@@ -1086,7 +1088,7 @@ impl App {
         }
         ui.sidebar(s.tab, &s.text);
         match s.tab {
-            PC.. => s.pc.iter().for_each(|p| ui.control(s.tab, s.page.is_some(), s.scroll, p, &s.text, &s.liquid.raw, lens)),
+            PC.. => s.pc.iter().for_each(|p| ui.control(s.tab, s.page.unwrap_or(0), s.scroll, p, &s.text, &s.liquid.raw, lens)),
             0 => match &s.shelf {
                 Some(f) => ui.styles(s.scroll, f, &s.text, &s.liquid.raw, lens, self.light),
                 None => ui.appearance(),
@@ -1267,6 +1269,9 @@ impl App {
         }
         self.cfg.set(key, &tidy(v));
         self.relayout();
+        if key == "escritorio_tamano" {
+            self.tick_desktop();
+        }
     }
 
     fn end_slide(&mut self) {
@@ -1342,14 +1347,15 @@ impl App {
             Do::Flip(key) => {
                 let v = if self.cfg.get(key) == "si" { "no" } else { "si" };
                 self.act(Act::Set(key, v.into()));
+                if key == "tema_windows" {
+                    self.keep_folders(owner);
+                }
             }
             Do::Pick(key, v) => {
                 // Las carpetas normales van aparte: Windows pide permiso.
-                let on = v != "windows";
-                let folders = key == "iconos_windows" && on != crate::theme::everywhere();
                 self.act(Act::Set(key, v));
-                if folders {
-                    self.run_folders(on, owner);
+                if key == "iconos_windows" {
+                    self.keep_folders(owner);
                 }
             }
             Do::Folders(on) => self.run_folders(on, owner),
@@ -1357,6 +1363,7 @@ impl App {
             Do::Saver => _ = std::env::current_exe().and_then(|e| std::process::Command::new(e).arg("/s").spawn()),
             Do::Keep => crate::desk::keep(),
             Do::Corner(i) => self.choose_move(i),
+            Do::Font => self.choose_font(),
             Do::Pair(what) => self.run_hands(what),
             Do::Phone(what) => self.run_phone(what),
             Do::Firewall => shell::open("control.exe", "/name Microsoft.WindowsFirewall /page pageConfigureApps"),

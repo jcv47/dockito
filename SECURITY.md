@@ -19,6 +19,8 @@ O compara `Get-FileHash dockito.exe` con el archivo `dockito.exe.sha256` de la m
 - No pide permisos de administrador para funcionar. Algunas opciones de Windows sí, y lo pregunta Windows.
 - Las actualizaciones bajan solo por HTTPS y se instalan si su huella SHA-256 es la publicada.
 - El programa carga sus DLL solo desde System32.
+- Para su menú del escritorio, Dockito mira los clics derechos: se queda solo con los que caen en el escritorio y no
+  guarda ninguno. Con las teclas igual: solo le importan las de sus atajos, el volumen y Bloq Mayús, y no anota nada.
 - Dockito Drop cifra todo y solo escucha mientras se ve el código QR.
 - Control universal está apagado hasta que unes dos PC. Quien esté unido puede manejar tu PC como si estuviera
   sentado frente a él: une solo PC tuyos. El código dura diez minutos y solo sirve para acordar otra clave, al
@@ -46,7 +48,8 @@ the `dockito.exe.sha256` file of the same version.
 
 **What Dockito does:** it runs without administrator rights (a few Windows options need them, and Windows asks);
 updates come over HTTPS only and install only if their SHA-256 matches the published one; its DLLs load from
-System32 only; and Dockito Drop encrypts everything and listens only while the QR code is on screen. Universal
+System32 only; for its desktop menu it looks at right-clicks, takes only the ones on the desktop and records none, and
+of the keys it only cares about its own shortcuts, volume and Caps Lock, recording nothing; and Dockito Drop encrypts everything and listens only while the QR code is on screen. Universal
 control is off until you link two PCs. A linked PC can use yours as if someone sat in front of it, so link only PCs
 you own. The code lasts ten minutes and is only used to agree on another, random key, which Windows keeps for your
 user. Without it, nobody on the network can connect. The phone remote is off until you link a phone. It listens on the
