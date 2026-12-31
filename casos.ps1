@@ -54,7 +54,7 @@ $hd = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons
 foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c5-5595fe6b30ee}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}') { Set-ItemProperty $hd $g 0 -Type DWord }
 mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
 Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.50.0'
+Add-Content "$cfg\config.ini" 'novedades = 0.51.0'
 $in = 'HKCU:\Control Panel\International'; Set-ItemProperty $in sShortTime 'hh:mm tt'; Set-ItemProperty $in s1159 'a. m.'; Set-ItemProperty $in s2359 'p. m.'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
@@ -130,7 +130,7 @@ Add-Type -Namespace X -Name Sh -MemberDefinition '[DllImport("shell32.dll")] pub
 public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"DockitoBarra",null))!=IntPtr.Zero){ R r; GetWindowRect(h,out r); if(r.Ri-r.L<900) return h; } return h; }
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
-& $conf "novedades = 0.50.0"
+& $conf "novedades = 0.51.0"
 
 
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
@@ -156,7 +156,7 @@ $calc = "$env:WINDIR\System32\win32calc.exe"; $paint = "$env:WINDIR\System32\msp
 $apps = @("$env:WINDIR\explorer.exe","$env:WINDIR\System32\notepad.exe",$calc,$paint,$wp,"$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:ProgramFiles\Mozilla Firefox\firefox.exe") | ? { Test-Path $_ }
 & $log "apps $($apps -join ' | ')"
 $base = ($apps | % { "app = $_" }) -join "`n"
-$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.50.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.51.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
 & $sim 3; & $conf
 
 # ---------- grabar ----------
@@ -231,13 +231,27 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-# ---------- videos de la 0.50.0 ----------
-$solo = @()
-function Ca([int]$x, [int]$y, [int]$ms = 900) { $r = & $rect 'DockitoCambio'; $k = ($r.Rr - $r.L) / 972.0; Go ([int]($r.L + (30 + $x) * $k)) ([int]($r.T + (30 + $y) * $k)); if ($ms) { Cl $ms } }
-Clip '2.1' { Cam 1340 300 1160; W8 1000; Go 1300 0 900; W8 1700; Go 1620 14 700; W8 900; Go 1250 460 700; W8 1700; Mini 'bar-escondida'; Cam 960 220 1000; Go 960 12 900; W8 1700; Go 900 460 700; W8 1300 } 'barra_oculta = si' { W8 1500 }
-Clip '0.4' { $r = & $rect 'DockitoNovedades'; Cam 1560 760 1000; W8 700; Go ($r.Rr - 86) ($r.T + 134); W8 400; Cl 2600; Cam 960 540 1280; W8 900; Ca 813 480 900; Ca 868 125 1000; Ca 625 210 1000; Ca 740 125 1100; Mini 'trf-estilos'; Ca 813 480 1300; Ca 813 480 300; Cam 960 540 1920; Go 1700 640 700; W8 9500; Mini 'trf-final'; Cam 960 540 1280; W8 2200; Ca 89 480 0; W8 700; Cl 400; Cam 960 540 1920; W8 3500 } 'novedades = 0.49.3' { W8 4500 }
-
-& $conf; W8 1500; [T]::Move((L 1486 1469), 13); [T]::Click(); W8 1700; & $tab 10; W8 900; [T]::Save('j-elementos'); & $tab 0; W8 900; [T]::Save('j-apariencia'); $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + 600, $r.T + 400); 1..3 | % { [G]::Wheel(-360); W8 400 }; [T]::Save('j-apariencia-abajo'); & $log "ajustes $(& $hay 'DockitoAjustes')"; & $cierraV 'DockitoAjustes'
+# ---------- 0.51.0: mascotas ----------
+Add-Type -Namespace M -Name Q -MemberDefinition '[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, IntPtr t); [DllImport("kernel32.dll")] public static extern bool QueryProcessCycleTime(IntPtr h, out ulong c); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);'
+$cuantas = { $n = 0; $h = $z; while (($h = [M.Q]::FindWindowEx($z, $h, 'DockitoMascota', $z)) -ne $z) { $n++ }; $n }
+$mhz = (Get-CimInstance Win32_Processor | select -First 1).MaxClockSpeed
+$ciclos = { $s_ = 0.0; Get-Process dockito | % { [uint64]$c_ = 0; [void][M.Q]::QueryProcessCycleTime($_.Handle, [ref]$c_); $s_ += $c_ }; $s_ }
+$mide = { param($n, $c) & $conf $c; [T]::Move(900, 500); W8 3500; $a = & $ciclos; $t = [Diagnostics.Stopwatch]::StartNew(); W8 9000; $b_ = & $ciclos; $p.Refresh()
+  & $log ("mas cpu {0}: {1:n2} % de un nucleo, {2} en pantalla, {3:n1} MB" -f $n, (100 * ($b_ - $a) / ($t.ElapsedMilliseconds * 1000.0 * $mhz)), (& $cuantas), ((Get-Process dockito | measure PrivateMemorySize64 -Sum).Sum / 1MB)) }
+$todas = 'mascotas = gato,perro,conejo,pato,dino,fantasma,buho,pinguino,capibara,rana,zorro,panda'
+Remove-Item $cfg\cancion.txt -ea 0
+Clip '1.7' { Cam 960 540 1180; [T]::Move((L 1486 1469), 13); W8 300; Cl 1500; Aj 4; W8 700; En 455 236 900; En 455 284 900; En 711 332 1300; Mini 'mas-ajustes'
+  & $log "mas config: $((Get-Content $cfg\config.ini | ? { $_ -like 'mascotas*' }) -join ' ; ') en pantalla $(& $cuantas)"
+  & $cierraV 'DockitoAjustes'; W8 500; Cam 960 960 760; Go 960 800 700; W8 5000; Mini 'mas-dock'
+  $h = & $win 'DockitoMascota'; foreach ($k in 1..2) { $r = & $rect 'DockitoMascota'; Go (($r.L + $r.Rr) / 2) ($r.B - 20) 700 }; W8 900; Mini 'mas-caricia'; W8 1500; Go 960 780 600; W8 3500 } "mascotas = gato`nmascotas_tamano = 3" { W8 1500 }
+if ([int]$env:PARTE -eq 1) { & $mide 'ninguna' ''; & $mide 'una' 'mascotas = buho'; & $mide 'doce' $todas }
+if ([int]$env:PARTE -eq 2) {
+  & $conf "$todas`nmascotas_tamano = 3"; W8 3000
+  foreach ($k in 1..5) { [T]::Save("mas-todas$k"); W8 5000 }
+  $q = Start-Process notepad -PassThru; W8 2000; $q.Refresh(); [void][M.Q]::ShowWindow($q.MainWindowHandle, 3); W8 2500; & $log "mas maximizada: $(& $cuantas) en pantalla"; [M.Q]::ShowWindow($q.MainWindowHandle, 6) | Out-Null; W8 2500; & $log "mas de vuelta: $(& $cuantas) en pantalla"; Stop-Process $q -Force
+  & $conf 'novedades = 0.50.0'; W8 2500; [T]::Save('mas-boletin'); & $log "mas boletin: $(& $hay 'DockitoNovedades')"
+  & $conf "tema = claro`n$todas"; [T]::Move((L 1486 1469), 13); [T]::Click(); W8 1700; & $tab 4; W8 700; [T]::Save('mas-claro')
+}
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
