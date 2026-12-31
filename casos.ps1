@@ -233,31 +233,14 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
 
-# ---------- 0.54.0 ----------
-Add-Type @"
-using System; using System.Runtime.InteropServices; public static class GR { [DllImport("user32.dll")] public static extern uint GetGuiResources(IntPtr p, uint f); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n); }
-"@
-$foto1 = (Resolve-Path muestras\paisaje3.jpg).Path; $foto2 = (Resolve-Path muestras\paisaje5.jpg).Path
-$fp = { Get-Process dockito -ea 0 | ? { $_.MainWindowHandle -ne 0 -and $_.Id -ne $p.Id } | select -First 1 }
-$mide = { param($n) $q_ = & $fp; if ($q_) { $q_.Refresh(); & $log "fondo $n | privada $([math]::Round($q_.PrivateMemorySize64/1MB,1)) MB | gdi $([GR]::GetGuiResources($q_.Handle, 0)) | cpu $([int]$q_.TotalProcessorTime.TotalMilliseconds) ms" } else { & $log "fondo $n | sin finder" } }
+# ---------- fondo de Finder: variantes ----------
+$foto1 = (Resolve-Path muestras\paisaje3.jpg).Path
 $ctrl = { param($v) [X.K]::Down(17); [X.K]::Tap($v); [X.K]::Up(17); W8 1300 }
-if ([int]$env:PARTE -eq 0) {
-  & $conf ''; Fin; W8 1200; & $mide 'sin foto'; & $cierraV 'DockitoFinder'; W8 800
-  & $conf "finder_fondo = $foto1"; Fin; W8 1500; & $mide 'con foto'; [T]::Save('ffo-1iconos'); & $ctrl 0x32; [T]::Save('ffo-2lista'); & $ctrl 0x33; [T]::Save('ffo-3galeria'); & $ctrl 0x31
-  1..12 | % { Ar 0; Dc 700; [X.K]::Down(0x12); [X.K]::Tap(0x25); [X.K]::Up(0x12); W8 600 }; & $mide '24 carpetas despues'
-  & $ctrl 0x54; [T]::Save('ffo-4pestanas'); & $ctrl 0x57
-  $h_ = & $win 'DockitoFinder'; [void][GR]::ShowWindow($h_, 3); W8 1500; [T]::Save('ffo-5maximizada'); & $mide 'maximizada'; [void][GR]::ShowWindow($h_, 9); W8 1200
-  & $ctrl 0x46; Typ (L 'fac' 'inv') 2500; [T]::Save('ffo-6busqueda'); [X.K]::Tap(27); W8 800; & $cierraV 'DockitoFinder'
-}
-if ([int]$env:PARTE -eq 1) {
-  & $conf "tema = claro`nfinder_fondo = $foto1`nfinder_fondo_fuerza = 0.5"; Fin $env:WINDIR\System32; W8 2500; [T]::Save('ffo-1claro'); Go 1100 560; 1..15 | % { [G]::Wheel(-240); W8 60 }; W8 700; [T]::Save('ffo-2bajado'); & $mide 'bajado'; & $cierraV 'DockitoFinder'; W8 600
-  & $conf 'finder_fondo = escritorio'; Fin; W8 2000; [T]::Save('ffo-3escritorio'); & $cierraV 'DockitoFinder'; W8 600
-  & $conf 'finder_fondo = C:\noexiste.jpg'; Fin; W8 1500; [T]::Save('ffo-4borrada'); & $cierraV 'DockitoFinder'; W8 600
-  & $conf "finder_fondo = $foto2`nfinder_fondo_desenfoque = 30`nfinder_fondo_fuerza = 0.8"; Fin $fotos; W8 2000; [T]::Save('ffo-5desenfoque'); $r = & $rect 'DockitoFinder'; Go ($r.Rr - 3) (($r.T + $r.B) / 2); Drag ($r.Rr + 200) (($r.T + $r.B) / 2) 1500; W8 900; [T]::Save('ffo-6estirada'); & $mide 'estirada'; & $cierraV 'DockitoFinder'; W8 600
-}
-if ([int]$env:PARTE -eq 2) {
-  & $conf "finder_fondo = $foto1"; Fin; W8 1000; PonAj 10; [T]::Save('ffo-1ajustes'); $r = & $rect 'DockitoAjustes'; & $log "ajustes $($r.L),$($r.T),$($r.Rr),$($r.B)"; En 690 37 900; [T]::Save('ffo-2finder')
-}
+$prueba = { param($n, $extra, $s) Set-Content C:\fv.txt $n; Add-Content C:\fv.log "== v$n $s"; & $conf "finder_fondo = $foto1`n$extra"; Fin; W8 1500; [T]::Save("fv-$n$s-1"); & $ctrl 0x32; [T]::Save("fv-$n$s-2"); & $ctrl 0x31; Ar 0; Dc 900; Ar 0; Cl 500; [T]::Save("fv-$n$s-3"); & $cierraV 'DockitoFinder'; W8 600 }
+$lee = { Get-Content C:\fv.log -ea 0 | % { & $log "fv $_" } }
+if ([int]$env:PARTE -eq 0) { & $prueba 1 '' ''; & $prueba 2 '' ''; & $lee }
+if ([int]$env:PARTE -eq 1) { & $prueba 3 '' ''; & $prueba 4 '' ''; & $prueba 3 'tema = claro' 'c'; & $lee }
+if ([int]$env:PARTE -eq 2) { & $prueba 5 '' ''; & $prueba 5 'tema = claro' 'c'; Fin $env:WINDIR\System32; W8 1500; Go 1100 560; 1..10 | % { [G]::Wheel(-240); W8 60 }; W8 700; [T]::Save('fv-5baja'); & $lee }
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
