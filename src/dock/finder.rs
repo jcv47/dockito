@@ -648,7 +648,10 @@ impl Finder {
         }
         let title = if asking { say!("Buscando “{}”", "Searching “{}”", self.asked()) } else { name };
         unsafe {
-            let _ = SetWindowTextW(self.hwnd, PCWSTR(wide(&title).as_ptr()));
+            // Mientras espera conserva su título, que es como la encuentran.
+            if self.m.borrow().waiting.is_none() {
+                let _ = SetWindowTextW(self.hwnd, PCWSTR(wide(&title).as_ptr()));
+            }
             // El contenido va llegando: se cuenta unas cuantas veces y ya.
             self.m.borrow_mut().title = title;
             self.m.borrow_mut().count = (-1, 0);
@@ -831,18 +834,31 @@ impl Finder {
         let Some((start, pick, from)) = wanted(&args) else { return };
         unsafe {
             let (mode, w, h) = saved();
-            {
+            // Pudo conectarse una memoria desde que se preparó.
+            let places = places();
+            // Ya está en esa carpeta: Windows no avisaría de haber llegado.
+            let there = self.m.borrow().trail.last().zip(start.as_ref()).is_some_and(|(a, b)| same(a, b));
+            let title = {
                 let mut m = self.m.borrow_mut();
-                (m.waiting, m.pick, m.from, m.mode) = (None, pick, from.map(|h| (h, 0)), mode);
-                (m.trail, m.at) = (vec![], 0);
-            }
+                (m.waiting, m.from, m.mode, m.places) = (None, from.map(|h| (h, 0)), mode, places);
+                if !there {
+                    (m.trail, m.at) = (vec![], 0);
+                    m.pick = pick.clone();
+                }
+                m.title.clone()
+            };
             let _ = KillTimer(Some(self.hwnd), T_ALONE);
-            let _ = SetWindowTextW(self.hwnd, w!("Finder"));
+            let _ = SetWindowTextW(self.hwnd, PCWSTR(wide(&title).as_ptr()));
+            if let Some(v) = self.view() {
+                self.shape(&v);
+            }
             let size = |v: i32| (v as f32 * self.s.get()) as i32;
             let area = App::screen();
             let _ = SetWindowPos(self.hwnd, None, 0, 0, size(w).min(area.right - area.left), size(h).min(area.bottom - area.top - size(60)), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
-            if let Some(i) = start {
-                self.go(&i);
+            match (start, pick) {
+                (Some(i), _) if !there => self.go(&i),
+                (_, Some(p)) => self.select(&p, SVSI_SELECT.0),
+                _ => {}
             }
             let _ = ShowWindow(self.hwnd, SW_SHOWNORMAL);
             anota("visible"); SetTimer(Some(self.hwnd), 99, 10, None);
@@ -1145,7 +1161,7 @@ impl Finder {
                 WM_COPYDATA => {
                     let d = &*(lp.0 as *const COPYDATASTRUCT);
                     // Con otros ajustes ya no sirve: que se abra una nueva, y esta se va.
-                    let mine = self.m.borrow().waiting.as_ref().is_some_and(|w| *w == settings());
+                    let mine = self.m.borrow().waiting.as_ref().is_some_and(|w| *w == settings()) && is_light(&self.cfg) == self.light;
                     if d.dwData != 1 || !mine || !self.m.borrow().asked.is_empty() {
                         let old = self.m.borrow().waiting.is_some() && !mine;
                         if old {

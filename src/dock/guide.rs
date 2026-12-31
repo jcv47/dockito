@@ -99,11 +99,12 @@ const TOPICS: [Topic; 12] = [
             (["Botones de colores", "Colored buttons"], ["Rojo cierra, amarillo minimiza y verde agranda.", "Red closes, yellow minimizes and green enlarges."], Do::Nothing),
             (["Cambiar la vista", "Change the view"], ["Ctrl + 1 iconos, Ctrl + 2 lista, Ctrl + 3 galería.", "Ctrl + 1 icons, Ctrl + 2 list, Ctrl + 3 gallery."], Do::Nothing),
             (["Moverse", "Move around"], ["Alt + ← vuelve, Alt + → avanza y Alt + ↑ sube una carpeta.", "Alt + ← goes back, Alt + → forward and Alt + ↑ up one folder."], Do::Nothing),
-            (["Buscar en la carpeta", "Search the folder"], ["Ctrl + F y escribe el nombre. Esc borra la búsqueda.", "Ctrl + F and type the name. Esc clears the search."], Do::Nothing),
+            (["Buscar en la carpeta", "Search the folder"], ["Ctrl + F y escribe el nombre: aparecen al momento. Esc la borra.", "Ctrl + F and type the name: they show right away. Esc clears it."], Do::Nothing),
             (["Carpeta nueva", "New folder"], ["Ctrl + Shift + N, escribe el nombre y Enter.", "Ctrl + Shift + N, type the name and press Enter."], Do::Nothing),
             (["Pestañas", "Tabs"], ["Ctrl + T abre otra, Ctrl + W la cierra y Ctrl + Tab cambia.", "Ctrl + T opens one, Ctrl + W closes it, Ctrl + Tab switches."], Do::Nothing),
             (["Carpeta en otra pestaña", "Folder in a new tab"], ["Clic con la rueda del mouse, o clic derecho. Ctrl + N: otra ventana.", "Click it with the mouse wheel, or right-click. Ctrl + N: new window."], Do::Nothing),
             (["Copiar, pegar y borrar", "Copy, paste and delete"], ["Como siempre: Ctrl + C, Ctrl + V, Supr o clic derecho.", "As always: Ctrl + C, Ctrl + V, Delete or right-click."], Do::Nothing),
+            (["Más rápido", "Faster"], ["Se abre al instante y copia muchos archivos a la vez. En Elementos > Windows.", "It opens instantly and copies many files at once. In Items > Windows."], Do::Tab(ITEMS)),
         ],
     },
     Topic {
