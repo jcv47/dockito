@@ -342,6 +342,9 @@ Un asistente para quien abre Dockito por primera vez, y para cualquiera desde lo
 | 4. Aplicar todo junto | Los estilos, el tema completo (0.44), las carpetas estilo Mac, los punteros, los sonidos, el semáforo y los avisos | La animación, y el progreso en el notch |
 | 5. Antes y después | «Lo tuyo» devuelve la apariencia propia (0.39) | Las dos fotos lado a lado, compartirlas, y volver atrás del todo |
 
+Quien ya tiene Dockito no pierde nada: al actualizar ve una sola vez el aviso «Prueba la transformación», que se puede
+saltar, y en los ajustes queda un botón para abrirla cuando quiera. Nada cambia sin que la persona lo acepte.
+
 Dos condiciones: las fotos se quedan en el PC y solo salen si la persona las comparte, y volver atrás deja todo como estaba, no solo la apariencia.
 
 ### Un monitor extra de verdad
