@@ -54,7 +54,7 @@ $hd = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons
 foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c5-5595fe6b30ee}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}') { Set-ItemProperty $hd $g 0 -Type DWord }
 mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
 Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.44.0'
+Add-Content "$cfg\config.ini" 'novedades = 0.45.0'
 $in = 'HKCU:\Control Panel\International'; Set-ItemProperty $in sShortTime 'hh:mm tt'; Set-ItemProperty $in s1159 'a. m.'; Set-ItemProperty $in s2359 'p. m.'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
@@ -130,7 +130,7 @@ Add-Type -Namespace X -Name Sh -MemberDefinition '[DllImport("shell32.dll")] pub
 public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"DockitoBarra",null))!=IntPtr.Zero){ R r; GetWindowRect(h,out r); if(r.Ri-r.L<900) return h; } return h; }
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
-& $conf "novedades = 0.44.0"
+& $conf "novedades = 0.45.0"
 
 
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
@@ -156,7 +156,7 @@ $calc = "$env:WINDIR\System32\win32calc.exe"; $paint = "$env:WINDIR\System32\msp
 $apps = @("$env:WINDIR\explorer.exe","$env:WINDIR\System32\notepad.exe",$calc,$paint,$wp,"$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:ProgramFiles\Mozilla Firefox\firefox.exe") | ? { Test-Path $_ }
 & $log "apps $($apps -join ' | ')"
 $base = ($apps | % { "app = $_" }) -join "`n"
-$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.44.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.45.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
 & $sim 3; & $conf
 
 # ---------- grabar ----------
@@ -270,7 +270,7 @@ Stop-Process -Id $va[3].Id -Force; W8 1800; & $m 'una cerrada'; [T]::Save('i-09t
 1..6 | % { & $abre; W8 700; [X.K]::Tap(27); W8 700 }; & $m 'seis veces'
 } elseif ($env:PARTE -eq '2') {
 & $abre; W8 1000; [T]::Save('i-20escritorios'); [X.K]::Tap(27); W8 800
-$claves = { $k = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops' -ea 0; "ids $([int]($k.VirtualDesktopIDs.Length / 16)) ahora $(($k.CurrentVirtualDesktop | select -First 4 | % { '{0:x2}' -f $_ }) -join '')" }
+$claves = { $k = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops' -ea 0; if (!$k.CurrentVirtualDesktop) { $k | Add-Member CurrentVirtualDesktop (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\SessionInfo\$((Get-Process -Id $PID).SessionId)\VirtualDesktops" -ea 0).CurrentVirtualDesktop -Force -ea 0 }; "ids $([int]($k.VirtualDesktopIDs.Length / 16)) ahora $(($k.CurrentVirtualDesktop | select -First 4 | % { '{0:x2}' -f $_ }) -join '')" }
 & $log "mis: $(& $claves)"
 & $abre; W8 1000; [T]::Move(1064, 84); W8 300; [T]::Save('i-21mas'); [T]::Click(); W8 2200; & $log "mis: tras crear $(& $claves)"; & $m 'nuevo escritorio'
 & $abre; W8 1000; [T]::Save('i-22dos'); [T]::Move(878, 84); W8 300; [T]::Click(); W8 2200; & $log "mis: tras ir al primero $(& $claves)"; [T]::Save('i-23primero')
@@ -278,9 +278,9 @@ $claves = { $k = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersi
 & $conf 'esquinas = ventanas, no, no, no'; W8 2500; [T]::Move(600, 500); W8 400; [T]::Move(0, 0); W8 1500; & $m 'esquina'; [X.K]::Tap(27); W8 900
 & $conf 'ventanas = no'; W8 2500; & $abre; W8 1800; & $m 'apagado: el de Windows'; [T]::Save('i-26windows'); [X.K]::Tap(27); W8 900
 } else {
-& $conf 'organizador = si'; W8 4000; [T]::Save('i-30organizador'); & $abre; W8 1100; & $m 'organizador'; [T]::Save('i-31conorg'); [X.K]::Tap(37); W8 300; [X.K]::Tap(13); W8 1800; & $m 'organizador enter'; [T]::Save('i-32tras')
+& $conf 'organizador = si'; W8 4000; [T]::Save('i-30organizador'); & $abre; W8 1100; & $m 'organizador'; [T]::Save('i-31conorg'); [X.K]::Tap(37); W8 300; [X.K]::Tap(37); W8 300; [X.K]::Tap(13); W8 1800; & $m 'organizador enter'; [T]::Save('i-32tras')
 & $conf 'posicion = izquierda'; W8 3500; & $abre; W8 1100; [T]::Save('i-33izquierda'); [X.K]::Tap(27); W8 900
-& $conf; W8 2500; PonAj 9; W8 500; & $at 571 38 900; [T]::Save('i-34ajustes'); & $cierraV 'DockitoAjustes'; W8 500
+& $conf; W8 2500; PonAj 8; W8 500; & $at 571 38 900; [T]::Save('i-34ajustes'); & $cierraV 'DockitoAjustes'; W8 500
 1..10 | % { $va += Abre notepad (60 + 90 * $_) (60 + 45 * $_) 640 420 }; & $abre; W8 1300; & $m 'catorce'; [T]::Save('i-35catorce'); [X.K]::Tap(27); W8 900
 }
 & $log "mis: al final $(& $sitios)"; & $m 'al final'
