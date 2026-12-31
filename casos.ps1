@@ -231,26 +231,25 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-# ---------- clips de 0.39.0 ----------
-$solo = @(); $script:turno = -1; Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
-$ori_ = "$env:USERPROFILE\Pictures\$(L 'Viaje' 'Trip')"; $des_ = "$env:USERPROFILE\Documents\$(L 'Copia' 'Backup')"
-[IO.Directory]::CreateDirectory($ori_) | Out-Null; [IO.Directory]::CreateDirectory($des_) | Out-Null; $kb = New-Object byte[] 30000
-for ($i_ = 1; $i_ -le 6000; $i_++) { [IO.File]::WriteAllBytes("$ori_\$(L 'Foto' 'Photo') $i_.jpg", $kb) }
-Clip '5.11' { Cam 960 500 1240; Key 'Ctrl + V' 'Ctrl + V' @(17, 0x56) 1200; Mini cp1; $r = & $rect 'DockitoFinder'; Cam ($r.L + 420) ($r.B - 130) 800; W8 4500; Mini cp2; Cam 960 540 1700; $r = & $rect 'DockitoFinder'; Go ($r.L + 24) ($r.T + 26); Cl 900; Key 'Windows + E' 'Windows + E' @(0x5B, 0x45) 2600; Mini cp3 } $null { Set-Clipboard -Path $ori_; Fin $des_ }
-Remove-Item $ori_, $des_ -Recurse -Force -ea 0
+Clip '8.12' { Mira; Ajustes; W8 400; En 681 38 900; Mini g0; En 546 105 2600; Mini g1; En 415 209 2600; En 546 313 2600; Mini g2; En 284 105 2600; & $cierraV 'DockitoAjustes'; W8 500 } $null $null
 
-# ---------- busqueda, otra vez ----------
-Clip '5.6' { Cam 960 500 1240; Key 'Ctrl + F' 'Ctrl + F' @(17, 0x46) 700; Typ (L 'fac' 'inv') 1800; Key 'Esc' 'Esc' @(27) 1300 } $null { Fin }
-
-# ---------- el notch con carátula: sin puntos rojos en las pestañas ----------
-if ([int]$env:PARTE -eq 1) { Set-Content "$cfg\cancion.txt" x; & $conf; W8 2500; Isla 0; W8 1200; [T]::Save('n-1'); Go 960 700; W8 1200; Remove-Item "$cfg\cancion.txt" -ea 0; W8 1500 }
-
-# ---------- el estilo Minimalista, sobre blanco y sobre negro ----------
-if ([int]$env:PARTE -eq 0) {
-  $min_ = "opacidad = 0.05`ntamano = 40`nzoom = 1.3`nespaciado = 12`nredondeo = 0`nmargen = 2"
-  $neg_ = { param($rgb) $f_ = "$cfg\hoja.ps1"; Set-Content $f_ "Add-Type -A System.Windows.Forms; `$f = New-Object Windows.Forms.Form; `$f.Text='hoja'; `$f.BackColor=[Drawing.Color]::$rgb; `$f.StartPosition='Manual'; `$f.Left=300; `$f.Top=700; `$f.Width=1320; `$f.Height=380; [Windows.Forms.Application]::Run(`$f)"; Start-Process powershell "-WindowStyle Hidden -File `"$f_`"" -PassThru }
-  foreach ($c_ in @(@('n-2', 'Black', 'oscuro'), @('n-3', 'White', 'oscuro'), @('n-4', 'Black', 'claro'))) { & $conf "$min_`ntema = $($c_[2])"; $h_ = & $neg_ $c_[1]; W8 5000; [T]::Save($c_[0]); Stop-Process $h_ -Force; W8 800 }
-  & $conf; W8 1500
+# ---------- estilos: lo del usuario no se pierde ----------
+if ([int]$env:PARTE -eq 1) {
+  Add-Type -A System.Drawing; $foto_ = "$cfg\mi foto.jpg"; $bm_ = New-Object Drawing.Bitmap 1920, 1080; $gr_ = [Drawing.Graphics]::FromImage($bm_); $gr_.Clear([Drawing.Color]::SteelBlue); $gr_.FillEllipse([Drawing.Brushes]::Gold, 700, 300, 500, 500); $bm_.Save($foto_, [Drawing.Imaging.ImageFormat]::Jpeg); $gr_.Dispose(); $bm_.Dispose()
+  Remove-Item $cfg\estilo*.txt -ea 0
+  & $conf "fondo = $foto_`ntamano = 56`nacento = #ff9500`nredondeo = 9`nmenu_columnas = 7`nopacidad = 0.6"; W8 2500
+  $aj_ = { param($x, $y, $ms = 3000) $r_ = & $rect 'DockitoAjustes'; [T]::Move($r_.L + $x, $r_.T + $y); W8 150; [T]::Click(); W8 $ms }
+  $ver_ = { (Get-Content $cfg\config.ini -Encoding utf8 | ? { $_ -match '^(tema|color|opacidad|redondeo|margen|espaciado|tamano|zoom|acento|iconos|iconos_tinte|cristal_\w+|menu_\w+|fondo|fondo_\w+|vivo|reloj_estilo|inicio_\w+) = ' -and $_ -notmatch '^menu_apps' }) -join "`n" }
+  $dif_ = { param($a, $n) $h_ = & $ver_; $d_ = @(Compare-Object ($a -split "`n") ($h_ -split "`n") | % { $_.SideIndicator + $_.InputObject }); & $log "estilos ${n}: $(if ($d_) { $d_ -join ' ; ' } else { 'IGUAL' })" }
+  PonAj 0; & $aj_ 681 38 900; [T]::Save('t-1')
+  $mio_ = & $ver_; & $log "lo mio: $($mio_ -replace "`n", ' ; ')"
+  & $aj_ 677 313 5000; [T]::Save('t-2'); & $dif_ $mio_ 'con Neon'
+  & $aj_ 546 313; [T]::Save('t-3'); & $dif_ $mio_ 'con Minimalista'
+  & $aj_ 284 417 5000; & $aj_ 546 105; & $aj_ 284 105 4000; [T]::Save('t-4'); & $dif_ $mio_ 'lo tuyo'
+  & $aj_ 546 105; & $aj_ 553 38 900; [T]::Save('t-5'); & $aj_ 560 215 900; [T]::Save('t-6'); & $aj_ 681 38 900; & $dif_ $mio_ 'medianoche retocada'
+  & $aj_ 677 209 3000; [T]::Save('t-7'); & $log "guardados: $((Get-Content $cfg\estilos.txt -Encoding utf8 -ea 0) -join ' | ')"
+  [T]::Move(1500, 700); W8 300; [T]::Save('t-8')
+  & $cierraV 'DockitoAjustes'; Remove-Item $cfg\estilo*.txt, $foto_ -ea 0; & $conf; W8 1500
 }
 
 
