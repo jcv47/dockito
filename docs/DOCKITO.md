@@ -1,6 +1,6 @@
 # Dockito: lo que hay y lo que viene
 
-Estado a la versión **0.39.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
+Estado a la versión **0.39.1** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
 este documento cuenta qué existe, cómo está hecho, qué se descartó y qué sigue.
 
 1. [Qué es](#1-qué-es)
@@ -138,6 +138,7 @@ El número es la versión en la que llegó.
 | 0.37 | Pilas, esquinas activas y gestos |
 | 0.38 | Windows ligero |
 | 0.39 | Finder rápido, logo nuevo, selector de archivos y estilos que no pierden lo propio |
+| 0.39.1 | Arreglos del reloj con profundidad: se lee siempre, sigue al fondo y se arrastra sin tirones |
 
 El detalle de cada una está en [Releases](https://github.com/jcv47/dockito/releases) y en el historial de `main`.
 
