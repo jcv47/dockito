@@ -89,6 +89,14 @@ fn sight(r: RECT) -> Option<Photo> {
     shell::photo(POINT { x: r.left, y: r.top }, size, (size.cx / 900).max(1))
 }
 
+/// Espera a que se cumpla, un segundo como mucho.
+fn settle(done: impl Fn() -> bool) {
+    let since = Instant::now();
+    while !done() && since.elapsed() < Duration::from_secs(1) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 fn give_back(wins: &[HWND]) {
     // De atrás hacia delante: la que estaba encima vuelve a quedar encima.
     for &h in wins.iter().rev().filter(|h| unsafe { IsIconic(**h) }.as_bool()) {
@@ -113,6 +121,8 @@ impl App {
             let _ = unsafe { ShowWindowAsync(h, SW_SHOWMINNOACTIVE) };
         }
         if !wins.is_empty() {
+            // Que se vayan todas, con un tope, y que acabe la animación de la última.
+            settle(|| wins.iter().all(|h| unsafe { IsIconic(*h) }.as_bool()));
             std::thread::sleep(Duration::from_millis(450));
         }
         // Que no salgan volando hacia el dock.
@@ -188,12 +198,7 @@ impl App {
         self.dirty = true;
         if c.first {
             // Lo siguiente al estrenarlo es el manual, delante: cada ventana se pone al frente al volver, y no enseguida.
-            for _ in 0..30 {
-                if !c.before.1.iter().any(|h| unsafe { IsIconic(*h) }.as_bool()) {
-                    break;
-                }
-                std::thread::sleep(Duration::from_millis(20));
-            }
+            settle(|| !c.before.1.iter().any(|h| unsafe { IsIconic(*h) }.as_bool()));
             self.open_guide(Some(0));
         }
     }
