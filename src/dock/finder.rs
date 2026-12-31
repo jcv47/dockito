@@ -12,7 +12,7 @@ use windows::Win32::{
     Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives},
     Storage::EnhancedStorage::PKEY_ItemNameDisplay,
     System::{DataExchange::*, Memory::{GlobalLock, GlobalUnlock}, Ole::{IObjectWithSite, OleInitialize}, Search::{Common::COP_VALUE_CONTAINS, *}, SystemServices::SFGAO_FOLDER, Variant::VARIANT},
-    UI::{Accessibility::*, Controls::{LVBKIF_TYPE_WATERMARK, LVBKIMAGEW, LVM_GETSELECTEDCOLUMN, LVM_SETBKIMAGEW, LVM_SETSELECTEDCOLUMN, LVM_SETTEXTBKCOLOR, MARGINS}, Shell::Common::ITEMIDLIST},
+    UI::{Accessibility::*, Controls::{LVBKIF_TYPE_WATERMARK, LVBKIMAGEW, LVM_GETSELECTEDCOLUMN, LVM_SETBKIMAGEW, LVM_SETEXTENDEDLISTVIEWSTYLE, LVS_EX_INFOTIP, LVM_SETSELECTEDCOLUMN, LVM_SETTEXTBKCOLOR, MARGINS}, Shell::Common::ITEMIDLIST},
 };
 
 const SIDE: f32 = 200.0;
@@ -611,7 +611,7 @@ impl Finder {
     fn lay(&self) {
         let Some(v) = self.view() else { return };
         let some = self.back.borrow().is_some();
-        if !some && self.under.get().is_none() {
+        if !some && self.under.get().is_none() && !self.classic.get() {
             return;
         }
         self.under.set(some.then_some(UNSEEN));
@@ -638,6 +638,8 @@ impl Finder {
                 let _ = DeleteDC(dc);
                 image.hbm = bmp;
             }
+            // Los globos de información: con ellos, Windows 11 no suelta la lista al cerrarla (unos 7 MB por carpeta).
+            SendMessageW(list, LVM_SETEXTENDEDLISTVIEWSTYLE, Some(WPARAM(LVS_EX_INFOTIP as usize)), Some(LPARAM(0)));
             SendMessageW(list, LVM_SETTEXTBKCOLOR, None, Some(LPARAM(0xffff_ffff)));
             { let v = fs::read_to_string(shell::dir().join("fuga.txt")).unwrap_or_default(); let mut m = 0u32; if v.contains('b') { m |= 0x10000 } if v.contains('c') { m |= 0x400 } if v.contains('d') { m |= 0x8 | 0x40 | 0x800 } if m != 0 { SendMessageW(list, 0x1036, Some(WPARAM(m as usize)), Some(LPARAM(0))); } if v.contains('e') { let _ = windows::Win32::UI::Controls::SetWindowTheme(list, w!(""), w!("")); } }
             SendMessageW(list, LVM_SETBKIMAGEW, None, Some(LPARAM(&image as *const _ as isize)));
@@ -1740,10 +1742,6 @@ fn copied(owner: HWND) -> Option<Vec<PathBuf>> {
 /// La lista de Windows pinta primero aquí, y sale a la pantalla ya con la foto detrás.
 unsafe extern "system" fn behind(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: usize, _: usize) -> LRESULT {
     unsafe {
-        // Windows 11 deja en memoria las animaciones de la lista clásica que se cierra a medias.
-        if msg == WM_DESTROY {
-            if fs::read_to_string(shell::dir().join("fuga.txt")).is_ok_and(|t| t.contains('a')) { let _ = windows::Win32::UI::Controls::BufferedPaintStopAllAnimations(h); }
-        }
         let Some(f) = this().filter(|f| f.under.get().is_some()) else { return DefSubclassProc(h, msg, wp, lp) };
         // La columna por la que se ordena la llenaría de blanco.
         if msg == WM_PAINT && f.classic.get() && SendMessageW(h, LVM_GETSELECTEDCOLUMN, None, None).0 as i32 != -1 {
