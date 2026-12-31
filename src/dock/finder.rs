@@ -735,8 +735,7 @@ impl Finder {
             Some(f) => f,
             None => unsafe {
                 self.m.borrow_mut().asking = true;
-                self.browser.FillFromObject(None, EBF_NODROPTARGET).ok()?;
-                self.view()?.GetFolder().ok()?
+                self.crea()?
             },
         };
         let _ = unsafe { folder.RemoveAll() };
@@ -756,6 +755,21 @@ impl Finder {
         self.redraw();
         Some(())
     }
+
+    unsafe fn crea(&self) -> Option<IResultsFolder> { unsafe {
+        let via = fs::read_to_string(shell::dir().join("via.txt")).unwrap_or_default();
+        const CL: GUID = GUID::from_u128(0x2965e715_eb66_4719_b53f_1672673bbefa);
+        if via.trim() == "2" {
+            let r: Result<IResultsFolder> = CoCreateInstance(&CL, None, CLSCTX_INPROC_SERVER); anota(&format!("crear {:?}", r.as_ref().map(|_| ()))); let r = r.ok()?;
+            let b = self.browser.BrowseToObject(&r, SBSP_ABSOLUTE); anota(&format!("ir {b:?}"));
+        } else if via.trim() == "3" {
+            let i = self.m.borrow().trail.last().cloned()?; let a: Result<IShellItemArray> = SHCreateShellItemArrayFromShellItem(&i); anota(&format!("lista {:?}", a.as_ref().map(|_| ())));
+            let b = self.browser.FillFromObject(&a.ok()?, EBF_NODROPTARGET); anota(&format!("llenar {b:?}"));
+        } else { let b = self.browser.FillFromObject(None, EBF_NODROPTARGET); anota(&format!("vacia {b:?}")); }
+        let v = self.view(); anota(&format!("vista {}", v.is_some()));
+        let r: Result<IResultsFolder> = v?.GetFolder(); anota(&format!("carpeta {:?}", r.as_ref().map(|_| ())));
+        r.ok()
+    } }
 
     /// Pone en la lista lo que haya llegado, sin quedarse más de un momento.
     fn hunted(&self) {
