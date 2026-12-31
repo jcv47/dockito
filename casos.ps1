@@ -264,11 +264,14 @@ $h = (Get-Date).AddHours(1); [IO.File]::WriteAllText("$cfg\eventos.txt", "$($h.T
 & $conf "clima_lugar = 4.61,-74.08 Bogota"; W8 1500
 $p = Start-Process $exe '/s' -PassThru; W8 7000; [T]::Save('b-10salva'); $p.Refresh(); & $log "bie: salva RAM $([math]::Round($p.PrivateMemorySize64/1MB,1)) CPU $([int]$p.TotalProcessorTime.TotalMilliseconds) ms"
 W8 5000; $p.Refresh(); & $log "bie: salva CPU a los 5 s $([int]$p.TotalProcessorTime.TotalMilliseconds) ms"; [T]::Save('b-11salva'); [X.K]::Tap(27); W8 900; & $log "bie: salió $($p.HasExited)"
+Set-Content $cfg\cancion.txt 'x' ; $p = Start-Process $exe '/s' -PassThru; W8 7000; [T]::Save('b-13pila'); [X.K]::Tap(27); W8 900; Remove-Item $cfg\cancion.txt -ea 0
 & $conf 'salvapantallas_widgets = no'; W8 1500; $p = Start-Process $exe '/s' -PassThru; W8 3500; [T]::Save('b-12sin'); [X.K]::Tap(27); W8 900
 } else {
 Stop-Process -Id $nb.Id -Force -ea 0; W8 500
 PonAj; & $at 55 42 900; & $at 100 543 1000; & $at 571 38 900; [T]::Save('b-20detalles'); & $at 681 38 900; [T]::Save('b-21cristal'); & $cierraV 'DockitoAjustes'; W8 500
 Stop-Process -Id $pid0 -Force; W8 1500; (New-Object -ComObject Shell.Application).MinimizeAll(); W8 800; Start-Process $exe '--inicio'; W8 1500; [T]::Save('b-22entrada'); W8 3500; [T]::Save('b-23luego')
+W8 8000; [T]::Save('b-25alrato'); Add-Type -A System.Windows.Forms; & $log "bie: area $([System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea)"
+& $conf 'bienvenida = no'; W8 2000; Get-Process dockito | Stop-Process -Force; W8 1500; Start-Process $exe '--inicio'; W8 5000; [T]::Save('b-26sinella'); W8 8000; [T]::Save('b-27sinella'); & $log "bie: area sin ella $([System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea)"; & $conf; W8 1500
 $nb = Abre notepad 300 200 800 500; Get-Process dockito | Stop-Process -Force; W8 1200; $nb.Refresh(); Start-Process $exe '--inicio'; W8 1500; [T]::Save('b-24conapp')
 }
 Stop-Process -Id $nb.Id -Force -ea 0
