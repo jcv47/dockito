@@ -231,6 +231,12 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
+$solo = @(); $script:turno = -1; Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
+Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced IconsOnly 0 -Type DWord; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero)
+Add-Type -A System.Drawing; $pics_ = [Environment]::GetFolderPath('MyPictures'); Copy-Item "$fotos\*" $pics_ -ea 0
+Clip '8.12' { Mira; Ajustes; W8 400; En 681 38 900; Mini g0; En 546 105 2600; Mini g1; En 415 209 2600; En 546 313 2600; Mini g2; En 284 105 2600; & $cierraV 'DockitoAjustes'; W8 500 } $null $null
+Clip '5.12' { Mira; W8 300; En 614 150 2600; Mini e1; $r = & $rect 'DockitoFinder'; Go ($r.L + 310) ($r.T + 170); Cl 1200; Mini e2; Go ($r.R - 68) ($r.B - 30); Cl 3000; Mini e3; & $cierraV 'DockitoAjustes'; W8 500 } $null { Remove-Item $cfg\finder-elegir.txt -ea 0; PonAj 2; W8 800 }
+
 # ---------- estilos: lo del usuario no se pierde ----------
 if ([int]$env:PARTE -eq 1) {
   Add-Type -A System.Drawing; $foto_ = "$cfg\mi foto.jpg"; $bm_ = New-Object Drawing.Bitmap 1920, 1080; $gr_ = [Drawing.Graphics]::FromImage($bm_); $gr_.Clear([Drawing.Color]::SteelBlue); $gr_.FillEllipse([Drawing.Brushes]::Gold, 700, 300, 500, 500); $bm_.Save($foto_, [Drawing.Imaging.ImageFormat]::Jpeg); $gr_.Dispose(); $bm_.Dispose()
@@ -244,7 +250,7 @@ if ([int]$env:PARTE -eq 1) {
   & $aj_ 677 313 5000; [T]::Save('t-2'); & $dif_ $mio_ 'con Neon'
   & $aj_ 546 313; [T]::Save('t-3'); & $dif_ $mio_ 'con Minimalista'
   & $aj_ 284 417 5000; & $aj_ 546 105; & $aj_ 284 105 4000; [T]::Save('t-4'); & $dif_ $mio_ 'lo tuyo'
-  & $aj_ 546 105; & $aj_ 553 38 900; [T]::Save('t-5'); & $aj_ 560 215 900; [T]::Save('t-6'); & $aj_ 681 38 900; & $dif_ $mio_ 'medianoche retocada'
+  & $aj_ 546 105; & $aj_ 553 38 900; [T]::Save('t-5'); & $aj_ 480 236 900; [T]::Save('t-6'); & $aj_ 681 38 900; & $dif_ $mio_ 'medianoche retocada'
   & $aj_ 677 209 3000; [T]::Save('t-7'); & $log "guardados: $((Get-Content $cfg\estilos.txt -Encoding utf8 -ea 0) -join ' | ')"
   [T]::Move(1500, 700); W8 300; [T]::Save('t-8')
   & $cierraV 'DockitoAjustes'; Remove-Item $cfg\estilo*.txt, $foto_ -ea 0; [void][X.W]::SystemParametersInfo(20, 0, $fondo, 3); & $conf; W8 1500
@@ -259,14 +265,14 @@ if ([int]$env:PARTE -eq 2) {
   $dk_ = (Resolve-Path ./target/release/dockito.exe).Path
   $pide_ = { param($k) Remove-Item $cfg\salida.txt -ea 0; $script:pe_ = Start-Process $dk_ "--finder --elegir $k 0" -RedirectStandardOutput "$cfg\salida.txt" -PassThru; W8 3000 }
   $dijo_ = { param($n) W8 1200; & $log "elegir ${n}: termino $($pe_.HasExited), dijo [$((Get-Content $cfg\salida.txt -Encoding utf8 -ea 0) -join '|')]"; if (-not $pe_.HasExited) { Stop-Process $pe_ -Force } }
-  $pf_ = { param($x, $y, $ms = 900) $r_ = & $rect 'DockitoFinder'; if ($x -lt 0) { $x = $r_.R - $r_.L + $x }; if ($y -lt 0) { $y = $r_.B - $r_.T + $y }; [T]::Move($r_.L + $x, $r_.T + $y); W8 200; [T]::Click(); W8 $ms }
+  $pf_ = { param([int]$x, [int]$y, $ms = 900) $r_ = & $rect 'DockitoFinder'; if ($x -lt 0) { $x = $r_.R - $r_.L + $x }; if ($y -lt 0) { $y = $r_.B - $r_.T + $y }; [T]::Move($r_.L + $x, $r_.T + $y); W8 200; [T]::Click(); W8 $ms }
   & $pide_ 2; [T]::Save('p-1'); & $pf_ 560 200; [T]::Save('p-2'); & $pf_ -68 -26; & $dijo_ 'foto'
   & $pide_ 2; & $pf_ -180 -26; & $dijo_ 'cancelar'
   & $pide_ 2; [X.K]::Tap(0x1B); & $dijo_ 'Esc'
   & $pide_ 2; & $pf_ 320 200 80; [T]::Click(); W8 1500; [T]::Save('p-3'); & $pf_ 320 200 80; [T]::Click(); & $dijo_ 'doble clic, carpeta y foto'
   & $pide_ 4; [T]::Save('p-4'); & $pf_ -68 -26; & $dijo_ 'carpeta a la vista'
   & $pide_ 0; [T]::Save('p-5'); & $pf_ -180 -26; & $dijo_ 'app, cancelada'
-  & $pide_ 2; [X.K]::Down(0x11); [X.K]::Tap(0x46); [X.K]::Up(0x11); W8 400; [System.Windows.Forms.SendKeys]::SendWait('o'); W8 2500; [T]::Save('p-6'); & $pf_ -180 -26; & $dijo_ 'buscando'
+  & $pide_ 2; [X.K]::Down(0x11); [X.K]::Tap(0x46); [X.K]::Up(0x11); W8 400; [System.Windows.Forms.SendKeys]::SendWait("a"); W8 2500; [T]::Save('p-6'); & $pf_ -180 -26; & $dijo_ 'buscando'
   # De verdad, desde Ajustes.
   PonAj 2; W8 600; [T]::Save('p-7'); $r_ = & $rect 'DockitoAjustes'; [T]::Move($r_.L + 614, $r_.T + 150); W8 200; [T]::Click(); W8 3000; [T]::Save('p-8'); & $log "delante: $([X.K]::Fg())"
   & $pf_ 560 200; & $pf_ -68 -26 4000; & $log "despues: $([X.K]::Fg()); $((Get-Content $cfg\config.ini -Encoding utf8 | ? { $_ -match '^fondo = ' }))"; [T]::Save('p-9')
