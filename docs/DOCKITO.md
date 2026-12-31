@@ -330,6 +330,20 @@ De los escritorios virtuales, Windows [solo deja saber en cuál está una ventan
 Y moverla, solo si es de la propia app. Listarlos o cambiar entre ellos usa partes internas que varían con cada versión,
 así que Dockito lee la lista que Windows anota en su registro y cambia con los atajos de siempre (Windows + Ctrl + flechas).
 
+### Transformación en un minuto
+
+Un asistente para quien abre Dockito por primera vez, y para cualquiera desde los ajustes. **Aprobado, sin empezar.** Va en la 0.50.
+
+| Paso | Lo que ya existe | Lo que falta |
+|---|---|---|
+| 1. Bienvenida, con una foto del escritorio como está | La captura (0.34) | La pantalla del asistente, y tomar la foto antes de que Dockito cambie algo |
+| 2. Elegir uno de los 12 estilos | La galería de estilos (0.36) | Verlo en vivo antes de aceptarlo |
+| 3. Dos o tres ajustes: apps del dock y barra completa, solo notch o ninguna | Las tres opciones | Preguntarlas ahí |
+| 4. Aplicar todo junto | Los estilos, el tema completo (0.44), las carpetas estilo Mac, los punteros, los sonidos, el semáforo y los avisos | La animación, y el progreso en el notch |
+| 5. Antes y después | «Lo tuyo» devuelve la apariencia propia (0.39) | Las dos fotos lado a lado, compartirlas, y volver atrás del todo |
+
+Dos condiciones: las fotos se quedan en el PC y solo salen si la persona las comparte, y volver atrás deja todo como estaba, no solo la apariencia.
+
 ### Un monitor extra de verdad
 
 Desde la 0.43 el celular o la tablet muestra lo que ya hay en el PC. Que Windows lo vea como otro monitor es otra cosa:
@@ -353,7 +367,8 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 |---|---|
 | 0.48 | Tres pedidos más: Dockito-Z, las novedades con video y los mensajes de cristal |
 | 0.49 | Comunidad: un espacio para que quienes lo usan cuenten errores e ideas |
-| Desde la 0.49 | Nada nuevo: solo arreglos de lo que aparezca al usarlo |
+| 0.50 | Transformación en un minuto: el asistente de la primera vez |
+| Desde la 0.50 | Nada nuevo: solo arreglos de lo que aparezca al usarlo |
 | **1.0** | Cuando se cumpla la lista de abajo |
 
 Para llamarla 1.0:
