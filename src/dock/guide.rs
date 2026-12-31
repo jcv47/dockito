@@ -111,6 +111,7 @@ const TOPICS: [Topic; 15] = [
             (["Copiar, pegar y borrar", "Copy, paste and delete"], ["Como siempre: Ctrl + C, Ctrl + V, Supr o clic derecho.", "As always: Ctrl + C, Ctrl + V, Delete or right-click."], Do::Nothing),
             (["Más rápido", "Faster"], ["Se abre al instante y copia muchos archivos a la vez. En Elementos > Finder.", "It opens instantly and copies many files at once. In Items > Finder."], Do::Tab(ITEMS)),
             (["Elegir una foto o un archivo", "Choosing a photo or file"], ["Cuando Dockito te pide uno, sale este mismo Finder, solo con lo que sirve.", "When Dockito asks for one, this same Finder shows only what fits."], Do::Nothing),
+            (["Ponerle una foto a Finder", "Put a photo behind Finder"], ["La tuya o la del escritorio. En Elementos > Finder eliges cuánto se ve.", "Yours or the desktop one. In Items > Finder, choose how much it shows."], Do::Tab(ITEMS)),
         ],
     },
     Topic {

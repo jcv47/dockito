@@ -6,7 +6,7 @@
 
 use super::{settings::*, *};
 use crate::{shell::Pick, swift};
-use std::{cell::{Cell, OnceCell}, path::Path, sync::{Arc, atomic::{AtomicBool, AtomicU32, Ordering::Relaxed}, mpsc::{Receiver, TryRecvError, sync_channel}}};
+use std::{cell::{Cell, OnceCell}, path::Path, sync::{Arc, Mutex, atomic::{AtomicBool, AtomicU32, Ordering::Relaxed}, mpsc::{Receiver, TryRecvError, sync_channel}}};
 use windows::Win32::{
     Graphics::Dwm::*,
     Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives},
@@ -33,8 +33,11 @@ const T_NEXT: usize = 5;
 const T_HUNT: usize = 6;
 const T_COPY: usize = 7;
 const T_ALONE: usize = 8;
+const T_BACK: usize = 9;
 /// A la ventana que espera ya le dijeron qué abrir.
 const WM_TAKE: u32 = WM_APP + 1;
+/// Llegó la foto de fondo; con 1, hay que prepararla otra vez.
+const WM_BACK: u32 = WM_APP + 2;
 /// El título de la que espera.
 const WAITING: PCWSTR = w!("DockitoEspera");
 /// Con más resultados ya nadie los mira uno por uno.
@@ -149,6 +152,9 @@ struct Finder {
     picking: Option<(Pick, HWND)>,
     brush: HBRUSH,
     font: Cell<HFONT>,
+    /// La foto de fondo, ya mezclada con el color de la ventana, y la copia que tiene la lista.
+    back: RefCell<Option<Photo>>,
+    under: Cell<HBITMAP>,
     s: Cell<f32>,
     // Llamar a Windows puede volver a entrar aquí: nunca se retiene prestado
     // mientras se llama a algo que no sea dibujar.
@@ -159,6 +165,9 @@ thread_local!(static THIS: OnceCell<Rc<Finder>> = const { OnceCell::new() });
 
 // Cuándo se escribió la última letra: a mitad de un nombre, Espacio no abre la vista previa.
 thread_local!(static WROTE: Cell<u32> = const { Cell::new(0) });
+
+/// La foto que terminó el otro hilo.
+static READY: Mutex<Option<Photo>> = Mutex::new(None);
 
 fn this() -> Option<Rc<Finder>> {
     THIS.with(|t| t.get().cloned())
@@ -185,6 +194,15 @@ pub fn prepare(on: bool) {
             }
         }
     });
+}
+
+/// Las ventanas abiertas cambian de foto al momento.
+pub fn redress() {
+    let mut h = HWND::default();
+    while let Ok(next) = unsafe { FindWindowExW(None, Some(h).filter(|h| !h.is_invalid()), w!("DockitoFinder"), None) } {
+        let _ = unsafe { PostMessageW(Some(next), WM_BACK, WPARAM(1), LPARAM(0)) };
+        h = next;
+    }
 }
 
 /// Cierra la que espera.
@@ -523,17 +541,82 @@ impl Finder {
         paper(self.light)
     }
 
-    fn arrange(&self) {
+    /// Dónde va la lista.
+    fn room(&self) -> (i32, i32, i32, i32) {
         let (w, h) = self.client();
         let top = if self.m.borrow().tabs.len() > 1 { TOP + TABS } else { TOP };
         let foot = if self.picking.is_some() { FOOT + DECIDE } else { FOOT };
-        let r = RECT { left: self.px(SIDE), top: self.px(top), right: w, bottom: h - self.px(foot) };
+        (self.px(SIDE), self.px(top), w, h - self.px(foot))
+    }
+
+    fn arrange(&self) {
+        let (w, h) = self.client();
+        let (left, top, right, bottom) = self.room();
+        let r = RECT { left, top, right, bottom };
         unsafe {
             let _ = self.browser().SetRect(None, r);
             let tall = self.px(18.0);
             let _ = SetWindowPos(self.edit, None, w - self.px(FIND + 16.0 - 30.0), (self.px(TOP) - tall) / 2, self.px(FIND - 58.0), tall, SWP_NOZORDER | SWP_NOACTIVATE);
         }
+        // Al cambiar de tamaño se estira la que hay, y al rato se prepara otra.
+        let size = self.back.borrow().as_ref().map(|p| p.grid()).map(|g| (g.1 as i32, g.2 as i32));
+        if size != Some((w, h)) {
+            self.lay();
+            let _ = unsafe { SetTimer(Some(self.hwnd), T_BACK, if size.is_some() { 150 } else { 1 }, None) };
+        }
         self.redraw();
+    }
+
+    /// Prepara la foto de fondo en otro hilo: abrir una carpeta no la espera.
+    fn dress(&self) {
+        let ((w, h), paper, to) = (self.client(), self.paper(), self.hwnd.0 as isize);
+        let cfg = shell::config();
+        if cfg.finder_wall.is_empty() {
+            if self.back.take().is_some() {
+                self.lay();
+                self.redraw();
+            }
+            return;
+        }
+        std::thread::spawn(move || {
+            let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+            let wall = if cfg.finder_wall == "escritorio" { crate::pc::current_wallpaper() } else { cfg.finder_wall };
+            let k = cfg.finder_wall_show;
+            let c = Config { wall, wall_blur: cfg.finder_wall_blur, ..Config::default() };
+            // La borraron o no se puede leer: queda como estaba.
+            let Some(p) = wall::photo(&c, w.max(1), h.max(1)) else { return };
+            let (px, pw, ph) = p.grid();
+            let px: Vec<u32> = px.iter().map(|&c| mixed(paper, c, k)).collect();
+            *READY.lock().unwrap() = Some(Photo::new(&px, pw as i32, ph as i32, (0.0, 0.0), 1));
+            let _ = unsafe { PostMessageW(Some(HWND(to as *mut _)), WM_BACK, WPARAM(0), LPARAM(0)) };
+        });
+    }
+
+    /// Le da a la lista de Windows el pedazo de la foto que le toca. Cada carpeta abre una lista nueva.
+    fn lay(&self) {
+        let (Some(v), (w, h)) = (self.view(), self.client()) else { return };
+        let had = !self.under.get().is_invalid();
+        if self.back.borrow().is_none() && !had {
+            return;
+        }
+        let (x, y, r, b) = self.room();
+        let (lw, lh) = (r - x, b - y);
+        let mut new = HBITMAP::default();
+        if let Some(p) = &*self.back.borrow() && lw > 0 && lh > 0 && let Some((dc, bmp, px)) = shell::dib(lw, lh) {
+            let px = unsafe { std::slice::from_raw_parts_mut(px, (lw * lh) as usize) };
+            spread(p, px, (x, y, lw), (w, h));
+            let _ = unsafe { DeleteDC(dc) };
+            new = bmp;
+        }
+        unsafe {
+            if let Ok(p) = v.cast::<IVisualProperties>() {
+                let _ = p.SetWatermark(new, VPWF_DEFAULT);
+            }
+            let old = self.under.replace(new);
+            if !old.is_invalid() {
+                let _ = DeleteObject(old.into());
+            }
+        }
     }
 
     fn set_font(&self) {
@@ -739,6 +822,7 @@ impl Finder {
         if let Some(p) = pick {
             self.select(&p, SVSI_SELECT.0);
         }
+        self.lay();
         self.redraw();
     }
 
@@ -901,6 +985,7 @@ impl Finder {
             if folder.is_some() {
                 let _ = old.Destroy();
                 self.darken();
+                self.lay();
             } else {
                 self.m.borrow_mut().asking = false;
                 let _ = self.browser.replace(old).Destroy();
@@ -1250,14 +1335,17 @@ impl Finder {
             // El lienzo solo existe mientras se pinta: no ocupa memoria en reposo.
             if let (Some((from, bmp, px)), Ok(mut m)) = (shell::dib(w, h), self.m.try_borrow_mut()) {
                 let px = std::slice::from_raw_parts_mut(px, (w * h) as usize);
-                px.fill(0xff000000 | self.paper());
+                match &*self.back.borrow() {
+                    Some(p) => spread(p, px, (0, 0, w), (w, h)),
+                    None => px.fill(0xff000000 | self.paper()),
+                }
                 let mut texts = std::mem::take(&mut m.texts);
                 if texts.len() > 150 {
                     texts.clear();
                 }
                 let fg = ink(self.paper());
                 let mut ui = Ui { c: Canvas { w, h, px }, s: self.s.get(), texts: &mut texts, zones: vec![], mouse: m.mouse, cfg: &self.cfg, fg, card: 0, veil: 1.0, y: 0.0, a: 1.0, press: None, deep: None };
-                let look = Look { active: GetForegroundWindow() == self.hwnd, zoomed: IsZoomed(self.hwnd).as_bool(), typing: IsWindowVisible(self.edit).as_bool(), picking: self.picking.map(|p| p.0), side: if self.light { 0xeaeaee } else { 0x2a2a2d } };
+                let look = Look { active: GetForegroundWindow() == self.hwnd, zoomed: IsZoomed(self.hwnd).as_bool(), typing: IsWindowVisible(self.edit).as_bool(), picking: self.picking.map(|p| p.0), photo: self.back.borrow().is_some(), side: if self.light { 0xeaeaee } else { 0x2a2a2d } };
                 ui.finder(&m, w as f32 / self.s.get(), h as f32 / self.s.get(), &look);
                 let zones = ui.zones;
                 m.zones = zones;
@@ -1343,6 +1431,14 @@ impl Finder {
                     return Some(LRESULT(1));
                 }
                 WM_TAKE => self.wake(),
+                WM_BACK if wp.0 == 1 => _ = SetTimer(Some(self.hwnd), T_BACK, 150, None),
+                WM_BACK => {
+                    if let Some(p) = READY.lock().unwrap().take() {
+                        self.back.replace(Some(p));
+                    }
+                    self.lay();
+                    self.redraw();
+                }
                 WM_TIMER => match wp.0 {
                     T_HUNT => self.hunted(),
                     T_COPY => self.copying(),
@@ -1368,6 +1464,10 @@ impl Finder {
                         self.find();
                     }
                     T_NAME => self.name_fresh(),
+                    T_BACK => {
+                        let _ = KillTimer(Some(self.hwnd), T_BACK);
+                        self.dress();
+                    }
                     _ => self.adopt(),
                 },
                 WM_CTLCOLOREDIT => {
@@ -1485,6 +1585,18 @@ pub fn is_light(cfg: &Config) -> bool {
         "claro" => true,
         "oscuro" => false,
         _ => shell::light_theme(),
+    }
+}
+
+/// Pone la foto en `px`, que empieza en (x, y) y tiene `wide` de ancho, como si la foto llenara `(w, h)`.
+fn spread(p: &Photo, px: &mut [u32], (x, y, wide): (i32, i32, i32), (w, h): (i32, i32)) {
+    let (from, pw, ph) = p.grid();
+    let (w, h) = (w.max(1) as usize, h.max(1) as usize);
+    for (j, row) in px.chunks_exact_mut(wide.max(1) as usize).enumerate() {
+        let line = ((y as usize + j) * ph / h).min(ph - 1) * pw;
+        for (i, c) in row.iter_mut().enumerate() {
+            *c = 0xff000000 | from[line + ((x as usize + i) * pw / w).min(pw - 1)];
+        }
     }
 }
 
@@ -1714,7 +1826,7 @@ fn open_window(start: Option<IShellItem>, pick: Option<IShellItem>, from: Option
         let browser = RefCell::new(viewer(hwnd, mode)?);
         let swap = |c: u32| COLORREF((c & 255) << 16 | c & 0xff00 | c >> 16 & 255);
         let f = Rc::new(Finder {
-            hwnd, edit, browser, light, picking, cfg, brush: CreateSolidBrush(swap(field(light))), font: Default::default(), s: Cell::new(GetDpiForWindow(hwnd) as f32 / 96.0),
+            hwnd, edit, browser, light, picking, cfg, brush: CreateSolidBrush(swap(field(light))), font: Default::default(), back: Default::default(), under: Default::default(), s: Cell::new(GetDpiForWindow(hwnd) as f32 / 96.0),
             m: RefCell::new(Model { mode, tabs: vec![Tab::default()], places: places(), pick, from: from.map(|h| (h, 0)), mouse: (-1.0, -1.0), waiting: wait.then_some(was), ..Default::default() }),
         });
         THIS.with(|t| _ = t.set(f.clone()));
@@ -1756,12 +1868,14 @@ struct Look {
     typing: bool,
     picking: Option<Pick>,
     side: u32,
+    /// Con una foto detrás, lo de los lados la deja ver.
+    photo: bool,
 }
 
 impl Ui<'_> {
     fn finder(&mut self, m: &Model, w: f32, h: f32, l: &Look) {
         let line = 1.0 / self.s;
-        self.fill(0.0, 0.0, SIDE, h, 0.0, l.side, 1.0);
+        self.fill(0.0, 0.0, SIDE, h, 0.0, l.side, if l.photo { 0.6 } else { 1.0 });
         self.fill(SIDE, 0.0, line, h, 0.0, self.fg, 0.14);
 
         // Semáforo: los símbolos aparecen al acercar el mouse, los tres a la vez.
@@ -1854,7 +1968,7 @@ impl Ui<'_> {
                 let (x, on) = (SIDE + each * i as f32, i == m.tab);
                 let hot = self.zone(x, TOP, each, TABS, Do::Finder(Cmd::Tab(i)));
                 if on {
-                    self.fill(x, TOP, each, TABS, 0.0, paper(self.fg < 0x808080), 1.0);
+                    self.fill(x, TOP, each, TABS, 0.0, paper(self.fg < 0x808080), if l.photo { 0.5 } else { 1.0 });
                 } else if hot {
                     self.fill(x, TOP, each, TABS, 0.0, self.fg, 0.05);
                 }
