@@ -265,7 +265,7 @@ if ([int]$env:PARTE -eq 1) {
 if ([int]$env:PARTE -eq 2) {
   # Un arbol de 40.000 archivos en 400 carpetas, y uno de 10.000 para copiar.
   for ($a_ = 0; $a_ -lt 20; $a_++) { for ($b_ = 0; $b_ -lt 20; $b_++) { $d_ = "$base_\arbol\c$a_\d$b_"; [IO.Directory]::CreateDirectory($d_) | Out-Null; for ($i_ = 0; $i_ -lt 100; $i_++) { [IO.File]::WriteAllText("$d_\f$a_-$b_-$i_.txt", 'x') } } }
-  1..7 | % { [IO.File]::WriteAllText("$base_\arbol\c$_\d$_\Canción perdida $_.txt", 'x') }
+  0..29 | % { [IO.File]::WriteAllText("$base_\arbol\c$($_ % 20)\d$($_ % 19)\Canción perdida $_.txt", 'x') }
   $src_ = "$base_\muchos"; $kb = New-Object byte[] 4096; for ($a_ = 0; $a_ -lt 100; $a_++) { [IO.Directory]::CreateDirectory("$src_\g$a_") | Out-Null; for ($i_ = 0; $i_ -lt 100; $i_++) { $kb[0] = $i_; $kb[1] = $a_; [IO.File]::WriteAllBytes("$src_\g$a_\foto $i_.bin", $kb) } }
   $dst_ = "$base_\destino"; mkdir $dst_ -Force | Out-Null; $dw = "$base_\windows"; mkdir $dw -Force | Out-Null
   & $conf "finder_listo = si"; W8 5000
@@ -277,8 +277,13 @@ if ([int]$env:PARTE -eq 2) {
   W8 1000; [T]::Save('f-6'); $h1 = Get-ChildItem $src_ -Recurse -File | Get-FileHash | % { $_.Hash } | sort; $h2 = Get-ChildItem "$dst_\muchos" -Recurse -File | Get-FileHash | % { $_.Hash } | sort; & $log "iguales: $(($h1 -join '') -eq ($h2 -join '')) ($($h1.Count), $($h2.Count))"
   # Otra vez encima de lo mismo: pregunta Windows.
   [System.Windows.Forms.SendKeys]::SendWait('^v'); W8 2500; [T]::Save('f-7'); [X.K]::Tap(0x1B); W8 600
-  foreach ($modo in '1', '2', '3', 'no') { & $cierraF; & $conf "finder_busca = $(if ($modo -eq 'no') { 'no' } else { 'si' })"; Set-Content "$cfg\via.txt" $modo; W8 1500; Start-Process $dk_ "--finder `"$base_\arbol`""; W8 2500; [System.Windows.Forms.SendKeys]::SendWait('^f'); W8 300; Set-Content $log_ $null; $t0 = [DateTime]::UtcNow.ToFileTimeUtc(); [System.Windows.Forms.SendKeys]::SendWait('perdida')
-    if ($modo -ne 'no') { $l_ = & $cuando 0 'hallados'; & $log "buscar en 40000, via $modo : $([int](($l_ - $t0) / 10000)) ms; $((Get-Content $log_) -join ' | ')"; [T]::Save("f-8$modo"); [System.Windows.Forms.SendKeys]::SendWait(' 3'); W8 1500; [T]::Save("f-9$modo"); [X.K]::Tap(0x1B); W8 1500; [T]::Save("f-10$modo") } else { W8 1000; [T]::Save('f-11') } }
+  Set-Content "$cfg\espero.txt" 30
+  $busca = { param($modo, $donde, $s) & $cierraF; & $conf "finder_busca = $(if ($modo -eq 'no') { 'no' } else { 'si' })"; Set-Content "$cfg\via.txt" $modo; W8 1500; Start-Process $dk_ "--finder `"$donde`""; W8 2500; [System.Windows.Forms.SendKeys]::SendWait('^f'); W8 300; Set-Content $log_ $null; $t0 = [DateTime]::UtcNow.ToFileTimeUtc(); [System.Windows.Forms.SendKeys]::SendWait('perdida')
+    $l1 = & $cuando 0 'lista' $s; $l2 = if ($modo -ne 'no') { & $cuando 0 'hallados' $(if ($l1) { $s } else { 1 }) } else { 0 }
+    & $log "buscar en $donde, via $modo : 30 a la vista $([int](($l1 - $t0) / 10000)) ms, todo $([int](($l2 - $t0) / 10000)) ms; $((Get-Content $log_ | select -First 14) -join ' | ')"; [T]::Save("f-8$modo$($donde.Length)") }
+  foreach ($modo in '1', '2', '3', '4', '5', 'no') { & $busca $modo "$base_\arbol" 6 }
+  & $busca '1' 'C:\' 40; & $busca 'no' 'C:\' 40
+  & $busca '1' "$base_\arbol" 6; [System.Windows.Forms.SendKeys]::SendWait(' 3'); W8 1500; [T]::Save('f-9'); [X.K]::Tap(0x1B); W8 1500; [T]::Save('f-10')
 }
 & $cierraF
 
