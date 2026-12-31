@@ -1,6 +1,6 @@
 # Dockito: lo que hay y lo que viene
 
-Estado a la versión **0.53.1** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
+Estado a la versión **0.53.2** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
 este documento cuenta qué existe, cómo está hecho, qué se descartó y qué sigue.
 
 1. [Qué es](#1-qué-es)
@@ -110,6 +110,7 @@ El número es la versión en la que llegó.
 | Windows base: sin nada del estilo Mac, con lo útil en un icono junto al reloj | 0.52 |
 | Limpieza de memoria a fondo, como RAMMap, y seis cosas más en Windows ligero | 0.53 |
 | Fijar una app al dock con clic derecho en el escritorio, Finder, Inicio o la lupa | 0.53.1 |
+| Sacar el dock escondido con la tecla Windows o Ctrl + Esc, con el menú o solo | 0.53.2 |
 | Control universal: un mouse, un teclado y lo copiado para dos PC, y archivos por el borde | 0.40 |
 | Celular como control remoto: música, volumen, diapositivas y apagado, desde el navegador | 0.41 |
 | Seguir en el PC: un enlace del celular espera en el dock, y el texto pasa en los dos sentidos | 0.42 |
@@ -394,6 +395,7 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 | 0.52 | Dos pedidos más: usar Dockito sin el estilo Mac, y dejarle la memoria libre a los juegos |
 | 0.53 | Otro pedido: bajar la RAM a fondo, como RAMMap y Windows IoT LTSC |
 | 0.53.1 | Otro pedido: fijar con clic derecho, y arreglar el semáforo en Steam y la captura que se congelaba |
+| 0.53.2 | Otro pedido: que la tecla Windows y Ctrl + Esc saquen el dock escondido |
 | Después | Arreglos de lo que aparezca al usarlo, y detalles pequeños |
 | **1.0** | Cuando se cumpla la lista de abajo |
 

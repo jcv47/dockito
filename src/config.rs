@@ -279,6 +279,8 @@ pub struct Config {
     /// Menú Inicio propio, o el de Windows.
     pub menu: bool,
     pub menu_key: bool,
+    /// Con el dock escondido, qué saca la tecla Windows: "menu" (con el dock) o "dock" solo.
+    pub win_key: String,
     pub menu_design: String,
     pub menu_place: String,
     pub menu_cols: f32,
@@ -423,6 +425,7 @@ impl Default for Config {
             glass_settings: true,
             menu: true,
             menu_key: true,
+            win_key: "menu".into(),
             menu_design: "panel".into(),
             menu_place: "dock".into(),
             menu_cols: 6.0,
@@ -674,6 +677,7 @@ impl Config {
             "inicio_opacidad" => num(&mut self.start_tune[3], v, 0.2, 1.0),
             "inicio_tamano" => num(&mut self.start_tune[4], v, 0.5, 1.1),
             "menu_tecla" => flag(&mut self.menu_key, v),
+            "tecla_saca" if ["menu", "dock"].contains(&v) => self.win_key = v.into(),
             "menu_diseno" if ["panel", "tarjetas", "apps"].contains(&v) => self.menu_design = v.into(),
             "menu_lugar" if ["dock", "centro", "esquina"].contains(&v) => self.menu_place = v.into(),
             "menu_columnas" => num(&mut self.menu_cols, v, 4.0, 9.0),
@@ -813,7 +817,7 @@ impl Config {
              cristal_desenfoque = {}\ncristal_color = {}\ncristal_refraccion = {}\ncristal_brillo = {}\n\
              cristal_redondeo = {}\ncristal_ajustes = {}\n\n\
              # Menú Inicio propio. menu_diseno: panel | tarjetas | apps. menu_lugar: dock | centro | esquina\n\
-             menu = {}\nmenu_tecla = {}\nmenu_diseno = {}\nmenu_lugar = {}\nmenu_columnas = {}\nmenu_filas = {}\n\
+             menu = {}\nmenu_tecla = {}\n# Con el dock escondido, la tecla Windows saca: menu (con el dock) | dock (solo)\ntecla_saca = {}\nmenu_diseno = {}\nmenu_lugar = {}\nmenu_columnas = {}\nmenu_filas = {}\n\
              menu_iconos = {}\nmenu_fichas = {}\nmenu_recientes = {}\n\
              inicio_dibujo = {}\ninicio_color = {}\ninicio_tono = {}\ninicio_saturacion = {}\ninicio_brillo = {}\ninicio_opacidad = {}\ninicio_tamano = {}\n\n\
              # Panel de notificaciones propio\n\
@@ -834,7 +838,7 @@ impl Config {
             self.wall, self.wall_blur, self.wall_light, self.wall_color, self.wall_tint, self.wall_fit, self.wall_dir, self.wall_every,
             self.live, self.live_speed, self.live_force, self.live_fps, b(self.live_battery),
             self.glass[0], self.glass[1], self.glass[2], self.glass[3], self.glass_radius, b(self.glass_settings),
-            b(self.menu), b(self.menu_key), self.menu_design, self.menu_place, self.menu_cols, self.menu_rows, self.menu_icon, b(self.menu_plates), b(self.menu_recent),
+            b(self.menu), b(self.menu_key), self.win_key, self.menu_design, self.menu_place, self.menu_cols, self.menu_rows, self.menu_icon, b(self.menu_plates), b(self.menu_recent),
             self.start_shape, self.start_color, self.start_tune[0], self.start_tune[1], self.start_tune[2], self.start_tune[3], self.start_tune[4],
             b(self.panel), self.panel_cols, b(self.panel_music), b(self.panel_quick), b(self.panel_notes), b(self.panel_calendar), self.tiles.join(","),
             self.lang, b(self.update), self.news,
