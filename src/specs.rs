@@ -518,7 +518,10 @@ mod live {
         for a in &all {
             if !(real && fake(a)) {
                 let i = ask::<D3DKMT_ADAPTERREGISTRYINFO>(a.hAdapter, KMTQAITYPE_ADAPTERREGISTRYINFO).unwrap_or_default();
-                let name = shell::text_of(&i.AdapterString);
+                let mut name = ask::<D3DKMT_DRIVER_DESCRIPTION>(a.hAdapter, KMTQAITYPE_DRIVER_DESCRIPTION).map_or(String::new(), |d| shell::text_of(&d.DriverDescription));
+                if name.is_empty() {
+                    name = shell::text_of(&i.AdapterString);
+                }
                 out.push((if name.is_empty() { tr("Tarjeta gráfica", "Graphics card").into() } else { name.clone() }, String::new()));
                 let mhz = |hz: u64| format!("{} MHz", hz / 1_000_000);
                 if let Some(p) = ask::<D3DKMT_ADAPTER_PERFDATA>(a.hAdapter, KMTQAITYPE_ADAPTERPERFDATA) {
