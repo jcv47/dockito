@@ -1409,6 +1409,7 @@ impl App {
                         pins: old.pins, menu_apps: old.menu_apps, lang: old.lang, feeds: old.feeds, weather_place: old.weather_place, wall: old.wall, wall_blur: old.wall_blur, wall_light: old.wall_light,
                         wall_color: old.wall_color, wall_tint: old.wall_tint, wall_fit: old.wall_fit, wall_dir: old.wall_dir, wall_every: old.wall_every, live: old.live, news: old.news, live_speed: old.live_speed, live_force: old.live_force, live_fps: old.live_fps, live_battery: old.live_battery, ..Default::default()
                     };
+                    styles::forget();
                     self.save_config();
                     self.apply();
                 }
