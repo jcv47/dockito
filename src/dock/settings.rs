@@ -830,6 +830,7 @@ impl Ui<'_> {
             self.flag("Finder", tr("Las carpetas se abren en una ventana estilo macOS.", "Folders open in a macOS-style window."), "finder");
             self.flag(tr("Siempre listo", "Always ready"), tr("Una ventana espera de fondo. Usa unos 17 MB de RAM.", "A window waits in the background. It uses about 17 MB of RAM."), "finder_listo");
             self.flag(tr("Sin pasar por el Explorador", "Skip File Explorer"), tr("Las carpetas del escritorio abren directo. Al apagarlo, todo como estaba.", "Desktop folders open straight away. Turn it off and it all goes back."), "finder_directo");
+            self.flag(tr("Barra de ruta", "Path bar"), tr("La ruta completa, arriba. Clic en una carpeta para ir a ella.", "The full path, at the top. Click a folder to go to it."), "finder_ruta");
             self.flag(tr("Copia rápida", "Fast copy"), tr("Al pegar 100 archivos o más, copia varios a la vez.", "When pasting 100 files or more, copies several at once."), "finder_copia");
             self.flag(tr("Búsqueda rápida", "Fast search"), tr("Recorre las carpetas al momento, sin el índice de Windows.", "Goes through the folders right away, without the Windows index."), "finder_busca");
             self.flag(tr("Vista previa con Espacio", "Preview with Space"), tr("Muestra el archivo elegido sin abrirlo, también en el escritorio.", "Shows the selected file without opening it, on the desktop too."), "vista_previa");

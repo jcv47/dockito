@@ -1,6 +1,6 @@
 [package]
 name = "dockito"
-version = "0.54.1"
+version = "0.55.0"
 edition = "2024"
 
 [dependencies]
@@ -21,7 +21,7 @@ windows = { version = "0.62", features = [
   "Win32_System_Com", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Com_StructuredStorage", "Win32_System_LibraryLoader", "Win32_System_Ole",
   "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_Time",
   "Win32_System_Variant", "Win32_System_WindowsProgramming", "Win32_UI_Controls", "Win32_UI_Controls_Dialogs", "Win32_UI_HiDpi",
-  "Win32_UI_Input", "Win32_UI_Input_KeyboardAndMouse", "Win32_Devices_HumanInterfaceDevice", "Win32_Devices_Display", "Win32_System_Performance", "Win32_System_Diagnostics_Debug", "Wdk_Graphics_Direct3D", "Win32_UI_Shell", "Win32_Storage_Xps", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem",
+  "Win32_UI_Input", "Win32_UI_Input_KeyboardAndMouse", "Win32_Devices_HumanInterfaceDevice", "Win32_Devices_Display", "Win32_System_Performance", "Win32_System_Diagnostics_Debug", "Win32_System_Environment", "Wdk_Graphics_Direct3D", "Win32_UI_Shell", "Win32_Storage_Xps", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem",
   "Wdk_System_SystemInformation", "Win32_System_Services", "Win32_System_IO", "Win32_System_Ioctl", "Win32_UI_WindowsAndMessaging", "Win32_System_SystemServices", "Win32_System_Search", "Win32_System_Diagnostics_ToolHelp", "Win32_System_ProcessStatus", "Win32_System_RemoteDesktop", "Win32_System_Search_Common",
 ] }
 

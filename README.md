@@ -161,6 +161,7 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   índice. Cada cosa tiene su interruptor. «Sin pasar por el Explorador» viene apagado: es el único que cambia
   algo de Windows (con qué abre las carpetas), y vuelve a su sitio al apagarlo o al desinstalar.
   Cuando Dockito pide una foto, un video, una app o una carpeta, sale este mismo Finder.
+  Arriba muestra la ruta completa: clic en una carpeta para ir a ella, y Ctrl + L para copiarla o escribir otra.
   Puede llevar una foto de fondo, tuya o la del escritorio, con cuánto se ve y desenfoque (Ajustes > Elementos > Finder).
 - **Captura y grabación**: en el notch o con Windows + Mayús + S. Se elige una zona o una ventana, y ahí mismo
   se ponen flechas, cuadros, lápiz y texto, o se tapa lo privado. También graba video (con el sonido del PC y el

@@ -149,6 +149,8 @@ pub struct Config {
     pub finder_find: bool,
     /// Windows le da las carpetas a Dockito, sin abrir antes el Explorador.
     pub finder_direct: bool,
+    /// La franja con la ruta completa.
+    pub finder_path: bool,
     /// La foto detrás de Finder: vacío, "escritorio" (la misma de Windows) o su ruta.
     pub finder_wall: String,
     pub finder_wall_show: f32,
@@ -339,6 +341,7 @@ impl Default for Config {
             finder: true,
             finder_ready: true,
             finder_copy: true,
+            finder_path: true,
             finder_find: true,
             finder_direct: false,
             finder_wall: String::new(),
@@ -540,6 +543,7 @@ impl Config {
             "finder_listo" => flag(&mut self.finder_ready, v),
             "finder_copia" => flag(&mut self.finder_copy, v),
             "finder_busca" => flag(&mut self.finder_find, v),
+            "finder_ruta" => flag(&mut self.finder_path, v),
             "finder_directo" => flag(&mut self.finder_direct, v),
             "finder_fondo" => self.finder_wall = v.into(),
             "finder_fondo_fuerza" => num(&mut self.finder_wall_show, v, 0.1, 0.8),
@@ -803,7 +807,7 @@ impl Config {
              # Espacio muestra el archivo elegido sin abrirlo\nvista_previa = {}\n\
              # Alt + Tab con una fila de iconos, como en macOS\ncambiar_apps = {}\ndeslizar_apps = {}\n\
              # La app que usas en el centro y las demás en pequeño a un lado, como Stage Manager\norganizador = {}\n\
-             # Las carpetas se abren en una ventana estilo Finder. Con una ya lista, copia rápida y búsqueda rápida\nfinder = {}\nfinder_listo = {}\nfinder_copia = {}\nfinder_busca = {}\nfinder_directo = {}\n\
+             # Las carpetas se abren en una ventana estilo Finder. Con una ya lista, copia rápida y búsqueda rápida\nfinder = {}\nfinder_listo = {}\nfinder_copia = {}\nfinder_busca = {}\nfinder_directo = {}\nfinder_ruta = {}\n\
              # Foto detrás de Finder: vacío, escritorio o la ruta. Cuánto se ve (0.1-0.8) y desenfoque (0-60)\n\
              finder_fondo = {}\nfinder_fondo_fuerza = {}\nfinder_fondo_desenfoque = {}\n\
              # La Configuración de Windows, en la ventana de ajustes\nconfiguracion = {}\n\
@@ -841,7 +845,7 @@ impl Config {
             self.size, self.zoom, self.spacing, self.theme, self.opacity, self.radius, self.margin,
             b(self.blur), b(self.auto_hide), b(self.reserve), b(self.hide_taskbar),
             b(self.labels), b(self.start), b(self.trash), b(self.clock), b(self.desktop),
-            self.effect, self.top, b(self.search_key), b(self.look), b(self.switch), b(self.slide), b(self.stage), b(self.finder), b(self.finder_ready), b(self.finder_copy), b(self.finder_find), b(self.finder_direct), self.finder_wall, self.finder_wall_show, self.finder_wall_blur, b(self.control),
+            self.effect, self.top, b(self.search_key), b(self.look), b(self.switch), b(self.slide), b(self.stage), b(self.finder), b(self.finder_ready), b(self.finder_copy), b(self.finder_find), b(self.finder_direct), b(self.finder_path), self.finder_wall, self.finder_wall_show, self.finder_wall_blur, b(self.control),
             self.accent, self.skin, self.skin_tint, b(self.plate),
             self.widgets.join(","), b(self.widgets_small), self.weather_place, self.weather_unit, self.pets.join(","), self.pet_size,
             self.boards.iter().map(|b| format!("{} {} {}", b.0, b.1, b.2)).collect::<Vec<_>>().join(", "), self.board_tint, self.clock_style, self.board_size,
