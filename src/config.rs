@@ -181,6 +181,8 @@ pub struct Config {
     pub volume: bool,
     /// Y la del brillo y la de Bloq Mayús.
     pub hints: bool,
+    /// Todas las ventanas a la vez con Windows + Tab.
+    pub mission: bool,
     /// El clic derecho del escritorio, con los menús de cristal.
     pub desk_menu: bool,
     /// Windows entero según el estilo puesto (ver `windows`).
@@ -338,6 +340,7 @@ impl Default for Config {
             night: false,
             volume: true,
             hints: true,
+            mission: true,
             desk_menu: true,
             full: false,
             font: "windows".into(),
@@ -551,6 +554,7 @@ impl Config {
             "avisos" if ["windows", "arriba", "abajo"].contains(&v) => self.toasts = v.into(),
             "volumen" => flag(&mut self.volume, v),
             "indicadores" => flag(&mut self.hints, v),
+            "ventanas" => flag(&mut self.mission, v),
             "clic_escritorio" => flag(&mut self.desk_menu, v),
             "tema_windows" => flag(&mut self.full, v),
             // Lo que cabe en el nombre de una fuente de Windows.
@@ -783,7 +787,7 @@ impl Config {
         s += &format!("# Modos: normal | estudio | trabajo | juego | stream. Cada uno recuerda su dock y su fondo\nmodo = {}\nmodo_sin_avisos = {}\n", self.mode, self.calm.join(","));
         s += &format!("# Esquinas: arriba izquierda, arriba derecha, abajo izquierda, abajo derecha. Gestos de tres dedos: arriba, abajo, izquierda, derecha, toque\n# {}\nesquinas = {}\ngestos = {}\n", MOVES.join(" | "), self.corners.join(","), self.swipes.join(","));
         s += &format!("# El mismo mouse y teclado para otro PC. otro_lado: derecha | izquierda\ncontrol_universal = {}\notro_lado = {}\notro_copia = {}\n# Control remoto desde el celular\ncelular = {}\ncelular_pantalla = {}\n", b(self.hands), self.hands_side, b(self.hands_copy), b(self.phone), b(self.phone_screen));
-        s += &format!("# Todo Windows según el estilo puesto, y la letra de sus menús y ventanas (windows = la suya)\ntema_windows = {}\nletra_windows = {}\n# Brillo y Bloq Mayús de cristal, y el clic derecho del escritorio\nindicadores = {}\nclic_escritorio = {}\n", b(self.full), self.font, b(self.hints), b(self.desk_menu));
+        s += &format!("# Todo Windows según el estilo puesto, y la letra de sus menús y ventanas (windows = la suya)\ntema_windows = {}\nletra_windows = {}\n# Brillo y Bloq Mayús de cristal, y el clic derecho del escritorio\nindicadores = {}\nclic_escritorio = {}\n# Todas las ventanas a la vez con Windows + Tab\nventanas = {}\n", b(self.full), self.font, b(self.hints), b(self.desk_menu), b(self.mission));
         for (m, app) in &self.shut {
             s += &format!("modo_cierra = {m} | {app}\n");
         }

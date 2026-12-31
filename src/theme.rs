@@ -25,7 +25,7 @@ struct Old {
     lines: Vec<[String; 5]>,
 }
 
-fn read(path: &str, name: &str) -> Option<(u32, Vec<u8>)> {
+pub fn read(path: &str, name: &str) -> Option<(u32, Vec<u8>)> {
     let (path, name) = (wide(path), wide(name));
     let (path, name) = (PCWSTR(path.as_ptr()), PCWSTR(name.as_ptr()));
     let (mut kind, mut n) = (REG_VALUE_TYPE(0), 0u32);
