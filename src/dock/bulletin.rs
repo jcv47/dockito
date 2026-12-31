@@ -16,7 +16,11 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 32] = [
+const NEWS: [(&str, &[Item]); 33] = [
+    ("0.47.0", &[
+        ("\u{e77b}", 0x0a84ff, ["Bienvenida", "Welcome"], ["Tu foto y un saludo al entrar y al desbloquear.", "Your picture and a greeting when you sign in or unlock."], STYLE),
+        ("\u{e7f4}", 0x5e5ce6, ["Salvapantallas con widgets", "Screen saver with widgets"], ["Clima, próximo evento y batería, bajo el reloj.", "Weather, next event and battery, below the clock."], STYLE),
+    ]),
     ("0.46.0", &[
         ("\u{e8bb}", 0xff5f57, ["Semáforo en tus ventanas", "Traffic lights on your windows"], ["Actívalo en Mi PC > Estilo Dockito > Cristal.", "Turn it on in My PC > Dockito Style > Glass."], STYLE),
         ("\u{e8a9}", 0x0a84ff, ["App por app", "App by app"], ["Clic derecho en su icono del dock para quitarlo.", "Right-click its Dock icon to turn it off."], STYLE),

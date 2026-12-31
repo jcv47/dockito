@@ -100,6 +100,83 @@ pub fn fetch(url: &str, name: &str) -> Option<String> {
     text
 }
 
+/// `name`: el archivo temporal, distinto en cada proceso.
+fn forecast(lat: f64, lon: f64, name: &str) -> Option<Weather> {
+    let url = format!("https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=5");
+    fetch(&url, name).and_then(|t| Weather::parse(&t))
+}
+
+/// Lo que acompaña al reloj del salvapantallas, que es otro proceso: clima, próximo evento y batería.
+pub struct Idle {
+    cfg: Config,
+    book: calendar::Book,
+    weather: Arc<Mutex<Option<Weather>>>,
+    looked: Option<Instant>,
+    texts: Texts,
+}
+
+impl Idle {
+    pub fn new(cfg: Config) -> Self {
+        Self { cfg, book: Default::default(), weather: Default::default(), looked: None, texts: Default::default() }
+    }
+
+    /// Cada media hora relee los calendarios y pide el clima. Al llegar, `to` recibe `msg`.
+    pub fn look(&mut self, to: HWND, msg: u32) {
+        if !self.cfg.saver_cards || self.looked.is_some_and(|t| t.elapsed().as_secs() < 30 * 60) {
+            return;
+        }
+        self.looked = Some(Instant::now());
+        self.book = calendar::Book::stored(&self.cfg.feeds);
+        let Some((lat, lon, _)) = widget::spot(&self.cfg.weather_place) else { return };
+        let (out, to) = (self.weather.clone(), to.0 as isize);
+        std::thread::spawn(move || {
+            if let (Some(w), Ok(mut o)) = (forecast(lat, lon, "clima-salva.tmp"), out.lock()) {
+                *o = Some(w);
+            }
+            let _ = unsafe { PostMessageW(Some(HWND(to as *mut _)), msg, WPARAM(0), LPARAM(0)) };
+        });
+    }
+
+    /// Una fila de tarjetas centrada en `mid`; `s` es la escala.
+    pub fn draw(&mut self, px: &mut [u32], (w, h): (i32, i32), s: f32, mid: f32, y: f32, photo: &Photo) {
+        const TALL: f32 = 64.0;
+        const GAP: f32 = 12.0;
+        if !self.cfg.saver_cards {
+            return;
+        }
+        let weather = self.weather.lock().ok().and_then(|w| w.clone());
+        let mut all: Vec<(Option<(Sky, bool)>, &str, String, String)> = vec![];
+        if let Some(w) = weather {
+            let (sky, name) = widget::sky(w.code);
+            all.push((Some((sky, w.day)), "", degrees(w.now, &self.cfg.weather_unit), name[lang::en() as usize].into()));
+        }
+        if let Some(e) = self.book.next() {
+            let day = if e.at.start.div_euclid(DAY) > shell::minute().div_euclid(DAY) { tr("Mañana, ", "Tomorrow, ") } else { "" };
+            all.push((None, "\u{e787}", e.title.clone(), format!("{day}{}", calendar::hour(e.at.start))));
+        }
+        if let Some((n, plugged)) = shell::battery() {
+            all.push((None, "\u{e83f}", format!("{n} %"), if plugged { tr("Cargando", "Charging") } else { tr("Batería", "Battery") }.into()));
+        }
+        let lens = Lens { radius: 18.0 * s, ..liquid::crystal(&self.cfg, 0x1c1c1e, s) };
+        let mut ui = Ui { c: Canvas { w, h, px }, s, texts: &mut self.texts, zones: vec![], mouse: (-1.0, -1.0), cfg: &self.cfg, fg: 0xffffff, card: 0, veil: 0.0, y: 0.0, a: 1.0, press: None, deep: None };
+        let wide = |a: &str, b: &str| (62.0 + (a.chars().count() as f32 * 9.2).max(b.chars().count() as f32 * 7.0) + 20.0).clamp(128.0, 300.0);
+        let sizes: Vec<f32> = all.iter().map(|c| wide(&c.2, &c.3)).collect();
+        let mut x = mid / s - (sizes.iter().sum::<f32>() + GAP * all.len().saturating_sub(1) as f32) / 2.0;
+        let y = y / s;
+        for ((sky, glyph, title, sub), w) in all.into_iter().zip(sizes) {
+            let r = ui.px(x, y, w, TALL);
+            ui.c.glass(r, photo, (0.0, 0.0), &lens);
+            match sky {
+                Some((sky, day)) => ui.sky(sky, day, x + 34.0, y + TALL / 2.0, 40.0),
+                None => ui.text(glyph, x + 33.0, y + TALL / 2.0, 0.5, 24.0, 400, 0xffffff),
+            }
+            ui.fit(&title, x + 60.0, y + 23.0, 0.0, 17.0, 600, 0xffffff, w - 76.0);
+            ui.fit(&sub, x + 60.0, y + 43.0, 0.0, 13.0, 400, 0xe2e2e8, w - 76.0);
+            x += w + GAP;
+        }
+    }
+}
+
 impl Face {
     pub fn id(&self) -> &str {
         self.id
@@ -216,8 +293,7 @@ impl App {
         g.asked = Some((self.cfg.weather_place.clone(), Instant::now()));
         let (net, to) = (g.net.clone(), self.hwnd.0 as isize);
         std::thread::spawn(move || {
-            let url = format!("https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=5");
-            if let (Some(w), Ok(mut n)) = (fetch(&url, "clima.tmp").and_then(|t| Weather::parse(&t)), net.lock()) {
+            if let (Some(w), Ok(mut n)) = (forecast(lat, lon, "clima.tmp"), net.lock()) {
                 n.weather = Some(w);
             }
             let _ = unsafe { PostMessageW(Some(HWND(to as *mut _)), WM_NEWS, WPARAM(0), LPARAM(0)) };

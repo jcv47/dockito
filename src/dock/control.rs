@@ -559,17 +559,19 @@ impl Ui<'_> {
                 self.button(if c.font == "windows" { tr("La de Windows", "Default") } else { &c.font }, W - 40.0 - 180.0, cy, 180.0, self.fg, Do::Font);
                 self.slider(tr("Cursor de texto", "Text cursor"), "cursor_texto", (1.0, 8.0, 1.0), |v| format!("{v:.0} px"));
                 self.y += 10.0;
-                self.card(2);
+                self.card(3);
                 self.flag(tr("Oscuro de noche", "Dark at night"), tr("De 7 p. m. a 7 a. m., en Windows y en tus apps.", "From 7 pm to 7 am, in Windows and your apps."), "noche");
                 self.slider(tr("Salvapantallas", "Screen saver"), "salvapantallas", (0.0, 30.0, 1.0), |v| if v > 0.0 { format!("{v:.0} min") } else { tr("No", "Off").into() });
+                self.flag(tr("Widgets en el salvapantallas", "Widgets on the screen saver"), tr("Clima, próximo evento y batería, bajo el reloj.", "Weather, next event and battery, below the clock."), "salvapantallas_widgets");
                 self.button(tr("Ver cómo queda", "Preview"), W - 24.0 - 160.0, self.y + 26.0, 160.0, self.fg, Do::Saver);
             }
             _ => {
-                self.card(4 + !c.full as usize);
+                self.card(5 + !c.full as usize);
                 self.flag(tr("Volumen", "Volume"), tr("Con las teclas de volumen, en vez del cuadro de Windows.", "With the volume keys, instead of the Windows box."), "volumen");
                 self.flag(tr("Brillo y mayúsculas", "Brightness and Caps Lock"), tr("Un aviso igual al cambiar el brillo o Bloq Mayús.", "The same kind of hint for brightness and Caps Lock."), "indicadores");
                 self.flag(tr("Clic derecho del escritorio", "Desktop right-click"), tr("Con Mayús sale el de Windows.", "Hold Shift for the Windows one."), "clic_escritorio");
                 self.flag(tr("Semáforo en las ventanas", "Traffic lights on windows"), tr("Los botones de cada app, como los del Mac. Se quita por app en el dock.", "Every app's buttons, like on a Mac. Turn it off per app in the dock."), "semaforo");
+                self.flag(tr("Bienvenida", "Welcome"), tr("Un saludo con tu foto al entrar y al desbloquear.", "A greeting with your picture when you sign in or unlock."), "bienvenida");
                 if !c.full {
                     self.flag(tr("Terminal", "Terminal"), tr("PowerShell y cmd translúcidos, con tu color. En ventanas nuevas.", "See-through PowerShell and cmd, in your color. In new windows."), "terminal");
                 }

@@ -118,6 +118,10 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   `deshacer` los devuelve. Son reglas, no IA: nada sale del computador.
 - **Organizador de apps**: como el Stage Manager del Mac. La app que usas queda en el centro y las demás
   esperan en pequeño a un lado; clic para cambiar. Se enciende en Comportamiento.
+- **Bienvenida**: al entrar a Windows y al desbloquear, tu foto y un saludo sobre tu fondo, y se deshace para dejar
+  ver el escritorio. La pantalla de bloqueo sigue siendo la de Windows. Se apaga en Estilo Dockito > Cristal.
+- **Salvapantallas con widgets**: bajo el reloj de cristal, el clima, el próximo evento y la batería. Como el evento
+  se ve sin tocar el PC, se puede apagar en Estilo Dockito > Detalles.
 - **Semáforo en las ventanas**: los botones de minimizar, maximizar y cerrar de cada app se ven como los del Mac,
   en su mismo sitio. Es un dibujo encima: no toca las apps. Se activa en Ajustes > Mi PC > Estilo Dockito > Cristal,
   y se quita por app con clic derecho en su icono del dock.
