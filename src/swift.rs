@@ -227,7 +227,7 @@ pub fn sweep<T: Send>(roots: Vec<(PathBuf, T)>, deep: bool, stop: &AtomicBool, l
         let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
         let mut q = todo.lock().unwrap();
         while q.1 > 0 && !stop.load(Relaxed) {
-            let Some((dir, with)) = (if deep { q.0.pop_back() } else { q.0.pop_front() }) else {
+            let Some((dir, with)) = (if deep && MANOS.load(Relaxed) != 9 { q.0.pop_back() } else { q.0.pop_front() }) else {
                 q = wake.wait(q).unwrap();
                 continue;
             };
