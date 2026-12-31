@@ -231,58 +231,13 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-& $conf; W8 1500; PonAj 10; W8 900; [T]::Save('j-elementos'); & $tab 0; W8 900; [T]::Save('j-apariencia'); $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + 600, $r.T + 400); 1..3 | % { [G]::Wheel(-360); W8 400 }; [T]::Save('j-apariencia-abajo'); & $cierraV 'DockitoAjustes'
-& $conf 'novedades = 0.49.3'; W8 4000; [T]::Save('j-boletin'); & $cierraV 'DockitoNovedades'
-
 # ---------- videos de la 0.50.0 ----------
 $solo = @()
 function Ca([int]$x, [int]$y, [int]$ms = 900) { $r = & $rect 'DockitoCambio'; $k = ($r.Rr - $r.L) / 972.0; Go ([int]($r.L + (30 + $x) * $k)) ([int]($r.T + (30 + $y) * $k)); if ($ms) { Cl $ms } }
-Clip '2.1' { Cam 700 260 1200; W8 1200; Go 520 0 900; W8 1500; Go 640 14 500; W8 600; Go 620 420 700; W8 1600; Mini 'bar-escondida'; Cam 960 200 1000; Go 960 12 900; W8 1700; Go 900 460 700; W8 1300 } 'barra_oculta = si' { W8 1500 }
+Clip '2.1' { Cam 1340 300 1160; W8 1000; Go 1300 0 900; W8 1700; Go 1620 14 700; W8 900; Go 1250 460 700; W8 1700; Mini 'bar-escondida'; Cam 960 220 1000; Go 960 12 900; W8 1700; Go 900 460 700; W8 1300 } 'barra_oculta = si' { W8 1500 }
 Clip '0.4' { $r = & $rect 'DockitoNovedades'; Cam 1560 760 1000; W8 700; Go ($r.Rr - 86) ($r.T + 134); W8 400; Cl 2600; Cam 960 540 1280; W8 900; Ca 813 480 900; Ca 868 125 1000; Ca 625 210 1000; Ca 740 125 1100; Mini 'trf-estilos'; Ca 813 480 1300; Ca 813 480 300; Cam 960 540 1920; Go 1700 640 700; W8 9500; Mini 'trf-final'; Cam 960 540 1280; W8 2200; Ca 89 480 0; W8 700; Cl 400; Cam 960 540 1920; W8 3500 } 'novedades = 0.49.3' { W8 4500 }
 
-# ---------- 0.50.0: transformación ----------
-$foto = {
-  $o = @()
-  foreach ($k in 'Control Panel\Cursors','Software\Microsoft\Windows\DWM','Software\Microsoft\Windows\CurrentVersion\Explorer\Accent','Console','Software\Microsoft\Windows\CurrentVersion\Themes\Personalize') { $i = Get-Item "HKCU:\$k" -ea 0; if ($i) { foreach ($n in $i.GetValueNames()) { $o += "$k|$n=" + (($i.GetValue($n)) -join ',') } } }
-  $i = Get-Item 'HKCU:\Control Panel\Desktop'; foreach ($n in 'WallPaper','WallpaperStyle','TileWallpaper') { $o += "$n=" + $i.GetValue($n) }
-  foreach ($e in Get-ChildItem 'HKCU:\AppEvents\Schemes\Apps\.Default') { $o += "$($e.PSChildName)=" + (Get-ItemProperty "$($e.PSPath)\.Current" -ea 0).'(default)' }
-  foreach ($e in Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID' -ea 0) { $o += "clsid $($e.PSChildName)=" + (Get-ItemProperty "$($e.PSPath)\DefaultIcon" -ea 0).'(default)' }
-  $o }
-$dif = { param($n, $a, $b) $q = Compare-Object $a $b; & $log "trf ${n}: $(@($q).Count) cambios"; $q | select -First 25 | % { & $log "   $($_.SideIndicator) $("$($_.InputObject)"[0..150] -join '')" } }
-$toca = { param($x, $y, $ms = 900) $r = & $rect 'DockitoCambio'; $k = ($r.Rr - $r.L) / 972.0; & $clic ([int]($r.L + (30 + $x) * $k)) ([int]($r.T + (30 + $y) * $k)) $ms }
-$pas = { param($n) [T]::Save("t-$n"); & $log "trf $n : ventana $(& $hay 'DockitoCambio') vivo $(-not $p.HasExited) mem $($p.Refresh(); [int]($p.PrivateMemorySize64/1MB))" }
-[void][T]::PostMessage((& $win 'Dockito'), 0x10, $z, $z); W8 4000; & $log "cerrado $($p.HasExited)"
-if ($env:PARTE -eq '2') { Set-DisplayResolution -Width 1366 -Height 768 -Force; W8 3000 }
-Remove-Item "$cfg\*" -Recurse -Force -ea 0; [void][X.W]::SystemParametersInfo(20,0,"$env:TEMP\fondo.bmp",3)
-Get-Process notepad -ea 0 | Stop-Process; Start-Process notepad; W8 2500; Start-Process explorer.exe 'C:\Windows'; W8 4000
-$a0 = & $foto; [T]::Save('t-00-antes')
-$p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru
-W8 2200; [T]::Save('t-01a'); W8 4000; & $pas '01-hola'
-[T]::Move(5, 300); & $toca 813 480; [T]::Move(5, 300); W8 500; & $pas '02-estilos'
-& $toca 625 125; [T]::Move(5, 300); W8 500; & $pas '03-original'
-& $toca 868 395; [T]::Move(5, 300); W8 500; & $pas '04-ultimo'
-& $toca 740 125; & $toca 813 480; [T]::Move(5, 300); W8 500; & $pas '05-detalles'
-& $toca 740 480 100; & $dif 'sin transformar' $a0 (& $foto)
-& $log "sigue: $(& $hay 'DockitoCambio')"
-if (-not (& $hay 'DockitoCambio')) { [void][T]::PostMessage((& $win), 0x10, $z, $z); W8 1500; & $pas '05b-ahora-no'; Get-Process dockito | Stop-Process -Force; W8 1500; Remove-Item "$cfg\*" -Recurse -Force -ea 0; $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; W8 6500; & $toca 813 480; & $toca 740 125; & $toca 813 480 }
-& $toca 813 480 0; [T]::Move(5, 300)
-1..12 | % { W8 600; [T]::Save("t-06-$('{0:d2}' -f $_)") }
-W8 5000; & $pas '07-final'; $a1 = & $foto; & $dif 'transformado' $a0 $a1
-& $toca 651 480 2500; [T]::Move(5, 300); W8 600; & $pas '08-compartir'
-$im = Get-ChildItem "$([Environment]::GetFolderPath('MyPictures'))\Screenshots\*.png" | sort LastWriteTime | select -Last 1; if ($im) { Copy-Item $im.FullName "out\t-imagen.png" -ea 0; & $log "imagen $($im.Name) $($im.Length)" }
-& $toca 89 480 7000; & $pas '09-atras'; & $dif 'volver atras' $a0 (& $foto); & $log ((Get-Content "$cfg\config.ini" | Select-String '^(tema_windows|semaforo|fondo|acento|app|barra_superior) =') -join ' ; ')
-[void][T]::PostMessage((& $win), 0x10, $z, $z); W8 2500; & $pas '10-ventanas'; & $log "carpeta $((Get-ChildItem $cfg).Name -join ',')"
-# Quien ya lo tiene: el boletín, las teclas y sin notch.
-[void][T]::PostMessage((& $win 'Dockito'), 0x10, $z, $z); W8 4000
-Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`napp = C:\Windows\System32\notepad.exe`ntema = oscuro`nidioma = $(if ($env:PARTE -eq '1') {'en'} else {'es'})`nfinder_listo = no`nacento = #ff9500`ntamano = 60`nnovedades = 0.49.3" -Encoding utf8
-$c0 = Get-Content "$cfg\config.ini"
-$p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; W8 9000; & $pas '11-boletin'
-$b0 = & $foto; $r = & $rect 'DockitoNovedades'; & $clic ($r.Rr - 86) ($r.T + 134) 3000; & $pas '12-desde-boletin'
-[X.K]::Tap(0x0D); W8 500; [X.K]::Tap(0x27); W8 300; [X.K]::Tap(0x27); W8 600; & $pas '13-teclas'; [X.K]::Tap(0x0D); W8 700
-$ini = Get-Content "$cfg\config.ini"
-& $toca 840 265; & $toca 815 265; [T]::Move(5, 300); W8 500; & $pas '14-barra'
-& $toca 813 480 0; [T]::Move(5, 300); 1..10 | % { W8 700; [T]::Save("t-15-$('{0:d2}' -f $_)") }; W8 4000; & $pas '16-final'
-& $toca 89 480 6000; & $pas '17-atras'; & $dif 'volver atras 2' $b0 (& $foto); & $dif 'config' $ini (Get-Content "$cfg\config.ini")
+& $conf; W8 1500; [T]::Move((L 1486 1469), 13); [T]::Click(); W8 1700; & $tab 10; W8 900; [T]::Save('j-elementos'); & $tab 0; W8 900; [T]::Save('j-apariencia'); $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + 600, $r.T + 400); 1..3 | % { [G]::Wheel(-360); W8 400 }; [T]::Save('j-apariencia-abajo'); & $log "ajustes $(& $hay 'DockitoAjustes')"; & $cierraV 'DockitoAjustes'
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
