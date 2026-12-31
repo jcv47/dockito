@@ -57,7 +57,7 @@ fn show(owner: Option<HWND>, text: &str, style: MESSAGEBOX_STYLE) -> Option<MESS
     let c = middle.unwrap_or(POINT { x: (s.scr.left + s.scr.right) / 2, y: (s.scr.top + s.scr.bottom) / 2 });
     let at = POINT { x: (c.x - size.cx / 2).min(s.scr.right - size.cx).max(s.scr.left), y: (c.y - size.cy / 2).min(s.scr.bottom - size.cy).max(s.scr.top) };
     let mut liquid = behind(&s.cfg, s.tint, d, s.scr, at, size);
-    let mut pane = Pane::new(w!("DockitoAviso"), size.cx as f32, size.cy as f32)?;
+    let mut pane = Pane::new(w!("DockitoMensaje"), size.cx as f32, size.cy as f32)?;
     (pane.alpha, pane.fades, pane.lingers) = (0.0, true, true);
     let logo = std::env::current_exe().ok().and_then(|me| shell::exe_icon(&me.to_string_lossy(), (52.0 * d) as i32));
     let l = crystal(&s.cfg, s.tint, d);
@@ -126,7 +126,9 @@ fn show(owner: Option<HWND>, text: &str, style: MESSAGEBOX_STYLE) -> Option<MESS
         }
         let hit = |p: &Pane| match p.hit() { Some((_, Do::Guide(i))) => i, _ => None };
         // Un clic en la ventana que espera se queda con el teclado: las teclas son siempre de aquí.
-        if msg.hwnd != pane.hwnd && msg.message != WM_KEYDOWN {
+        // Sin el foco llegan como si llevaran Alt, pero sin Alt.
+        let key = msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN && msg.lParam.0 & (1 << 29) == 0;
+        if msg.hwnd != pane.hwnd && !key {
             unsafe {
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
@@ -134,7 +136,7 @@ fn show(owner: Option<HWND>, text: &str, style: MESSAGEBOX_STYLE) -> Option<MESS
             continue;
         }
         match msg.message {
-            WM_KEYDOWN => match VIRTUAL_KEY(msg.wParam.0 as u16) {
+            _ if key => match VIRTUAL_KEY(msg.wParam.0 as u16) {
                 VK_ESCAPE => answer = Some(escape),
                 // La que quedó hundida al abrir no contesta.
                 VK_RETURN | VK_SPACE if msg.lParam.0 & (1 << 30) == 0 => answer = Some(list[on].1),
