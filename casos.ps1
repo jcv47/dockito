@@ -233,10 +233,19 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
 
-# ---------- el escaner en frio ----------
-Set-Content $cfg\mide.txt $(@('8', '8', '9')[[int]$env:PARTE]); & $conf; PonAj; MiPC; W8 800; En 100 574 1500
-$t_ = [Diagnostics.Stopwatch]::StartNew(); while ($t_.ElapsedMilliseconds -lt 150000 -and -not ((Get-Content $cfg\medida.txt -ea 0) -match 'medida fin')) { W8 1000 }
-Get-Content $cfg\medida.txt | % { & $log $_ }; Remove-Item $cfg\mide.txt; & $log "medida nucleos $([Environment]::ProcessorCount)"
+# ---------- el escaner en frio, en un disco que se desconecta ----------
+[void](New-Item C:\frio -ItemType Directory -Force); $dv_ = if (Test-Path D:\) { 'D:' } else { 'C:' }; $vh_ = "$dv_\frio.vhd"
+Get-PhysicalDisk | % { & $log "medida disco $($_.FriendlyName) $($_.MediaType) $([int]($_.Size/1GB)) GB" }
+Set-Content C:\frio\crea.txt "create vdisk file=$vh_ maximum=3000 type=expandable`nselect vdisk file=$vh_`nattach vdisk`ncreate partition primary`nformat fs=ntfs quick`nassign letter=X"
+Set-Content C:\frio\fuera.txt "select vdisk file=$vh_`ndetach vdisk"; Set-Content C:\frio\dentro.txt "select vdisk file=$vh_`nattach vdisk"
+Set-Content C:\frio\otra.cmd "diskpart /s C:\frio\fuera.txt`r`ndiskpart /s C:\frio\dentro.txt"
+$sal_ = diskpart /s C:\frio\crea.txt; & $log "medida crea: $($sal_ | select -Last 2)"
+Add-Type 'using System.IO; using System.Threading.Tasks; public static class AR { public static void Haz() { Parallel.For(0, 9000, i => { string d = "X:\\arbol\\a" + i % 30 + "\\b" + i % 900 / 30 + "\\c" + i; Directory.CreateDirectory(d); for (int k = 0; k < 14; k++) File.WriteAllText(d + "\\archivo de prueba " + k + ".txt", "x"); }); } }'
+$t_ = [Diagnostics.Stopwatch]::StartNew(); [AR]::Haz(); & $log "medida arbol en $($t_.ElapsedMilliseconds) ms"; W8 2000
+Set-Content $cfg\mide.txt 1; & $conf; PonAj; MiPC; W8 800; En 100 574 1500
+$t_.Restart(); while ($t_.ElapsedMilliseconds -lt 200000 -and -not ((Get-Content $cfg\medida.txt -ea 0) -match 'medida fin')) { W8 1000 }
+Get-Content $cfg\medida.txt | % { & $log $_ }; Remove-Item $cfg\mide.txt
+[void](diskpart /s C:\frio\fuera.txt); Remove-Item $vh_
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
