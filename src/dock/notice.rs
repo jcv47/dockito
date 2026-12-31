@@ -125,7 +125,8 @@ fn show(owner: Option<HWND>, text: &str, style: MESSAGEBOX_STYLE) -> Option<MESS
             break;
         }
         let hit = |p: &Pane| match p.hit() { Some((_, Do::Guide(i))) => i, _ => None };
-        if msg.hwnd != pane.hwnd {
+        // Un clic en la ventana que espera se queda con el teclado: las teclas son siempre de aquí.
+        if msg.hwnd != pane.hwnd && msg.message != WM_KEYDOWN {
             unsafe {
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
