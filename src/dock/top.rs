@@ -719,7 +719,7 @@ impl App {
         t.level = if playing { (t.level + dt / 0.5).min(1.0) } else { (t.level - dt / 0.35).max(0.0) };
         // Abierto va al ritmo del monitor. Cerrado, el ecualizador mide 11 px: con 30 cuadros sobra,
         // y entre uno y otro el programa duerme.
-        let wide = t.open > 0.0 || t.level < 1.0 || shell::dir().join("viejo.txt").exists();
+        let wide = t.open > 0.0 || t.level < 1.0 || shell::hay(1);
         t.beat(playing && !busy && !wide);
         // En un monitor de 144 Hz o más, tiene con uno de cada dos cuadros.
         if busy || playing && wide && t.drawn.elapsed() > Duration::from_millis(12) {

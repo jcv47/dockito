@@ -1255,3 +1255,16 @@ pub fn animations_enabled() -> bool {
     let _ = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some((&raw mut on).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) };
     on.as_bool()
 }
+
+/// Prueba: si están los archivos de la simulación, mirando el disco una vez por segundo y en otro hilo.
+pub fn hay(i: usize) -> bool {
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+    static ON: [AtomicBool; 2] = [const { AtomicBool::new(false) }; 2];
+    static GO: std::sync::Once = std::sync::Once::new();
+    GO.call_once(|| {
+        let look = || for (o, f) in ON.iter().zip(["cancion.txt", "viejo.txt"]) { o.store(dir().join(f).exists(), Relaxed); };
+        look();
+        std::thread::spawn(move || loop { std::thread::sleep(std::time::Duration::from_millis(500)); look(); });
+    });
+    ON[i].load(Relaxed)
+}
