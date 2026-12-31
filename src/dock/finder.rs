@@ -1139,6 +1139,14 @@ impl Finder {
                     return true;
                 }
                 VK_BACK if !naming => Cmd::Go(-1),
+                // Aquí la lista de Windows no hace nada con Enter.
+                VK_RETURN if !naming && !ctrl && !shift && !alt => {
+                    match self.chosen_folder() {
+                        Some(i) => self.go(&i),
+                        None => _ = self.view().map(|v| unsafe { v.InvokeVerbOnSelection(None) }),
+                    }
+                    return true;
+                }
                 _ => return !writing && self.native_key(msg),
             };
             self.run(cmd);
