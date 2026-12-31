@@ -420,7 +420,8 @@ impl IExplorerBrowserEvents_Impl for Events_Impl {
     }
     fn OnNavigationComplete(&self, id: *const ITEMIDLIST) -> Result<()> {
         if let Some(f) = this() {
-            f.arrived(unsafe { SHCreateItemFromIDList(id) }?);
+            // La lista de una búsqueda no es un lugar: Windows no le da nombre.
+            f.arrived(unsafe { SHCreateItemFromIDList(id) }.ok());
         }
         Ok(())
     }
@@ -608,10 +609,12 @@ impl Finder {
         let _ = unsafe { self.browser.BrowseToObject(item, SBSP_ABSOLUTE) };
     }
 
-    fn arrived(&self, item: IShellItem) {
+    fn arrived(&self, item: Option<IShellItem>) {
         let asking = std::mem::take(&mut self.m.borrow_mut().asking);
-        let name = called(&item, SIGDN_NORMALDISPLAY);
+        let mut title = say!("Buscando “{}”", "Searching “{}”", self.asked());
         if !asking {
+            let Some(item) = item else { return };
+            title = called(&item, SIGDN_NORMALDISPLAY);
             let mut crumbs = vec![];
             let mut up = Some(item.clone());
             while let Some(i) = up {
@@ -646,7 +649,6 @@ impl Finder {
                 let _ = unsafe { ShowWindow(self.edit, SW_HIDE) };
             }
         }
-        let title = if asking { say!("Buscando “{}”", "Searching “{}”", self.asked()) } else { name };
         unsafe {
             // Mientras espera conserva su título, que es como la encuentran.
             if self.m.borrow().waiting.is_none() {
