@@ -1476,7 +1476,11 @@ fn is_explorer(path: &str) -> bool {
     path.to_lowercase().ends_with(r"\explorer.exe")
 }
 
+pub static PERF: [std::sync::atomic::AtomicU64; 8] = [const { std::sync::atomic::AtomicU64::new(0) }; 8];
+pub struct Mide(pub usize, pub Instant);
+impl Drop for Mide { fn drop(&mut self) { PERF[self.0].fetch_add(1, std::sync::atomic::Ordering::Relaxed); PERF[self.0 + 1].fetch_add(self.1.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed); } }
 fn update_layered(hwnd: HWND, pos: POINT, size: SIZE, dc: HDC, alpha: f32) {
+    let _m = Mide(0, Instant::now());
     let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, SourceConstantAlpha: (alpha * 255.0) as u8, AlphaFormat: AC_SRC_ALPHA as u8, ..Default::default() };
     let _ = unsafe { UpdateLayeredWindow(hwnd, None, Some(&pos), Some(&size), Some(dc), Some(&POINT::default()), COLORREF(0), Some(&blend), ULW_ALPHA) };
 }
@@ -1837,6 +1841,7 @@ pub fn run() {
         let _ = windows::Win32::System::DataExchange::AddClipboardFormatListener(hwnd);
         let _ = RegisterShellHookWindow(hwnd);
         SetTimer(Some(hwnd), 1, 1000, None);
+        std::thread::spawn(|| loop { std::thread::sleep(Duration::from_secs(5)); let v: Vec<u64> = PERF.iter().map(|p| p.swap(0, std::sync::atomic::Ordering::Relaxed)).collect(); let _ = fs::write(shell::dir().join("perfil.txt"), format!("por segundo: capas {} de {} us; notch {} de {} us; vueltas {} de {} us", v[0]/5, v[1]/v[0].max(1)/1000, v[2]/5, v[3]/v[2].max(1)/1000, v[4]/5, v[5]/v[4].max(1)/1000)); });
         motion::listen();
         if std::env::args().nth(2).as_deref() == Some("ajustes") {
             app.open_settings(Some(settings::UPDATES));
@@ -1862,6 +1867,7 @@ pub fn run() {
                 }
                 app.dispatch(&msg);
             }
+            let vuelta = Mide(4, Instant::now());
             for ev in QUEUE.take() {
                 app.handle(ev);
             }
@@ -1888,6 +1894,7 @@ pub fn run() {
                 app.draw_settings();
             }
             busy |= app.step_fades();
+            drop(vuelta);
             if busy {
                 let t = Instant::now();
                 let _ = DwmFlush(); // Espera al refresco del monitor.

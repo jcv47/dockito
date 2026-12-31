@@ -747,6 +747,7 @@ impl App {
                 }
             }
             if t.island.dirty {
+                let _m = super::Mide(2, Instant::now());
                 t.drawn = Instant::now();
                 if let (tray::MIX, Some(q)) = (self.tray.page, &t.quick) {
                     let s = q.state();
