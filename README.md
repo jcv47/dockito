@@ -117,7 +117,7 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Vista previa**: Espacio sobre un archivo, en Finder, el escritorio o el Explorador, lo
   muestra sin abrirlo: imágenes, PDF, texto, video, música y lo que tu Office permita.
 - **Espacio**: en qué se va el disco, archivos duplicados o de nombre parecido, los más pesados y
-  las apps. Solo mira tus carpetas personales, y lo que borras va a la Papelera.
+  las apps. Recorre el disco con varios hilos, como la búsqueda de Finder. Los repetidos solo los busca en tus carpetas personales, y lo que borras va a la Papelera.
 - **Dockito-Z**: en Ajustes > Mi PC, el procesador, la placa, la memoria, la gráfica y los discos a detalle, y a qué
   velocidad va cada hilo ahora. Solo mide mientras lo miras, y no instala ningún controlador.
 - **Reproductor de video** con controles de cristal que se esconden solos: velocidad, siempre
