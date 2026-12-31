@@ -471,13 +471,9 @@ mod tests {
             g.frame(&sample(64, 40, x), i as f64 * 0.5).unwrap();
         }
         g.finish(2.0).unwrap();
-        let file: windows::Storage::Streams::IRandomAccessStream = unsafe { windows::Win32::System::WinRT::CreateRandomAccessStreamOnFile(&HSTRING::from(to.as_path()), 0) }.unwrap();
-        let d = BitmapDecoder::CreateAsync(&file).unwrap().join().unwrap();
-        assert_eq!(d.FrameCount().unwrap(), 3, "el cuadro repetido no se guarda");
-        drop((d, file));
         let b = fs::read(&to).unwrap();
         assert!(b.windows(11).any(|w| w == b"NETSCAPE2.0"));
-        // El retardo de cada cuadro: 50, 100 y 50 centésimas.
+        // Tres cuadros, sin el repetido, y el retardo de cada uno: 50, 100 y 50 centésimas.
         let waits: Vec<u8> = b.windows(8).filter(|w| w[..3] == [0x21, 0xf9, 4] && w[7] == 0).map(|w| w[4]).collect();
         assert_eq!(waits, [50, 100, 50]);
         let _ = fs::remove_file(to);
