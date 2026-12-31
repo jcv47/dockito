@@ -9,6 +9,7 @@ concurrency: publicar
 jobs:
   publicar:
     runs-on: windows-latest
+    timeout-minutes: 20
     # Lo justo: publicar, y dejar constancia firmada de qué código salió cada .exe.
     permissions:
       contents: write
