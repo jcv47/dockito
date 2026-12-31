@@ -14,6 +14,7 @@ mod panel;
 pub mod pop;
 mod buds;
 pub mod hands;
+mod phone;
 mod tips;
 mod piles;
 mod calendar;
@@ -67,6 +68,8 @@ const WM_PODS: u32 = WM_APP + 11;
 const WM_SWIPE: u32 = WM_APP + 12;
 /// Noticias del otro PC (ver `hands`).
 const WM_LINK: u32 = WM_APP + 13;
+/// Algo del celular (ver `phone`).
+const WM_PHONE: u32 = WM_APP + 14;
 /// Cambiaron los iconos de Windows.
 pub const WM_ICONS: u32 = WM_APP + 8;
 
@@ -118,6 +121,7 @@ enum Ev {
     Pods(usize, isize),
     /// Lo que pasa con el otro PC, y archivos soltados en el borde.
     Hands(usize, isize),
+    Phone,
     HandsDrop(Vec<String>),
     /// Mensaje de una esquina activa, y un gesto de tres dedos.
     Tip(HWND, u32),
@@ -275,6 +279,7 @@ struct App {
     glance: Option<glance::Glance>,
     buds: Option<buds::Card>,
     hands: hands::Hands,
+    phones: phone::Phones,
     /// Avisa cuando cambia la salida de sonido.
     ears: Option<crate::pods::Listener>,
     /// Los últimos audífonos que saludó, y cuándo.
@@ -493,6 +498,7 @@ impl App {
         self.apply_top();
         self.keep_tips();
         self.keep_hands();
+        self.keep_phones();
     }
 
     /// Reconstruye la lista de elementos a partir de lo fijado y las ventanas abiertas.
@@ -1035,6 +1041,7 @@ impl App {
                 self.tray_tick();
                 self.tick_tips();
                 self.hands_tick();
+                self.phone_tick();
                 self.toast_tick();
                 self.settings.iter_mut().filter(|s| s.watching()).for_each(|s| s.dirty = true);
                 self.panel.iter_mut().for_each(|p| p.pane.dirty = true);
@@ -1130,6 +1137,7 @@ impl App {
             Ev::Buds(msg, lp) => self.buds_event(msg, lp),
             Ev::Pods(what, more) => self.buds_news(what, more),
             Ev::Hands(what, more) => self.hands_news(what, more),
+            Ev::Phone => self.phone_news(),
             Ev::HandsDrop(files) => self.hands_drop(files),
             Ev::Tip(h, msg) => self.tip_event(h, msg),
             Ev::Swipe(i) => self.swiped(i),
@@ -1747,6 +1755,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             WM_CLIPS => push(Ev::Clips),
             WM_PODS => push(Ev::Pods(wp.0, lp.0)),
             WM_LINK => push(Ev::Hands(wp.0, lp.0)),
+            WM_PHONE => push(Ev::Phone),
             WM_SWIPE => push(Ev::Swipe(wp.0)),
             WM_COPYDATA => match shot::heard(lp) {
                 Some(t) => {
@@ -1860,7 +1869,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, buds: None, hands: Default::default(), ears: None, met: None, tips: [None; 4], tipped: None, desktop_piles: Default::default(), fan: None, touch: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, switch: None, stage: None, keys: Default::default(), folders: Default::default(), finder: None,
+            hwnd, buds: None, hands: Default::default(), phones: Default::default(), ears: None, met: None, tips: [None; 4], tipped: None, desktop_piles: Default::default(), fan: None, touch: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, switch: None, stage: None, keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),

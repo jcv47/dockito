@@ -552,7 +552,7 @@ impl Bond {
 }
 
 /// La caja fuerte de Windows para este usuario.
-fn vault(b: &[u8], close: bool) -> Option<Vec<u8>> {
+pub fn vault(b: &[u8], close: bool) -> Option<Vec<u8>> {
     let from = CRYPT_INTEGER_BLOB { cbData: b.len() as u32, pbData: b.as_ptr() as *mut _ };
     let mut to = CRYPT_INTEGER_BLOB::default();
     unsafe {
@@ -994,6 +994,7 @@ fn unpile(b: &[u8]) -> Vec<PathBuf> {
 impl Ui<'_> {
     pub fn other_pc(&mut self, v: &View, text: &str) {
         self.title(tr("Otros aparatos", "Devices"));
+        self.halves(super::phone::devices(), false);
         let (left, right, dim) = (SIDE + 40.0, W - 40.0, self.dim());
         if let Some(name) = &v.name {
             self.card(4);

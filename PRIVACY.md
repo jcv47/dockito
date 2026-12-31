@@ -33,6 +33,10 @@ arrastras al borde van directo de uno a otro por tu red, cifrados con una clave 
 copiado viaja solo al cruzar, y no si un gestor lo marca como contraseña. Nada de eso se guarda, salvo los
 archivos que envías. «Olvidar» borra la clave.
 
+**Celular como control remoto** viene apagado. El celular recibe el nombre del PC, la canción que suena y el
+volumen, solo mientras tiene la página abierta, y manda lo que tocas. Todo va directo por tu red, cifrado con una
+clave que solo tienen los dos. Dockito guarda el modelo del celular y su clave; «Quitar» los borra.
+
 ## Borrar todo
 
 Desinstala Dockito desde Configuración > Aplicaciones y borra la carpeta `%APPDATA%\Dockito`.
@@ -64,5 +68,9 @@ is only in the QR code. They never go through the internet.
 you drag to the edge go straight from one to the other over your network, encrypted with a key only those two
 have. What you copy travels only when you cross, and not if a password manager marks it as a password. None of it
 is stored, except the files you send. “Forget” deletes the key.
+
+**Your phone as a remote control** is off by default. The phone receives the name of the PC, the song that is playing
+and the volume, only while its page is open, and sends what you tap. It all goes straight over your network, encrypted
+with a key only those two have. Dockito stores the phone's model and its key; “Remove” deletes them.
 
 **Delete everything:** uninstall Dockito from Settings > Apps and delete the `%APPDATA%\Dockito` folder.

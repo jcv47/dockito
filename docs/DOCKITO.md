@@ -1,6 +1,6 @@
 # Dockito: lo que hay y lo que viene
 
-Estado a la versión **0.40.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
+Estado a la versión **0.41.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
 este documento cuenta qué existe, cómo está hecho, qué se descartó y qué sigue.
 
 1. [Qué es](#1-qué-es)
@@ -99,6 +99,7 @@ El número es la versión en la que llegó.
 | Potenciador de sonido propio, sin controladores (Windows 11) | 0.29 |
 | Windows ligero: apagar telemetría, widgets, Edge de fondo y más | 0.38 |
 | Control universal: un mouse, un teclado y lo copiado para dos PC, y archivos por el borde | 0.40 |
+| Celular como control remoto: música, volumen, diapositivas y apagado, desde el navegador | 0.41 |
 
 ### Lo que ya cubre ideas que se volvieron a proponer
 
@@ -141,6 +142,7 @@ El número es la versión en la que llegó.
 | 0.39 | Finder rápido, logo nuevo, selector de archivos y estilos que no pierden lo propio |
 | 0.39.1 | Arreglos del reloj con profundidad: se lee siempre, sigue al fondo y se arrastra sin tirones |
 | 0.40 | Control universal: un mouse y un teclado para dos PC |
+| 0.41 | Celular como control remoto |
 
 El detalle de cada una está en [Releases](https://github.com/jcv47/dockito/releases) y en el historial de `main`.
 
@@ -170,6 +172,7 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 | Finder y vista previa | `dock/finder.rs`, `src/swift.rs`, `dock/look.rs` |
 | Dockito Drop | `src/beam.rs`, `src/beam.js` |
 | Control universal: el enlace cifrado y lo que se le pide a Windows | `src/link.rs`, `dock/hands.rs` |
+| Celular: el servidor, su página y lo que hace el dock | `src/phone.rs`, `src/phone.html`, `dock/phone.rs` |
 | Panel, avisos y calendario | `dock/panel.rs`, `src/quick.rs`, `dock/toast.rs`, `dock/calendar.rs`, `src/agenda.rs` |
 | Fondos y widgets | `dock/wall.rs`, `src/live.rs`, `src/cut.rs`, `dock/desktop.rs`, `dock/gadget.rs` |
 | Estilos y modos | `src/style.rs`, `dock/styles.rs`, `dock/modes.rs` |
@@ -186,7 +189,7 @@ sistema.
 ### Dependencias
 
 Fuera de los paquetes de Microsoft para llamar a Windows, solo dos: `qrcodegen` (el QR) y `chacha20poly1305` (el
-cifrado de Drop y del control universal).
+cifrado de Drop, del control universal y del celular).
 
 ### Datos
 
@@ -214,6 +217,8 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 - Drop cifra con XChaCha20-Poly1305. La clave solo está en el QR, y el PC escucha únicamente mientras se ve.
 - El control universal viene apagado. Los dos PC se unen con un código que dura diez minutos y acuerdan una clave al
   azar, que Windows guarda para el usuario. Quien esté unido maneja el PC: es para PC propios.
+- El control desde el celular viene apagado. Cada código QR sirve una vez, cada celular tiene su clave y se puede
+  quitar, y solo hay órdenes fijas: nada de escribir ni abrir programas.
 - Sin cuentas ni telemetría. Con quién se conecta y cuándo está en [PRIVACY.md](../PRIVACY.md).
 - Cómo comprobar una descarga o avisar de un problema está en [SECURITY.md](../SECURITY.md).
 
@@ -250,36 +255,28 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
   ventanas de administrador, y con una tableta gráfica o una máquina virtual no se cruza por el borde. La primera vez,
   el firewall de Windows puede preguntar. Para tres o cuatro PC está
   [Mouse Without Borders](https://learn.microsoft.com/windows/powertoys/mouse-without-borders), gratis.
+- El control desde el celular solo sirve en la misma red y no enciende un PC apagado. Las diapositivas van a la ventana
+  que esté al frente. La primera vez, el firewall de Windows puede preguntar.
 - Las actividades en vivo no muestran el porcentaje de una descarga: los navegadores no comparten el total.
 - No se puede probar en las máquinas de prueba, y depende de verlo en PC reales: dos PC unidos por la red, celulares, audífonos Bluetooth,
   paneles táctiles, batería, juegos, varios monitores y pantallas de alta frecuencia.
 
 ## 10. Lo que viene
 
-> Las tres están aprobadas y salen en este orden, una por versión.
+> Las dos están aprobadas y salen en este orden, una por versión.
 
-### 1.º Celular como control remoto
-
-**Qué:** desde el navegador del celular, manejar música, volumen y diapositivas, y apagar o bloquear el PC.
-
-- **Ya está hecho:** el QR, el servidor y el cifrado de Drop. La música, el volumen y el apagado ya los hace el dock.
-- **Falta:** la página del control y enlazar un celular de forma duradera. Hoy Drop deja de escuchar al esconder el QR.
-- **Cuidado:** quien tenga el enlace manda en el PC. Hace falta aprobar cada celular, ver cuáles hay, poder quitarlos,
-  y preguntar antes de apagar. Apagado de fábrica.
-- **Límite:** misma red Wi-Fi, y no puede encender un PC apagado.
-
-### 2.º Handoff: seguir en el PC
+### 1.º Handoff: seguir en el PC
 
 **Qué:** lo que se tenía en el celular aparece en el dock, para seguir con un toque.
 
-- **Ya está hecho:** el paso de archivos. Usaría el celular enlazado del punto anterior.
+- **Ya está hecho:** el paso de archivos, y el celular enlazado de la 0.41.
 - **Falta:** enviar enlaces y texto, y el icono en el dock. También resolvería el portapapeles universal, a mano.
 - **Límite:** ninguna página web puede ver qué otra cosa hay abierta en el celular. Sería **enviar con un toque**, no
   automático como en Apple. Hacerlo automático exige una app propia en Android y en iPhone.
 - **Ya existe algo parecido:** Windows 11 trae [Reanudar](https://support.microsoft.com/en-us/windows/apps/phonelink/cross-device-resume-feature),
   que depende de cada app y de cada teléfono.
 
-### 3.º Celular o tablet como segunda pantalla
+### 2.º Celular o tablet como segunda pantalla
 
 **Qué:** abrir una página en el celular y verlo como pantalla del PC. Son dos cosas de dificultad muy distinta:
 
@@ -300,7 +297,6 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 
 | Versión | Qué trae |
 |---|---|
-| 0.41 | Celular como control remoto |
 | 0.42 | Handoff, con enlaces y texto |
 | 0.43 | Celular o tablet como segunda pantalla, sin controlador |
 | 0.44 en adelante | Nada nuevo: solo arreglos de lo que aparezca al usarlo |
@@ -327,4 +323,4 @@ La Microsoft Store no es requisito: sigue en pausa y puede llegar antes o despu�
 - Se enciende y se apaga en los ajustes, y apagada no gasta nada.
 - Probada en los dos Windows y con dos aparatos de verdad, que es lo que las máquinas de prueba no pueden dar.
 - En español y en inglés, con su parte del manual y su video.
-- `PRIVACY.md` y `SECURITY.md` al día, porque las cuatro abren el PC a otros aparatos de la red.
+- `PRIVACY.md` y `SECURITY.md` al día, porque abren el PC a otros aparatos de la red.

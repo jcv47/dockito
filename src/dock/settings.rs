@@ -23,6 +23,8 @@ pub const ITEMS: usize = 10;
 pub const APPS: usize = 11;
 pub const BACK: usize = 12;
 pub const DEVICES: usize = 13;
+/// La parte «Celular» de esa pestaña.
+pub const PHONES: usize = 113;
 pub const UPDATES: usize = 14;
 pub const GUIDE: usize = 15;
 pub const TABS: [([&str; 2], &str, u32); 16] = [
@@ -152,6 +154,8 @@ pub enum Do {
     Firewall,
     /// Unirse a otro PC (ver `hands`).
     Pair(u8),
+    /// Unir un celular o quitarlo (ver `phone`).
+    Phone(usize),
     /// Ver el salvapantallas ya.
     Saver,
     Bin,
@@ -281,7 +285,7 @@ impl Settings {
 
     /// La de unirse a otro PC: lo que se escribe es el código.
     fn linking(&self) -> bool {
-        self.tab == DEVICES
+        self.tab == DEVICES && self.page.is_none()
     }
 
     /// Si está a la vista la lista de apps de fondo, que cambia sola.
@@ -296,7 +300,8 @@ impl Settings {
     }
 
     fn show(&mut self, tab: usize) {
-        (self.tab, self.scroll, self.page, self.dirty) = (tab, 0, None, true);
+        let phones = tab == PHONES;
+        (self.tab, self.scroll, self.page, self.dirty) = (if phones { DEVICES } else { tab }, 0, phones.then_some(1), true);
         self.clear();
     }
 }
@@ -931,7 +936,7 @@ impl App {
     /// Sin `tab`, la pestaña de Dockito en la que se quedó.
     pub fn open_settings(&mut self, tab: Option<usize>) {
         if self.settings.is_none() {
-            self.settings = self.create_settings(tab.unwrap_or(0)).ok();
+            self.settings = self.create_settings(if tab == Some(PHONES) { DEVICES } else { tab.unwrap_or(0) }).ok();
             self.refresh();
         }
         if let Some(s) = &mut self.settings {
@@ -1102,6 +1107,7 @@ impl App {
             ITEMS => ui.elements(s.page.unwrap_or(0)),
             APPS => ui.apps(s.scroll, &rows),
             BACK => ui.background(s.scroll, &s.back, &s.closing),
+            DEVICES if s.page.is_some() => ui.phones(&self.phones.seen()),
             DEVICES => ui.other_pc(&self.hands.view(), &s.text),
             UPDATES => ui.updates(),
             _ => ui.guide(s.page),
@@ -1352,6 +1358,7 @@ impl App {
             Do::Keep => crate::desk::keep(),
             Do::Corner(i) => self.choose_move(i),
             Do::Pair(what) => self.run_hands(what),
+            Do::Phone(what) => self.run_phone(what),
             Do::Firewall => shell::open("control.exe", "/name Microsoft.WindowsFirewall /page pageConfigureApps"),
             Do::PutBack => crate::desk::put_back(),
             Do::Day(_) => self.toggle_calendar(None),

@@ -16,7 +16,12 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 26] = [
+const NEWS: [(&str, &[Item]); 27] = [
+    ("0.41.0", &[
+        ("\u{e8ea}", 0x0a84ff, ["Tu celular, de control remoto", "Your phone as a remote"], ["Únelo en Ajustes > Otros aparatos > Celular.", "Link it in Settings > Devices > Phone."], PHONES),
+        ("\u{e8d6}", 0xff375f, ["Música y volumen", "Music and volume"], ["Desde el sofá, sin instalar nada.", "From the couch, with nothing to install."], PHONES),
+        ("\u{e786}", 0xff9f0a, ["Pasa diapositivas", "Turn slides"], ["Y bloquea, suspende o apaga el PC.", "And lock, sleep or shut down the PC."], PHONES),
+    ]),
     ("0.40.0", &[
         ("\u{e7f4}", 0x30b158, ["Un mouse para dos PC", "One mouse, two PCs"], ["Únelos en Ajustes > Otros aparatos.", "Link them in Settings > Devices."], DEVICES),
         ("\u{e8c8}", 0x0a84ff, ["Copia aquí, pega allá", "Copy here, paste there"], ["Textos, imágenes y archivos viajan con el mouse.", "Texts, images and files travel with the mouse."], DEVICES),

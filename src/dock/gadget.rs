@@ -146,7 +146,7 @@ impl App {
     /// Una vez por segundo.
     pub fn tick_gadgets(&mut self) {
         let has = |id: &str| self.cfg.widgets.iter().any(|w| w == id);
-        let (weather, system, time, music) = (has("clima") || self.on_desktop("clima"), has("sistema"), has("tiempo"), has("musica") || self.on_desktop("musica") || self.on_desktop("disco"));
+        let (weather, system, time, music) = (has("clima") || self.on_desktop("clima"), has("sistema"), has("tiempo"), has("musica") || self.on_desktop("musica") || self.on_desktop("disco") || self.phones.watched());
         let graph = self.on_desktop("sistema");
         // Solo si la barra superior no la está escuchando ya.
         if music && self.top.is_none() {
