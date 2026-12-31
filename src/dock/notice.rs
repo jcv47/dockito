@@ -125,11 +125,7 @@ fn show(owner: Option<HWND>, text: &str, style: MESSAGEBOX_STYLE) -> Option<MESS
             break;
         }
         let hit = |p: &Pane| match p.hit() { Some((_, Do::Guide(i))) => i, _ => None };
-        // Un clic en la ventana que espera se queda con el teclado: las teclas son siempre de aquí.
-        if msg.message != WM_TIMER && msg.message != WM_MOUSEMOVE { use std::io::Write; let _ = std::fs::OpenOptions::new().create(true).append(true).open(shell::dir().join("mensajes.log")).map(|mut f| writeln!(f, "{:x} {} {} foco {}", msg.message, msg.wParam.0, if msg.hwnd == pane.hwnd { "suyo" } else { "otro" }, unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() == pane.hwnd })); }
-        // Sin el foco llegan como si llevaran Alt, pero sin Alt.
-        let key = msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN && msg.lParam.0 & (1 << 29) == 0;
-        if msg.hwnd != pane.hwnd && !key {
+        if msg.hwnd != pane.hwnd {
             unsafe {
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
@@ -137,7 +133,7 @@ fn show(owner: Option<HWND>, text: &str, style: MESSAGEBOX_STYLE) -> Option<MESS
             continue;
         }
         match msg.message {
-            _ if key => match VIRTUAL_KEY(msg.wParam.0 as u16) {
+            WM_KEYDOWN => match VIRTUAL_KEY(msg.wParam.0 as u16) {
                 VK_ESCAPE => answer = Some(escape),
                 // La que quedó hundida al abrir no contesta.
                 VK_RETURN | VK_SPACE if msg.lParam.0 & (1 << 30) == 0 => answer = Some(list[on].1),
@@ -151,7 +147,10 @@ fn show(owner: Option<HWND>, text: &str, style: MESSAGEBOX_STYLE) -> Option<MESS
             WM_MOUSEMOVE | WM_MOUSELEAVE | WM_LBUTTONDOWN | WM_LBUTTONUP => {
                 let was = hit(&pane);
                 pane.mouse = if msg.message == WM_MOUSELEAVE { (-1.0, -1.0) } else { ((msg.lParam.0 as i16) as f32, ((msg.lParam.0 >> 16) as i16) as f32) };
-                track_leave(pane.hwnd);
+                // Solo al moverse: pedirlo al salir lo repite sin parar.
+                if msg.message == WM_MOUSEMOVE {
+                    track_leave(pane.hwnd);
+                }
                 let now = hit(&pane);
                 pane.dirty |= was != now || msg.message == WM_LBUTTONDOWN || msg.message == WM_LBUTTONUP;
                 match msg.message {
