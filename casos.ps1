@@ -54,7 +54,7 @@ $hd = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons
 foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c5-5595fe6b30ee}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}') { Set-ItemProperty $hd $g 0 -Type DWord }
 mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
 Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.39.0'
+Add-Content "$cfg\config.ini" 'novedades = 0.39.1'
 $in = 'HKCU:\Control Panel\International'; Set-ItemProperty $in sShortTime 'hh:mm tt'; Set-ItemProperty $in s1159 'a. m.'; Set-ItemProperty $in s2359 'p. m.'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
@@ -130,7 +130,7 @@ Add-Type -Namespace X -Name Sh -MemberDefinition '[DllImport("shell32.dll")] pub
 public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"DockitoBarra",null))!=IntPtr.Zero){ R r; GetWindowRect(h,out r); if(r.Ri-r.L<900) return h; } return h; }
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
-& $conf "novedades = 0.39.0"
+& $conf "novedades = 0.39.1"
 
 
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
@@ -156,7 +156,7 @@ $calc = "$env:WINDIR\System32\win32calc.exe"; $paint = "$env:WINDIR\System32\msp
 $apps = @("$env:WINDIR\explorer.exe","$env:WINDIR\System32\notepad.exe",$calc,$paint,$wp,"$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:ProgramFiles\Mozilla Firefox\firefox.exe") | ? { Test-Path $_ }
 & $log "apps $($apps -join ' | ')"
 $base = ($apps | % { "app = $_" }) -join "`n"
-$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.39.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.39.1`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
 & $sim 3; & $conf
 
 # ---------- grabar ----------
@@ -232,7 +232,7 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
 # ---------- reloj con profundidad ----------
-$pon = { param($f) $p = "$env:TEMP\rel-$f.jpg"; Copy-Item "muestras\$f.jpg" $p -Force; [void][X.W]::SystemParametersInfo(20,0,$p,3) }
+$pon = { param($f) $p = "$env:TEMP\rel-$f.jpg"; Copy-Item "muestras\$f.jpg" $p -Force; (Get-Item $p).LastWriteTime = [datetime]"2026-01-01"; [void][X.W]::SystemParametersInfo(20,0,$p,3) }
 Remove-Item $cfg\cancion.txt -ea 0
 $n0 = [int]$env:PARTE
 $relo = "escritorio_widgets = profundidad 680 72`nreloj_estilo = $(@('lleno','plantilla','alto')[$n0])"
@@ -245,6 +245,8 @@ $c0 = (Get-Process dockito | measure CPU -Sum).Sum; foreach ($k in 1..120) { [T]
 [T]::Move(1500, 900)
 # Otra foto: no puede quedar el recorte de la anterior.
 & $conf $relo; W8 1500; & $pon flor; W8 900; [T]::Save('r-4cambio'); W8 6000; [T]::Save('r-5flor'); & $pon paisaje4; W8 6000; [T]::Save('r-6paisaje')
+# La misma ruta y la misma fecha, con otra foto dentro.
+Copy-Item muestras\flor.jpg "$env:TEMP\rel-paisaje4.jpg" -Force; (Get-Item "$env:TEMP\rel-paisaje4.jpg").LastWriteTime = [datetime]"2026-01-01"; [void][X.W]::SystemParametersInfo(20,0,"$env:TEMP\rel-paisaje4.jpg",3); W8 6000; [T]::Save('r-6b')
 # Con la foto en movimiento el reloj va delante.
 & $pon torre; W8 1000; & $conf "$relo`nvivo = foto camara`nfondo = $env:TEMP\rel-torre.jpg"; W8 7000; [T]::Save('r-7vivo'); & $conf; W8 1500
 [void][X.W]::SystemParametersInfo(20,0,$fondo,3); W8 800
