@@ -49,6 +49,8 @@ static WIN_N: AtomicBool = AtomicBool::new(false);
 static WIN_S: AtomicBool = AtomicBool::new(false);
 /// Windows + E: el Finder, sin que el Explorador llegue a abrirse.
 static WIN_E: AtomicBool = AtomicBool::new(false);
+/// Windows + Tab: todas las ventanas a la vez.
+static WIN_TAB: AtomicBool = AtomicBool::new(false);
 /// Cuándo se escribió la última letra.
 static WROTE: AtomicU32 = AtomicU32::new(0);
 /// Espacio sigue pulsado: repetirse no cuenta.
@@ -148,11 +150,19 @@ unsafe extern "system" fn pressed(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT 
         if code >= 0 && !down && k.vkCode == VK_CAPITAL.0 as u32 && HINTS.load(Relaxed) {
             let _ = PostMessageW(Some(HWND(DOCK.load(Relaxed) as *mut _)), WM_HOTKEY, WPARAM(CAPS), LPARAM(0));
         }
+        // Con todas las ventanas a la vista, estas teclas son para elegir.
+        if code >= 0 && mission::OPEN.load(Relaxed) && k.dwExtraInfo != shell::OURS && let Some(i) = mission::KEYS.iter().position(|v| v.0 as u32 == k.vkCode) {
+            if down {
+                let _ = PostMessageW(Some(HWND(DOCK.load(Relaxed) as *mut _)), WM_HOTKEY, WPARAM(mission::MISSION + 1 + i), LPARAM(0));
+            }
+            return LRESULT(1);
+        }
         let own = match VIRTUAL_KEY(k.vkCode as u16) {
             VK_I if WIN_I.load(Relaxed) => CONTROL,
             VK_N | VK_A if WIN_N.load(Relaxed) => NOTICES,
             VK_S if WIN_S.load(Relaxed) => SNAP,
             VK_E if WIN_E.load(Relaxed) => FILES,
+            VK_TAB if WIN_TAB.load(Relaxed) => mission::MISSION,
             _ => 0,
         };
         if code >= 0 && down && own != 0 && k.dwExtraInfo != shell::OURS {
@@ -232,6 +242,8 @@ impl App {
         WIN_S.store(snap, Relaxed);
         let files = free && self.cfg.finder;
         WIN_E.store(files, Relaxed);
+        let mission = free && self.cfg.mission;
+        WIN_TAB.store(mission, Relaxed);
         WIN_N.store(notices, Relaxed);
         VOLUME.store(volume, Relaxed);
         let hints = free && self.cfg.hints;
@@ -241,7 +253,7 @@ impl App {
         LOOKS.store(look, Relaxed);
         TABS.store(tabs, Relaxed);
         WIN.store(win, Relaxed);
-        self.keys.set(self.hwnd, tabs || win || look || control || volume || notices || snap || files || hints);
+        self.keys.set(self.hwnd, tabs || win || look || control || volume || notices || snap || files || hints || mission);
     }
 
     pub fn hotkey(&mut self, id: usize) {

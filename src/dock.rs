@@ -34,6 +34,7 @@ pub mod shot;
 mod slide;
 mod spot;
 mod start;
+mod mission;
 mod stage;
 mod styles;
 mod switch;
@@ -112,6 +113,7 @@ enum Ev {
     /// Mensaje del panel de Alt + Tab.
     Switch(u32, LPARAM),
     Stage(HWND, u32, LPARAM),
+    Mission(HWND, u32, LPARAM),
     /// Mensaje de la ventana de búsqueda, tal cual.
     Spot(u32, WPARAM, LPARAM),
     /// Mensaje del panel de notificaciones, tal cual.
@@ -322,6 +324,7 @@ struct App {
     minute: i64,
     switch: Option<switch::Switch>,
     stage: Option<stage::Stage>,
+    mission: Option<mission::Mission>,
     keys: switch::Keys,
     /// Aviso de Windows cuando el Explorador abre una carpeta.
     folders: finder::Watch,
@@ -1090,6 +1093,7 @@ impl App {
                 self.keep_live();
                 self.tick_bulletin();
                 self.tick_glance();
+                self.tick_mission();
                 self.tick_pets();
                 self.each_minute();
                 self.tick_gadgets();
@@ -1152,9 +1156,12 @@ impl App {
             Ev::Hotkey(switch::FILES) => _ = finder::spawn(&[]),
             Ev::Hotkey(switch::START) => self.toggle_start(false),
             Ev::Hotkey(deskmenu::DESK) => self.desk_menu(),
+            Ev::Hotkey(mission::MISSION) => self.toggle_mission(),
+            Ev::Hotkey(id) if (mission::MISSION + 1..=mission::MISSION + mission::KEYS.len()).contains(&id) => self.mission_key(id - mission::MISSION - 1),
             Ev::Hotkey(id) => self.hotkey(id),
             Ev::Switch(msg, lp) => self.switch_event(msg, lp),
             Ev::Stage(h, msg, lp) => self.stage_event(h, msg, lp),
+            Ev::Mission(h, msg, lp) => self.mission_event(h, msg, lp),
             Ev::Spot(msg, wp, lp) => self.spot_event(msg, wp, lp),
             Ev::Panel(msg, wp, lp) => self.panel_event(msg, wp, lp),
             Ev::Pets => if self.pets_welcome() { self.step_pets() } else { self.tick_pets() },
@@ -1723,14 +1730,15 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             }
             return DefWindowProcW(h, msg, wp, lp);
         }
-        if class[..n] == *w!("DockitoEscena").as_wide() {
+        let mission = class[..n] == *w!("DockitoMision").as_wide();
+        if mission || class[..n] == *w!("DockitoEscena").as_wide() {
             match msg {
                 WM_MOUSEMOVE => track_leave(h),
                 WM_MOUSELEAVE | WM_LBUTTONUP => {}
                 WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
                 _ => return DefWindowProcW(h, msg, wp, lp),
             }
-            push(Ev::Stage(h, msg, lp));
+            push(if mission { Ev::Mission(h, msg, lp) } else { Ev::Stage(h, msg, lp) });
             return LRESULT(0);
         }
         if class[..n] == *w!("DockitoEscritorio").as_wide() {
@@ -1923,7 +1931,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, buds: None, hands: Default::default(), phones: Default::default(), ears: None, met: None, tips: [None; 4], tipped: None, desktop_piles: Default::default(), fan: None, touch: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, switch: None, stage: None, keys: Default::default(), folders: Default::default(), finder: None,
+            hwnd, buds: None, hands: Default::default(), phones: Default::default(), ears: None, met: None, tips: [None; 4], tipped: None, desktop_piles: Default::default(), fan: None, touch: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, switch: None, stage: None, mission: None, keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
@@ -1979,7 +1987,7 @@ pub fn run() {
             }
             let dt = last.elapsed().as_secs_f32().min(0.05);
             last = Instant::now();
-            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_glance(dt) | app.step_toast(dt) | app.step_volume(dt) | app.step_buds(dt) | app.step_hands(dt) | app.step_pile(dt) | app.step_switch(dt) | app.step_slide() | app.step_stage(dt);
+            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_glance(dt) | app.step_toast(dt) | app.step_volume(dt) | app.step_buds(dt) | app.step_hands(dt) | app.step_pile(dt) | app.step_switch(dt) | app.step_slide() | app.step_stage(dt) | app.step_mission(dt);
             app.draw_top();
             app.draw_spot();
             app.draw_panel();
@@ -1994,6 +2002,7 @@ pub fn run() {
             app.draw_boards();
             app.draw_switch();
             app.draw_stage();
+            app.draw_mission();
             if app.dirty {
                 app.render();
             }

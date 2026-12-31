@@ -92,6 +92,7 @@ impl App {
         match &*what {
             "no" => {}
             "escritorio" => self.handle(Ev::Corner(WM_LBUTTONUP)),
+            "ventanas" if self.cfg.mission => self.toggle_mission(),
             "ventanas" => shell::keys(&[VK_LWIN, VK_TAB]),
             "inicio" => self.toggle_start(false),
             "lupa" => self.toggle_search(),
@@ -187,6 +188,9 @@ impl Ui<'_> {
         } else {
             self.text(tr("Este PC no tiene un panel táctil de precisión: aquí no harán nada.", "This PC has no precision touchpad: here they will not do anything."), SIDE + 40.0, cy, 0.0, 12.0, 400, self.dim());
         }
+        self.y += 5.0 * 40.0 + 78.0;
+        self.card(1);
+        self.flag(tr("Todas las ventanas a la vez", "All windows at once"), tr("Con Windows + Tab, una esquina o un gesto.", "With Windows + Tab, a corner or a gesture."), "ventanas");
     }
 }
 

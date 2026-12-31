@@ -97,6 +97,8 @@ pub enum Do {
     Month(i64),
     Note(usize),
     Dismiss(u32),
+    /// Un escritorio de Windows, crear otro o cerrar el de ahora (ver `mission`).
+    Desk(usize),
     /// En un aviso: escribir la respuesta, o uno de sus botones.
     Answer(usize),
     Verb(usize, usize),
