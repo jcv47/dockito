@@ -1725,6 +1725,10 @@ fn copied(owner: HWND) -> Option<Vec<PathBuf>> {
 /// La lista de Windows pinta primero aquí, y sale a la pantalla ya con la foto detrás.
 unsafe extern "system" fn behind(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: usize, _: usize) -> LRESULT {
     unsafe {
+        // Windows 11 deja en memoria las animaciones de la lista clásica que se cierra a medias.
+        if msg == WM_DESTROY {
+            let _ = windows::Win32::UI::Controls::BufferedPaintStopAllAnimations(h);
+        }
         let Some(f) = this().filter(|f| f.under.get().is_some()) else { return DefSubclassProc(h, msg, wp, lp) };
         // La columna por la que se ordena la llenaría de blanco.
         if msg == WM_PAINT && f.classic.get() && SendMessageW(h, LVM_GETSELECTEDCOLUMN, None, None).0 as i32 != -1 {
