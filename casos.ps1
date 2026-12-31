@@ -293,7 +293,9 @@ if ([int]$env:PARTE -eq 2) {
     & $log "$pide_ buscar en $donde, via $modo : 30 a la vista $([int](($l1 - $t0) / 10000)) ms, todo $([int](($l2 - $t0) / 10000)) ms; $((Get-Content $log_ | select -First 14) -join ' | ')"; [T]::Save("f-8$modo$($donde.Length)") }
   $muerto = { Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000, 1001; StartTime = $t00 } -ea 0 | ? { $_.Message -match 'dockito' } | select -First 3 | % { & $log "FALLO: $(($_.Message -replace '\s+', ' ').Substring(0, [Math]::Min(700, $_.Message.Length - 20)))" }; Get-Content $log_ | ? { $_ -like 'PANICO*' } | % { & $log $_ } }
   $t00 = Get-Date; Set-Content "$cfg\paso.txt" ''
-  foreach ($modo in 1, 3, 4, 7) { & $busca "$modo" "$base_\arbol" 6; W8 1200; [T]::Save("f-9$modo"); & $log "   $((Get-Content $log_) -join ' | ')"; & $muerto }
+  foreach ($modo in 1, 4, 6, 7) { & $busca "$modo" "$base_\arbol" 6; W8 1200; [T]::Save("f-9$modo"); & $log "   $((Get-Content $log_) -join ' | ')"; & $muerto }
+  & $busca '1' "$base_\arbol" 6; & $muerto; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); W8 1500; [T]::Save('f-10');
+  [System.Windows.Forms.SendKeys]::SendWait('^f'); W8 300; $t0 = Get-Date; Set-Content $log_ $null; [System.Windows.Forms.SendKeys]::SendWait('txt'); $l2 = & $cuando 0 'hallados' 25; & $log "buscar algo con miles: $([int](($l2 - $t0.ToFileTimeUtc()) / 10000)) ms; $((Get-Content $log_) -join ' | ')"; [T]::Save('f-11'); & $muerto
 }
 & $cierraF
 
