@@ -282,49 +282,55 @@ $app = { param($dir, $mb, $ver) mkdir $dir -Force | Out-Null; $e = "$dir\$(Split
 $ws = { param($q) $q.Refresh(); if ($q.HasExited) { 'cerrada' } else { "$([int]($q.WorkingSet64 / 1MB)) MB" } }
 $libre = { "$([int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024)) MB libres" }
 
+
+Add-Type -Namespace B -Name M -MemberDefinition '[DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int c, IntPtr[] b, int n, out int r); public static string Lists(){ var b=new IntPtr[22]; int r; int s=NtQuerySystemInformation(80,b,176,out r); long k=0; for(int i=5;i<13;i++) k+=(long)b[i]; return "cache "+(k*4096>>20)+" MB, por guardar "+((long)b[2]*4096>>20)+" MB, vacia "+(((long)b[0]+(long)b[1])*4096>>20)+" MB (0x"+s.ToString("x")+")"; }'
+$uso = { $o = Get-CimInstance Win32_OperatingSystem; "en uso $([int](($o.TotalVisibleMemorySize - $o.FreePhysicalMemory) / 1024)) MB, $([B.M]::Lists()), $((Get-Process).Count) procesos" }
+$pf = 'C:\Program Files\Dockito'
+$tarea = { $i = Get-ScheduledTaskInfo -TaskName 'Dockito memoria' -ea 0; "existe $([bool]$i) ultima $($i.LastRunTime) resultado $($i.LastTaskResult) ; carpeta: $((Get-ChildItem $pf -ea 0 | % { "$($_.Name) $($_.Length)" }) -join ', ')" }
+$srv = { ('DiagTrack','MapsBroker','WMPNetworkSvc','RetailDemo','SEMgrSvc','WalletService','PcaSvc','TrkWks','XblAuthManager','XblGameSave','XboxNetApiSvc','Spooler' | % { $k = Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$_" -ea 0; "$_=$($k.Start)/$($k.DelayedAutostart)/$((Get-Service $_ -ea 0).Status)" }) -join ' ' }
+$val = { ('SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot|TurnOffWindowsCopilot','SOFTWARE\Policies\Microsoft\Windows\WindowsAI|DisableAIDataAnalysis','SOFTWARE\Policies\Microsoft\Windows\Windows Search|EnableDynamicContentInWSB','SOFTWARE\Policies\Microsoft\Windows\System|EnableMmx','SYSTEM\CurrentControlSet\Control|SvcHostSplitThresholdInKB','SOFTWARE\Policies\Microsoft\Dsh|AllowNewsAndInterests' | % { $a, $b = $_ -split '\|'; "$b=$((Get-ItemProperty "HKLM:\$a" -ea 0).$b)" }) -join ' ' }
+$rueda = { param($n) $r = & $rect 'DockitoAjustes'; Go ($r.L + 450) ($r.T + 300) 400; 1..4 | % { [G]::Wheel($n); W8 250 }; W8 500 }
+
 if ([int]$env:PARTE -eq 0) {
-  $solo = @('9.10'); $script:turno = -1
-  Clip '9.10' { Cam 960 540 1920; W8 1800; Ajustes; Cam 960 540 1280; W8 900; En 699 396 1200; W8 1800; & $cierraV 'DockitoAjustes'; Cam 960 540 1920; W8 2200; Mini 'base-clip'; Go 1700 1056 900; W8 700; & $menu_ 0x205; Cam 1500 800 960; W8 2600; Mini 'base-clip-menu'; Go 1798 997 800; W8 500; Cl 300; Cam 960 540 1920; W8 3800 } "$($mac -replace 'tema_windows = si', 'tema_windows = no')" { W8 1500 }
+  $solo = @('14.5'); $script:turno = -1
+  Clip '14.5' { Cam 960 540 1280; Ajustes; MiPC; En 100 546 900; En 621 38 1600; W8 1800; Mini 'lig-clip'; & $rueda -360; W8 1800; Mini 'lig-clip2'; En 666 444 900; W8 9000; Mini 'lig-clip3'; W8 1200 } '' { W8 500 }
+  & $cierraV 'DockitoAjustes'
 }
 if ([int]$env:PARTE -eq 1) {
-  # Va y vuelve: ventanas, barra, espacio, configuración e iconos del escritorio.
-  1..30 | % { "x" > "$desk\hoja$('{0:d2}' -f $_).txt" }; W8 2500
-  & $conf "$mac`npotenciador = no`nnovedades = 0.52.0"; W8 5000
-  $antes = & $ini; $pos = & $celdas; & $mira 'antes'; [T]::Save('base-1antes'); & $gasta 'con todo'
-  Ajustes; [T]::Save('base-2ajustes'); En 699 396 1500; W8 3500; [T]::Save('base-3puesto'); & $cierraV 'DockitoAjustes'; W8 1500; & $mira 'puesto'; & $log "base iconos iguales puesto: $($pos -eq (& $celdas))"
-  & $log "base claves: $((& $ini | ? { $_ -match '^(windows_base|barra_superior|menu|finder|avisos|mascotas|modo_guarda = base . mascotas) ' }) -join ' ; ')"
-  [T]::Save('base-4escritorio'); & $gasta 'windows base'
-  # Las teclas vuelven a ser de Windows.
-  [X.K]::Tap(0x5B); W8 1800; [T]::Save('base-5inicio'); & $log "base inicio de windows: $([X.K]::Fg()) ; $([B.W]::Seen($p.Id))"; [X.K]::Tap(27); W8 900
-  [T]::Move(1500, 700); & $menu_ 0x205; W8 1200; & $log "base menu nativo: $([T]::FindWindow('#32768', $null_) -ne $z) de vidrio: $(& $hay 'DockitoMenu')"; [T]::Save('base-6menu'); [X.K]::Tap(27); W8 700
-  & $menu_ 0x202; W8 1700; & $log "base clic en el icono abre ajustes: $(& $hay 'DockitoAjustes')"; & $cierraV 'DockitoAjustes'; W8 700
-  # De vuelta, por el menú: la tercera desde abajo.
-  [T]::Move(1500, 700); & $menu_ 0x205; W8 1200; foreach ($n in 1..3) { [X.K]::Tap(38); W8 150 }; [X.K]::Tap(13); W8 5000; if (& $hay 'DockitoMensaje') { [X.K]::Tap(27); W8 2500 }
-  & $mira 'vuelta'; [T]::Save('base-7vuelta'); $des = & $ini; $dif = @($antes | ? { $_ -and $des -notcontains $_ }); & $log "base config perdida al volver: $($dif.Count) $($dif -join ' ; '), restos $(@($des | ? { $_ -match 'base \|' }).Count)"; & $log "base iconos iguales vuelta: $($pos -eq (& $celdas))"
-  # Arrancar ya con el Windows base puesto.
-  & $conf "windows_base = si`nbarra_superior = no`nocultar_barra_windows = no"; W8 1500; & $menu_ 0x205; W8 900; foreach ($n in 1) { [X.K]::Tap(38); W8 150 }; [X.K]::Tap(13); W8 2500; $p.Refresh(); & $log "base salir por el icono: $($p.HasExited)"
-  $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; W8 6000; & $mira 'arrancado'; & $log "base icono al arrancar: $([B.N]::Has())"; Stop-Process -Name explorer -Force; W8 9000; & $log "base icono tras reiniciar explorer: $([B.N]::Has())"; & $mira 'explorer nuevo'; & $conf; W8 2500; & $mira 'normal'
+  # Windows ligero: lo de siempre, lo demás, y todo de vuelta.
+  $s0 = & $srv; $v0 = & $val; & $log "lig antes: $s0"; & $log "lig antes: $v0"; & $log "lig antes: $(& $uso)"
+  Ajustes; MiPC; En 100 546 900; En 621 38 1500; W8 2500; [T]::Save('lig-1'); & $rueda -360; [T]::Save('lig-2abajo')
+  En 666 444 600; W8 12000; [T]::Save('lig-3aligerado'); & $log "lig aligerado: $(& $srv)"; & $log "lig aligerado: $(& $val)"; & $log "lig aligerado: $(& $uso)"
+  & $rueda -360; foreach ($y_ in 394, 346, 298) { En 699 $y_ 500 }; W8 600; [T]::Save('lig-5marcado'); En 666 444 600; W8 9000; [T]::Save('lig-6todo'); & $log "lig todo: $(& $srv)"; & $log "lig todo: $(& $val)"; & $log "lig anotado: $((Get-Content $cfg\ligero.txt -ea 0) -join ' ')"
+  En 681 444 600; W8 12000; [T]::Save('lig-7vuelta'); $s1 = & $srv; $v1 = & $val; & $log "lig vuelta: $s1"; & $log "lig vuelta: $v1"
+  $q_ = { param($t) (($t -split ' ') | % { $_ -replace '/[A-Za-z]*$', '' }) -join ' ' }
+  & $log "lig arranques iguales: $((& $q_ $s0) -eq (& $q_ $s1)) valores iguales: $($v0 -eq $v1) anotado queda: $(Test-Path $cfg\ligero.txt)"; & $cierraV 'DockitoAjustes'
 }
 if ([int]$env:PARTE -eq 2) {
-  $solo = @('14.6'); $script:turno = 1
+  # Caché de verdad: leer archivos grandes.
+  $lee = { Get-ChildItem C:\Windows\System32\*.dll -ea 0 | sort Length -desc | select -First 900 | % { try { $f = [IO.File]::OpenRead($_.FullName); $f.CopyTo([IO.Stream]::Null, 1048576); $f.Close() } catch {} } }
+  $solo = @('14.6', '14.7'); $script:turno = 1
   $uno = & $app 'C:\Program Files\Uno' 500; $dos = & $app 'C:\Program Files\Dos' 700; $tres = & $app 'C:\Program Files\Tres' 300 'Tres'; W8 9000
-  Clip '14.6' { Cam 960 540 1280; Ajustes; MiPC; En 100 546 900; En 707 38 1200; W8 2200; Mini 'ram-pagina'; En 699 274 900; W8 600; En 675 140 300; W8 5500; Mini 'ram-libre'; En 699 188 900; W8 1600 } '' { W8 500 }
-  & $log "ram tras el clip: uno $(& $ws $uno), dos $(& $ws $dos), tres $(& $ws $tres)"; & $cierraV 'DockitoAjustes'
-  $uno, $dos, $tres | ? { -not $_.HasExited } | Stop-Process -Force
-  $uno = & $app 'C:\Program Files\Uno' 500; $dos = & $app 'C:\Program Files\Dos' 700; $tres = & $app 'C:\Program Files\Tres' 300 'Tres'; W8 9000
-  & $conf "ram_juegos = no`nmodo_cierra = juego | c:\program files\uno\uno.exe`nmodo_cierra = juego | c:\program files\tres\tres.exe"; W8 1500
-  & $log "ram antes: uno $(& $ws $uno), dos $(& $ws $dos), tres $(& $ws $tres), $(& $libre)"
-  $jue = & $app 'C:\steamapps\common\Juego' 400 'Juego'; W8 9000; [void][T]::SetForegroundWindow($jue.MainWindowHandle); W8 4000
-  & $log "ram con juego y apagado: uno $(& $ws $uno), dos $(& $ws $dos), tres $(& $ws $tres), juego $(& $ws $jue), $(& $libre)"
-  Stop-Process $jue -Force; W8 2500; & $conf "ram_juegos = si`nmodo_cierra = juego | c:\program files\uno\uno.exe`nmodo_cierra = juego | c:\program files\tres\tres.exe"; W8 1500
-  $jue = & $app 'C:\steamapps\common\Juego' 400 'Juego'; W8 9000; $jue.Refresh(); [void][T]::SetForegroundWindow($jue.MainWindowHandle); W8 9000
-  & $log "ram con juego y puesto: uno $(& $ws $uno), dos $(& $ws $dos), tres $(& $ws $tres), juego $(& $ws $jue), $(& $libre)"
-  & $log "ram dos sigue viva: $(-not $dos.HasExited), tres responde: $($tres.Responding)"
-  Stop-Process $jue -Force; W8 2500; & $conf "windows_base = si`nbarra_superior = no`nocultar_barra_windows = no`navisos = windows"; W8 2500; [T]::Move(1500, 700); & $menu_ 0x205; W8 900; [X.K]::Tap(40); W8 150; [X.K]::Tap(40); W8 150; [X.K]::Tap(13); W8 5000; [T]::Save('ram-globo')
-  & $conf 'tema = claro'; W8 1500; Ajustes; MiPC; En 100 546 900; W8 900; [T]::Save('ram-limpieza'); En 707 38 1500; [T]::Save('ram-claro'); En 100 274 100 | Out-Null; & $cierraV 'DockitoAjustes'
-  $dos, $tres | ? { -not $_.HasExited } | Stop-Process -Force
-  & $conf 'novedades = 0.51.0'; W8 3000; [T]::Save('b52-boletin'); & $conf; PonAj 15; W8 700
-  $r = & $rect 'DockitoAjustes'; foreach ($y_ in 443, 585) { & $tab 15; W8 700; [T]::Save('b52-indice'); En 450 $y_ 900; [T]::Save("b52-manual$y_") }; & $cierraV 'DockitoAjustes'
+  Clip '14.6' { Cam 960 540 1280; Ajustes; MiPC; En 100 546 900; En 707 38 1200; W8 2200; Mini 'ram-pagina'; En 699 322 900; W8 600; En 675 140 300; W8 5500; Mini 'ram-libre'; En 699 188 900; W8 1600 } '' { W8 500 }
+  & $cierraV 'DockitoAjustes'; $uno, $dos, $tres | ? { -not $_.HasExited } | Stop-Process -Force; & $conf; W8 1500
+  & $lee; & $log "fondo antes de activar: $(& $uso)"; $script:turno = 1
+  Clip '14.7' { Cam 960 540 1280; Ajustes; MiPC; En 100 546 900; En 707 38 1200; W8 1800; En 699 236 900; W8 5000; Mini 'fondo-puesto'; En 675 140 900; W8 9000; Mini 'fondo-libre'; W8 1500 } '' { W8 500 }
+  [T]::Save('fondo-1'); & $log "fondo tras el clip: $(& $uso)"; & $log "fondo tarea: $(& $tarea)"; & $log "fondo permisos: $((icacls $pf) -join ' ')"
+  $sv_ = New-Object -ComObject Schedule.Service; $sv_.Connect(); & $log "fondo sddl: $($sv_.GetFolder('\').GetTask('Dockito memoria').GetSecurityDescriptor(4))"
+  & $cierraV 'DockitoAjustes'
+  # Sin permisos de administrador también se puede pedir.
+  $a_ = (Get-ScheduledTaskInfo -TaskName 'Dockito memoria' -ea 0).LastRunTime; W8 2500; & $lee; $m0 = & $uso
+  Set-Content "$env:TEMP\pide.cmd" "whoami /groups > `"$env:TEMP\quien.txt`"`r`nschtasks /run /tn `"Dockito memoria`" > `"$env:TEMP\pide.txt`" 2>&1"
+  runas /trustlevel:0x20000 "$env:TEMP\pide.cmd" | Out-Null; W8 8000
+  & $log "fondo sin administrador: $((Get-Content $env:TEMP\pide.txt -ea 0) -join ' ') ; corrio otra vez $((Get-ScheduledTaskInfo -TaskName 'Dockito memoria' -ea 0).LastRunTime -gt $a_) ; grupo: $((Get-Content $env:TEMP\quien.txt -ea 0 | sls 'S-1-5-32-544|S-1-5-4 ') -join ' ')"; & $log "fondo sin administrador: antes $m0 ; despues $(& $uso)"
+  # Con un juego: no se toca, y lo demás sigue vivo.
+  $dos = & $app 'C:\Program Files\Dos' 700; W8 5000; & $conf 'ram_juegos = si'; W8 1500; & $lee; & $log "fondo juego antes: dos $(& $ws $dos), $(& $uso)"
+  $jue = & $app 'C:\steamapps\common\Juego' 400 'Juego'; W8 9000; $jue.Refresh(); [void][T]::SetForegroundWindow($jue.MainWindowHandle); W8 12000
+  & $log "fondo juego despues: dos $(& $ws $dos), juego $(& $ws $jue), $(& $uso)"; & $log "fondo todo vivo: explorer $([bool](Get-Process explorer -ea 0)) dockito $(-not $p.HasExited) dos $(-not $dos.HasExited) juego responde $($jue.Responding) antivirus $((Get-Service WinDefend -ea 0).Status)"
+  $jue, $dos | ? { -not $_.HasExited } | Stop-Process -Force; W8 1500; & $conf; W8 1500
+  $t_ = [Diagnostics.Stopwatch]::StartNew(); Start-Process "$pf\dockito-memoria.exe" '--memoria' -Wait; & $log "fondo tarda $($t_.ElapsedMilliseconds) ms"
+  Ajustes; MiPC; En 100 546 900; En 707 38 1200; W8 800; En 699 236 900; W8 5000; [T]::Save('fondo-2quitado'); & $log "fondo quitado: $(& $tarea) carpeta queda $(Test-Path $pf)"; & $cierraV 'DockitoAjustes'
+  & $conf 'novedades = 0.52.0'; W8 3000; [T]::Save('b53-boletin'); & $conf; PonAj 15; W8 700; & $tab 15; W8 700; En 450 585 900; [T]::Save('b53-manual'); & $cierraV 'DockitoAjustes'
 }
 
 
