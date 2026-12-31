@@ -811,29 +811,23 @@ impl Finder {
         Some(old)
     }
 
-    /// La lista de resultados no se entera del tema oscuro como las demás: se le pone a la vista y a su lista.
-    /// Solo a esas dos, y avisándoles al final: si se tocan los controles de dentro, vuelve a blanco.
+    /// La lista de resultados no se entera del tema oscuro como las demás: se le pone a la vista.
+    /// Solo a ella: si se tocan los controles de dentro, vuelve a blanco.
     fn darken(&self) {
         let Some(v) = self.view().filter(|_| !self.light) else { return };
         unsafe {
             let Ok(view) = v.cast::<IShellView>().and_then(|v| v.GetWindow()) else { return };
-            let Ok(list) = FindWindowExW(Some(view), None, w!("DirectUIHWND"), None) else { return };
             if let Ok(p) = v.cast::<IVisualProperties>() {
                 let _ = p.SetTheme(w!("DarkMode_ItemsView"), None);
                 let _ = p.SetColor(VPCF_BACKGROUND, COLORREF(paper(false)));
                 let _ = p.SetColor(VPCF_TEXT, COLORREF(0xffffff));
             }
             // `AllowDarkModeForWindow` no tiene nombre público: es el 133.
-            let allow = shell::function(w!("uxtheme.dll"), PCSTR(std::ptr::without_provenance(133)));
-            for h in [list, view] {
-                if let Some(f) = allow {
-                    std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "system" fn(HWND, bool) -> bool>(f)(h, true);
-                }
-                let _ = windows::Win32::UI::Controls::SetWindowTheme(h, w!("DarkMode_Explorer"), None);
+            if let Some(f) = shell::function(w!("uxtheme.dll"), PCSTR(std::ptr::without_provenance(133))) {
+                std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "system" fn(HWND, bool) -> bool>(f)(view, true);
             }
-            for h in [view, list] {
-                SendMessageW(h, WM_THEMECHANGED, None, None);
-            }
+            let _ = windows::Win32::UI::Controls::SetWindowTheme(view, w!("DarkMode_Explorer"), None);
+            SendMessageW(view, WM_THEMECHANGED, None, None);
         }
     }
 
