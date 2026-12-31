@@ -231,7 +231,7 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-# ---------- control universal: un Dockito de verdad y el otro PC de mentira ----------
+$solo = @(); $script:turno = -1; Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
 Add-Type @"
 using System; using System.Threading; using System.Runtime.InteropServices;
 public static class R {
@@ -248,44 +248,17 @@ public static class R {
 "@
 $ol = "$cfg\otro.log"; $n0 = [int]$env:PARTE; $exe = (Resolve-Path ./target/release/dockito.exe).Path
 $otro = { param($t) [IO.File]::WriteAllText("$cfg\otro.tmp", (($t -join "`r`n") + "`r`n.`r`n")); Move-Item "$cfg\otro.tmp" "$cfg\otro.txt" -Force; W8 400 }
-$oye = { param($n = 8) (Get-Content $ol -Tail $n) -join ' / ' }
-Remove-Item $cfg\cancion.txt, $ol, "$cfg\otro-pc.bin" -ea 0; Set-Content $cfg\codigo.txt x; & $conf; W8 1500
-$espera = $n0 -ne 1  # el de verdad muestra el código
-$borde = if ($espera) { 1919 } else { 0 }; $sig = if ($espera) { 1 } else { -1 }
-$ram = { param($q) $d = Get-Process dockito | ? { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -notmatch '--otro|--finder|--fondo' } | select -First 1; $c = $d.CPU; W8 6000; $d.Refresh(); & $log "$q : privada $([math]::Round($d.PrivateMemorySize64/1MB,1)) MB, cpu en 6 s $([math]::Round(($d.CPU - $c)*1000)) ms" }
-& $ram 'antes de unir'
-Ajustes; Aj 13; [T]::Save('h-1pagina')
-if ($espera) { En 658 174 1500; [T]::Save('h-2codigo'); Start-Process $exe '--otro llama' }
-else { Start-Process $exe '--otro espera'; W8 2500; [System.Windows.Forms.SendKeys]::SendWait('hhhhhhhhhhhh'); W8 500; [T]::Save('h-2codigo'); [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); W8 700; [T]::Save('h-2b') }
-foreach ($i in 1..60) { W8 250; if ((Test-Path "$cfg\otro-pc.bin") -and (Select-String -Path $ol 'conocidos' -Quiet)) { break } }; W8 2500; [T]::Save('h-3unidos'); & $log "unidos: $(& $oye 6)"
-& $cierraV 'DockitoAjustes'; W8 1500; & $ram 'unidos en reposo'
-# Cruzar: un latigazo no; insistir, sí. Lo escrito no llega a este PC.
-Set-Clipboard 'Hola desde este PC'; $q = Abre notepad 560 250 800 520 $null; W8 500
-[R]::To($borde, 540); [R]::By((40 * $sig), 0, 1, 1); W8 600; & $log "latigazo: $(& $oye 1)"
-[R]::To(960, 540); W8 200; [R]::To($borde, 540); [R]::By((6 * $sig), 0, 40, 10); W8 900; [T]::Save('h-4alla')
-& $log "alla: $(& $oye 3) | mouse $([R]::At()) visto $([R]::Seen())"
-[R]::By(3, 5, 20, 8); [G]::Down(); W8 60; [G]::Up(); [G]::Wheel(120); foreach ($v in 0x41, 0x42) { [X.K]::Tap($v); W8 60 }; W8 500; & $log "se oye: $(& $oye 14) | mouse $([R]::At())"
-[T]::Save('h-5teclas')
-# Volver con Ctrl + Alt + Esc
-[X.K]::Down(0x11); [X.K]::Down(0x12); W8 50; [X.K]::Tap(0x1B); W8 50; [X.K]::Up(0x12); [X.K]::Up(0x11); W8 700; & $log "volver: $(& $oye 3) | al frente la nota: $([T]::GetForegroundWindow() -eq $q.MainWindowHandle)"
-[R]::To(700, 700); [R]::By(4, 0, 5, 10); & $log "libre: $([R]::At()) visto $([R]::Seen())"; [T]::Save('h-6vuelta')
-# Ahora manda el otro: entra por el borde, escribe en la nota y vuelve.
-& $otro 'entra|50'; W8 300; $p0 = [R]::At(); & $otro (@(1..20 | % { "mueve|$(-45 * $sig)|-3" }) + 'boton|0|1','boton|0|0','espera|300','tecla|16|42|0|1','tecla|72|35|0|1','tecla|72|35|0|0','tecla|16|42|0|0','tecla|79|24|0|1','tecla|79|24|0|0','tecla|163|29|1|1','tecla|163|29|1|0','tecla|39|77|1|1','tecla|39|77|1|0'); W8 1200; & $log "huésped: $p0 -> $([R]::At())"; [T]::Save('h-7huesped')
-& $otro (@(1..30 | % { "mueve|$(60 * $sig)|0" }) + 'espera|200' + @(1..20 | % { "mueve|$(6 * $sig)|0"; 'espera|12' })); W8 1300; & $log "de vuelta allá: $((gc $ol | ? { $_ -match 'Back' }) -join ' / ')"; & $otro 'sale'
-# Copiar de allá, y archivos.
-& $otro 'copia|Texto del otro PC'; W8 700; & $log "pegar: $(Get-Clipboard)"
-$f = "$env:TEMP\Informe.txt"; Set-Content $f ('x' * 300000); & $otro "archivo|$f"; W8 1500; [T]::Save('h-8archivo'); & $log "descargas: $((Get-ChildItem "$env:USERPROFILE\Downloads" | % { "$($_.Name) $($_.Length)" }) -join ' | ')"
-Set-Clipboard -Path $f; [R]::To(960, 540); W8 200; [R]::To($borde, 540); [R]::By((6 * $sig), 0, 40, 10); W8 1500; & $log "copiado viaja: $(& $oye 4)"
-[X.K]::Down(0x11); [X.K]::Down(0x12); W8 50; [X.K]::Tap(0x1B); W8 50; [X.K]::Up(0x12); [X.K]::Up(0x11); W8 700
-# Arrastrar un archivo hasta el borde.
-$d = "$env:TEMP\Envio"; New-Item $d -ItemType Directory -Force | Out-Null; Set-Content "$d\Presupuesto.txt" ('y' * 90000); Stop-Process -Id $q.Id -Force -ea 0; Start-Process explorer $d; W8 5000
-$r = & $rect 'DockitoFinder'; & $log "finder $($r.L) $($r.T) $($r.Rr) $($r.B)"; [T]::Move($r.L + 254, $r.T + 90); W8 400; [T]::Save('h-a1'); [G]::Down(); W8 200; [G]::Go(960, 700, 500); [G]::Go($borde, 540, 700); [R]::By((6 * $sig), 0, 40, 10); W8 700; [T]::Save('h-a2tarjeta')
-$c = & $rect 'DockitoManos'; & $log "tarjeta $($c.L) $($c.T) $($c.Rr) $($c.B)"; [G]::Go([int](($c.L + $c.Rr) / 2), [int](($c.T + $c.B) / 2), 500); W8 500; [T]::Save('h-a3encima'); [G]::Up(); W8 2500; [T]::Save('h-a4'); & $log "arrastrado: $((gc $ol | ? { $_ -match 'archivos' }) -join ' / ')"
-# El otro desaparece: el mouse vuelve solo.
-$t = [Diagnostics.Stopwatch]::StartNew(); Get-Process dockito | ? { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -match '--otro' } | Stop-Process -Force; foreach ($i in 1..80) { W8 100; [R]::By(5, 0, 1, 1); if ([R]::Seen() -eq '1 True') { break } }; & $log "se fue el otro: vuelve en $($t.ElapsedMilliseconds) ms, mouse $([R]::At()) $([R]::Seen())"
-W8 1500; Ajustes; Aj 13; [T]::Save('h-9solo'); & $cierraV 'DockitoAjustes'
-Get-Process dockito | % { & $log "proceso $($_.Id) privada $([math]::Round($_.PrivateMemorySize64/1MB,1)) MB cpu $([math]::Round($_.CPU,1))" }
-Copy-Item $ol out\otro.log -ea 0
+
+$env:OTRO = L 'PC de la sala' 'Living room PC'; Set-Content $cfg\codigo.txt x
+$mata = { Get-Process dockito -ea 0 | ? { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -match '--otro' } | Stop-Process -Force }
+$une = { & $mata; Remove-Item $ol, "$cfg\otro-pc.bin" -ea 0; Ajustes; Aj 13; En 658 174 900; Start-Process $exe '--otro llama'; foreach ($i in 1..40) { W8 250; if ((Test-Path "$cfg\otro-pc.bin") -and (Select-String -Path $ol 'conocidos' -Quiet)) { break } }; W8 1500; & $cierraV 'DockitoAjustes'; W8 3500 }
+$cruza = { param($y) [G]::Go(1919, $y, 900); [R]::By(6, 0, 40, 10) }
+$vuelve = { Key 'Ctrl + Alt + Esc' 'Ctrl + Alt + Esc' @(0x11, 0x12, 0x1B) 900 }
+Clip '12.0' { Mira; Ajustes; Aj 13; W8 500; En 658 174 1600; Mini m1; Start-Process $exe '--otro llama'; foreach ($i in 1..40) { W8 250; if (Test-Path "$cfg\otro-pc.bin") { break } }; W8 2600; Mini m2; Go 1100 640; W8 1200; & $cierraV 'DockitoAjustes'; W8 500; & $mata } $null { & $mata; Remove-Item $ol, "$cfg\otro-pc.bin" -ea 0 }
+Clip '12.1' { Go 1300 500 900; & $cruza 540; W8 1900; Mini m3; [R]::By(-4, 3, 30, 10); W8 900; & $vuelve; W8 700; Go 820 620 900; W8 700; & $mata } $null $une
+Clip '12.2' { Cl 300; Key 'Ctrl + A' 'Ctrl + A' @(0x11, 0x41) 700; Key 'Ctrl + C' 'Ctrl + C' @(0x11, 0x43) 900; & $cruza 540; W8 1500; & $otro "copia|$(L 'Dirección: calle 10 # 5-20' 'Address: 20 Main Street')"; W8 900; Mini m4; & $vuelve; W8 700; Go 900 560 700; Cl 400; Key 'Ctrl + End' 'Ctrl + End' @(0x11, 0x23) 500; Key 'Enter' 'Enter' @(,0x0D) 400; Key 'Ctrl + V' 'Ctrl + V' @(0x11, 0x56) 1800; Mini m5; Stop-Process -Id $nota.Id -Force -ea 0; & $mata } $null { & $une; $script:nota = Abre notepad 560 250 800 520 $null; W8 500; Typ (L 'Nos vemos a las cinco' 'See you at five'); [T]::SetCursorPos(900, 560) | Out-Null }
+Clip '12.3' { W8 500; Ar 3; W8 400; [G]::Down(); W8 250; [G]::Go(1500, 520, 900); [G]::Go(1919, 540, 700); [R]::By(6, 0, 40, 10); W8 900; $c = & $rect 'DockitoManos'; Mini m6; [G]::Go([int](($c.L + $c.Rr) / 2), [int](($c.T + $c.B) / 2), 700); W8 700; [G]::Up(); W8 2600; Mini m7; & $mata } $null { & $une; Fin }
+Remove-Item $cfg\codigo.txt, "$cfg\otro-pc.bin" -ea 0
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
