@@ -167,6 +167,7 @@ const TOPICS: [Topic; 14] = [
             (["Bienvenida", "Welcome"], ["Al entrar a Windows y al desbloquear: tu foto, un saludo y tu fondo. Se apaga en Estilo Dockito > Cristal.", "When you sign in to Windows and when you unlock: your picture, a greeting and your wallpaper. Turn it off in Dockito Style > Glass."], Do::Tab(super::control::STYLE)),
             (["Salvapantallas", "Screen saver"], ["Tu fondo con el reloj de cristal, el clima, el próximo evento y la batería. En Estilo Dockito > Detalles.", "Your wallpaper with the glass clock, the weather, the next event and the battery. In Dockito Style > Details."], Do::Tab(super::control::STYLE)),
             (["El Explorador a tu gusto", "File Explorer your way"], ["Nombres completos, más compacto y accesos directos sin flecha.", "Full names, more compact and shortcuts without the arrow."], Do::Tab(super::control::STYLE)),
+            (["Mensajes de Dockito", "Dockito messages"], ["Las preguntas y los avisos salen de cristal. Intro acepta y Esc cancela.", "Questions and warnings show in glass. Enter accepts and Esc cancels."], Do::Tab(GLASS)),
         ],
     },
     Topic {
@@ -257,7 +258,7 @@ pub fn watch(name: &str, title: &str) {
         if !got {
             let _ = fs::remove_file(part);
             let text = tr("No se pudo bajar el video. Revisa tu conexión a internet.", "The video could not be downloaded. Check your internet connection.");
-            unsafe { MessageBoxW(None, PCWSTR(wide(text).as_ptr()), w!("Dockito"), MB_ICONINFORMATION) };
+            ask(None, text, MB_ICONINFORMATION);
             return;
         }
     }

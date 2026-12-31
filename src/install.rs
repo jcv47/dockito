@@ -34,7 +34,7 @@ fn shortcut() -> PathBuf {
 }
 
 pub fn ask(text: &str, buttons: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
-    unsafe { MessageBoxW(None, PCWSTR(wide(text).as_ptr()), w!("Dockito"), buttons | MB_SETFOREGROUND) }
+    crate::dock::ask(None, text, buttons)
 }
 
 /// Al abrir una copia que no es la instalada, ofrece instalarla. Devuelve si

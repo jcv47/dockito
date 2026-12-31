@@ -60,6 +60,7 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   brisa (corren el cielo y el agua, se mecen las plantas), agua, lluvia, nieve, luces y niebla.
 - **Mascotas** que pasean, se sientan y duermen en el borde del dock. Los clics las atraviesan, y
   se van con una app maximizada o un juego.
+- **Mensajes**: las preguntas y los avisos de Dockito salen de cristal, no con la ventana de Windows.
 - **Novedades**: después de cada actualización, una tarjeta cuenta lo nuevo. Al tocar una sale su video.
 - **Optimizar** (Ajustes > Mi PC): borra los archivos temporales en un clic (solo lo que lleva más de un día sin usarse y
   ningún programa tiene abierto), vacía la papelera, elige qué apps abren con Windows y apaga sugerencias y anuncios.

@@ -1016,7 +1016,7 @@ impl App {
 
     pub fn run_folders(&mut self, on: bool, owner: Option<HWND>) {
         let text = tr("Las carpetas especiales ya cambiaron. Las normales son de todo el PC, y Windows pide permiso para cambiarlas.\n\nSolo lo pide esta vez y al quitarlas; cambiar de color no lo vuelve a pedir. Las del escritorio se ven al reiniciar.", "Special folders have already changed. Regular ones belong to the whole PC, and Windows asks for permission to change them.\n\nIt only asks now and when you remove them; changing color does not ask again. The ones on the desktop update after a restart.");
-        if on && unsafe { MessageBoxW(owner, PCWSTR(wide(text).as_ptr()), w!("Dockito"), MB_OKCANCEL | MB_ICONINFORMATION) } != IDOK {
+        if on && ask(owner, text, MB_OKCANCEL | MB_ICONINFORMATION) != IDOK {
             return;
         }
         std::thread::spawn(move || crate::theme::all_folders(on, &shell::dir()));
@@ -1025,7 +1025,7 @@ impl App {
     /// La flecha de los accesos directos, con permiso de administrador.
     pub fn run_arrows(&mut self, hide: bool, owner: Option<HWND>) {
         let text = tr("La flecha de los accesos directos es de todo el PC, y Windows pide permiso para cambiarla. Se ve al reiniciar.", "The shortcut arrow belongs to the whole PC, and Windows asks for permission to change it. You will see it after a restart.");
-        if unsafe { MessageBoxW(owner, PCWSTR(wide(text).as_ptr()), w!("Dockito"), MB_OKCANCEL | MB_ICONINFORMATION) } == IDOK {
+        if ask(owner, text, MB_OKCANCEL | MB_ICONINFORMATION) == IDOK {
             std::thread::spawn(move || crate::theme::arrows(hide, &shell::dir()));
         }
     }
@@ -1034,7 +1034,7 @@ impl App {
     pub fn run_space(&mut self, act: Clean, owner: Option<HWND>) {
         let Some(s) = &mut self.settings else { return };
         let (hwnd, Some(x)) = (s.hwnd, s.pc.as_mut().and_then(|p| p.space.as_mut())) else { return };
-        let sure = |text: String| unsafe { MessageBoxW(owner, PCWSTR(wide(&text).as_ptr()), w!("Dockito"), MB_OKCANCEL | MB_ICONQUESTION) } == IDOK;
+        let sure = |text: String| ask(owner, &text, MB_OKCANCEL | MB_ICONQUESTION) == IDOK;
         let bin = tr("Puedes recuperarlo desde la Papelera. El espacio se libera al vaciarla.", "You can get it back from the Recycle Bin. The space is freed when you empty it.");
         let name = |p: &str| p.rsplit('\\').next().unwrap_or(p).to_string();
         match act {
