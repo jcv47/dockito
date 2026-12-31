@@ -14,10 +14,11 @@ pub const NAMES: [([&str; 2], &str, [&str; 2]); BOARDS.len()] = [
     (["Sistema", "System"], "\u{e9d9}", ["Gráfica del procesador y la memoria.", "Processor and memory graph."]),
     (["Calendario", "Calendar"], "\u{e787}", ["El mes y los días con eventos.", "The month and the days with events."]),
     (["Tus apps", "Your apps"], "\u{e71d}", ["Las fijadas en el dock, a un clic.", "The ones pinned to the dock, one click away."]),
+    (["Pilas", "Stacks"], "\u{e8f1}", ["Tu escritorio, agrupado. Los iconos vuelven al quitarlas.", "Your desktop, grouped. The icons return when you turn them off."]),
 ];
 
 /// Medidas de cada uno, en el orden de `BOARDS`.
-const SIZES: [(f32, f32); BOARDS.len()] = [(230.0, 112.0), (560.0, 280.0), (COL, 152.0), (208.0, 208.0), (COL, 250.0), (COL, 132.0), (COL, 318.0), (232.0, 128.0)];
+pub const SIZES: [(f32, f32); BOARDS.len()] = [(230.0, 112.0), (560.0, 280.0), (COL, 152.0), (208.0, 208.0), (COL, 250.0), (COL, 132.0), (COL, 318.0), (232.0, 128.0), (360.0, 216.0)];
 /// Al soltarlos quedan alineados a esta cuadrícula.
 const GRID: f32 = 8.0;
 const PAST: usize = 60;
@@ -73,7 +74,7 @@ impl Cut {
 }
 
 /// La ventana que tiene los iconos del escritorio.
-fn host() -> Option<HWND> {
+pub fn host() -> Option<HWND> {
     unsafe extern "system" fn look(h: HWND, out: LPARAM) -> BOOL {
         unsafe {
             if FindWindowExW(Some(h), None, w!("SHELLDLL_DefView"), None).is_ok() {
@@ -156,6 +157,7 @@ impl App {
 
     /// Cada segundo, y al cambiar de ventana.
     pub fn tick_desktop(&mut self) {
+        self.tick_piles();
         if self.cfg.boards.is_empty() || self.game.is_some() {
             if !self.desktop.list.is_empty() {
                 self.desktop = Desktop::default();
@@ -293,6 +295,7 @@ impl App {
                 "clima" => format!("{:?}{}", self.gadgets.weather().map(|w| (w.now, w.code, w.day)), self.cfg.weather_unit),
                 "calendario" => format!("{today:?}{}", self.desktop.month),
                 "sistema" => format!("{}", self.gadgets.ticks / 2),
+                "pilas" => self.desktop_piles.turn.to_string(),
                 _ => String::new(),
             } + if lang::en() { "en" } else { "" };
             b.pane.dirty |= b.said != said;
@@ -319,7 +322,7 @@ impl App {
         let wall = self.wall_color();
         // Blanco como en iOS, salvo que se quiera de color.
         let glass = if self.cfg.board_tint == "cristal" { 0xffffff } else { tint };
-        let show = Show { song: song.as_deref(), weather: weather.as_ref(), past: &desk.past, icons: &desk.icons, angle: desk.angle, month: desk.month, busy: &busy };
+        let show = Show { song: song.as_deref(), weather: weather.as_ref(), past: &desk.past, icons: &desk.icons, angle: desk.angle, month: desk.month, busy: &busy, piles: &self.desktop_piles.all };
         for b in desk.list.iter_mut().filter(|b| b.pane.dirty && !b.base.is_empty()) {
             let (base, kind, behind) = (&b.base, b.kind, b.behind.as_ref());
             let deep = BOARDS[kind] == "profundidad";
@@ -459,6 +462,10 @@ impl App {
             Do::Day(d) => self.toggle_calendar(Some(d)),
             Do::Tab(t) => self.open_settings(Some(t)),
             Do::Tasks => shell::open("taskmgr.exe", ""),
+            Do::Pile(i) => {
+                let at = self.desktop.list.iter().find(|b| BOARDS[b.kind] == "pilas").map(|b| super::piles::card(b.at, self.board_scale()));
+                at.into_iter().for_each(|r| self.open_pile(i, r));
+            }
             Do::Home(i) => {
                 if let Some(p) = self.cfg.pins.get(i).map(|p| p.path.clone()) {
                     self.act(Act::Launch(p));
@@ -478,6 +485,7 @@ struct Show<'a> {
     angle: f32,
     month: i64,
     busy: &'a [i64],
+    piles: &'a [super::piles::Pile],
 }
 
 impl Ui<'_> {
@@ -507,6 +515,7 @@ impl Ui<'_> {
             "clima" => self.weather_card(r, s.weather),
             "calendario" => self.calendar(r, s.month, s.busy),
             "sistema" => self.graph(r, s.past),
+            "pilas" => self.piles(r, s.piles),
             _ => {
                 for (i, (pin, img)) in s.icons.iter().enumerate() {
                     let (x, y) = (r.x + 14.0 + (i % 4) as f32 * 52.0, r.y + 14.0 + (i / 4) as f32 * 54.0);

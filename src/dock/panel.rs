@@ -247,8 +247,9 @@ impl App {
         self.panel.iter_mut().for_each(|p| p.pane.lingers = false);
         self.spot.iter_mut().for_each(|p| p.pane.lingers = false);
         self.cal.iter_mut().for_each(|p| p.pane.lingers = false);
+        self.fan.iter_mut().for_each(|f| f.pane.lingers = false);
         top::vanish();
-        let any = self.panel.take().is_some() | self.spot.take().is_some() | self.cal.take().is_some();
+        let any = self.fan.take().is_some() | self.panel.take().is_some() | self.spot.take().is_some() | self.cal.take().is_some();
         if any {
             let _ = unsafe { DwmFlush() };
         }

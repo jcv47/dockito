@@ -194,6 +194,7 @@ pub fn uninstall() {
     crate::boost::settle();
     crate::theme::undress(&shell::dir());
     shell::restore_taskbar();
+    shell::desktop_icons(true);
     shell::set_autostart(None);
     let _ = fs::remove_file(shortcut());
     let _ = unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, UNINSTALL) };

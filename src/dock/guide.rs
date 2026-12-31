@@ -117,6 +117,8 @@ const TOPICS: [Topic; 12] = [
             (["La pantalla se desliza", "The screen slides"], ["Hacia donde está la app en el dock. Se apaga en Comportamiento.", "Towards the app's place in the dock. Turn it off in Behavior."], Do::Tab(BEHAVIOR)),
             (["Organizador de apps", "Stage Manager"], ["La que usas en el centro y las demás en pequeño a un lado. Clic para cambiar.", "The one you use in the center, the rest small at the side. Click to switch."], Do::Tab(BEHAVIOR)),
             (["En juegos y a pantalla completa", "In games and full screen"], ["Queda el Alt + Tab normal de Windows.", "You get the regular Windows Alt + Tab."], Do::Nothing),
+            (["Esquinas activas", "Hot corners"], ["Lleva el mouse a una esquina: buscar, escritorio, bloquear… Se eligen en Comportamiento > Esquinas.", "Move the mouse to a corner: search, desktop, lock… Choose them in Behavior > Corners."], Do::Tab(BEHAVIOR)),
+            (["Gestos con tres dedos", "Three-finger gestures"], ["En el panel táctil de un portátil: arriba, abajo, a los lados o un toque.", "On a laptop touchpad: up, down, sideways or a tap."], Do::Tab(BEHAVIOR)),
         ],
     },
     Topic {
@@ -131,6 +133,7 @@ const TOPICS: [Topic; 12] = [
             (["Cambiar o borrar uno tuyo", "Change or delete yours"], ["Clic en él para cambiarlo. Pasa el mouse para ver la papelera.", "Click it to change it. Hover over it to see the bin."], Do::Nothing),
             (["Ver Google, Outlook o iCloud", "See Google, Outlook or iCloud"], ["Pega su enlace iCal en Calendarios. Aquí solo se leen.", "Paste its iCal link in Calendars. They are read-only here."], Do::Nothing),
             (["Avisos", "Reminders"], ["Minutos antes, y con el botón Unirse si es una videollamada.", "Minutes before, with a Join button if it is a video call."], Do::Tab(GADGETS)),
+            (["Pilas en el escritorio", "Desktop stacks"], ["Tus archivos por tipo, en una tarjeta. No mueve nada: al quitarla, los iconos vuelven a su sitio.", "Your files by kind, on one card. Nothing is moved: turn it off and the icons return to their place."], Do::Tab(GADGETS)),
         ],
     },
     Topic {
