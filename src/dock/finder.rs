@@ -405,12 +405,14 @@ fn places() -> Vec<Place> {
 
 #[windows::core::implement(IExplorerBrowserEvents)]
 struct Events;
+static COOKIE: AtomicU32 = AtomicU32::new(0);
 
 impl IExplorerBrowserEvents_Impl for Events_Impl {
     fn OnNavigationPending(&self, _: *const ITEMIDLIST) -> Result<()> {
         Ok(())
     }
     fn OnViewCreated(&self, v: Ref<IShellView>) -> Result<()> {
+        anota("vista creada");
         if let (Some(f), Some(v)) = (this(), v.as_ref()) {
             f.shape(&v.cast()?);
             // El menú de clic derecho lo pide esta ventana.
@@ -421,12 +423,14 @@ impl IExplorerBrowserEvents_Impl for Events_Impl {
     fn OnNavigationComplete(&self, id: *const ITEMIDLIST) -> Result<()> {
         if let Some(f) = this() {
             // La lista de una búsqueda no es un lugar: Windows no le da nombre.
+            anota(&format!("llego {:?}", unsafe { SHCreateItemFromIDList::<IShellItem>(id) }.map(|_| ())));
             f.arrived(unsafe { SHCreateItemFromIDList(id) }.ok());
         }
         Ok(())
     }
     fn OnNavigationFailed(&self, _: *const ITEMIDLIST) -> Result<()> {
         if let Some(f) = this() {
+            anota("no llego");
             let mut m = f.m.borrow_mut();
             (m.moving, m.asking) = (false, false);
         }
@@ -696,6 +700,7 @@ impl Finder {
     }
 
     fn find(&self) {
+        unsafe { SetTimer(Some(self.hwnd), 99, 10, None) };
         let q = self.asked();
         let (base, here) = {
             let m = self.m.borrow();
@@ -759,15 +764,13 @@ impl Finder {
     }
 
     unsafe fn crea(&self) -> Option<IResultsFolder> { unsafe {
-        let via = fs::read_to_string(shell::dir().join("via.txt")).unwrap_or_default();
-        const CL: GUID = GUID::from_u128(0x2965e715_eb66_4719_b53f_1672673bbefa);
-        if via.trim() == "2" {
-            let r: Result<IResultsFolder> = CoCreateInstance(&CL, None, CLSCTX_INPROC_SERVER); anota(&format!("crear {:?}", r.as_ref().map(|_| ()))); let r = r.ok()?;
-            let b = self.browser.BrowseToObject(&r, SBSP_ABSOLUTE); anota(&format!("ir {b:?}"));
-        } else if via.trim() == "3" {
-            let i = self.m.borrow().trail.last().cloned()?; let a: Result<IShellItemArray> = SHCreateShellItemArrayFromShellItem(&i); anota(&format!("lista {:?}", a.as_ref().map(|_| ())));
-            let b = self.browser.FillFromObject(&a.ok()?, EBF_NODROPTARGET); anota(&format!("llenar {b:?}"));
-        } else { let b = self.browser.FillFromObject(None, EBF_NODROPTARGET); anota(&format!("vacia {b:?}")); }
+        let via = fs::read_to_string(shell::dir().join("via.txt")).unwrap_or_default(); let via = via.trim();
+        let mut b = self.browser.clone();
+        if via == "3" { let r = b.Unadvise(COOKIE.load(Relaxed)); anota(&format!("sin avisos {r:?}")); }
+        if via == "4" { let n: IExplorerBrowser = CoCreateInstance(&ExplorerBrowser, None, CLSCTX_INPROC_SERVER).ok()?; let r = n.Initialize(self.hwnd, &RECT { right: 500, bottom: 500, ..Default::default() }, None); anota(&format!("otro {r:?}")); b = n; }
+        if via == "5" { let r = b.SetOptions(EBO_NOBORDER); anota(&format!("opciones {r:?}")); }
+        let r = b.FillFromObject(None, if via == "2" { EBF_NONE } else { EBF_NODROPTARGET }); anota(&format!("vacia {r:?}"));
+        if via == "4" { let g = b.GetCurrentView::<IFolderView2>().and_then(|v| v.GetFolder::<IResultsFolder>()); anota(&format!("otro carpeta {:?}", g.map(|_| ()))); std::mem::forget(b); }
         let v = self.view(); anota(&format!("vista {}", v.is_some()));
         let r: Result<IResultsFolder> = v?.GetFolder(); anota(&format!("carpeta {:?}", r.as_ref().map(|_| ())));
         r.ok()
@@ -1482,7 +1485,7 @@ fn open_window(start: Option<IShellItem>, pick: Option<IShellItem>, from: Option
         let fs = FOLDERSETTINGS { ViewMode: MODES[mode].1.0 as u32, fFlags: (FWF_NOCLIENTEDGE.0 | FWF_SHOWSELALWAYS.0 | FWF_NOHEADERINALLVIEWS.0) as u32 };
         f.browser.Initialize(hwnd, &RECT { right: 100, bottom: 100, ..Default::default() }, Some(&fs))?;
         let events: IExplorerBrowserEvents = Events.into();
-        f.browser.Advise(&events)?;
+        COOKIE.store(f.browser.Advise(&events)?, Relaxed);
         f.set_font();
         // Que Windows vuelva a medir el marco, ahora sin título.
         SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)?;
