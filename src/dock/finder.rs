@@ -212,8 +212,6 @@ pub fn rest() {
     }
 }
 
-fn anota(que: &str) { use std::io::Write; let t = unsafe { windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime() }; let t = (t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64; if let Ok(mut f) = fs::OpenOptions::new().append(true).open(shell::dir().join("finder.log")) { let _ = writeln!(f, "{que} {t}"); } }
-
 fn settings() -> Vec<u8> {
     fs::read(shell::dir().join("config.ini")).unwrap_or_default()
 }
@@ -769,7 +767,6 @@ impl Finder {
 
     fn arrived(&self, item: Option<IShellItem>) {
         let asking = std::mem::take(&mut self.m.borrow_mut().asking);
-        if asking { anota("llego"); self.oscuro(2); }
         let mut title = say!("Buscando “{}”", "Searching “{}”", self.asked());
         if !asking {
             let Some(item) = item else { return };
@@ -888,7 +885,6 @@ impl Finder {
     }
 
     fn find(&self) {
-        unsafe { SetTimer(Some(self.hwnd), 99, 10, None) };
         let q = self.asked();
         let (base, here) = {
             let m = self.m.borrow();
@@ -959,10 +955,6 @@ impl Finder {
     /// La lista de resultados no se entera del tema oscuro como las demás: se le pone a la vista y a su lista.
     /// El orden cuenta: primero el permiso a las dos, luego el tema, y al final el aviso. De otra forma sale blanca.
     // ponytail: la barra de desplazamiento sigue clara; ni el tema ni el permiso la cambian.
-    fn exacto(&self) { unsafe { let Some(v) = self.view() else { return }; let w = v.cast::<IShellView>().unwrap().GetWindow().unwrap(); let d = FindWindowExW(Some(w), None, w!("DirectUIHWND"), None).unwrap_or_default(); anota(&format!("lista directa {}", !d.is_invalid())); let p = v.cast::<IVisualProperties>().unwrap(); let _ = p.SetTheme(w!("DarkMode_ItemsView"), None); let _ = p.SetColor(VPCF_BACKGROUND, COLORREF(paper(false))); let _ = p.SetColor(VPCF_TEXT, COLORREF(0xffffff)); if let Some(f) = shell::function(w!("uxtheme.dll"), PCSTR(std::ptr::without_provenance(133))) { let f = std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "system" fn(HWND, bool) -> bool>(f); f(w, true); f(d, true); } let _ = windows::Win32::UI::Controls::SetWindowTheme(d, w!("DarkMode_Explorer"), None); let _ = windows::Win32::UI::Controls::SetWindowTheme(w, w!("DarkMode_Explorer"), None); SendMessageW(w, WM_THEMECHANGED, None, None); SendMessageW(d, WM_THEMECHANGED, None, None); anota("exacto"); } }
-
-    fn oscuro(&self, n: i32) { let v: i32 = fs::read_to_string(shell::dir().join("via.txt")).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(1); if v == n { anota(&format!("oscurece {n}")); self.darken(); } }
-
     fn darken(&self) {
         let Some(v) = self.view().filter(|_| !self.light) else { return };
         unsafe {
@@ -1033,8 +1025,8 @@ impl Finder {
             let q = self.asked();
             let mut m = self.m.borrow_mut();
             let Some(h) = &mut m.hunt else { return };
-            h.over = true; anota(&format!("hallados {}", h.n));
-            h.stop.store(true, Relaxed); drop(m); self.oscuro(4); let mut m = self.m.borrow_mut();
+            h.over = true;
+            h.stop.store(true, Relaxed);
             m.title = say!("Resultados de “{q}”", "Results for “{q}”");
             drop(m);
             self.redraw();
@@ -1063,7 +1055,6 @@ impl Finder {
         let _ = unsafe { KillTimer(Some(self.hwnd), T_COPY) };
         self.m.borrow_mut().copy = None;
         self.count();
-        anota(&format!("copiados {} de {}", c.done.load(Relaxed), c.total.load(Relaxed)));
         let failed = std::mem::take(&mut *c.failed.lock().unwrap());
         if let Some((path, why)) = failed.first() {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -1110,7 +1101,6 @@ impl Finder {
                 _ => {}
             }
             let _ = ShowWindow(self.hwnd, SW_SHOWNORMAL);
-            anota("visible"); SetTimer(Some(self.hwnd), 99, 10, None);
             shell::focus(self.hwnd);
             self.focus_list();
             if from.is_some() {
@@ -1450,10 +1440,7 @@ impl Finder {
                     self.redraw();
                 }
                 WM_TIMER => match wp.0 {
-                    T_HUNT => { self.oscuro(3); self.hunted() }
-                    97 => { let _ = KillTimer(Some(self.hwnd), 97); self.oscuro(5); }
-                    96 => { let _ = KillTimer(Some(self.hwnd), 96); self.oscuro(6); if fs::read_to_string(shell::dir().join("via.txt")).is_ok_and(|t| t.trim() == "7") { self.exacto(); } }
-                    99 => { let n: i32 = fs::read_to_string(shell::dir().join("espero.txt")).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(-1); if self.view().is_some_and(|v| v.ItemCount(SVGIO_ALLVIEW).unwrap_or(0) >= n) { let _ = KillTimer(Some(self.hwnd), 99); if n >= 0 { anota("lista"); } } }
+                    T_HUNT => self.hunted(),
                     T_COPY => self.copying(),
                     T_NEXT => {
                         let _ = KillTimer(Some(self.hwnd), T_NEXT);
@@ -1717,7 +1704,6 @@ fn choose(kind: &str, over: &str) {
 
 /// `--finder [carpeta | --ver archivo | --de ventana | --vista ventana]`
 pub fn run() {
-    std::panic::set_hook(Box::new(|i| anota(&format!("PANICO {i}"))));
     let args: Vec<String> = std::env::args().skip(2).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let _ = unsafe { OleInitialize(None) };
@@ -1744,7 +1730,6 @@ type Wanted = (Option<IShellItem>, Option<IShellItem>, Option<HWND>);
 
 /// `None` si la ventana del Explorador no era de carpetas: se le devuelve.
 fn wanted(args: &[&str]) -> Option<Wanted> {
-    anota(&format!("pide {args:?}"));
     let (mut from, mut pick) = (None, None);
     let start = match args[..] {
         ["--de", h] => {
@@ -1856,7 +1841,6 @@ fn open_window(start: Option<IShellItem>, pick: Option<IShellItem>, from: Option
             return Ok(());
         }
         let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
-        anota("visible"); SetTimer(Some(hwnd), 99, 10, None);
         shell::focus(hwnd);
         let _ = UpdateWindow(hwnd);
         if let Some(i) = start {

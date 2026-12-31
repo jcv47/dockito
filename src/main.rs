@@ -88,12 +88,7 @@ mod wlan;
 #[cfg(windows)]
 mod wlan_real;
 
-#[cfg(windows)]
-mod otro;
-
 fn main() {
-    #[cfg(windows)]
-    if std::env::args().nth(1).as_deref() == Some("--otro") { return otro::run(std::env::args().nth(2).as_deref() == Some("espera")); }
     #[cfg(windows)]
     if std::env::args().nth(1).as_deref() == Some(ram::ORDER) {
         return ram::scrub();
