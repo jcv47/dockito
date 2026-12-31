@@ -267,7 +267,7 @@ if ([int]$env:PARTE -eq 1) {
   $dcl = { param($x_, $y_) [T]::Move($x_, $y_); [T]::Click(); W8 60; [T]::Click() }
   # dentro del Finder: el doble clic entra en la misma ventana
   mkdir "$base_\padre\hija\nieta" -Force | Out-Null; 'x' > "$base_\padre\hija\dentro.txt"; & $cierraF; W8 2500; (New-Object -ComObject Shell.Application).ShellExecute("$base_\padre"); W8 2500; $r = & $rect 'DockitoFinder'; & $dcl ($r.L + 250) ($r.T + 98); W8 1800; [T]::Save('f-21'); & $log "ventanas tras doble clic: $(@(Get-CimInstance Win32_Process -Filter "Name='dockito.exe'" | ? { $_.CommandLine -match '--finder' -and (Get-Process -Id $_.ProcessId -ea 0).MainWindowHandle -ne 0 }).Count)"
-  [X.K]::Tap(0x24); W8 300; [X.K]::Tap(0x0D); W8 1500; [T]::Save('f-28'); Key 'x' 'x' @(0x12, 0x25) 1200; [T]::Save('f-29'); Get-Process notepad -ea 0 | Stop-Process; Key 'x' 'x' @(0x12, 0x27) 1200; [X.K]::Tap(0x23); W8 300; [X.K]::Tap(0x0D); W8 2500; & $log "bloc de notas con Enter en un archivo: $(@(Get-Process notepad -ea 0).Count)"; [T]::Save('f-30'); Get-Process notepad -ea 0 | Stop-Process
+  [X.K]::Tap(0x24); W8 300; [X.K]::Tap(0x0D); W8 1500; [T]::Save('f-28'); Key 'x' 'x' @(0x12, 0x25) 1200; [T]::Save('f-29'); [X.K]::Tap(0x0D); W8 1500; [T]::Save('f-29b'); Key 'x' 'x' @(0x12, 0x25) 1200; Get-Process notepad -ea 0 | Stop-Process; Key 'x' 'x' @(0x12, 0x27) 1200; [X.K]::Tap(0x23); W8 300; [X.K]::Tap(0x0D); W8 2500; & $log "bloc de notas con Enter en un archivo: $(@(Get-Process notepad -ea 0).Count)"; [T]::Save('f-30'); Get-Process notepad -ea 0 | Stop-Process
   & $cierraF; W8 2500; Start-Process 'C:\'; W8 2500; [T]::Save('f-22'); & $cierraF; W8 1500; Start-Process control.exe; W8 4000; [T]::Save('f-23'); Get-Process explorer | ? { $_.MainWindowTitle } | % { & $log "explorador: $($_.MainWindowTitle)" }
   & $cierraF; & $conf "finder_directo = no"; W8 3000; & $log "clave al apagarlo: $(& $ve)"; Start-Process "$base_\padre"; W8 3500; [T]::Save('f-24')
   & $cierraF; & $conf ''; W8 2500; PonAj 10; W8 600; [T]::Save('f-25'); $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + 571, $r.T + 38); [T]::Click(); W8 700; [T]::Save('f-26'); [T]::Move($r.L + 681, $r.T + 38); [T]::Click(); W8 700; [T]::Save('f-27'); & $cierraV 'DockitoAjustes'
@@ -293,7 +293,7 @@ if ([int]$env:PARTE -eq 2) {
     & $log "$pide_ buscar en $donde, via $modo : 30 a la vista $([int](($l1 - $t0) / 10000)) ms, todo $([int](($l2 - $t0) / 10000)) ms; $((Get-Content $log_ | select -First 14) -join ' | ')"; [T]::Save("f-8$modo$($donde.Length)") }
   $muerto = { Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000, 1001; StartTime = $t00 } -ea 0 | ? { $_.Message -match 'dockito' } | select -First 3 | % { & $log "FALLO: $(($_.Message -replace '\s+', ' ').Substring(0, [Math]::Min(700, $_.Message.Length - 20)))" }; Get-Content $log_ | ? { $_ -like 'PANICO*' } | % { & $log $_ } }
   $t00 = Get-Date; Set-Content "$cfg\paso.txt" ''
-  foreach ($modo in 1..6) { & $busca "$modo" "$base_\arbol" 6; W8 1200; [T]::Save("f-9$modo"); & $log "   $((Get-Content $log_) -join ' | ')"; & $muerto }
+  foreach ($modo in 1, 3, 4, 7) { & $busca "$modo" "$base_\arbol" 6; W8 1200; [T]::Save("f-9$modo"); & $log "   $((Get-Content $log_) -join ' | ')"; & $muerto }
 }
 & $cierraF
 
