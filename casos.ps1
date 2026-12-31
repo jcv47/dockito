@@ -285,7 +285,7 @@ if ([int]$env:PARTE -eq 2) {
     Set-Clipboard -Path $src_; Start-Process $dk_ "--finder `"$dst_`""; W8 2500; Set-Content $log_ $null; $t0 = [DateTime]::UtcNow.ToFileTimeUtc(); [System.Windows.Forms.SendKeys]::SendWait('^v'); if ($v_ -eq 1) { W8 500; [T]::Save('f-5') }
     $l_ = & $cuando 0 'copiados' 60; & $log "copiar 10000 con Dockito: $([int](($l_ - $t0) / 10000)) ms; $(Get-Content $log_); en su sitio: $(@([IO.Directory]::GetFiles("$dst_\muchos", '*', 'AllDirectories')).Length); en Documentos: $(Test-Path "$env:USERPROFILE\Documents\muchos")" }
   # la que espera no le quita el teclado a nadie
-  & $cierraF; W8 2500; Start-Process $dk_ "--finder `"$dst_`""; W8 700; Start-Process notepad; W8 900; $np_ = [T]::Fg().Split(":")[0]; foreach ($x_ in 1..10) { [System.Windows.Forms.SendKeys]::SendWait('a'); W8 700; if ([T]::Fg().Split(":")[0] -ne $np_) { & $log "FALLO: el teclado paso de $np_ a $([T]::Fg())" } }; & $log "teclado durante 7 s: $np_ -> $([T]::Fg())"; [T]::Save('f-12'); Get-Process notepad -ea 0 | Stop-Process -Force; W8 800
+  & $cierraF; W8 2500; Start-Process $dk_ "--finder `"$dst_`""; W8 700; Start-Process notepad; W8 900; $np_ = [X.K]::Fg().Split(":")[0]; foreach ($x_ in 1..10) { [System.Windows.Forms.SendKeys]::SendWait('a'); W8 700; if ([X.K]::Fg().Split(":")[0] -ne $np_) { & $log "FALLO: el teclado paso de $np_ a $([X.K]::Fg())" } }; & $log "teclado durante 7 s: $np_ -> $([X.K]::Fg())"; [T]::Save('f-12'); Get-Process notepad -ea 0 | Stop-Process -Force; W8 800
   W8 1000; [T]::Save('f-6'); $h1 = Get-ChildItem $src_ -Recurse -File | Get-FileHash | % { $_.Hash } | sort; $h2 = Get-ChildItem "$dst_\muchos" -Recurse -File | Get-FileHash | % { $_.Hash } | sort; & $log "iguales: $(($h1 -join '') -eq ($h2 -join '')) ($($h1.Count), $($h2.Count))"
   # Otra vez encima de lo mismo: pregunta Windows.
   [System.Windows.Forms.SendKeys]::SendWait('^v'); W8 2500; [T]::Save('f-7'); [X.K]::Tap(0x1B); W8 600
@@ -300,6 +300,9 @@ if ([int]$env:PARTE -eq 2) {
   [System.Windows.Forms.SendKeys]::SendWait('^f'); W8 300; $t0 = Get-Date; Set-Content $log_ $null; [System.Windows.Forms.SendKeys]::SendWait('txt'); $l2 = & $cuando 0 'hallados' 25; & $log "buscar algo con miles: $([int](($l2 - $t0.ToFileTimeUtc()) / 10000)) ms; $((Get-Content $log_) -join ' | ')"; [T]::Save('f-11'); & $muerto
 }
 & $cierraF
+
+# ---------- el notch con carátula: sin puntos rojos en las pestañas ----------
+if ([int]$env:PARTE -eq 1) { Set-Content "$cfg\cancion.txt" x; & $conf; W8 2500; Isla 0; W8 1200; [T]::Save('n-1'); Go 960 700; W8 1200; Remove-Item "$cfg\cancion.txt" -ea 0; W8 1500 }
 
 # ---------- el Finder de siempre ----------
 $solo = @(); $script:turno = -1; Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
