@@ -776,6 +776,13 @@ fn moves(all: &mut [String], v: &str) {
 mod tests {
     use super::*;
 
+    /// Ninguna versión sale sin poner al día el documento del proyecto.
+    #[test]
+    fn documented() {
+        let doc = include_str!("../docs/DOCKITO.md");
+        assert!(doc.contains(concat!("Estado a la versión **", env!("CARGO_PKG_VERSION"), "**")), "falta poner al día docs/DOCKITO.md");
+    }
+
     #[test]
     fn roundtrip() {
         let mut c = Config { edge: Edge::Left, color: Some(0x00ff10), blur: true, ..Default::default() };

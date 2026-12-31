@@ -151,6 +151,8 @@ no conoce, no de que haya encontrado un virus. Descárgalo solo desde
 [Releases](https://github.com/jcv47/dockito/releases); en [SECURITY.md](SECURITY.md) está cómo comprobar
 que es el original, y en [PRIVACY.md](PRIVACY.md), qué datos usa y cuáles no.
 
+Qué hay, cómo está hecho y qué sigue: [docs/DOCKITO.md](docs/DOCKITO.md).
+
 ## Publicar una versión
 
 Sube `version` en `Cargo.toml` y haz push a `main`: GitHub Actions compila y
