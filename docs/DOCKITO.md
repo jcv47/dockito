@@ -272,7 +272,38 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 
 ## 10. Lo que viene
 
-> Ya no hay funciones nuevas pendientes antes de la 1.0: lo que sigue es usarlo y arreglar.
+### Que Windows parezca otro sistema
+
+Seis ideas propuestas el 31 de diciembre de 2026, revisadas contra el código. Ninguna está empezada.
+
+| Idea | Lo que ya existe | Lo que falta | ¿Se puede? |
+|---|---|---|---|
+| Arranque y bloqueo propios | Tu fondo en la pantalla de bloqueo (0.20) y un salvapantallas con el reloj de cristal | Bienvenida animada al iniciar sesión y al desbloquear, y widgets en el salvapantallas | **En parte.** Ver abajo |
+| Semáforo y bordes de cristal en todas las apps | Semáforo en Finder (0.8) y tu color en los bordes (0.20) | Los botones en las demás ventanas | **Sí, con excepciones**: dibujados encima, sin meterse en las apps. Es la más difícil |
+| Alt + Tab propio y Mission Control | Alt + Tab (0.8), ventanas de una app (0.35) y organizador (0.24) | La vista con todas las ventanas a la vez | **Sí.** Los escritorios virtuales, solo en parte |
+| Volumen, brillo y mayúsculas de cristal | Volumen (0.20) | Brillo y bloqueo de mayúsculas | **Sí**, reutiliza la píldora del volumen |
+| Clic derecho de cristal | En el dock, el menú Inicio y Finder (0.15) | El escritorio y el Explorador de Windows | **Escritorio, sí.** En el Explorador, no sin meterse en él; para eso está Finder |
+| Tema completo de un clic | Las piezas sueltas: punteros, sonidos, carpetas y color (0.20), y la galería de estilos (0.36), que a propósito no las toca | Unirlas en un solo clic, y la fuente | **Sí**, con «Lo tuyo» para volver. La fuente, por comprobar: Windows no tiene un ajuste para cambiarla |
+
+Lo que no se va a hacer, aunque exista la forma:
+
+- **Cambiar el logo de encendido.** Obliga a modificar el arranque del PC. [HackBGRT](https://github.com/Metabolix/HackBGRT),
+  que lo hace, pide apagar BitLocker antes y choca con el arranque seguro. Un fallo ahí deja el PC sin encender.
+- **Reemplazar la pantalla de bloqueo.** Windows no ofrece a las apps una forma de hacerlo. Lo que sí permite es
+  [agregar maneras de iniciar sesión](https://learn.microsoft.com/windows/configuration/custom-logon), y un error ahí puede dejar a alguien fuera de su PC.
+- **Meter código en las demás apps** para cambiarles la barra. Los antivirus y los juegos pueden tomarlo por un ataque.
+
+De los escritorios virtuales, Windows [solo deja saber en cuál está una ventana y moverla](https://learn.microsoft.com/windows/win32/api/shobjidl_core/nn-shobjidl_core-ivirtualdesktopmanager).
+Listarlos o cambiar entre ellos usa partes internas que varían con cada versión.
+
+Orden propuesto, de lo más seguro a lo más difícil:
+
+| Versión | Qué trae |
+|---|---|
+| 0.44 | Brillo y mayúsculas de cristal, clic derecho del escritorio y tema completo de un clic |
+| 0.45 | Mission Control |
+| 0.46 | Semáforo en las ventanas de las demás apps |
+| 0.47 | Bienvenida al iniciar sesión y al desbloquear, y salvapantallas con widgets |
 
 ### Un monitor extra de verdad
 
@@ -295,7 +326,8 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 
 | Versión | Qué trae |
 |---|---|
-| 0.44 en adelante | Nada nuevo: solo arreglos de lo que aparezca al usarlo |
+| 0.44 – 0.47 | Las seis ideas de arriba, si se confirman |
+| Después | Nada nuevo: solo arreglos de lo que aparezca al usarlo |
 | **1.0** | Cuando se cumpla la lista de abajo |
 
 Para llamarla 1.0:
