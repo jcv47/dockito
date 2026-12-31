@@ -231,28 +231,18 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-# ---------- 0.48: Dockito-Z y boletín ----------
 $bios = [Convert]::FromBase64String('AAAAAAAAAAAAGAAAAQIAAAMAAAAAAAAAAAAAAAAAAABBbWVyaWNhbiBNZWdhdHJlbmRzADEuODAAMDUvMTQvMjAyNQAAARsAAAECAwAAAAAAAAAAAAAAAAAAAAAAAAAARG9ja2l0bwBQQyBkZSBwcnVlYmEARGVmYXVsdCBzdHJpbmcAAAIPAAABAgMAAAAAAAAAAERvY2tpdG8AQjY1MCBXaUZpADEuMAAABDAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQU01AAAJEQAAAQAABAAAAAAAAAAAAFBDSUVYMTYAAAkRAAABAAADAAAAAAAAAAAAUENJRVgxXzEAABAXAAAAAwAAAAAMAAAAAAAAAAAAAAAAAAARKAAAAAAAAAAAAAAAAAkAAQAiAADgFQIAAAMBAAAAAHAXAAAAAEYFRElNTV9BMQBLaW5nc3RvbgBLRjU2MEMzNi0xNgAAESgAAAAAAAAAAAAAAEAJAAEAIgAA4BUCAAADAQAAAABwFwAAAABGBURJTU1fQTIAS2luZ3N0b24AS0Y1NjBDMzYtMTYAABEoAAAAAAAAAAAAAAAACQABACIAAOAVAgAAAwEAAAAAcBcAAAAARgVESU1NX0IxAEtpbmdzdG9uAEtGNTYwQzM2LTE2AAARKAAAAAAAAAAAAAAAQAkAAQAiAADgFQIAAAMBAAAAAHAXAAAAAEYFRElNTV9CMgBLaW5nc3RvbgBLRjU2MEMzNi0xNgAAfwQAAAAA')
-Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
+Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 1500; [IO.File]::WriteAllBytes("$cfg\bios.bin", $bios)
+if ($env:PARTE -eq '0') {
 $p0 = Get-Process dockito | ? { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -notmatch '--otro|--finder|--fondo' } | select -First 1
-$est1 = { $p0.Refresh(); "RAM $([math]::Round($p0.PrivateMemorySize64/1MB,1)) MB, CPU $([int]$p0.TotalProcessorTime.TotalMilliseconds) ms, hilos $($p0.Threads.Count), handles $($p0.HandleCount)" }
-if ($env:PARTE -ne '0') {
-if ($env:PARTE -eq '2') { [IO.File]::WriteAllBytes("$cfg\bios.bin", $bios) }
-& $log "zed: antes $(& $est1)"
-PonAj; & $at 55 56 1200; [T]::Save('z-00mipc'); & $log "zed: ajustes $(& $est1)"
-& $at 100 602 1600; [T]::Save('z-01cpu'); & $log "zed: abierta $(& $est1)"
-W8 10000; & $log "zed: 10 s despues $(& $est1)"
-$r = & $rect 'DockitoAjustes'; [T]::Move($r.L+450,$r.T+350); 1..6 | % { [T]::Wheel(-120); W8 120 }; W8 500; [T]::Save('z-02abajo')
-foreach ($i in 1..4) { & $at (276 + 102 * $i) 84 1300; [T]::Save("z-1$i") }
-& $at 378 84 900; $r = & $rect 'DockitoAjustes'; [T]::Move($r.L+450,$r.T+350); 1..6 | % { [T]::Wheel(-120); W8 120 }; W8 400; [T]::Save('z-15')
-& $at 480 84 900; & $at 681 38 700; [T]::Save('z-16copiado'); & $log "zed: copiado`n$(Get-Clipboard -Raw)"
-$antes = (& $est1); & $at 100 574 2500; [T]::Save('z-17espacio'); & $log "zed: saliendo $antes -> $(& $est1)"
-& $cierraV 'DockitoAjustes'; W8 3000; & $log "zed: cerrada $(& $est1)"
-1..5 | % { PonAj; & $at 55 56 500; & $at 100 602 1200; & $cierraV 'DockitoAjustes'; W8 1800 }; & $log "zed: cinco veces $(& $est1)"
-} else {
-& $conf 'novedades = 0.41.0'; W8 3500; [T]::Save('z-20boletin'); $cl = 'DockitoNovedades' | ? { & $hay $_ }; & $log "zed: boletin '$cl'"
-if ($cl) { $r = & $rect $cl; & $log "zed: $($r.L) $($r.T) $($r.Rr) $($r.B)"; [T]::Move($r.L+200, $r.T+130); W8 500; [T]::Save('z-21encima'); [T]::Click(); W8 400; [T]::Save('z-22abriendo'); W8 6000; [T]::Save('z-23video'); 'DockitoVideo' | % { & $log "zed: video $(& $hay $_)"; & $cierraV $_ }; W8 700; $r = & $rect $cl; & $log "zed: sigue $(& $hay $cl)"; [T]::Move(900,700); W8 600; [T]::Save('z-24vuelve'); [T]::Move($r.Rr - 80, $r.T + 126); W8 300; [T]::Click(); W8 1800; [T]::Save('z-25probar'); & $cierraV 'DockitoAjustes' }
+$est1 = { $p0.Refresh(); "RAM $([math]::Round($p0.PrivateMemorySize64/1MB,1)) MB, CPU $([int]$p0.TotalProcessorTime.TotalMilliseconds) ms" }
+& $log "zed: antes $(& $est1)"; PonAj; & $at 55 56 1500; & $cierraV 'DockitoAjustes'; W8 4000; & $log "zed: solo ajustes, cerrada $(& $est1)"
+PonAj; & $at 55 56 900; & $at 100 602 3000; & $at 681 38 600; & $log "zed: $(Get-Clipboard -Raw)"; & $cierraV 'DockitoAjustes'; W8 4000; & $log "zed: con Dockito-Z, cerrada $(& $est1)"; W8 60000; & $log "zed: un minuto despues $(& $est1)"
 }
+$solo = @()
+$mio = { PonAj; & $at 55 56 1200 }
+Clip '10.9' { Mira; W8 500; En 100 602 2600; Mini zcpu; En 378 84 1700; En 480 84 1900; Mini zram; En 583 84 1500; En 685 84 1500; En 681 38 1500 } '' $mio
+Clip '10.12' { Cam 1560 640 1000; W8 1200; Go 1640 674; W8 800; Cl 900; Cam 960 540 1920; W8 5500; Mini zvid } 'novedades = 0.41.0' { W8 3500 }
 Remove-Item $cfg\bios.bin -ea 0
 
 
