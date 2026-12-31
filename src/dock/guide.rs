@@ -167,6 +167,7 @@ const TOPICS: [Topic; 12] = [
             (["Quitar lo que no uses", "Turn off what you don't use"], ["En Elementos.", "In Items."], Do::Tab(ITEMS)),
             (["Cambiar el icono de una app", "Change an app's icon"], ["En Apps fijadas.", "In Pinned Apps."], Do::Tab(APPS)),
             (["Liberar espacio", "Free up space"], ["En Mi PC > Espacio: duplicados, pesados y apps. Los temporales, en Optimizar.", "In My PC > Storage: duplicates, large files, apps. Temporary files, in Optimize."], Do::Tab(super::control::SPACE)),
+            (["Aligerar Windows", "Lighten Windows"], ["En Mi PC > Optimizar: apaga telemetría, widgets y más. Se puede volver atrás.", "In My PC > Optimize: turns off telemetry, widgets and more. You can go back."], Do::Tab(super::control::TUNE)),
             (["Cerrar lo que quedó abierto de fondo", "Close what is still running"], ["En Segundo plano.", "In Background."], Do::Tab(BACK)),
             (["Tener la última versión", "Get the latest version"], ["Se actualiza solo. En Actualizaciones puedes buscar ya.", "It updates itself. In Updates you can check now."], Do::Tab(UPDATES)),
             (["Se movieron los iconos del escritorio", "Desktop icons moved"], ["Vuelven solos. Guarda tu orden y restáuralo en Comportamiento.", "They go back alone. Save and restore your layout in Behavior."], Do::Tab(BEHAVIOR)),

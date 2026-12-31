@@ -4,7 +4,7 @@
 
 use crate::{config::Config, cursor, find, icons, draw::ink, pc, shell::{self, wide}};
 use std::{fs, path::{Path, PathBuf}, sync::{Mutex, atomic::{AtomicBool, AtomicU32, Ordering::Relaxed}}};
-use windows::{Foundation::Uri, Storage::StorageFile, System::UserProfile::LockScreen, Win32::{Foundation::*, Graphics::Gdi::{COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_HOTLIGHT, GetSysColor, SetSysColors, SYS_COLOR_INDEX}, Storage::FileSystem::GetLogicalDrives, System::{Com::{COINIT_MULTITHREADED, CoInitializeEx}, Registry::*, Threading::WaitForSingleObject, WindowsProgramming::{GetPrivateProfileStringW, WritePrivateProfileStringW}}, UI::{HiDpi::GetDpiForSystem, Shell::*, WindowsAndMessaging::*}}, core::*};
+use windows::{Foundation::Uri, Storage::StorageFile, System::UserProfile::LockScreen, Win32::{Foundation::*, Graphics::Gdi::{COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_HOTLIGHT, GetSysColor, SetSysColors, SYS_COLOR_INDEX}, Storage::FileSystem::GetLogicalDrives, System::{Com::{COINIT_MULTITHREADED, CoInitializeEx}, Registry::*, WindowsProgramming::{GetPrivateProfileStringW, WritePrivateProfileStringW}}, UI::{HiDpi::GetDpiForSystem, Shell::*, WindowsAndMessaging::*}}, core::*};
 
 const CURSORS: &str = r"Control Panel\Cursors";
 const EVENTS: &str = r"AppEvents\Schemes\Apps\.Default";
@@ -199,6 +199,7 @@ pub fn undress(dir: &Path) {
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         wear(&Config::default(), &dir);
         shared(everywhere().then_some(false), arrowless().then_some(false), &dir);
+        crate::lean::back();
     }).join();
 }
 
@@ -389,11 +390,13 @@ fn steps(ids: &[u32], on: bool, was: bool, (file, before): (&str, &str), dir: &P
         let _ = fs::write(&before, ids.iter().map(|i| shell_icon(*i).unwrap_or_default()).collect::<Vec<_>>().join("\n"));
     }
     let old = fs::read_to_string(&before).unwrap_or_default();
-    let mut old = old.lines();
+    let (mut old, root) = (old.lines(), shell::system32().rsplit_once('\\').map_or(String::new(), |r| r.0.into()));
     ids.iter().map(|id| {
-        let icon = if on { format!("{},0", dir.join(file).display()) } else { old.next().unwrap_or_default().to_string() };
+        let icon = if on { format!("{},0", dir.join(file).display()) } else { old.next().unwrap_or_default().replace("%SystemRoot%", &root) };
+        // Lo anotado lo puede cambiar cualquier programa, y esto corre con permiso: nada que se salga de las comillas.
+        let icon = if !on && icon.contains(['"', '%']) { String::new() } else { icon };
         let what = if icon.is_empty() { format!("delete \"HKLM\\{SHELL_ICONS}\" /v {id}") } else { format!("add \"HKLM\\{SHELL_ICONS}\" /v {id} /d \"{icon}\"") };
-        format!("%SystemRoot%\\System32\\reg.exe {what} /f")
+        format!("{root}\\System32\\reg.exe {what} /f")
     }).collect()
 }
 
@@ -413,19 +416,7 @@ fn shared(folders: Option<bool>, arrows: Option<bool>, dir: &Path) {
     if all.is_empty() {
         return;
     }
-    let system = std::env::var("SystemRoot").unwrap_or(r"C:\Windows".into()) + r"\System32";
-    let (exe, args, home) = (wide(&format!(r"{system}\cmd.exe")), wide(&format!("/d /s /c \"{}\"", all.join(" & "))), wide(&system));
-    let mut e = SHELLEXECUTEINFOW {
-        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32, fMask: SEE_MASK_NOCLOSEPROCESS, lpVerb: w!("runas"),
-        lpFile: PCWSTR(exe.as_ptr()), lpParameters: PCWSTR(args.as_ptr()), lpDirectory: PCWSTR(home.as_ptr()), nShow: SW_HIDE.0, ..Default::default()
-    };
-    unsafe {
-        // Falla si se dice que no.
-        if ShellExecuteExW(&mut e).is_ok() {
-            WaitForSingleObject(e.hProcess, 15000);
-            let _ = CloseHandle(e.hProcess);
-        }
-    }
+    shell::elevated(&all);
     for (asked, is, file, before) in [(folders, everywhere(), ALL, FOLDERS_BEFORE), (arrows, arrowless(), BLANK, ARROWS_BEFORE)] {
         if let Some(on) = asked && !is {
             let _ = fs::remove_file(dir.join(before));
