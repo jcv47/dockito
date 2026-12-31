@@ -278,6 +278,7 @@ fn wear(c: &Config, dir: &Path) {
     // Selección, su texto y los enlaces, con su nombre en el registro.
     const PARTS: [(SYS_COLOR_INDEX, &str); 3] = [(COLOR_HIGHLIGHT, "Hilight"), (COLOR_HIGHLIGHTTEXT, "HilightText"), (COLOR_HOTLIGHT, "HotTrackingColor")];
     let before = PARTS.map(|p| unsafe { GetSysColor(p.0) });
+    let first: Vec<_> = o.lines.iter().filter(|l| l[0] == "color" && l[1] == DWM).cloned().collect();
     if o.wear("color", &want, |o| {
         let shade = |k: f32| {
             let to = if k > 0.0 { 255.0 } else { 0.0 };
@@ -314,6 +315,15 @@ fn wear(c: &Config, dir: &Path) {
         let new: [COLORREF; 3] = std::array::from_fn(|i| color(PARTS[i].1, before[i]));
         let _ = unsafe { SetSysColors(3, PARTS.map(|p| p.0.0).as_ptr(), new.as_ptr()) };
         shell::recolor();
+        if want.is_empty() {
+            // Windows 11 a veces reescribe estos un momento después, con el color que se acaba de quitar.
+            std::thread::sleep(std::time::Duration::from_millis(1200));
+            for [_, path, name, kind, data] in &first {
+                if let Ok(kind) = kind.parse() {
+                    write(path, name, kind, &unhex(data));
+                }
+            }
+        }
     }
 
     // «Oscuro de noche» manda sobre el estilo.

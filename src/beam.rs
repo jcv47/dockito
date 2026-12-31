@@ -300,11 +300,13 @@ impl Shared {
 
 /// Lo que dice el navegador antes del contenido. Nada si colgó.
 pub fn heading(all: &mut BufReader<TcpStream>) -> io::Result<Option<String>> {
-    let (mut head, mut few) = (String::new(), all.take(16 << 10));
+    const MAX_HEAD: usize = 16 << 10;
+    let (mut head, mut few) = (String::new(), all.take(MAX_HEAD as u64));
     loop {
         let from = head.len();
         if few.read_line(&mut head)? == 0 {
-            return Ok(None);
+            // Llegar al tope sin la línea vacía no es colgar.
+            return if head.len() < MAX_HEAD { Ok(None) } else { Err(io::Error::new(io::ErrorKind::InvalidData, "header too large")) };
         }
         if head[from..].trim().is_empty() {
             return Ok(Some(head));
@@ -507,5 +509,25 @@ mod tests {
         assert!(clean(&format!("{}.jpeg", "ñ".repeat(300))).ends_with("ñ.jpeg"));
         let q = code(&format!("http://192.168.100.100:65535/0123456789/#{}", base64(&[0; 32])));
         assert!(q.len() == 37 && q[0][..7].iter().all(|b| *b) && !q[1][1]);
+    }
+
+    #[test]
+    fn heading_rejects_oversized_header_without_blank_line() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let client = std::thread::spawn(move || {
+            use std::io::Write;
+            let mut stream = std::net::TcpStream::connect(addr).unwrap();
+            let huge = vec![b'A'; (16 << 10) + 128];
+            let _ = stream.write_all(&huge);
+        });
+
+        let (stream, _) = listener.accept().unwrap();
+        let mut reader = std::io::BufReader::new(stream);
+        let err = heading(&mut reader).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+
+        client.join().unwrap();
     }
 }
