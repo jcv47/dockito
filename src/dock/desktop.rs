@@ -584,7 +584,10 @@ impl Ui<'_> {
         let mid = r.x + w / 2.0;
         match BOARDS[kind] {
             "reloj" => {
-                self.text(&shell::clock().0, mid, r.y + 46.0, 0.5, 48.0, 300, self.fg);
+                // Con "p. m." no cabe a 48: se achica lo justo para dejar aire a los lados.
+                let time = shell::clock().0;
+                let size = 48.0f32.min(48.0 * (w - 32.0) * self.s / self.mask(&time, 48.0, 300).w as f32);
+                self.text(&time, mid, r.y + 46.0, 0.5, size, 300, self.fg);
                 self.text(&shell::day(shell::today(), w!("dddd, d MMMM")), mid, r.y + 88.0, 0.5, 13.0, 400, self.fg);
             }
             "profundidad" => {
