@@ -543,6 +543,16 @@ impl Finder {
         }
     }
 
+    /// Doble clic o Enter en una carpeta: se entra aquí mismo. Windows abriría otra ventana si las carpetas son de Dockito.
+    fn enter(&self, msg: &MSG) -> bool {
+        let plain = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) } >= 0;
+        let asks = msg.message == WM_LBUTTONDBLCLK || msg.message == WM_KEYDOWN && msg.wParam.0 == VK_RETURN.0 as usize;
+        let ours = asks && plain(VK_CONTROL) && plain(VK_SHIFT) && plain(VK_MENU) && shell::class_is(msg.hwnd, w!("DirectUIHWND")) && !look::owns(msg.hwnd);
+        let folder = ours.then(|| self.chosen_folder()).flatten();
+        folder.iter().for_each(|i| self.go(i));
+        folder.is_some()
+    }
+
     fn open_tab(&self, item: &IShellItem) {
         self.store();
         let to = {
@@ -617,7 +627,11 @@ impl Finder {
     }
 
     fn go(&self, item: &IShellItem) {
-        self.m.borrow_mut().hunt = None;
+        // De una lista de resultados no se puede ir a una carpeta: otra vez con uno nuevo.
+        let hunting = self.m.borrow_mut().hunt.take().is_some();
+        if hunting && let Some(old) = self.renew() {
+            let _ = unsafe { old.Destroy() };
+        }
         let _ = unsafe { self.browser().BrowseToObject(item, SBSP_ABSOLUTE) };
     }
 
@@ -768,17 +782,28 @@ impl Finder {
         Some(())
     }
 
-    /// Una lista vacía para los resultados. Windows solo la da en un visor que no haya abierto nada: se cambia por uno nuevo.
-    fn blank(&self) -> Option<IResultsFolder> {
+    /// Cambia el visor por uno sin nada abierto. Devuelve el de antes.
+    fn renew(&self) -> Option<IExplorerBrowser> {
         let mode = self.m.borrow().mode;
-        let fresh = viewer(self.hwnd, mode).ok()?;
-        let old = self.browser.replace(fresh.clone());
+        let old = self.browser.replace(viewer(self.hwnd, mode).ok()?);
         self.arrange();
+        Some(old)
+    }
+
+    /// Una lista vacía para los resultados. Windows solo la da en un visor que no haya abierto nada.
+    fn blank(&self) -> Option<IResultsFolder> {
+        let old = self.renew()?;
         self.m.borrow_mut().asking = true;
         unsafe {
-            let folder = fresh.FillFromObject(None, EBF_NODROPTARGET).ok().and_then(|_| self.view()?.GetFolder().ok());
+            let folder = self.browser().FillFromObject(None, EBF_NODROPTARGET).ok().and_then(|_| self.view()?.GetFolder().ok());
             if folder.is_some() {
                 let _ = old.Destroy();
+                // Esta no se entera del tema oscuro como las demás.
+                if !self.light && let Some(p) = self.view().and_then(|v| v.cast::<IVisualProperties>().ok()) {
+                    let _ = p.SetTheme(w!("DarkMode_ItemsView"), None);
+                    let _ = p.SetColor(VPCF_BACKGROUND, COLORREF(paper(false)));
+                    let _ = p.SetColor(VPCF_TEXT, COLORREF(0xffffff));
+                }
             } else {
                 self.m.borrow_mut().asking = false;
                 let _ = self.browser.replace(old).Destroy();
@@ -1468,7 +1493,7 @@ fn listen() {
             (msg.message, msg.wParam) = if up { (WM_LBUTTONUP, WPARAM(0)) } else { (WM_LBUTTONDOWN, WPARAM(1)) };
         }
         let key = (WM_KEYFIRST..=WM_KEYLAST).contains(&msg.message);
-        if !(key && (look::key(&msg) || !look::owns(msg.hwnd) && f.key(&msg))) {
+        if !f.enter(&msg) && !(key && (look::key(&msg) || !look::owns(msg.hwnd) && f.key(&msg))) {
             unsafe {
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
@@ -1707,6 +1732,20 @@ impl Ui<'_> {
             let hot = self.zone(x - 3.0, cy - 11.0, wide[i] - 12.0, 22.0, Do::Finder(Cmd::Crumb(i)));
             self.fit(name, x, cy, 0.0, 11.5, 400, if hot { self.fg } else { self.dim() }, end - x);
             x += wide[i];
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_drive_arrives_with_its_quote() {
+        let _ = unsafe { OleInitialize(None) };
+        for (arg, is) in [("C:\"", "C:\\"), ("C:\\", "C:\\"), ("C:\\Windows", "C:\\Windows")] {
+            let (start, ..) = wanted(&[arg]).unwrap();
+            assert_eq!(called(&start.unwrap(), SIGDN_FILESYSPATH), is, "{arg}");
         }
     }
 }
