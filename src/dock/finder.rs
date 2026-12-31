@@ -214,7 +214,8 @@ fn hand(args: &[&str]) -> bool {
 fn start(args: &[&str]) -> bool {
     let Ok(exe) = std::env::current_exe() else { return false };
     let child = std::process::Command::new(exe).arg("--finder").args(args).spawn();
-    if let Ok(c) = &child {
+    // La que espera no se pone delante de nada.
+    if let Ok(c) = &child && args != ["--espera"] {
         let _ = unsafe { AllowSetForegroundWindow(c.id()) };
     }
     child.is_ok()
@@ -650,9 +651,11 @@ impl Finder {
         if hunting && let Some(old) = self.renew() {
             let _ = unsafe { old.Destroy() };
         }
+        // La lista será otra ventana: que el teclado la siga. Solo si ya lo tenía esta: la que
+        // espera escondida también pasa por aquí, y se quedaría con lo que se escriba en otra app.
+        let mine = unsafe { GetForegroundWindow() == self.hwnd && GetFocus() != self.edit };
         let _ = unsafe { self.browser().BrowseToObject(item, SBSP_ABSOLUTE) };
-        // La lista es otra ventana: que el teclado la siga.
-        if unsafe { GetFocus() } != self.edit {
+        if mine {
             self.focus_list();
         }
     }
@@ -835,14 +838,19 @@ impl Finder {
             for h in [view, list] {
                 SendMessageW(h, WM_THEMECHANGED, None, None);
             }
-            // Las barras de desplazamiento son controles aparte.
-            unsafe extern "system" fn bar(h: HWND, _: LPARAM) -> BOOL {
-                if shell::class_is(h, w!("ScrollBar")) {
-                    let _ = unsafe { windows::Win32::UI::Controls::SetWindowTheme(h, w!("DarkMode_Explorer"), None) };
-                }
-                true.into()
+        }
+    }
+
+    /// Las barras de desplazamiento son controles aparte, y nacen cuando los resultados ya no caben.
+    fn darken_bars(&self) {
+        unsafe extern "system" fn bar(h: HWND, _: LPARAM) -> BOOL {
+            if shell::class_is(h, w!("ScrollBar")) {
+                let _ = unsafe { windows::Win32::UI::Controls::SetWindowTheme(h, w!("DarkMode_Explorer"), None) };
             }
-            let _ = EnumChildWindows(Some(list), Some(bar), LPARAM(0));
+            true.into()
+        }
+        if !self.light {
+            let _ = unsafe { EnumChildWindows(Some(self.hwnd), Some(bar), LPARAM(0)) };
         }
     }
 
@@ -895,6 +903,7 @@ impl Finder {
             h.stop.store(true, Relaxed);
             m.title = say!("Resultados de “{q}”", "Results for “{q}”");
             drop(m);
+            self.darken_bars();
             self.redraw();
         }
     }
