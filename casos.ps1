@@ -54,7 +54,7 @@ $hd = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons
 foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c5-5595fe6b30ee}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}') { Set-ItemProperty $hd $g 0 -Type DWord }
 mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
 Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.53.2'
+Add-Content "$cfg\config.ini" 'novedades = 0.54.0'
 $in = 'HKCU:\Control Panel\International'; Set-ItemProperty $in sShortTime 'hh:mm tt'; Set-ItemProperty $in s1159 'a. m.'; Set-ItemProperty $in s2359 'p. m.'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
@@ -130,7 +130,7 @@ Add-Type -Namespace X -Name Sh -MemberDefinition '[DllImport("shell32.dll")] pub
 public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"DockitoBarra",null))!=IntPtr.Zero){ R r; GetWindowRect(h,out r); if(r.Ri-r.L<900) return h; } return h; }
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
-& $conf "novedades = 0.53.2"
+& $conf "novedades = 0.54.0"
 
 
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
@@ -156,7 +156,7 @@ $calc = "$env:WINDIR\System32\win32calc.exe"; $paint = "$env:WINDIR\System32\msp
 $apps = @("$env:WINDIR\explorer.exe","$env:WINDIR\System32\notepad.exe",$calc,$paint,$wp,"$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:ProgramFiles\Mozilla Firefox\firefox.exe") | ? { Test-Path $_ }
 & $log "apps $($apps -join ' | ')"
 $base = ($apps | % { "app = $_" }) -join "`n"
-$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.53.2`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.54.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
 & $sim 3; & $conf
 
 # ---------- grabar ----------
@@ -233,40 +233,30 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
 
-# ---------- 0.53.2 ----------
-Add-Type -AssemblyName System.Drawing
-$tira = { $b_ = New-Object Drawing.Bitmap 700, 1; $g_ = [Drawing.Graphics]::FromImage($b_); $g_.CopyFromScreen(610, 1038, 0, 0, $b_.Size); $s_ = 0..699 | ? { $_ % 7 -eq 0 } | % { $b_.GetPixel($_, 0).ToArgb() }; $g_.Dispose(); $b_.Dispose(); , $s_ }
-$fuera = { $a_ = & $tira; $n_ = 0; for ($i_ = 0; $i_ -lt 100; $i_++) { if ($a_[$i_] -ne $script:ref_[$i_]) { $n_++ } }; $n_ -gt 40 }
-$dice = { param($n) & $log "tecla $n | dock $(& $fuera) | menu $(& $hay 'DockitoBuscar') | delante $([X.K]::Fg())" }
-$ce = { [X.K]::Down(0x11); [X.K]::Tap(27); [X.K]::Up(0x11) }
-$pon = { param($t) & $conf $t; W8 1500; (New-Object -ComObject Shell.Application).MinimizeAll(); [T]::Move(960, 400); W8 1500 }
-$auto = 'auto_ocultar = si'
+# ---------- 0.54.0 ----------
+Add-Type @"
+using System; using System.Runtime.InteropServices; public static class GR { [DllImport("user32.dll")] public static extern uint GetGuiResources(IntPtr p, uint f); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n); }
+"@
+$foto1 = (Resolve-Path muestras\paisaje3.jpg).Path; $foto2 = (Resolve-Path muestras\paisaje5.jpg).Path
+$fp = { Get-Process dockito -ea 0 | ? { $_.MainWindowHandle -ne 0 -and $_.Id -ne $p.Id } | select -First 1 }
+$mide = { param($n) $q_ = & $fp; if ($q_) { $q_.Refresh(); & $log "fondo $n | privada $([math]::Round($q_.PrivateMemorySize64/1MB,1)) MB | gdi $([GR]::GetGuiResources($q_.Handle, 0)) | cpu $([int]$q_.TotalProcessorTime.TotalMilliseconds) ms" } else { & $log "fondo $n | sin finder" } }
+$ctrl = { param($v) [X.K]::Down(17); [X.K]::Tap($v); [X.K]::Up(17); W8 1300 }
 if ([int]$env:PARTE -eq 0) {
-  & $pon $auto; $script:ref_ = & $tira; & $dice 'quieto (no, no)'
-  [X.K]::Tap(0x5B); W8 1300; & $dice 'win (si, si)'; [T]::Save('tec-1win'); W8 6000; & $dice 'win 7 s despues (si, si)'
-  Typ 'note' 1500; [T]::Save('tec-2escribe'); [X.K]::Tap(27); W8 400; [X.K]::Tap(27); W8 1200; & $dice 'esc (no, no)'
-  & $ce; W8 1300; & $dice 'ctrl+esc (si, si)'; [T]::Save('tec-3ctrlesc'); Typ 'calc' 1500; [T]::Save('tec-4escribe'); & $ce; W8 1200; & $dice 'ctrl+esc otra vez (no, no)'
-  & $ce; W8 1200; Go (D 1) 1038; W8 500; Cl 2000; & $dice 'clic en el dock con el menu'; [T]::Save('tec-5clic'); [T]::Move(960, 400); W8 1500; & $dice 'mouse fuera (no, no)'
-  & $conf $auto; $solo = @('3.1'); $script:turno = -1
-  Clip '3.1' { Cam 960 540 1920; W8 500; Key 'Windows' 'Windows' @(0x5B) 2300; Mini 'tec-clip'; Key 'Windows' 'Windows' @(0x5B) 1300; Key 'Ctrl + Esc' 'Ctrl + Esc' @(0x11, 27) 2300; Key 'Ctrl + Esc' 'Ctrl + Esc' @(0x11, 27) 1300 } $auto
+  & $conf ''; Fin; W8 1200; & $mide 'sin foto'; & $cierraV 'DockitoFinder'; W8 800
+  & $conf "finder_fondo = $foto1"; Fin; W8 1500; & $mide 'con foto'; [T]::Save('ffo-1iconos'); & $ctrl 0x32; [T]::Save('ffo-2lista'); & $ctrl 0x33; [T]::Save('ffo-3galeria'); & $ctrl 0x31
+  1..12 | % { Ar 0; Dc 700; [X.K]::Down(0x12); [X.K]::Tap(0x25); [X.K]::Up(0x12); W8 600 }; & $mide '24 carpetas despues'
+  & $ctrl 0x54; [T]::Save('ffo-4pestanas'); & $ctrl 0x57
+  $h_ = & $win 'DockitoFinder'; [void][GR]::ShowWindow($h_, 3); W8 1500; [T]::Save('ffo-5maximizada'); & $mide 'maximizada'; [void][GR]::ShowWindow($h_, 9); W8 1200
+  & $ctrl 0x46; Typ (L 'fac' 'inv') 2500; [T]::Save('ffo-6busqueda'); [X.K]::Tap(27); W8 800; & $cierraV 'DockitoFinder'
 }
 if ([int]$env:PARTE -eq 1) {
-  & $pon "$auto`ntecla_saca = dock"; $script:ref_ = & $tira; & $dice 'quieto (no, no)'
-  [X.K]::Tap(0x5B); W8 800; & $dice 'win (si, no)'; [T]::Save('tec-1solo'); W8 6500; & $dice 'win 7 s despues (no, no)'
-  [X.K]::Tap(0x5B); W8 900; [X.K]::Tap(0x5B); W8 900; & $dice 'win dos veces (no, no)'
-  & $ce; W8 900; & $dice 'ctrl+esc (si, no)'; Go (D 1) 1038; W8 6500; & $dice 'mouse encima 6 s (si, no)'; Cl 2500; [T]::Save('tec-2abre'); [T]::Move(960, 300); W8 1200; & $dice 'app abierta, mouse fuera (no, no)'
-  [X.K]::Down(0x11); 1..12 | % { [X.K]::Down(27); W8 40 }; [X.K]::Up(27); [X.K]::Up(0x11); W8 900; & $dice 'ctrl+esc mantenido (si, no)'; W8 6000
-  [X.K]::Down(0x11); [X.K]::Down(0x10); [X.K]::Tap(27); [X.K]::Up(0x10); [X.K]::Up(0x11); W8 4000; & $dice 'ctrl+shift+esc (taskmgr)'; & $log "tecla taskmgr vivo $([bool](Get-Process taskmgr -ea 0))"; Stop-Process -Name taskmgr -Force -ea 0
-  [X.K]::Down(0x5B); [X.K]::Tap(0x44); [X.K]::Up(0x5B); W8 1500; & $dice 'win+d (no, no)'
+  & $conf "tema = claro`nfinder_fondo = $foto1`nfinder_fondo_fuerza = 0.5"; Fin $env:WINDIR\System32; W8 2500; [T]::Save('ffo-1claro'); Go 1100 560; 1..15 | % { [G]::Wheel(-240); W8 60 }; W8 700; [T]::Save('ffo-2bajado'); & $mide 'bajado'; & $cierraV 'DockitoFinder'; W8 600
+  & $conf 'finder_fondo = escritorio'; Fin; W8 2000; [T]::Save('ffo-3escritorio'); & $cierraV 'DockitoFinder'; W8 600
+  & $conf 'finder_fondo = C:\noexiste.jpg'; Fin; W8 1500; [T]::Save('ffo-4borrada'); & $cierraV 'DockitoFinder'; W8 600
+  & $conf "finder_fondo = $foto2`nfinder_fondo_desenfoque = 30`nfinder_fondo_fuerza = 0.8"; Fin $fotos; W8 2000; [T]::Save('ffo-5desenfoque'); $r = & $rect 'DockitoFinder'; Go ($r.Rr - 3) (($r.T + $r.B) / 2); Drag ($r.Rr + 200) (($r.T + $r.B) / 2) 1500; W8 900; [T]::Save('ffo-6estirada'); & $mide 'estirada'; & $cierraV 'DockitoFinder'; W8 600
 }
 if ([int]$env:PARTE -eq 2) {
-  & $pon 'tecla_saca = dock'; $script:ref_ = 1..100 | % { 0 }; [X.K]::Tap(0x5B); W8 1200; & $dice 'dock siempre visible, solo dock (si, si)'; [X.K]::Tap(0x5B); W8 900
-  & $pon "$auto`nmenu = no`ntecla_saca = dock"; $script:ref_ = & $tira; [X.K]::Tap(0x5B); W8 900; & $dice 'sin menu propio, solo dock (si, no)'; [X.K]::Tap(0x5B); W8 900
-  & $pon "$auto`nmenu_tecla = no"; & $ce; W8 2000; & $dice 'apagada: ctrl+esc es de Windows (no, no)'; [T]::Save('tec-1apagada'); [X.K]::Tap(27); W8 900
-  foreach ($e_ in 'left', 'right') { & $pon "$auto`nposicion = $(if ($e_ -eq 'left') { 'izquierda' } else { 'derecha' })"; [X.K]::Tap(0x5B); W8 1300; [T]::Save("tec-2$e_"); [X.K]::Tap(0x5B); W8 700 }
-  & $pon $auto; PonAj 6; [T]::Save('tec-3ajustes'); & $cierraV 'DockitoAjustes'
-  Set-Content "$cfg\config.ini" ((Get-Content "$cfg\config.ini" -Raw -Encoding utf8) -replace 'novedades = \S+', 'novedades = 0.53.1') -Encoding utf8; W8 5000; [T]::Save('tec-4boletin'); & $log "tecla config: $((Get-Content "$cfg\config.ini" -Encoding utf8 | sls 'tecla_saca|novedades') -join ' / ')"
-  $q_ = 1..5 | % { $p.Refresh(); $p.PrivateMemorySize64 / 1MB }; & $log "tecla RAM $([math]::Round(($q_ | measure -Average).Average, 1)) MB"
+  & $conf "finder_fondo = $foto1"; Fin; W8 1000; PonAj 10; [T]::Save('ffo-1ajustes'); $r = & $rect 'DockitoAjustes'; & $log "ajustes $($r.L),$($r.T),$($r.Rr),$($r.B)"; En 690 37 900; [T]::Save('ffo-2finder')
 }
 
 
