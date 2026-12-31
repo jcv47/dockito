@@ -541,12 +541,44 @@ impl Ui<'_> {
     }
 
     /// Windows vestido de Dockito; lo pone `theme`.
-    fn style(&mut self, second: bool) {
-        self.halves([tr("Colores", "Colors"), tr("Detalles", "Details")], second);
-        if second {
-            return self.details();
+    fn style(&mut self, page: usize) {
+        self.parts(&[tr("Colores", "Colors"), tr("Detalles", "Details"), tr("Cristal", "Glass")], page);
+        let c = &self.cfg.windows();
+        let mut note = tr("Al apagar algo, Windows vuelve a como estaba.", "Turn something off and Windows goes back to how it was.");
+        match page {
+            0 => note = self.colors_of_windows(c, note),
+            1 => {
+                self.card(3);
+                self.flag(tr("Nombres completos", "Full names"), tr("En el Explorador, con su terminación: foto.jpg en vez de foto.", "In File Explorer, with their extension: photo.jpg instead of photo."), "terminaciones");
+                self.flag(tr("Explorador compacto", "Compact File Explorer"), tr("Listas y carpetas más juntas. Solo en Windows 11.", "Lists and folders closer together. Windows 11 only."), "explorador_compacto");
+                let bare = crate::theme::arrowless();
+                self.switch(tr("Accesos directos sin flecha", "Shortcuts without the arrow"), tr("Pide permiso y se ve al reiniciar.", "Asks for permission and shows after a restart."), bare, Do::Arrows(!bare));
+                self.y += 10.0;
+                self.card(2);
+                let cy = self.row(tr("Letra de Windows", "Windows font"));
+                self.button(if c.font == "windows" { tr("La de Windows", "Default") } else { &c.font }, W - 40.0 - 180.0, cy, 180.0, self.fg, Do::Font);
+                self.slider(tr("Cursor de texto", "Text cursor"), "cursor_texto", (1.0, 8.0, 1.0), |v| format!("{v:.0} px"));
+                self.y += 10.0;
+                self.card(2);
+                self.flag(tr("Oscuro de noche", "Dark at night"), tr("De 7 p. m. a 7 a. m., en Windows y en tus apps.", "From 7 pm to 7 am, in Windows and your apps."), "noche");
+                self.slider(tr("Salvapantallas", "Screen saver"), "salvapantallas", (0.0, 30.0, 1.0), |v| if v > 0.0 { format!("{v:.0} min") } else { tr("No", "Off").into() });
+                self.button(tr("Ver cómo queda", "Preview"), W - 24.0 - 160.0, self.y + 26.0, 160.0, self.fg, Do::Saver);
+            }
+            _ => {
+                self.card(3 + !c.full as usize);
+                self.flag(tr("Volumen", "Volume"), tr("Con las teclas de volumen, en vez del cuadro de Windows.", "With the volume keys, instead of the Windows box."), "volumen");
+                self.flag(tr("Brillo y mayúsculas", "Brightness and Caps Lock"), tr("Un aviso igual al cambiar el brillo o Bloq Mayús.", "The same kind of hint for brightness and Caps Lock."), "indicadores");
+                self.flag(tr("Clic derecho del escritorio", "Desktop right-click"), tr("Con Mayús sale el de Windows.", "Hold Shift for the Windows one."), "clic_escritorio");
+                if !c.full {
+                    self.flag(tr("Terminal", "Terminal"), tr("PowerShell y cmd translúcidos, con tu color. En ventanas nuevas.", "See-through PowerShell and cmd, in your color. In new windows."), "terminal");
+                }
+            }
         }
-        let c = self.cfg;
+        self.text(note, SIDE + 24.0, H - 18.0, 0.0, 11.5, 400, self.dim());
+    }
+
+    /// Lo que de verdad se le pide a Windows va en `c`. Devuelve la nota de abajo.
+    fn colors_of_windows(&mut self, c: &Config, note: &'static str) -> &'static str {
         self.sheet(56.0);
         let (fill, edge) = match &*c.cursors { "blanco" => (0xffffff, 0x202024), "acento" => (c.accent, 0xffffff), _ => (0x101012, 0xffffff) };
         let all = crate::cursor::pointers();
@@ -565,43 +597,35 @@ impl Ui<'_> {
             self.c.image(&Img { n: n as i32, px }, r, if c.win_icons == "windows" { 0.35 } else { 1.0 });
         }
         self.y += 66.0;
-        self.card(2);
-        self.segments(tr("Puntero", "Pointer"), "punteros", &[("Windows", "windows"), (tr("Negro", "Black"), "negro"), (tr("Blanco", "White"), "blanco"), (tr("Acento", "Accent"), "acento")]);
-        self.slider(tr("Tamaño", "Size"), "punteros_tamano", (32.0, 96.0, 16.0), |v| format!("{v:.0} px"));
+        self.card(1);
+        self.flag(tr("Todo Windows con tu estilo", "All of Windows in your style"), tr("De un clic, y cambia cuando cambies de estilo.", "One click, and it follows when you change styles."), "tema_windows");
         self.y += 10.0;
-        self.card(3);
-        self.segments(tr("Carpetas e iconos", "Folders and icons"), "iconos_windows", &[("Windows", "windows"), (tr("Azul", "Blue"), "azul"), (tr("Acento", "Accent"), "acento"), (tr("Oscuro", "Dark"), "oscuro")]);
-        self.flag(tr("Windows con tu color de acento", "Windows in your accent color"), tr("Botones, selección y menús, con el color de Dockito.", "Buttons, selection and menus, in Dockito's color."), "acento_windows");
-        self.flag(tr("También en los bordes de las ventanas", "On window borders too"), tr("Necesita la opción de arriba.", "Needs the option above."), "bordes_windows");
+        self.card(2 - c.full as usize);
+        if !c.full {
+            self.segments(tr("Puntero", "Pointer"), "punteros", &[("Windows", "windows"), (tr("Negro", "Black"), "negro"), (tr("Blanco", "White"), "blanco"), (tr("Acento", "Accent"), "acento")]);
+        }
+        self.slider(tr("Tamaño del puntero", "Pointer size"), "punteros_tamano", (32.0, 96.0, 16.0), |v| format!("{v:.0} px"));
         self.y += 10.0;
-        self.card(4);
-        self.segments(tr("Sonidos", "Sounds"), "sonidos", &[("Windows", "windows"), (tr("Suaves", "Soft"), "suave"), (tr("Ninguno", "None"), "nada")]);
-        self.flag(tr("Tu fondo en la pantalla de bloqueo", "Your wallpaper on the lock screen"), tr("Cambia cuando cambies el fondo.", "Changes when you change the wallpaper."), "bloqueo");
-        self.flag(tr("Oscuro de noche", "Dark at night"), tr("De 7 p. m. a 7 a. m., en Windows y en tus apps.", "From 7 pm to 7 am, in Windows and your apps."), "noche");
-        self.flag(tr("Volumen de cristal", "Glass volume"), tr("Con las teclas de volumen, en vez del cuadro de Windows.", "With the volume keys, instead of the Windows box."), "volumen");
+        if c.full {
+            for t in [tr("Puntero, carpetas, colores, bordes, sonidos, pantalla de bloqueo, consolas y modo claro u oscuro", "Pointer, folders, colors, borders, sounds, lock screen, consoles and light or dark mode"), tr("siguen a tu estilo. Lo que tenías elegido vuelve al apagarlo.", "follow your style. What you had chosen comes back when you turn this off.")] {
+                self.y += 18.0;
+                self.text(t, SIDE + 40.0, self.y, 0.0, 12.0, 400, self.dim());
+            }
+        } else {
+            self.card(3);
+            self.segments(tr("Carpetas e iconos", "Folders and icons"), "iconos_windows", &[("Windows", "windows"), (tr("Azul", "Blue"), "azul"), (tr("Acento", "Accent"), "acento"), (tr("Oscuro", "Dark"), "oscuro")]);
+            self.flag(tr("Windows con tu color de acento", "Windows in your accent color"), tr("Botones, selección y menús, con el color de Dockito.", "Buttons, selection and menus, in Dockito's color."), "acento_windows");
+            self.flag(tr("También en los bordes de las ventanas", "On window borders too"), tr("Necesita la opción de arriba.", "Needs the option above."), "bordes_windows");
+            self.y += 10.0;
+            self.card(2);
+            self.segments(tr("Sonidos", "Sounds"), "sonidos", &[("Windows", "windows"), (tr("Suaves", "Soft"), "suave"), (tr("Ninguno", "None"), "nada")]);
+            self.flag(tr("Tu fondo en la pantalla de bloqueo", "Your wallpaper on the lock screen"), tr("Cambia cuando cambies el fondo.", "Changes when you change the wallpaper."), "bloqueo");
+        }
         let (all, on) = (crate::theme::everywhere(), c.win_icons != "windows");
-        let note = if on && !all { tr("Tus carpetas normales siguen como estaban: falta tu permiso.", "Your regular folders have not changed: they need your permission.") } else { tr("Al apagar algo, Windows vuelve a como estaba.", "Turn something off and Windows goes back to how it was.") };
-        self.text(note, SIDE + 24.0, H - 18.0, 0.0, 11.5, 400, self.dim());
         if all != on {
             self.button(if on { tr("Cambiarlas…", "Change them…") } else { tr("Quitar de las carpetas", "Remove from folders") }, W - 24.0 - 160.0, H - 18.0, 160.0, self.fg, Do::Folders(on));
         }
-    }
-
-    fn details(&mut self) {
-        self.card(3);
-        self.flag(tr("Nombres completos", "Full names"), tr("En el Explorador, con su terminación: foto.jpg en vez de foto.", "In File Explorer, with their extension: photo.jpg instead of photo."), "terminaciones");
-        self.flag(tr("Explorador compacto", "Compact File Explorer"), tr("Listas y carpetas más juntas. Solo en Windows 11.", "Lists and folders closer together. Windows 11 only."), "explorador_compacto");
-        let bare = crate::theme::arrowless();
-        self.switch(tr("Accesos directos sin flecha", "Shortcuts without the arrow"), tr("Pide permiso y se ve al reiniciar.", "Asks for permission and shows after a restart."), bare, Do::Arrows(!bare));
-        self.y += 10.0;
-        self.card(2);
-        self.flag(tr("Terminal de cristal", "Glass terminal"), tr("PowerShell y cmd translúcidos, con tu color. En ventanas nuevas.", "See-through PowerShell and cmd, in your color. In new windows."), "terminal");
-        self.slider(tr("Cursor de texto", "Text cursor"), "cursor_texto", (1.0, 8.0, 1.0), |v| format!("{v:.0} px"));
-        self.y += 10.0;
-        self.card(1);
-        self.slider(tr("Salvapantallas", "Screen saver"), "salvapantallas", (0.0, 30.0, 1.0), |v| if v > 0.0 { format!("{v:.0} min") } else { tr("No", "Off").into() });
-        self.button(tr("Ver cómo queda", "Preview"), W - 24.0 - 160.0, self.y + 26.0, 160.0, self.fg, Do::Saver);
-        self.text(tr("Al apagar algo, Windows vuelve a como estaba.", "Turn something off and Windows goes back to how it was."), SIDE + 24.0, H - 18.0, 0.0, 11.5, 400, self.dim());
+        if on && !all { tr("Tus carpetas normales siguen como estaban: falta tu permiso.", "Your regular folders have not changed: they need your permission.") } else { note }
     }
 
     /// Las páginas de Windows de esa sección, en dos columnas.
@@ -717,7 +741,8 @@ impl Ui<'_> {
         }
     }
 
-    pub fn control(&mut self, tab: usize, second: bool, first: usize, p: &Pc, text: &str, raw: &Photo, lens: Lens) {
+    pub fn control(&mut self, tab: usize, page: usize, first: usize, p: &Pc, text: &str, raw: &Photo, lens: Lens) {
+        let second = page > 0;
         let s = &*p.quick.state();
         if !text.trim().is_empty() {
             return self.found(text.trim());
@@ -849,7 +874,7 @@ impl Ui<'_> {
                 let cy = self.info(&p.facts.windows, "", 0.0);
                 self.button(tr("Buscar actualizaciones", "Check for Updates"), W - 40.0 - 160.0, cy, 160.0, self.fg, Do::Open("ms-settings:windowsupdate-action"));
             }
-            STYLE => return self.style(second),
+            STYLE => return self.style(page),
             TUNE if second => return self.lean(p),
             TUNE => return self.tune(p, first),
             SPACE => return self.space(p, first),
@@ -929,6 +954,13 @@ impl App {
     }
 
     /// Las carpetas normales, con permiso de administrador.
+    pub fn keep_folders(&mut self, owner: Option<HWND>) {
+        let on = self.cfg.windows().win_icons != "windows";
+        if on != crate::theme::everywhere() {
+            self.run_folders(on, owner);
+        }
+    }
+
     pub fn run_folders(&mut self, on: bool, owner: Option<HWND>) {
         let text = tr("Las carpetas especiales ya cambiaron. Las normales son de todo el PC, y Windows pide permiso para cambiarlas.\n\nSolo lo pide esta vez y al quitarlas; cambiar de color no lo vuelve a pedir. Las del escritorio se ven al reiniciar.", "Special folders have already changed. Regular ones belong to the whole PC, and Windows asks for permission to change them.\n\nIt only asks now and when you remove them; changing color does not ask again. The ones on the desktop update after a restart.");
         if on && unsafe { MessageBoxW(owner, PCWSTR(wide(text).as_ptr()), w!("Dockito"), MB_OKCANCEL | MB_ICONINFORMATION) } != IDOK {

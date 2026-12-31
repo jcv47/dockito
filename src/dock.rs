@@ -3,6 +3,7 @@
 use panel::Part;
 use crate::{config::{Config, Edge, Pin}, desk, draw::*, glass::Glass, install, lang::{self, tr}, shell::{self, wide}, update};
 mod control;
+pub mod deskmenu;
 pub mod finder;
 mod guide;
 mod liquid;
@@ -45,12 +46,14 @@ use windows::{
     Win32::{
         Foundation::*,
         Graphics::{Dwm::DwmFlush, Gdi::*},
-        System::{Com::*, LibraryLoader::GetModuleHandleW, Threading::CreateMutexW},
+        System::{Com::*, LibraryLoader::GetModuleHandleW, Power::{POWERBROADCAST_SETTING, RegisterPowerSettingNotification}, Threading::CreateMutexW},
         UI::{Controls::WM_MOUSELEAVE, HiDpi::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
     },
     core::*,
 };
 
+/// El brillo que eligió el usuario; el atenuado antes de apagar la pantalla no pasa por aquí.
+const LIGHT: GUID = windows::Win32::System::SystemServices::GUID_DEVICE_POWER_POLICY_VIDEO_BRIGHTNESS;
 const WM_APPBAR: u32 = WM_APP + 1;
 const WM_SETTINGS: u32 = WM_APP + 2;
 const WM_UPDATE: u32 = WM_APP + 3;
@@ -134,6 +137,8 @@ enum Ev {
     ToastNews,
     /// La píldora del volumen ya sabe cuánto hay.
     Volume,
+    /// Cambió el brillo de la pantalla.
+    Light(u32),
     /// Un paso de las mascotas.
     Pets,
     /// El disco del escritorio gira un poco.
@@ -250,6 +255,11 @@ struct App {
     hide: f32,
     left_at: Instant,
     fullscreen: bool,
+    /// Una ventana maximizada delante, en un PC de una sola pantalla.
+    filled: bool,
+    clicks: deskmenu::Clicks,
+    /// Si estaba enchufado y cuánto brillo había, la última vez que Windows lo contó.
+    lit: Option<(u8, u32)>,
     /// Lo que dice Windows sobre pantalla completa; no se entera de todos los juegos,
     /// ni avisa siempre cuando se acaba: vale mientras siga la ventana de la que habló.
     told_full: Option<HWND>,
@@ -436,7 +446,11 @@ impl App {
         self.icons.clear();
         self.cfg_time = fs::metadata(&self.cfg_file).and_then(|m| m.modified()).ok();
         match fs::read(&self.cfg_file) {
-            Ok(b) => self.cfg = Config::parse(&String::from_utf8_lossy(&b)),
+            Ok(b) => {
+                self.cfg = Config::parse(&String::from_utf8_lossy(&b));
+                // El archivo ya trae los lugares para su tamaño.
+                self.desktop.scale = None;
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 self.cfg.pins = shell::taskbar_pins().into_iter().map(|path| Pin { path, icon: None }).collect();
                 self.save_config();
@@ -1137,6 +1151,7 @@ impl App {
             Ev::Hotkey(switch::SNAP) => self.shoot(crate::reel::Kind::Photo, false),
             Ev::Hotkey(switch::FILES) => _ = finder::spawn(&[]),
             Ev::Hotkey(switch::START) => self.toggle_start(false),
+            Ev::Hotkey(deskmenu::DESK) => self.desk_menu(),
             Ev::Hotkey(id) => self.hotkey(id),
             Ev::Switch(msg, lp) => self.switch_event(msg, lp),
             Ev::Stage(h, msg, lp) => self.stage_event(h, msg, lp),
@@ -1158,6 +1173,7 @@ impl App {
             Ev::Swipe(i) => self.swiped(i),
             Ev::Pile(msg, wp, lp) => self.pile_event(msg, wp, lp),
             Ev::Volume => self.volume_news(),
+            Ev::Light(v) => self.light_news(v),
             Ev::Calendar(msg, wp, lp) => self.calendar_event(msg, wp, lp),
             Ev::News(true) => {
                 shell::untoast(self.hwnd);
@@ -1190,6 +1206,11 @@ impl App {
             self.hotkeys();
             self.apply_top();
             self.keep_live();
+        }
+        let filled = unsafe { IsZoomed(fg).as_bool() && GetSystemMetrics(SM_CMONITORS) == 1 };
+        if filled != self.filled {
+            self.filled = filled;
+            self.hotkeys();
         }
         let desk = shell::class_is(fg, w!("Progman")) || shell::class_is(fg, w!("WorkerW"));
         self.told_full.take_if(|h| desk || gone(*h));
@@ -1775,6 +1796,13 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             WM_ICONS => push(Ev::Icons),
             WM_UPDATE => push(Ev::Updated),
             WM_HOTKEY => push(Ev::Hotkey(wp.0)),
+            WM_POWERBROADCAST if wp.0 as u32 == PBT_POWERSETTINGCHANGE && lp.0 != 0 => {
+                let s = &*(lp.0 as *const POWERBROADCAST_SETTING);
+                if s.PowerSetting == LIGHT && s.DataLength == 4 {
+                    push(Ev::Light(s.Data.as_ptr().cast::<u32>().read_unaligned()));
+                }
+                return LRESULT(1);
+            }
             WM_TOAST => push(Ev::ToastNews),
             WM_FOUND => push(Ev::Spot(msg, wp, lp)),
             WM_CLIPBOARDUPDATE => push(Ev::Copied),
@@ -1900,7 +1928,7 @@ pub fn run() {
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
             dpi: 1.0, icon: 48.0, pad: 8.0, room: 0.0, win: App::screen(), pos: POINT::default(), size: SIZE::default(), surface: None,
-            mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, fullscreen: false, told_full: None, game: None, probe: (HWND::default(), 0), bounce: vec![], glide: None, push: (0, 0.0), tag: 0.0,
+            mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, fullscreen: false, filled: false, clicks: Default::default(), lit: None, told_full: None, game: None, probe: (HWND::default(), 0), bounce: vec![], glide: None, push: (0, 0.0), tag: 0.0,
             live: Default::default(), booster: Default::default(), press: None, dragging: false, dirty: true, light: false, settings: None, sliding: None, docked: None,
         };
         // Quien lo estrena empieza por el manual.
@@ -1917,6 +1945,7 @@ pub fn run() {
         DragAcceptFiles(hwnd, true);
         let _ = windows::Win32::System::DataExchange::AddClipboardFormatListener(hwnd);
         let _ = RegisterShellHookWindow(hwnd);
+        let _ = RegisterPowerSettingNotification(HANDLE(hwnd.0), &LIGHT, DEVICE_NOTIFY_WINDOW_HANDLE);
         SetTimer(Some(hwnd), 1, 1000, None);
         std::thread::spawn(|| loop { std::thread::sleep(Duration::from_secs(5)); let v: Vec<u64> = PERF.iter().map(|p| p.swap(0, std::sync::atomic::Ordering::Relaxed)).collect(); let _ = fs::write(shell::dir().join("perfil.txt"), format!("por segundo: capas {} de {} us; notch {} de {} us; vueltas {} de {} us", v[0]/5, v[1]/v[0].max(1)/1000, v[2]/5, v[3]/v[2].max(1)/1000, v[4]/5, v[5]/v[4].max(1)/1000)); });
         motion::listen();

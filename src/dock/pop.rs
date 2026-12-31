@@ -311,6 +311,11 @@ pub fn track(menu: HMENU, owner: HWND, spot: Option<Spot>) -> u32 {
                 }
             },
             WM_KEYUP | WM_SYSKEYUP | WM_CHAR | WM_SYSCHAR => {}
+            WM_HOTKEY if msg.wParam.0 == super::deskmenu::DESK => {
+                // Otro clic derecho en el escritorio: este se cierra y sale el nuevo.
+                let _ = unsafe { PostMessageW(Some(msg.hwnd), msg.message, msg.wParam, msg.lParam) };
+                chosen = Some(0);
+            }
             WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_NCLBUTTONDOWN | WM_NCRBUTTONDOWN if !ours => {
                 // Cierra el menú, y el clic sigue su camino.
                 let _ = unsafe { PostMessageW(Some(msg.hwnd), msg.message, msg.wParam, msg.lParam) };

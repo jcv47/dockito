@@ -179,6 +179,14 @@ pub struct Config {
     pub night: bool,
     /// La píldora de volumen en vez del cuadro de Windows.
     pub volume: bool,
+    /// Y la del brillo y la de Bloq Mayús.
+    pub hints: bool,
+    /// El clic derecho del escritorio, con los menús de cristal.
+    pub desk_menu: bool,
+    /// Windows entero según el estilo puesto (ver `windows`).
+    pub full: bool,
+    /// La letra de los menús y ventanas de Windows; `windows`, la suya.
+    pub font: String,
     /// Guardar lo copiado en el notch.
     pub clips: bool,
     /// La captura propia con Windows + Mayús + S, y qué se oye en las grabaciones.
@@ -329,6 +337,10 @@ impl Default for Config {
             saver: 0.0,
             night: false,
             volume: true,
+            hints: true,
+            desk_menu: true,
+            full: false,
+            font: "windows".into(),
             clips: true,
             snap: true,
             glance: true,
@@ -402,7 +414,20 @@ impl Default for Config {
 impl Config {
     pub fn start_look(&self) -> crate::draw::StartLook {
         let color = if self.start_color == "acento" { Some(self.accent) } else { color(&self.start_color) };
-        crate::draw::StartLook { logo: self.start_shape == "windows", color, tune: self.start_tune }
+        let shape = match &*self.start_shape { "windows" => crate::draw::Shape::Windows, "dockito" => crate::draw::Shape::Dockito, _ => crate::draw::Shape::Grid };
+        crate::draw::StartLook { shape, color, tune: self.start_tune }
+    }
+
+    /// Lo que se le pide a Windows. Con el tema completo lo decide el estilo; lo elegido pieza por
+    /// pieza no se toca, y vuelve al apagarlo.
+    pub fn windows(&self) -> Self {
+        let mut c = self.clone();
+        if c.full {
+            for (k, v) in [("punteros", "negro"), ("iconos_windows", "acento"), ("acento_windows", "si"), ("bordes_windows", "si"), ("sonidos", "suave"), ("bloqueo", "si"), ("terminal", "si")] {
+                c.set(k, v);
+            }
+        }
+        c
     }
 
     pub fn parse(text: &str) -> Self {
@@ -525,6 +550,11 @@ impl Config {
             "noche" => flag(&mut self.night, v),
             "avisos" if ["windows", "arriba", "abajo"].contains(&v) => self.toasts = v.into(),
             "volumen" => flag(&mut self.volume, v),
+            "indicadores" => flag(&mut self.hints, v),
+            "clic_escritorio" => flag(&mut self.desk_menu, v),
+            "tema_windows" => flag(&mut self.full, v),
+            // Lo que cabe en el nombre de una fuente de Windows.
+            "letra_windows" if !v.is_empty() && v.encode_utf16().count() < 32 => self.font = v.into(),
             "portapapeles" => flag(&mut self.clips, v),
             "captura" => flag(&mut self.snap, v),
             "vistas" => flag(&mut self.glance, v),
@@ -594,7 +624,7 @@ impl Config {
             "cristal_redondeo" => num(&mut self.glass_radius, v, 0.0, 40.0),
             "cristal_ajustes" => flag(&mut self.glass_settings, v),
             "menu" => flag(&mut self.menu, v),
-            "inicio_dibujo" if ["cuadricula", "windows"].contains(&v) => self.start_shape = v.into(),
+            "inicio_dibujo" if ["cuadricula", "windows", "dockito"].contains(&v) => self.start_shape = v.into(),
             "inicio_color" if ["normal", "acento"].contains(&v) || color(v).is_some() => self.start_color = v.into(),
             "inicio_tono" => num(&mut self.start_tune[0], v, -180.0, 180.0),
             "inicio_saturacion" => num(&mut self.start_tune[1], v, 0.0, 2.0),
@@ -753,6 +783,7 @@ impl Config {
         s += &format!("# Modos: normal | estudio | trabajo | juego | stream. Cada uno recuerda su dock y su fondo\nmodo = {}\nmodo_sin_avisos = {}\n", self.mode, self.calm.join(","));
         s += &format!("# Esquinas: arriba izquierda, arriba derecha, abajo izquierda, abajo derecha. Gestos de tres dedos: arriba, abajo, izquierda, derecha, toque\n# {}\nesquinas = {}\ngestos = {}\n", MOVES.join(" | "), self.corners.join(","), self.swipes.join(","));
         s += &format!("# El mismo mouse y teclado para otro PC. otro_lado: derecha | izquierda\ncontrol_universal = {}\notro_lado = {}\notro_copia = {}\n# Control remoto desde el celular\ncelular = {}\ncelular_pantalla = {}\n", b(self.hands), self.hands_side, b(self.hands_copy), b(self.phone), b(self.phone_screen));
+        s += &format!("# Todo Windows según el estilo puesto, y la letra de sus menús y ventanas (windows = la suya)\ntema_windows = {}\nletra_windows = {}\n# Brillo y Bloq Mayús de cristal, y el clic derecho del escritorio\nindicadores = {}\nclic_escritorio = {}\n", b(self.full), self.font, b(self.hints), b(self.desk_menu));
         for (m, app) in &self.shut {
             s += &format!("modo_cierra = {m} | {app}\n");
         }
@@ -823,6 +854,16 @@ mod tests {
         c.set("cristal_color", "0.3");
         assert_eq!(c.get("cristal"), "");
         assert_eq!(c.pins[0].icon.as_deref(), Some(r"C:\i.png"));
+    }
+
+    #[test]
+    fn full_theme_lends() {
+        let mut c = Config::parse("punteros = blanco\nsonidos = nada\ntema_windows = si\nletra_windows = Trebuchet MS");
+        assert_eq!((c.windows().cursors.as_str(), c.windows().win_borders, c.windows().font.as_str()), ("negro", true, "Trebuchet MS"));
+        // Ni se guarda ni se pierde nada del usuario.
+        assert_eq!((c.get("punteros"), c.get("sonidos"), Config::parse(&c.dump())), ("blanco".into(), "nada".into(), c.clone()));
+        c.full = false;
+        assert_eq!(c.windows(), c);
     }
 
     #[test]

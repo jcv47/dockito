@@ -115,6 +115,19 @@ impl App {
         self.choose(m, root, self.hwnd, None);
     }
 
+    /// Las que vienen con Windows y se leen bien en un menú, si están.
+    pub fn choose_font(&mut self) {
+        const FONTS: [&str; 14] = ["Aptos", "Arial", "Bahnschrift", "Calibri", "Candara", "Century Gothic", "Comic Sans MS", "Corbel", "Ebrima", "Franklin Gothic Medium", "Segoe UI Variable Text", "Tahoma", "Trebuchet MS", "Verdana"];
+        let mut m = Menu { acts: vec![] };
+        let root = m.new();
+        m.add(root, tr("La de Windows", "Default"), self.cfg.font == "windows", Act::Set("letra_windows", "windows".into()));
+        m.sep(root);
+        for f in FONTS.iter().filter(|f| shell::has_font(f)) {
+            m.add(root, f, self.cfg.font == *f, Act::Set("letra_windows", f.to_string()));
+        }
+        self.choose(m, root, self.hwnd, None);
+    }
+
     pub fn set_move(&mut self, i: usize, n: usize) {
         let spot = if i < 4 { &mut self.cfg.corners[i] } else { &mut self.cfg.swipes[i - 4] };
         *spot = MOVES[n].into();

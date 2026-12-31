@@ -1,54 +1,91 @@
-//! El volumen al pulsar sus teclas: una píldora de cristal en vez del cuadro de Windows.
+//! El volumen, el brillo y Bloq Mayús al cambiarlos: una píldora de cristal en vez del cuadro de Windows.
 
 use super::{liquid::{AIR, Liquid}, settings::*, top::Pane, *};
 use crate::quick::{Cmd, Quick};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 const W: f32 = 268.0;
 const H: f32 = 52.0;
 /// Lo que cambia cada pulsación, como en Windows.
 const STEP: f32 = 0.02;
 
+/// Qué cuenta la píldora: el volumen, el brillo de 0 a 1, o si Bloq Mayús quedó puesto.
+#[derive(Clone, Copy, PartialEq)]
+enum Face {
+    Sound,
+    Light(f32),
+    Caps(bool),
+}
+
 pub struct Volume {
     pane: Pane,
     liquid: Liquid,
     texts: Texts,
     at: POINT,
-    quick: Quick,
+    face: Face,
+    quick: Option<Quick>,
     /// Lo pulsado antes de saber cuánto volumen había.
     owed: Vec<i32>,
     until: Instant,
 }
 
 impl App {
-    /// `by`: 1 sube, -1 baja, 0 silencia, y de 100 a 200 lo pone entre 0 y 100 %.
-    pub fn volume_key(&mut self, by: i32) {
+    /// La píldora a la vista un momento más, con eso.
+    fn pill(&mut self, face: Face) -> Option<&mut Volume> {
         if self.volume.is_none() {
             let (scr, d) = (Self::screen(), self.dpi);
             let size = SIZE { cx: ((W + 2.0 * AIR) * d) as i32, cy: ((H + 2.0 * AIR) * d) as i32 };
             let below = if self.cfg.edge == Edge::Bottom { self.thick() + self.margin() } else { 0.0 };
             let at = POINT { x: (scr.left + scr.right - size.cx) / 2, y: scr.bottom - (below + 24.0 * d) as i32 - size.cy + (AIR * d) as i32 };
             let liquid = self.behind(at, size);
-            let Some(pane) = Pane::new(w!("DockitoVolumen"), size.cx as f32, size.cy as f32) else { return };
+            let pane = Pane::new(w!("DockitoVolumen"), size.cx as f32, size.cy as f32)?;
             // Los clics llegan a lo que hay debajo.
             unsafe { SetWindowLongPtrW(pane.hwnd, GWL_EXSTYLE, GetWindowLongPtrW(pane.hwnd, GWL_EXSTYLE) | WS_EX_TRANSPARENT.0 as isize) };
-            self.volume = Some(Volume { quick: Quick::new(pane.hwnd, WM_QUICK, None, false), pane, liquid, texts: Texts::new(), at, owed: vec![], until: Instant::now() });
+            self.volume = Some(Volume { quick: None, face, pane, liquid, texts: Texts::new(), at, owed: vec![], until: Instant::now() });
         }
-        let Some(v) = &mut self.volume else { return };
+        let v = self.volume.as_mut()?;
+        (v.face, v.pane.dirty, v.until) = (face, true, Instant::now() + Duration::from_millis(1600));
+        Some(v)
+    }
+
+    /// `by`: 1 sube, -1 baja, 0 silencia, y de 100 a 200 lo pone entre 0 y 100 %.
+    pub fn volume_key(&mut self, by: i32) {
+        let Some(v) = self.pill(Face::Sound) else { return };
+        v.quick.get_or_insert_with(|| Quick::new(v.pane.hwnd, WM_QUICK, None, false));
         v.owed.push(by);
-        v.until = Instant::now() + Duration::from_millis(1600);
         self.volume_news();
+    }
+
+    /// Se soltó Bloq Mayús: Windows ya sabe cómo quedó.
+    pub fn caps_key(&mut self) {
+        self.pill(Face::Caps(unsafe { GetKeyState(VK_CAPITAL.0 as i32) } & 1 != 0));
+    }
+
+    /// Cambió el brillo de la pantalla, en porcentaje. Windows lo cuenta también al empezar y al
+    /// enchufar el cargador: eso no lo pidió nadie.
+    pub fn light_news(&mut self, now: u32) {
+        let mut power = Default::default();
+        let _ = unsafe { windows::Win32::System::Power::GetSystemPowerStatus(&mut power) };
+        let now = (power.ACLineStatus, now);
+        let before = self.lit.replace(now);
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
+        // Con la barra de Dockito ya se ve ahí mismo.
+        if before.is_none_or(|b| b.0 != now.0 || b == now) || !self.cfg.hints || self.fullscreen || self.game.is_some() || pid == std::process::id() {
+            return;
+        }
+        self.pill(Face::Light(now.1.min(100) as f32 / 100.0));
+        hush();
     }
 
     /// Ya se sabe el volumen, o cambió: se aplica lo pulsado.
     pub fn volume_news(&mut self) {
         let Some(v) = &mut self.volume else { return };
         v.pane.dirty = true;
-        if v.quick.state().volume.is_none() {
-            return;
-        }
+        let Some(q) = v.quick.as_ref().filter(|q| q.state().volume.is_some()) else { return };
         for by in std::mem::take(&mut v.owed) {
-            let Some((now, quiet)) = v.quick.state().volume else { return };
-            v.quick.send(match by {
+            let Some((now, quiet)) = q.state().volume else { return };
+            q.send(match by {
                 0 => Cmd::Mute(!quiet),
                 100.. => Cmd::Volume((by - 100) as f32 / 100.0),
                 _ => Cmd::Volume((now + by as f32 * STEP).clamp(0.0, 1.0)),
@@ -75,27 +112,67 @@ impl App {
         let Some(mut v) = self.volume.take_if(|v| v.pane.dirty) else { return };
         let d = self.dpi;
         v.pane.alpha = 1.0;
-        let state = v.quick.state().volume;
+        let sound = v.quick.as_ref().and_then(|q| q.state().volume);
         let card = Rect { x: (AIR * d).round(), y: (AIR * d).round(), w: (W * d).round(), h: (H * d).round() };
         let lens = Lens { radius: H * d / 2.0, ..self.crystal() };
         let (blur, at, liquid) = (self.cfg.glass[0] * d, v.at, &mut v.liquid);
-        // Hasta saberlo, nada: dura un instante.
-        if let Some((much, quiet)) = state {
-            v.pane.paint(&self.cfg, d, &mut v.texts, ink(self.background()), at, i32::MAX, |ui| {
-                liquid.draw(&mut ui.c, at, vec![card], blur, lens);
-                let cy = AIR + H / 2.0;
-                let glyph = super::top::loud(much, quiet);
-                ui.text(glyph, AIR + 28.0, cy, 0.5, 18.0, 400, ui.fg);
-                let (x, w) = (AIR + 50.0, W - 104.0);
-                ui.fill(x, cy - 3.0, w, 6.0, 3.0, ui.fg, 0.2);
-                if !quiet && much > 0.0 {
-                    ui.fill(x, cy - 3.0, (w * much).max(6.0), 6.0, 3.0, ui.fg, 0.95);
+        let (glyph, much) = match (v.face, sound) {
+            (Face::Sound, Some((much, quiet))) => (super::top::loud(much, quiet), Ok((much, !quiet))),
+            (Face::Light(much), _) => ("\u{e706}", Ok((much, true))),
+            (Face::Caps(on), _) => ("", Err(on)),
+            // Hasta saberlo, nada: dura un instante.
+            _ => {
+                v.pane.dirty = false;
+                self.volume = Some(v);
+                return;
+            }
+        };
+        v.pane.paint(&self.cfg, d, &mut v.texts, ink(self.background()), at, i32::MAX, |ui| {
+            liquid.draw(&mut ui.c, at, vec![card], blur, lens);
+            let cy = AIR + H / 2.0;
+            let (much, full) = match much {
+                Ok(m) => m,
+                Err(on) => {
+                    ui.fill(AIR + 17.0, cy - 11.0, 22.0, 22.0, 6.0, if on { accent() } else { ui.fg }, if on { 1.0 } else { 0.16 });
+                    ui.text(if on { "A" } else { "a" }, AIR + 28.0, cy, 0.5, 14.0, 600, if on { 0xffffff } else { ui.fg });
+                    return ui.text(if on { tr("Mayúsculas activadas", "Caps Lock on") } else { tr("Mayúsculas desactivadas", "Caps Lock off") }, AIR + 54.0, cy, 0.0, 14.0, 600, ui.fg);
                 }
-                ui.text(&format!("{:.0}", much * 100.0), AIR + W - 28.0, cy, 0.5, 13.0, 600, ui.fg);
-            });
-        } else {
-            v.pane.dirty = false;
-        }
+            };
+            ui.text(glyph, AIR + 28.0, cy, 0.5, 18.0, 400, ui.fg);
+            let (x, w) = (AIR + 50.0, W - 104.0);
+            ui.fill(x, cy - 3.0, w, 6.0, 3.0, ui.fg, 0.2);
+            if full && much > 0.0 {
+                ui.fill(x, cy - 3.0, (w * much).max(6.0), 6.0, 3.0, ui.fg, 0.95);
+            }
+            ui.text(&format!("{:.0}", much * 100.0), AIR + W - 28.0, cy, 0.5, 13.0, 600, ui.fg);
+        });
         self.volume = Some(v);
     }
+}
+
+/// Esconde el cuadro de brillo de Windows, si llega a salir. Es el mismo que él usa para el volumen;
+/// las otras ventanas de esa clase (Alt + Tab, la Vista de tareas) son mucho más grandes.
+fn hush() {
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    unsafe extern "system" fn look(h: HWND, _: LPARAM) -> BOOL {
+        unsafe {
+            let class = if shell::class_is(h, w!("XamlExplorerHostIslandWindow")) { w!("Windows.UI.Composition.DesktopWindowContentBridge") } else if shell::class_is(h, w!("NativeHWNDHost")) { w!("DirectUIHWND") } else { return true.into() };
+            let mut r = RECT::default();
+            let small = GetWindowRect(h, &mut r).is_ok() && r.right - r.left < GetSystemMetrics(SM_CXSCREEN) / 3 && r.bottom - r.top < GetSystemMetrics(SM_CYSCREEN) / 3;
+            if small && IsWindowVisible(h).as_bool() && FindWindowExW(Some(h), None, class, None).is_ok() {
+                let _ = ShowWindowAsync(h, SW_HIDE);
+            }
+        }
+        true.into()
+    }
+    if BUSY.swap(true, Relaxed) {
+        return;
+    }
+    std::thread::spawn(|| {
+        for _ in 0..40 {
+            let _ = unsafe { EnumWindows(Some(look), LPARAM(0)) };
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        BUSY.store(false, Relaxed);
+    });
 }

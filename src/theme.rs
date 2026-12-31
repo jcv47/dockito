@@ -15,6 +15,8 @@ const CLASSES: &str = r"Software\Classes";
 const COLORS: &str = r"Control Panel\Colors";
 const DESKTOP: &str = r"Control Panel\Desktop";
 const NOTICES: &str = r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
+const METRICS: &str = r"Control Panel\Desktop\WindowMetrics";
+const PERSONALIZE: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 const EXPLORER: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
 
 /// Lo que hubo antes: parte, clave, nombre, tipo y datos. Sin tipo, no existía.
@@ -178,7 +180,7 @@ static TURN: AtomicU32 = AtomicU32::new(0);
 
 /// Pone lo que diga la configuración, en otro hilo: Windows avisa del cambio a cada ventana.
 pub fn dress(c: &Config, dir: PathBuf) {
-    let c = c.clone();
+    let c = c.windows();
     let turn = TURN.fetch_add(1, Relaxed) + 1;
     std::thread::spawn(move || {
         let _one = BUSY.lock();
@@ -309,6 +311,13 @@ fn wear(c: &Config, dir: &Path) {
         shell::recolor();
     }
 
+    // «Oscuro de noche» manda sobre el estilo.
+    let mode = match &*c.theme { "claro" if c.full => "claro", "oscuro" if c.full => "oscuro", _ => "" };
+    if !c.night && o.wear("modo", mode, |o| ["AppsUseLightTheme", "SystemUsesLightTheme"].iter().for_each(|n| o.number("modo", PERSONALIZE, n, (mode == "claro") as u32))) {
+        shell::recolor();
+    }
+
+    dress_font(&mut o, if c.font == "windows" { "" } else { &c.font });
     dress_icons(&mut o, c, dir);
     dress_details(&mut o, c);
 
@@ -345,6 +354,29 @@ fn wear(c: &Config, dir: &Path) {
             let _ = lock(&wall);
         }
         o.save();
+    }
+}
+
+/// La letra de menús, avisos y ventanas clásicas. La de los iconos del escritorio no: los movería.
+fn dress_font(o: &mut Old, font: &str) {
+    // El nombre empieza en el byte 28 de cada LOGFONTW.
+    const PARTS: [&str; 5] = ["CaptionFont", "SmCaptionFont", "MenuFont", "StatusFont", "MessageFont"];
+    let set = |faces: [String; 5]| unsafe {
+        let mut m = NONCLIENTMETRICSW { cbSize: size_of::<NONCLIENTMETRICSW>() as u32, ..Default::default() };
+        if SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, m.cbSize, Some((&raw mut m).cast()), Default::default()).is_ok() {
+            for (f, face) in [&mut m.lfCaptionFont, &mut m.lfSmCaptionFont, &mut m.lfMenuFont, &mut m.lfStatusFont, &mut m.lfMessageFont].into_iter().zip(faces) {
+                f.lfFaceName = [0; 32];
+                face.encode_utf16().take(31).zip(&mut f.lfFaceName).for_each(|(c, to)| *to = c);
+            }
+            let _ = SystemParametersInfoW(SPI_SETNONCLIENTMETRICS, m.cbSize, Some((&raw mut m).cast()), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+        }
+    };
+    if o.wear("letra", font, |o| PARTS.iter().for_each(|n| o.keep("letra", METRICS, n))) {
+        // Ya quitada, el registro vuelve a tener la de antes.
+        set(PARTS.map(|n| {
+            let old = || Some(shell::text_of(&read(METRICS, n)?.1.get(28..92)?.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>()));
+            if font.is_empty() { old().filter(|t| !t.is_empty()).unwrap_or("Segoe UI".into()) } else { font.into() }
+        }));
     }
 }
 
