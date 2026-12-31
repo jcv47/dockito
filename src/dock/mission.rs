@@ -204,6 +204,7 @@ impl App {
             let stand = stage::stand(scr)?;
             m.boards.push(Board { stand, pane: Pane::new(w!("DockitoMision"), r.w, r.h)?, scr: r, still: vec![] });
             let b = m.boards.last_mut()?;
+            stage::polite(b.pane.hwnd);
             let from = RECT { left: scr.left - whole.left, top: scr.top - whole.top, right: scr.right - whole.left, bottom: scr.bottom - whole.top };
             let mut still = |win: HWND, to: Rect, from| if let Ok(t) = unsafe { DwmRegisterThumbnail(stand, win) } {
                 show(t, to, from, r);

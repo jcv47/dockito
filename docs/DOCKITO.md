@@ -1,6 +1,6 @@
 # Dockito: lo que hay y lo que viene
 
-Estado a la versión **0.44.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
+Estado a la versión **0.45.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
 este documento cuenta qué existe, cómo está hecho, qué se descartó y qué sigue.
 
 1. [Qué es](#1-qué-es)
@@ -71,6 +71,7 @@ El número es la versión en la que llegó.
 | Vista previa con la barra espaciadora | 0.12 |
 | Alt + Tab como el del Mac; con la pantalla que se desliza desde la 0.21 | 0.8 |
 | Organizador de apps, como Stage Manager | 0.24 |
+| Todas las ventanas a la vez, como Mission Control, con los escritorios de Windows arriba | 0.45 |
 | Pilas en el escritorio, esquinas activas y gestos con tres dedos | 0.37 |
 | Clic derecho del escritorio, de cristal | 0.44 |
 
@@ -151,6 +152,7 @@ El número es la versión en la que llegó.
 | 0.42 | Handoff: enlaces y texto entre el celular y el PC |
 | 0.43 | Celular o tablet como segunda pantalla |
 | 0.44 | Clic derecho del escritorio, brillo y mayúsculas de cristal, Windows entero de un clic, y los widgets crecen sin correrse |
+| 0.45 | Mission Control: todas las ventanas a la vez |
 
 El detalle de cada una está en [Releases](https://github.com/jcv47/dockito/releases) y en el historial de `main`.
 
@@ -276,6 +278,8 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 - La letra elegida cambia menús, avisos y ventanas clásicas. Las apps modernas de Windows 11 no le hacen caso, y los nombres de los iconos del
   escritorio se dejan igual a propósito, para no moverlos.
 - El aviso de brillo depende de que la pantalla le cuente a Windows su brillo: pasa en portátiles, y casi nunca en monitores externos.
+- En la vista de todas las ventanas no salen las minimizadas (siguen en el dock) ni se arrastra una a otro escritorio: Windows no deja
+  moverlas a un programa ajeno. Los escritorios se ven por su nombre, sin foto.
 - Las actividades en vivo no muestran el porcentaje de una descarga: los navegadores no comparten el total.
 - No se puede probar en las máquinas de prueba, y depende de verlo en PC reales: dos PC unidos por la red, celulares, audífonos Bluetooth,
   paneles táctiles, batería, juegos, varios monitores y pantallas de alta frecuencia.
@@ -290,7 +294,7 @@ Seis ideas propuestas el 31 de diciembre de 2026, revisadas contra el código y 
 |---|---|---|---|
 | Arranque y bloqueo propios | Tu fondo en la pantalla de bloqueo (0.20) y un salvapantallas con el reloj de cristal | Bienvenida animada al iniciar sesión y al desbloquear, y widgets en el salvapantallas | **En parte.** Ver abajo |
 | Semáforo y bordes de cristal en todas las apps | Semáforo en Finder (0.8) y tu color en los bordes (0.20) | Los botones en las demás ventanas | **Sí, con excepciones**: dibujados encima, sin meterse en las apps. Es la más difícil |
-| Alt + Tab propio y Mission Control | Alt + Tab (0.8), ventanas de una app (0.35) y organizador (0.24) | La vista con todas las ventanas a la vez | **Sí.** Los escritorios virtuales, solo en parte |
+| Alt + Tab propio y Mission Control | Todo (0.8, 0.24, 0.35 y 0.45) | Pasar una ventana de un escritorio a otro | **Hecho lo posible.** Windows no deja mover ventanas de otras apps entre escritorios |
 | Volumen, brillo y mayúsculas de cristal | Todo (0.20 y 0.44) | Nada | **Hecho** |
 | Clic derecho de cristal | En el dock, el menú Inicio y Finder (0.15), y en el escritorio (0.44) | El Explorador de Windows | **Hecho lo posible.** En el Explorador, no sin meterse en él; para eso está Finder |
 | Tema completo de un clic | Todo (0.44): sigue al estilo puesto, y al apagarlo vuelve lo que cada quien tenía. La letra se elige aparte | Nada | **Hecho** |
@@ -304,13 +308,13 @@ Lo que no se va a hacer, aunque exista la forma:
 - **Meter código en las demás apps** para cambiarles la barra. Los antivirus y los juegos pueden tomarlo por un ataque.
 
 De los escritorios virtuales, Windows [solo deja saber en cuál está una ventana y moverla](https://learn.microsoft.com/windows/win32/api/shobjidl_core/nn-shobjidl_core-ivirtualdesktopmanager).
-Listarlos o cambiar entre ellos usa partes internas que varían con cada versión.
+Y moverla, solo si es de la propia app. Listarlos o cambiar entre ellos usa partes internas que varían con cada versión,
+así que Dockito lee la lista que Windows anota en su registro y cambia con los atajos de siempre (Windows + Ctrl + flechas).
 
 Orden, de lo más seguro a lo más difícil:
 
 | Versión | Qué trae |
 |---|---|
-| 0.45 | Mission Control |
 | 0.46 | Semáforo en las ventanas de las demás apps |
 | 0.47 | Bienvenida al iniciar sesión y al desbloquear, y salvapantallas con widgets |
 
@@ -335,7 +339,7 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 
 | Versión | Qué trae |
 |---|---|
-| 0.45 – 0.47 | Lo que falta de las seis ideas de arriba |
+| 0.46 – 0.47 | Lo que falta de las seis ideas de arriba |
 | Después | Nada nuevo: solo arreglos de lo que aparezca al usarlo |
 | **1.0** | Cuando se cumpla la lista de abajo |
 
