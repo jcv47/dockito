@@ -843,6 +843,14 @@ impl Finder {
             for h in [view, list] {
                 SendMessageW(h, WM_THEMECHANGED, None, None);
             }
+            // Las barras de desplazamiento son controles aparte.
+            unsafe extern "system" fn bar(h: HWND, _: LPARAM) -> BOOL {
+                if shell::class_is(h, w!("ScrollBar")) {
+                    let _ = unsafe { windows::Win32::UI::Controls::SetWindowTheme(h, w!("DarkMode_Explorer"), None) };
+                }
+                true.into()
+            }
+            let _ = EnumChildWindows(Some(list), Some(bar), LPARAM(0));
         }
     }
 
