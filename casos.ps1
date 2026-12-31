@@ -54,7 +54,7 @@ $hd = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons
 foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c5-5595fe6b30ee}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}') { Set-ItemProperty $hd $g 0 -Type DWord }
 mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
 Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.46.0'
+Add-Content "$cfg\config.ini" 'novedades = 0.47.0'
 $in = 'HKCU:\Control Panel\International'; Set-ItemProperty $in sShortTime 'hh:mm tt'; Set-ItemProperty $in s1159 'a. m.'; Set-ItemProperty $in s2359 'p. m.'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
@@ -130,7 +130,7 @@ Add-Type -Namespace X -Name Sh -MemberDefinition '[DllImport("shell32.dll")] pub
 public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"DockitoBarra",null))!=IntPtr.Zero){ R r; GetWindowRect(h,out r); if(r.Ri-r.L<900) return h; } return h; }
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
-& $conf "novedades = 0.46.0"
+& $conf "novedades = 0.47.0"
 
 
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
@@ -156,7 +156,7 @@ $calc = "$env:WINDIR\System32\win32calc.exe"; $paint = "$env:WINDIR\System32\msp
 $apps = @("$env:WINDIR\explorer.exe","$env:WINDIR\System32\notepad.exe",$calc,$paint,$wp,"$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:ProgramFiles\Mozilla Firefox\firefox.exe") | ? { Test-Path $_ }
 & $log "apps $($apps -join ' | ')"
 $base = ($apps | % { "app = $_" }) -join "`n"
-$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.46.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.47.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
 & $sim 3; & $conf
 
 # ---------- grabar ----------
@@ -231,88 +231,47 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-
-
-Add-Type 'using System; using System.Runtime.InteropServices; public static class QF { [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint a, uint n, IntPtr p, uint f); public static void On(){ SystemParametersInfo(0x25, 1, IntPtr.Zero, 3); } }'
-[QF]::On()
-Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 1500
+Add-Type 'using System; using System.Runtime.InteropServices; public static class QB { [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string c, string n); [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l); public static void Aviso(int w){ PostMessage(FindWindow("Dockito", null), 0x2B1, (IntPtr)w, (IntPtr)1); } }'
+Remove-Item $cfg\cancion.txt -ea 0; $h = (Get-Date).AddHours(1); [IO.File]::WriteAllText("$cfg\eventos.txt", "$($h.ToString('yyyy-MM-dd HH:mm')) 60 | $(L 'Entrega del proyecto' 'Project deadline')`n")
+& $conf 'clima_lugar = 4.61,-74.08 Bogota'; W8 1500
 $solo = @()
 $est = { PonAj; & $at 55 42 900; & $at 100 543 1000 }
 $det = { & $est; & $at 571 38 700 }
 $cri = { & $est; & $at 681 38 700 }
 $nota = { param($x = 560, $y = 230) $script:np = Abre notepad $x $y 800 520 $null; W8 400 }
 
-$tres = { $script:v6 = @(); $script:v6 += Abre notepad 90 100 700 460; $script:v6 += Abre mspaint 1000 90 860 560; & $cri }
-Clip '9.4' { Mira; W8 600; En 698 234 1500; & $cierraV 'DockitoAjustes'; W8 500; Cam 800 420 1500; Go 400 113; W8 200; Cl 1100; Mini luces; [G]::Down(); W8 100; Go 560 240; W8 100; [G]::Up(); W8 700; Go 1340 103; Cl 900; Cam 1500 300 900; Go 1731 105; W8 800; Go 1780 105; W8 300; Cl 1500; Mini grande; Go 1895 35; W8 300; Cam 960 540 1920; W8 300; Cl 1700; $script:v6 | % { Stop-Process -Id $_.Id -Force -ea 0 } } '' $tres
+$dosv = { $script:v7 = @(); $script:v7 += Abre notepad 200 140 760 480; $script:v7 += Abre mspaint 900 240 860 600 }
+Clip '9.6' { Cam 960 540 1920; W8 900; [QB]::Aviso(7); W8 1800; Mini saludo; [QB]::Aviso(8); W8 2600; $script:v7 | % { Stop-Process -Id $_.Id -Force -ea 0 } } 'clima_lugar = 4.61,-74.08 Bogota' $dosv
+Clip '9.7' { Mira; Tira 438 505 398; W8 500; En 698 446 900; En 698 446 900; Go ((& $rect 'DockitoAjustes').L + 656) ((& $rect 'DockitoAjustes').T + 496); W8 400; Cam 960 540 1920; W8 500; Cl 6500; Mini salva; Go 1100 640; W8 1200 } 'clima_lugar = 4.61,-74.08 Bogota' $det
 
-# ---------- 0.46: semáforo ----------
-Add-Type @"
-using System; using System.Text; using System.Runtime.InteropServices; using System.Collections.Generic;
-public static class QS {
-  [StructLayout(LayoutKind.Sequential)] public struct RR { public int L,T,R,B; }
-  delegate bool EP(IntPtr h, IntPtr l);
-  [DllImport("user32.dll")] static extern bool EnumWindows(EP f, IntPtr l);
-  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RR r);
-  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
-  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out RR r, int n);
-  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
-  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
-  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
-  public static string All(){ var o=new List<string>(); EnumWindows((h,l)=>{ if(!IsWindowVisible(h)) return true; var s=new StringBuilder(200); GetClassName(h,s,200); var t=new StringBuilder(200); GetWindowText(h,t,200); RR r; GetWindowRect(h,out r); int w=r.R-r.L, a=r.B-r.T; string c=s.ToString();
-    if(c=="DockitoGlass"&&w>60&&w<400&&a>=16&&a<=60) o.Add("LUZ "+r.L+","+r.T+","+r.R+","+r.B);
-    else if((GetWindowLong(h,-16)&0x00C00000)==0x00C00000&&w>200){ RR b; DwmGetWindowAttribute(h,5,out b,16); o.Add(c+" "+t+" botones "+(r.L+b.L)+","+(r.T+b.T)+","+(r.L+b.R)+","+(r.T+b.B)); } return true; },IntPtr.Zero); return string.Join("\n     ",o.ToArray()); }
-}
-"@
-Add-Type @"
-using System; using System.Text; using System.Runtime.InteropServices; using System.Collections.Generic;
-public static class Q {
-  [StructLayout(LayoutKind.Sequential)] public struct RR { public int L,T,R,B; }
-  delegate bool EP(IntPtr h, IntPtr l);
-  [DllImport("user32.dll")] static extern bool EnumWindows(EP f, IntPtr l);
-  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RR r);
-  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
-  [DllImport("user32.dll")] static extern void keybd_event(byte k,byte s,uint f,IntPtr e);
-  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern bool SystemParametersInfo(uint a, uint n, ref NCM m, uint f);
-  [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] public struct LF { public int h,w,e,o,wt; public byte i,u,s,c,op,cp,q,pf; [MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)] public string face; }
-  [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] public struct NCM { public int cb, border, sw, sh, cw, ch; public LF cap; public int scw, sch; public LF sm; public int mw, mh; public LF menu, status, msg; public int pad; }
-  [DllImport("user32.dll")] static extern void mouse_event(uint f,int x,int y,uint d,IntPtr e); public static void Lleva(int x,int y,int X,int Y,int n){ for(int i=0;i<=n;i++){ mouse_event(0x8001,(int)((x+(X-x)*i/(double)n)*65536/1920)+1,(int)((y+(Y-y)*i/(double)n)*65536/1080)+1,0,IntPtr.Zero); System.Threading.Thread.Sleep(15); } }
-  public static void Tap(byte k){ keybd_event(k,0,0,IntPtr.Zero); System.Threading.Thread.Sleep(40); keybd_event(k,0,2,IntPtr.Zero); }
-  public static string Font(){ var m=new NCM(); m.cb=Marshal.SizeOf(typeof(NCM)); SystemParametersInfo(0x29,(uint)m.cb,ref m,0); return m.cap.face+"|"+m.menu.face+"|"+m.msg.face; }
-  public static string Vis(string c){ var o=new List<string>(); EnumWindows((h,l)=>{ var s=new StringBuilder(200); GetClassName(h,s,200); if(IsWindowVisible(h)&&s.ToString()==c){ RR r; GetWindowRect(h,out r); o.Add(r.L+","+r.T+","+r.R+","+r.B+" medio "+((r.L+r.R)/2)); } return true; },IntPtr.Zero); return string.Join(" ; ",o.ToArray()); }
-}
-"@
-
-[QF]::On()
-Remove-Item $cfg\cancion.txt -ea 0; & $conf 'semaforo = si'; W8 2500
+# ---------- 0.47: bienvenida y salvapantallas ----------
+Add-Type 'using System; using System.Runtime.InteropServices; public static class QB { [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string c, string n); [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l); public static void Aviso(int w){ PostMessage(FindWindow("Dockito", null), 0x2B1, (IntPtr)w, (IntPtr)1); } }'
+Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
+$exe = (Get-Process dockito | select -First 1).Path
 $pid0 = (Get-Process dockito | ? { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -notmatch '--otro|--finder|--fondo' } | select -First 1).Id
-(New-Object -ComObject Shell.Application).MinimizeAll(); W8 1200
-$ve = @(); $ve += Abre notepad 80 90 700 460; $ve += Abre mspaint 900 120 900 640; $ve += Abre charmap 1300 500 480 420; $ve += Abre notepad 400 420 620 420; W8 1200
 $ram = { [math]::Round((Get-Process -Id $pid0).PrivateMemorySize64/1MB,1) }
-$gasto = { param($n, $f) $q = Get-Process -Id $pid0; $c = $q.TotalProcessorTime.TotalMilliseconds; & $f; $q.Refresh(); & $log "sem: cpu $n $([int]($q.TotalProcessorTime.TotalMilliseconds - $c)) ms" }
-$donde = { param($n) & $log "sem: $n (RAM $(& $ram))`n     $([QS]::All())" }
+$nb = Abre notepad 300 200 800 500; W8 800
 if ($env:PARTE -eq '1') {
-& $donde 'cuatro'; [T]::Save('l-01cuatro')
-& $gasto 'quieto 10 s' { W8 10000 }; & $conf; W8 2500; & $gasto 'apagado 10 s' { W8 10000 }; & $conf 'semaforo = si'; W8 2500
-[T]::Move(600, 435); W8 200; [G]::Down(); & $gasto 'arrastrar' { 1..6 | % { [Q]::Lleva(600, 435, 750, 330, 20); [Q]::Lleva(750, 330, 600, 435, 20) }; [Q]::Lleva(600, 435, 750, 330, 40) }; [T]::Save('l-02a'); [Q]::Lleva(750, 330, 900, 250, 3); [T]::Save('l-02b'); [G]::Up(); W8 500; & $donde 'movida'; [T]::Save('l-02movida')
-[QS]::ShowWindow($ve[3].MainWindowHandle, 3) | Out-Null; W8 900; & $donde 'maximizada'; [T]::Save('l-03maximizada'); [QS]::ShowWindow($ve[3].MainWindowHandle, 9) | Out-Null; W8 900
-$ve[0].Refresh(); [T]::Move(300, 105); [T]::Click(); W8 900; [T]::Save('l-04otra')
-[T]::Move(757, 106); W8 500; [T]::Save('l-05encima'); [T]::Click(); W8 1200; & $log "sem: cerrada con la roja: $($ve[0].HasExited)"; & $donde 'una menos'
+& $log "bie: RAM antes $(& $ram)"
+[QB]::Aviso(7); W8 900; [T]::Save('b-01bloqueo'); & $log "bie: RAM bloqueado $(& $ram)"
+[QB]::Aviso(8); W8 300; [T]::Save('b-02quieta'); W8 450; [T]::Save('b-03yendose'); W8 1200; [T]::Save('b-04lista'); & $log "bie: RAM después $(& $ram)"
+[QB]::Aviso(7); W8 6500; [T]::Save('b-05sola')
+1..5 | % { [QB]::Aviso(7); W8 150; [QB]::Aviso(8); W8 1500 }; & $log "bie: RAM cinco veces $(& $ram)"
+[QB]::Aviso(7); W8 500; [T]::Move(600, 400); [T]::Click(); W8 200; [System.Windows.Forms.SendKeys]::SendWait('hola'); [QB]::Aviso(8); W8 1600; [T]::Save('b-06escribe')
+& $conf 'bienvenida = no'; W8 2500; [QB]::Aviso(7); W8 800; [T]::Save('b-07apagada'); [QB]::Aviso(8); W8 800
 } elseif ($env:PARTE -eq '2') {
-$ch = "${env:ProgramFiles}\Google\Chrome\Application\chrome.exe"; Start-Process $ch '--no-first-run --window-position=200,60 --window-size=1000,600 about:blank'; W8 6000; & $donde 'chrome'; [T]::Save('l-10chrome')
-Start-Process explorer.exe 'C:\Windows'; W8 4000; & $donde 'explorador'; [T]::Save('l-11explorador')
-Start-Process "${env:ProgramFiles}\Mozilla Firefox\firefox.exe" 'about:blank'; W8 8000; & $donde 'firefox'; [T]::Save('l-12firefox')
-Start-Process "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe" '--no-first-run about:blank'; W8 6000; & $donde 'edge'; [T]::Save('l-13edge')
+$h = (Get-Date).AddHours(1); [IO.File]::WriteAllText("$cfg\eventos.txt", "$($h.ToString('yyyy-MM-dd HH:mm')) 60 | Entrega del proyecto`n")
+& $conf "clima_lugar = 4.61,-74.08 Bogota"; W8 1500
+$p = Start-Process $exe '/s' -PassThru; W8 7000; [T]::Save('b-10salva'); $p.Refresh(); & $log "bie: salva RAM $([math]::Round($p.PrivateMemorySize64/1MB,1)) CPU $([int]$p.TotalProcessorTime.TotalMilliseconds) ms"
+W8 5000; $p.Refresh(); & $log "bie: salva CPU a los 5 s $([int]$p.TotalProcessorTime.TotalMilliseconds) ms"; [T]::Save('b-11salva'); [X.K]::Tap(27); W8 900; & $log "bie: salió $($p.HasExited)"
+& $conf 'salvapantallas_widgets = no'; W8 1500; $p = Start-Process $exe '/s' -PassThru; W8 3500; [T]::Save('b-12sin'); [X.K]::Tap(27); W8 900
 } else {
-& $conf; W8 2500; & $donde 'apagado'; & $conf 'semaforo = si'; W8 2500; & $donde 'encendido'
-& $conf "semaforo = si`nsemaforo_no = C:\Windows\System32\notepad.exe"; W8 2500; & $donde 'sin bloc'; [T]::Save('l-20sinbloc')
-& $conf 'semaforo = si'; W8 2500; [X.K]::Down(0x5B); [X.K]::Tap(9); [X.K]::Up(0x5B); W8 1200; [T]::Save('l-21todas'); [X.K]::Tap(27); W8 1000
-$ve[1].Refresh(); [QS]::ShowWindow($ve[1].MainWindowHandle, 6) | Out-Null; W8 1200; & $donde 'minimizada'; [T]::Save('l-22minimizada')
-& $conf "semaforo = si`norganizador = si"; W8 4000; & $donde 'organizador'; [T]::Save('l-23organizador')
+Stop-Process -Id $nb.Id -Force -ea 0; W8 500
+PonAj; & $at 55 42 900; & $at 100 543 1000; & $at 571 38 900; [T]::Save('b-20detalles'); & $at 681 38 900; [T]::Save('b-21cristal'); & $cierraV 'DockitoAjustes'; W8 500
+Stop-Process -Id $pid0 -Force; W8 1500; (New-Object -ComObject Shell.Application).MinimizeAll(); W8 800; Start-Process $exe '--inicio'; W8 1500; [T]::Save('b-22entrada'); W8 3500; [T]::Save('b-23luego')
+$nb = Abre notepad 300 200 800 500; Get-Process dockito | Stop-Process -Force; W8 1200; $nb.Refresh(); Start-Process $exe '--inicio'; W8 1500; [T]::Save('b-24conapp')
 }
-$ve | % { Stop-Process -Id $_.Id -Force -ea 0 }
+Stop-Process -Id $nb.Id -Force -ea 0
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
