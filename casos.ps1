@@ -54,7 +54,7 @@ $hd = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons
 foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c5-5595fe6b30ee}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}') { Set-ItemProperty $hd $g 0 -Type DWord }
 mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
 Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.49.0'
+Add-Content "$cfg\config.ini" 'novedades = 0.49.2'
 $in = 'HKCU:\Control Panel\International'; Set-ItemProperty $in sShortTime 'hh:mm tt'; Set-ItemProperty $in s1159 'a. m.'; Set-ItemProperty $in s2359 'p. m.'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
@@ -130,7 +130,7 @@ Add-Type -Namespace X -Name Sh -MemberDefinition '[DllImport("shell32.dll")] pub
 public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"DockitoBarra",null))!=IntPtr.Zero){ R r; GetWindowRect(h,out r); if(r.Ri-r.L<900) return h; } return h; }
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
-& $conf "novedades = 0.49.0"
+& $conf "novedades = 0.49.2"
 
 
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
@@ -156,7 +156,7 @@ $calc = "$env:WINDIR\System32\win32calc.exe"; $paint = "$env:WINDIR\System32\msp
 $apps = @("$env:WINDIR\explorer.exe","$env:WINDIR\System32\notepad.exe",$calc,$paint,$wp,"$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:ProgramFiles\Mozilla Firefox\firefox.exe") | ? { Test-Path $_ }
 & $log "apps $($apps -join ' | ')"
 $base = ($apps | % { "app = $_" }) -join "`n"
-$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.49.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.49.2`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
 & $sim 3; & $conf
 
 # ---------- grabar ----------
@@ -231,12 +231,22 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-$pf = { param($n) $q = "$env:TEMP\onda$n.jpg"; Copy-Item "muestras\onda$n.jpg" $q -Force; [void][X.W]::SystemParametersInfo(20, 0, $q, 3); W8 900 }
-Get-ChildItem $desk | Remove-Item -Recurse -Force -ea 0
-$solo = @(); $fondo0 = $fondo; $fondo = "$env:TEMP\onda3.jpg"; & $pf 3; $script:turno = 2
-Clip 'L.widgets' { W8 1200; Go 960 860; W8 1500; Mini widgets } "escritorio_widgets = reloj 420 200, clima 700 200, calendario 1090 200, musica 420 470`nclima_lugar = 4.61,-74.08 Bogota" { Set-Content "$cfg\cancion.txt" x; & $pf 3; W8 4000 }
-if ($env:PARTE -eq '2') { & $conf "escritorio_widgets = reloj 420 200"; Set-Content "$cfg\config.ini" ((Get-Content "$cfg\config.ini" -Encoding utf8) + 'escritorio_tamano = 1.5') -Encoding utf8; W8 3500; Mini grande }
-$fondo = $fondo0
+# ---------- 0.49: Comunidad ----------
+Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2000
+$solo = @()
+Clip '10.17' { Mira; Aj 16; W8 700; En 480 200 300; Typ (L 'El reloj del escritorio se ve cortado' 'The desktop clock looks cut off') 900; En 610 84 1100; En 350 84 700; Go ((& $rect 'DockitoAjustes').L + 480) ((& $rect 'DockitoAjustes').T + 342); W8 1200; Mini manual } '' { PonAj }
+if ($env:PARTE -eq '0') {
+  & $cierraV 'DockitoAjustes'; W8 500; PonAj 16; [T]::Save('k-1vacia'); & $at 480 342 1500; & $log "com: vacio no abre, frente $([X.K]::Fg())"
+  Set-Clipboard "Uno`r`nDos ñandú & cía $('palabra ' * 90)"; [X.K]::Down(17); [X.K]::Tap(0x56); [X.K]::Up(17); W8 700; [T]::Save('k-2pegado')
+  [X.K]::Down(17); [X.K]::Tap(8); [X.K]::Up(17); [X.K]::Tap(8); W8 400; [X.K]::Tap(13); W8 700; [T]::Save('k-3borrado'); & $log "com: tras Intro sigue $(& $hay 'DockitoAjustes')"
+  [X.K]::Tap(27); W8 800; & $log "com: tras Esc $(& $hay 'DockitoAjustes')"; PonAj 16; [T]::Save('k-4guardado')
+  & $at 690 268 500; [T]::Save('k-5limpia'); Typ 'Hola ñ & 100%' 400; & $at 610 84 500; [T]::Save('k-6idea')
+  & $at 480 342 6000; [T]::Save('k-7navegador'); & $log "com: $((Get-CimInstance Win32_Process | ? { $_.CommandLine -match 'issues/new' } | select -First 1).CommandLine)"
+  Get-Process chrome, msedge, firefox -ea 0 | Stop-Process -Force -ea 0; W8 700
+  & $conf 'tema = claro'; W8 2500; PonAj 16; [T]::Save('k-8claro'); & $at 675 446 5000; [T]::Save('k-9otros'); & $log "com: $((Get-CimInstance Win32_Process | ? { $_.CommandLine -match 'reactions' } | select -First 1).CommandLine)"
+  Get-Process chrome, msedge, firefox -ea 0 | Stop-Process -Force -ea 0; & $cierraV 'DockitoAjustes'; & $conf; W8 1500
+  [X.K]::Down(0x12); [X.K]::Tap(32); [X.K]::Up(0x12); W8 1200; Typ (L 'reportar' 'report') 1500; [T]::Save('k-10lupa'); [X.K]::Tap(27); W8 500
+}
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
