@@ -88,6 +88,7 @@ impl App {
             return;
         }
         let front = unsafe { GetForegroundWindow() };
+        let mut changed = false;
         let wins: Vec<HWND> = shell::windows().into_iter().filter(|&h| !self.dull(h)).collect();
         self.lights.all.retain(|l| wins.contains(&l.win));
         for win in wins {
@@ -99,7 +100,7 @@ impl App {
             match self.lights.all.iter_mut().find(|l| l.win == win && size(&l.at) == size(&at)) {
                 Some(l) => {
                     if l.front != (win == front) || !l.drawn {
-                        (l.front, l.drawn) = (win == front, false);
+                        (l.front, l.drawn, changed) = (win == front, false, true);
                     }
                 }
                 None => {
@@ -107,12 +108,17 @@ impl App {
                     let Some(pane) = Pane::new(w!("DockitoGlass"), size(&at).0 as f32, size(&at).1 as f32) else { continue };
                     // Los clics la atraviesan.
                     unsafe { SetWindowLongW(pane.hwnd, GWL_EXSTYLE, GetWindowLongW(pane.hwnd, GWL_EXSTYLE) | WS_EX_TRANSPARENT.0 as i32) };
+                    changed = true;
                     self.lights.all.push(Light { win, pane, at, strip: vec![], front: win == front, drawn: false });
                 }
             }
             self.follow(win);
         }
-        self.lights.check = Some(Instant::now());
+        if changed {
+            self.lights.check = Some(Instant::now());
+        } else if self.lights.check.is_none() {
+            self.look_lights();
+        }
         // Solo la de delante se arrastra: escuchar a todas despertaría al dock sin parar.
         let thread = unsafe { GetWindowThreadProcessId(front, None) };
         if self.lights.hook.map(|h| h.1) != Some(thread) {
@@ -171,6 +177,10 @@ impl App {
     pub fn look_lights(&mut self) {
         let d = self.dpi;
         for l in &mut self.lights.all {
+            // Las de atrás no cambian de color solas.
+            if l.drawn && !l.front {
+                continue;
+            }
             let (w, h) = (l.at.right - l.at.left, l.at.bottom - l.at.top);
             // Tapada por otra, se vería el color de esa otra.
             let mid = POINT { x: l.at.left - 3, y: l.at.top + h / 2 };
