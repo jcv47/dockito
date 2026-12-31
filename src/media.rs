@@ -276,5 +276,5 @@ fn fake_song() -> Option<Arc<Song>> {
     let n = 96; let mut px = vec![0u32; n * n];
     for (i, p) in px.iter_mut().enumerate() { let (x, y) = ((i % n) as u32, (i / n) as u32); *p = 0xff000000 | (200 - x) << 16 | (40 + y) << 8 | (90 + x); }
     let img = || Img { n: n as i32, px: px.clone() };
-    Some(Arc::new(Song { title: "Una canción con nombre largo".into(), artist: "Artista de prueba".into(), playing: true, art: Some(Art { big: img(), small: img(), blur: img(), tint: 0xff5577 }), length: 200.0, position: 60.0, at: Instant::now() }))
+    Some(Arc::new(Song { title: crate::lang::tr("Atardecer en el mar", "Sunset by the Sea").into(), artist: crate::lang::tr("Las Olas", "The Waves").into(), playing: !crate::shell::dir().join("pausa.txt").exists(), art: Some(Art { big: img(), small: img(), blur: img(), tint: 0xff5577 }), length: 200.0, position: 60.0, at: Instant::now() }))
 }
