@@ -1685,7 +1685,7 @@ fn open_window(start: Option<IShellItem>, pick: Option<IShellItem>, from: Option
     dark_lists(light);
     let (mode, w, h) = match picking {
         // Las fotos y los videos se reconocen por su miniatura.
-        Some((what, _)) => (if [Pick::Photo, Pick::Video].contains(&what) { 2 } else { 0 }, 900, 580),
+        Some((what, _)) => (if [Pick::Photo, Pick::Video].contains(&what) { 2 } else { 0 }, 1060, 660),
         None => saved(),
     };
     unsafe {
