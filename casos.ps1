@@ -243,7 +243,7 @@ $cri = { & $est; & $at 681 38 700 }
 $nota = { param($x = 560, $y = 230) $script:np = Abre notepad $x $y 800 520 $null; W8 400 }
 
 $tres = { $script:v6 = @(); $script:v6 += Abre notepad 90 100 700 460; $script:v6 += Abre mspaint 1000 90 860 560; & $cri }
-Clip '9.4' { Mira; W8 600; En 698 234 1500; & $cierraV 'DockitoAjustes'; W8 500; Cam 800 420 1500; Go 400 113; W8 200; Cl 1100; Mini luces; [G]::Down(); W8 100; Go 560 240; W8 100; [G]::Up(); W8 700; Go 1340 103; Cl 900; Cam 1500 300 900; Go 1677 105; W8 800; Go 1725 105; W8 300; Cl 1500; Mini grande; Go 1845 35; W8 300; Cam 960 540 1920; W8 300; Cl 1700; $script:v6 | % { Stop-Process -Id $_.Id -Force -ea 0 } } '' $tres
+Clip '9.4' { Mira; W8 600; En 698 234 1500; & $cierraV 'DockitoAjustes'; W8 500; Cam 800 420 1500; Go 400 113; W8 200; Cl 1100; Mini luces; [G]::Down(); W8 100; Go 560 240; W8 100; [G]::Up(); W8 700; Go 1340 103; Cl 900; Cam 1500 300 900; Go 1731 105; W8 800; Go 1780 105; W8 300; Cl 1500; Mini grande; Go 1895 35; W8 300; Cam 960 540 1920; W8 300; Cl 1700; $script:v6 | % { Stop-Process -Id $_.Id -Force -ea 0 } } '' $tres
 
 # ---------- 0.46: semáforo ----------
 Add-Type @"
