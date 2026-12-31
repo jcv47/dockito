@@ -16,7 +16,14 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 23] = [
+const NEWS: [(&str, &[Item]); 24] = [
+    ("0.39.0", &[
+        ("\u{e945}", 0x0a84ff, ["Finder más rápido", "A faster Finder"], ["Windows + E lo abre directo, sin el Explorador.", "Windows + E opens it straight, without Explorer."], ITEMS),
+        ("\u{e8c8}", 0x30b158, ["Copia muchos a la vez", "Copies many at once"], ["Al pegar 100 archivos o más, con su avance.", "When pasting 100 files or more, with progress."], ITEMS),
+        ("\u{e721}", 0xff9f0a, ["Búsqueda al momento", "Search right away"], ["Los resultados aparecen mientras escribes.", "Results show up while you type."], ITEMS),
+        ("\u{e771}", 0x5e5ce6, ["Estilos sin perder lo tuyo", "Styles keep your look"], ["«Lo tuyo» lo devuelve con un clic.", "“Yours” brings it back in one click."], 0),
+        ("\u{e790}", 0xff375f, ["Logo nuevo", "A new logo"], ["Una D apoyada en su dock.", "A D resting on its dock."], STYLE),
+    ]),
     ("0.38.0", &[
         ("\u{ec4a}", 0x30b158, ["Windows ligero", "Light Windows"], ["Apaga lo que Windows trae de más, en Optimizar.", "Turn off the extras Windows brings, in Optimize."], TUNE),
         ("\u{e9d9}", 0x0a84ff, ["Lo que gasta cada cosa", "What each thing uses"], ["Medido en tu PC, antes de decidir.", "Measured on your PC, before you decide."], TUNE),

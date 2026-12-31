@@ -150,6 +150,11 @@ pub fn ink(bg: u32) -> u32 {
     if c(16) * 299 + c(8) * 587 + c(0) * 114 > 140_000 { 0x1c1c1e } else { 0xf5f5f7 }
 }
 
+/// Lo opaco que va el fondo de un widget para leerse sobre cualquier ventana, si el dock casi no se ve.
+pub fn plate(opacity: f32) -> f32 {
+    if opacity < 0.5 { (0.85 - opacity) / (1.0 - opacity) } else { 0.0 }
+}
+
 /// `a` de color `over` sobre `under`.
 pub fn mixed(under: u32, over: u32, a: f32) -> u32 {
     [16, 8, 0].iter().fold(0, |out, s| {
@@ -1289,6 +1294,13 @@ mod tests {
         assert!(!owns(r"C:\Discord\*\Discord.exe", r"C:\Discord\Update.exe"));
         assert!(!owns(r"C:\a.exe", r"C:\b.exe"));
         assert_eq!((ink(0xffffff), ink(0x0b2545)), (0x1c1c1e, 0xf5f5f7));
+        // Con el dock casi invisible, lo de detrás no decide si se lee: ni una ventana blanca ni una negra.
+        for (bg, behind) in [(0x26262a, 0xffffff), (0xf4f4f6, 0)] {
+            for o in [0.05, 0.25, 0.4] {
+                assert_eq!(ink(mixed(mixed(behind, bg, o), bg, plate(o))), ink(bg));
+            }
+        }
+        assert_eq!(plate(0.75), 0.0);
         // Un cristal oscuro casi transparente sobre un fondo claro lleva letra oscura.
         assert_eq!((ink(mixed(0xffd1e8, 0x26262a, 0.05)), mixed(0x102030, 0xffffff, 0.0), mixed(0, 0xffffff, 1.0)), (0x1c1c1e, 0x102030, 0xffffff));
         assert_eq!(Photo::plain(0x345678).mean(), 0x345678);

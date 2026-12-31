@@ -60,6 +60,8 @@ mod space;
 #[cfg(windows)]
 mod shell;
 #[cfg(windows)]
+mod swift;
+#[cfg(windows)]
 mod theme;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod tidy;

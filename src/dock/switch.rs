@@ -24,6 +24,7 @@ const CONTROL: usize = 8;
 const MUTE: usize = 9;
 const NOTICES: usize = 12;
 pub const SNAP: usize = 13;
+pub const FILES: usize = 14;
 
 /// Windows no cede Alt + Tab como atajo normal: hay que tomar la tecla antes de
 /// que le llegue. Va en su propio hilo, que duerme: así escribir nunca espera
@@ -44,6 +45,8 @@ static WIN_I: AtomicBool = AtomicBool::new(false);
 static WIN_N: AtomicBool = AtomicBool::new(false);
 /// Windows + Mayús + S: la captura.
 static WIN_S: AtomicBool = AtomicBool::new(false);
+/// Windows + E: el Finder, sin que el Explorador llegue a abrirse.
+static WIN_E: AtomicBool = AtomicBool::new(false);
 /// Cuándo se escribió la última letra.
 static WROTE: AtomicU32 = AtomicU32::new(0);
 /// Espacio sigue pulsado: repetirse no cuenta.
@@ -130,6 +133,7 @@ unsafe extern "system" fn pressed(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT 
             VK_I if WIN_I.load(Relaxed) => CONTROL,
             VK_N | VK_A if WIN_N.load(Relaxed) => NOTICES,
             VK_S if WIN_S.load(Relaxed) => SNAP,
+            VK_E if WIN_E.load(Relaxed) => FILES,
             _ => 0,
         };
         if code >= 0 && down && own != 0 && k.dwExtraInfo != shell::OURS {
@@ -207,13 +211,15 @@ impl App {
         // Grabando un juego sigue siendo la forma de parar.
         let snap = self.cfg.snap && free || self.tray.rec.is_some();
         WIN_S.store(snap, Relaxed);
+        let files = free && self.cfg.finder;
+        WIN_E.store(files, Relaxed);
         WIN_N.store(notices, Relaxed);
         VOLUME.store(volume, Relaxed);
         WIN_I.store(control, Relaxed);
         LOOKS.store(look, Relaxed);
         TABS.store(tabs, Relaxed);
         WIN.store(win, Relaxed);
-        self.keys.set(self.hwnd, tabs || win || look || control || volume || notices || snap);
+        self.keys.set(self.hwnd, tabs || win || look || control || volume || notices || snap || files);
     }
 
     pub fn hotkey(&mut self, id: usize) {

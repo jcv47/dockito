@@ -189,6 +189,11 @@ pub fn photo(c: &Config, w: i32, h: i32) -> Option<Photo> {
     Some(retouch(p, c, w as f32))
 }
 
+/// El fondo en pequeño, sea foto o dibujado.
+pub fn sample(c: &Config, w: i32, h: i32) -> Option<Photo> {
+    config::mesh(&c.wall).map(|m| Photo::mesh(&m, w, h)).or_else(|| photo(c, w, h))
+}
+
 /// Si el fondo es una foto que se puede animar.
 fn still_photo(c: &Config) -> bool {
     (c.live.is_empty() || config::motion(&c.live).is_some()) && config::mesh(&c.wall).is_none()
