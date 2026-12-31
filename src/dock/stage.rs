@@ -233,7 +233,22 @@ impl App {
 
     /// Dónde estaba la que espera en la columna.
     pub fn stage_spot(&self, h: HWND) -> Option<Rect> {
-        self.stage.iter().flat_map(|s| &s.cards).find(|c| c.wins.first() == Some(&h)).map(|c| c.full)
+        let c = self.stage.iter().flat_map(|s| &s.cards).find(|c| c.wins.contains(&h))?;
+        if c.wins[0] == h {
+            return Some(c.full);
+        }
+        let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+        unsafe { GetWindowPlacement(h, &mut p) }.ok()?;
+        Some(rect(p.rcNormalPosition))
+    }
+
+    /// Con todas las ventanas a la vista, la columna sobra.
+    pub fn stage_aside(&self, aside: bool) {
+        for s in self.stage.iter().filter(|s| !s.away) {
+            for h in [s.stand, s.pane.hwnd] {
+                let _ = unsafe { ShowWindow(h, if aside { SW_HIDE } else { SW_SHOWNOACTIVATE }) };
+            }
+        }
     }
 
     pub fn stage_holds(&self, h: HWND) -> bool {
@@ -331,6 +346,9 @@ impl App {
     }
 
     pub fn draw_stage(&mut self) {
+        if self.mission.is_some() {
+            return;
+        }
         let (strip, d, fg) = (self.strip(), self.dpi, ink(self.background()));
         let bg = self.background();
         let under = self.stage.as_ref().map(|s| s.stand);
