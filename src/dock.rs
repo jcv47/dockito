@@ -26,6 +26,8 @@ pub use cinema::TYPES as VIDEOS;
 mod gadget;
 mod glance;
 pub mod wall;
+mod welcome;
+pub use gadget::Idle;
 mod bulletin;
 mod toast;
 mod pets;
@@ -117,6 +119,8 @@ enum Ev {
     Mission(HWND, u32, LPARAM),
     /// La ventana de delante se movió (ver `lights`).
     Moved(HWND),
+    /// El PC se bloqueó o se desbloqueó.
+    Session(u32),
     /// Mensaje de la ventana de búsqueda, tal cual.
     Spot(u32, WPARAM, LPARAM),
     /// Mensaje del panel de notificaciones, tal cual.
@@ -329,6 +333,7 @@ struct App {
     stage: Option<stage::Stage>,
     mission: Option<mission::Mission>,
     lights: lights::Lights,
+    welcome: Option<welcome::Welcome>,
     light_texts: settings::Texts,
     keys: switch::Keys,
     /// Aviso de Windows cuando el Explorador abre una carpeta.
@@ -1101,6 +1106,7 @@ impl App {
                 self.tick_glance();
                 self.tick_mission();
                 self.sync_lights();
+                self.tick_welcome();
                 self.tick_pets();
                 self.each_minute();
                 self.tick_gadgets();
@@ -1169,6 +1175,7 @@ impl App {
             Ev::Switch(msg, lp) => self.switch_event(msg, lp),
             Ev::Stage(h, msg, lp) => self.stage_event(h, msg, lp),
             Ev::Moved(h) => self.follow(h),
+            Ev::Session(what) => self.session(what),
             Ev::Mission(h, msg, lp) => self.mission_event(h, msg, lp),
             Ev::Spot(msg, wp, lp) => self.spot_event(msg, wp, lp),
             Ev::Panel(msg, wp, lp) => self.panel_event(msg, wp, lp),
@@ -1822,6 +1829,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             WM_ICONS => push(Ev::Icons),
             WM_UPDATE => push(Ev::Updated),
             WM_HOTKEY => push(Ev::Hotkey(wp.0)),
+            WM_WTSSESSION_CHANGE => push(Ev::Session(wp.0 as u32)),
             WM_POWERBROADCAST if wp.0 as u32 == PBT_POWERSETTINGCHANGE && lp.0 != 0 => {
                 let s = &*(lp.0 as *const POWERBROADCAST_SETTING);
                 if s.PowerSetting == LIGHT && s.DataLength == 4 {
@@ -1949,7 +1957,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, buds: None, hands: Default::default(), phones: Default::default(), ears: None, met: None, tips: [None; 4], tipped: None, desktop_piles: Default::default(), fan: None, touch: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, switch: None, stage: None, mission: None, lights: Default::default(), light_texts: Default::default(), keys: Default::default(), folders: Default::default(), finder: None,
+            hwnd, buds: None, hands: Default::default(), phones: Default::default(), ears: None, met: None, tips: [None; 4], tipped: None, desktop_piles: Default::default(), fan: None, touch: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, switch: None, stage: None, mission: None, lights: Default::default(), welcome: None, light_texts: Default::default(), keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
@@ -1975,6 +1983,10 @@ pub fn run() {
         SetTimer(Some(hwnd), 1, 1000, None);
         std::thread::spawn(|| loop { std::thread::sleep(Duration::from_secs(5)); let v: Vec<u64> = PERF.iter().map(|p| p.swap(0, std::sync::atomic::Ordering::Relaxed)).collect(); let _ = fs::write(shell::dir().join("perfil.txt"), format!("por segundo: capas {} de {} us; notch {} de {} us; vueltas {} de {} us", v[0]/5, v[1]/v[0].max(1)/1000, v[2]/5, v[3]/v[2].max(1)/1000, v[4]/5, v[5]/v[4].max(1)/1000)); });
         motion::listen();
+        welcome::listen(hwnd);
+        if std::env::args().nth(1).as_deref() == Some("--inicio") {
+            app.welcome_login();
+        }
         if std::env::args().nth(2).as_deref() == Some("ajustes") {
             app.open_settings(Some(settings::UPDATES));
         } else if new {
@@ -2005,7 +2017,7 @@ pub fn run() {
             }
             let dt = last.elapsed().as_secs_f32().min(0.05);
             last = Instant::now();
-            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_glance(dt) | app.step_toast(dt) | app.step_volume(dt) | app.step_buds(dt) | app.step_hands(dt) | app.step_pile(dt) | app.step_switch(dt) | app.step_slide() | app.step_stage(dt) | app.step_mission(dt) | app.step_lights();
+            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_glance(dt) | app.step_toast(dt) | app.step_volume(dt) | app.step_buds(dt) | app.step_hands(dt) | app.step_pile(dt) | app.step_switch(dt) | app.step_slide() | app.step_stage(dt) | app.step_mission(dt) | app.step_lights() | app.step_welcome();
             app.draw_top();
             app.draw_spot();
             app.draw_panel();

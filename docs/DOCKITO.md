@@ -1,6 +1,6 @@
 # Dockito: lo que hay y lo que viene
 
-Estado a la versión **0.46.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
+Estado a la versión **0.47.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
 este documento cuenta qué existe, cómo está hecho, qué se descartó y qué sigue.
 
 1. [Qué es](#1-qué-es)
@@ -73,6 +73,7 @@ El número es la versión en la que llegó.
 | Organizador de apps, como Stage Manager | 0.24 |
 | Todas las ventanas a la vez, como Mission Control, con los escritorios de Windows arriba | 0.45 |
 | Semáforo del Mac en las ventanas de las demás apps | 0.46 |
+| Bienvenida al entrar y al desbloquear, y salvapantallas con clima, evento y batería | 0.47 |
 | Pilas en el escritorio, esquinas activas y gestos con tres dedos | 0.37 |
 | Clic derecho del escritorio, de cristal | 0.44 |
 
@@ -155,6 +156,7 @@ El número es la versión en la que llegó.
 | 0.44 | Clic derecho del escritorio, brillo y mayúsculas de cristal, Windows entero de un clic, y los widgets crecen sin correrse |
 | 0.45 | Mission Control: todas las ventanas a la vez |
 | 0.46 | Semáforo en las ventanas de las demás apps |
+| 0.47 | Bienvenida y salvapantallas con widgets |
 
 El detalle de cada una está en [Releases](https://github.com/jcv47/dockito/releases) y en el historial de `main`.
 
@@ -192,6 +194,7 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 | Windows: aspecto y limpieza | `src/theme.rs`, `src/icons.rs`, `src/cursor.rs`, `src/tune.rs`, `src/lean.rs`, `src/space.rs` |
 | Clic derecho del escritorio | `dock/deskmenu.rs`, `dock/pop.rs` |
 | Semáforo en las demás apps | `dock/lights.rs` |
+| Bienvenida y salvapantallas | `dock/welcome.rs`, `src/saver.rs` |
 | Sonido, y los avisos de volumen, brillo y mayúsculas | `src/boost.rs`, `dock/volume.rs`, `src/pods.rs` |
 | Video y captura | `dock/cinema.rs`, `src/film.rs`, `dock/shot.rs`, `src/reel.rs` |
 | Ajustes, manual y novedades | `dock/settings.rs`, `dock/control.rs`, `dock/guide.rs`, `dock/bulletin.rs`, `src/config.rs` |
@@ -283,6 +286,8 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 - El aviso de brillo depende de que la pantalla le cuente a Windows su brillo: pasa en portátiles, y casi nunca en monitores externos.
 - En la vista de todas las ventanas no salen las minimizadas (siguen en el dock) ni se arrastra una a otro escritorio: Windows no deja
   moverlas a un programa ajeno. Los escritorios se ven por su nombre, sin foto.
+- Firefox y otras apps que dibujan sus propios botones se quedan con ellos, sin semáforo. Y en las miniaturas de las ventanas se ven los de Windows.
+- La bienvenida sale solo en la pantalla principal, y no sale si al entrar ya hay una app abierta delante.
 - Las actividades en vivo no muestran el porcentaje de una descarga: los navegadores no comparten el total.
 - No se puede probar en las máquinas de prueba, y depende de verlo en PC reales: dos PC unidos por la red, celulares, audífonos Bluetooth,
   paneles táctiles, batería, juegos, varios monitores y pantallas de alta frecuencia.
@@ -291,11 +296,11 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 
 ### Que Windows parezca otro sistema
 
-Seis ideas propuestas el 31 de diciembre de 2026, revisadas contra el código y confirmadas con el orden de abajo.
+Seis ideas propuestas el 31 de diciembre de 2026, revisadas contra el código. Con la 0.47 quedaron hechas las seis, hasta donde Windows deja.
 
 | Idea | Lo que ya existe | Lo que falta | ¿Se puede? |
 |---|---|---|---|
-| Arranque y bloqueo propios | Tu fondo en la pantalla de bloqueo (0.20) y un salvapantallas con el reloj de cristal | Bienvenida animada al iniciar sesión y al desbloquear, y widgets en el salvapantallas | **En parte.** Ver abajo |
+| Arranque y bloqueo propios | Tu fondo en la pantalla de bloqueo (0.20), bienvenida y salvapantallas con widgets (0.47) | El logo de encendido y la pantalla de bloqueo | **Hecho lo posible.** Ver abajo |
 | Semáforo y bordes de cristal en todas las apps | Todo (0.8, 0.20 y 0.46) | Las apps que dibujan sus propios botones | **Hecho lo posible**: va dibujado encima, sin meterse en las apps |
 | Alt + Tab propio y Mission Control | Todo (0.8, 0.24, 0.35 y 0.45) | Pasar una ventana de un escritorio a otro | **Hecho lo posible.** Windows no deja mover ventanas de otras apps entre escritorios |
 | Volumen, brillo y mayúsculas de cristal | Todo (0.20 y 0.44) | Nada | **Hecho** |
@@ -313,12 +318,6 @@ Lo que no se va a hacer, aunque exista la forma:
 De los escritorios virtuales, Windows [solo deja saber en cuál está una ventana y moverla](https://learn.microsoft.com/windows/win32/api/shobjidl_core/nn-shobjidl_core-ivirtualdesktopmanager).
 Y moverla, solo si es de la propia app. Listarlos o cambiar entre ellos usa partes internas que varían con cada versión,
 así que Dockito lee la lista que Windows anota en su registro y cambia con los atajos de siempre (Windows + Ctrl + flechas).
-
-Orden, de lo más seguro a lo más difícil:
-
-| Versión | Qué trae |
-|---|---|
-| 0.47 | Bienvenida al iniciar sesión y al desbloquear, y salvapantallas con widgets |
 
 ### Un monitor extra de verdad
 
@@ -341,8 +340,7 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 
 | Versión | Qué trae |
 |---|---|
-| 0.47 | Lo que falta de las seis ideas de arriba |
-| Después | Nada nuevo: solo arreglos de lo que aparezca al usarlo |
+| Desde la 0.47 | Nada nuevo: solo arreglos de lo que aparezca al usarlo |
 | **1.0** | Cuando se cumpla la lista de abajo |
 
 Para llamarla 1.0:
