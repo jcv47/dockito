@@ -1,6 +1,6 @@
 # Dockito: lo que hay y lo que viene
 
-Estado a la versión **0.43.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
+Estado a la versión **0.44.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
 este documento cuenta qué existe, cómo está hecho, qué se descartó y qué sigue.
 
 1. [Qué es](#1-qué-es)
@@ -72,6 +72,7 @@ El número es la versión en la que llegó.
 | Alt + Tab como el del Mac; con la pantalla que se desliza desde la 0.21 | 0.8 |
 | Organizador de apps, como Stage Manager | 0.24 |
 | Pilas en el escritorio, esquinas activas y gestos con tres dedos | 0.37 |
+| Clic derecho del escritorio, de cristal | 0.44 |
 
 ### Apariencia
 
@@ -86,6 +87,8 @@ El número es la versión en la que llegó.
 | Carpetas e iconos de sistema estilo Mac | 0.21 |
 | Avisos de cristal, con respuesta y botones desde la 0.23 | 0.22 |
 | Galería de estilos. «Lo tuyo» devuelve la apariencia propia desde la 0.39 | 0.36 |
+| Todo Windows con tu estilo de un clic, y la letra de sus menús y ventanas clásicas | 0.44 |
+| Brillo y mayúsculas con el mismo aviso de cristal que el volumen | 0.44 |
 
 ### El PC
 
@@ -147,6 +150,7 @@ El número es la versión en la que llegó.
 | 0.41 | Celular como control remoto |
 | 0.42 | Handoff: enlaces y texto entre el celular y el PC |
 | 0.43 | Celular o tablet como segunda pantalla |
+| 0.44 | Clic derecho del escritorio, brillo y mayúsculas de cristal, Windows entero de un clic, y los widgets crecen sin correrse |
 
 El detalle de cada una está en [Releases](https://github.com/jcv47/dockito/releases) y en el historial de `main`.
 
@@ -182,7 +186,8 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 | Fondos y widgets | `dock/wall.rs`, `src/live.rs`, `src/cut.rs`, `dock/desktop.rs`, `dock/gadget.rs` |
 | Estilos y modos | `src/style.rs`, `dock/styles.rs`, `dock/modes.rs` |
 | Windows: aspecto y limpieza | `src/theme.rs`, `src/icons.rs`, `src/cursor.rs`, `src/tune.rs`, `src/lean.rs`, `src/space.rs` |
-| Sonido | `src/boost.rs`, `dock/volume.rs`, `src/pods.rs` |
+| Clic derecho del escritorio | `dock/deskmenu.rs`, `dock/pop.rs` |
+| Sonido, y los avisos de volumen, brillo y mayúsculas | `src/boost.rs`, `dock/volume.rs`, `src/pods.rs` |
 | Video y captura | `dock/cinema.rs`, `src/film.rs`, `dock/shot.rs`, `src/reel.rs` |
 | Ajustes, manual y novedades | `dock/settings.rs`, `dock/control.rs`, `dock/guide.rs`, `dock/bulletin.rs`, `src/config.rs` |
 | Instalar y actualizar | `src/install.rs`, `src/update.rs` |
@@ -266,6 +271,11 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
   [Reanudar](https://support.microsoft.com/en-us/windows/apps/phonelink/cross-device-resume-feature), que depende de cada app.
 - El control desde el celular solo sirve en la misma red y no enciende un PC apagado. Las diapositivas van a la ventana
   que esté al frente. La primera vez, el firewall de Windows puede preguntar.
+- El clic derecho de cristal es el del escritorio, no el del Explorador de Windows. Trae las opciones clásicas: las que Windows 11 solo ofrece
+  a su propio menú nuevo no salen ahí, y para eso están Mayús y «Menú de Windows».
+- La letra elegida cambia menús, avisos y ventanas clásicas. Las apps modernas de Windows 11 no le hacen caso, y los nombres de los iconos del
+  escritorio se dejan igual a propósito, para no moverlos.
+- El aviso de brillo depende de que la pantalla le cuente a Windows su brillo: pasa en portátiles, y casi nunca en monitores externos.
 - Las actividades en vivo no muestran el porcentaje de una descarga: los navegadores no comparten el total.
 - No se puede probar en las máquinas de prueba, y depende de verlo en PC reales: dos PC unidos por la red, celulares, audífonos Bluetooth,
   paneles táctiles, batería, juegos, varios monitores y pantallas de alta frecuencia.
@@ -281,9 +291,9 @@ Seis ideas propuestas el 31 de diciembre de 2026, revisadas contra el código y 
 | Arranque y bloqueo propios | Tu fondo en la pantalla de bloqueo (0.20) y un salvapantallas con el reloj de cristal | Bienvenida animada al iniciar sesión y al desbloquear, y widgets en el salvapantallas | **En parte.** Ver abajo |
 | Semáforo y bordes de cristal en todas las apps | Semáforo en Finder (0.8) y tu color en los bordes (0.20) | Los botones en las demás ventanas | **Sí, con excepciones**: dibujados encima, sin meterse en las apps. Es la más difícil |
 | Alt + Tab propio y Mission Control | Alt + Tab (0.8), ventanas de una app (0.35) y organizador (0.24) | La vista con todas las ventanas a la vez | **Sí.** Los escritorios virtuales, solo en parte |
-| Volumen, brillo y mayúsculas de cristal | Volumen (0.20) | Brillo y bloqueo de mayúsculas | **Sí**, reutiliza la píldora del volumen |
-| Clic derecho de cristal | En el dock, el menú Inicio y Finder (0.15) | El escritorio y el Explorador de Windows | **Escritorio, sí.** En el Explorador, no sin meterse en él; para eso está Finder |
-| Tema completo de un clic | Las piezas sueltas: punteros, sonidos, carpetas y color (0.20), y la galería de estilos (0.36), que a propósito no las toca | Unirlas en un solo clic, y la fuente | **Sí**, con «Lo tuyo» para volver. La fuente, por comprobar: Windows no tiene un ajuste para cambiarla |
+| Volumen, brillo y mayúsculas de cristal | Todo (0.20 y 0.44) | Nada | **Hecho** |
+| Clic derecho de cristal | En el dock, el menú Inicio y Finder (0.15), y en el escritorio (0.44) | El Explorador de Windows | **Hecho lo posible.** En el Explorador, no sin meterse en él; para eso está Finder |
+| Tema completo de un clic | Todo (0.44): sigue al estilo puesto, y al apagarlo vuelve lo que cada quien tenía. La letra se elige aparte | Nada | **Hecho** |
 
 Lo que no se va a hacer, aunque exista la forma:
 
@@ -300,7 +310,6 @@ Orden, de lo más seguro a lo más difícil:
 
 | Versión | Qué trae |
 |---|---|
-| 0.44 | Brillo y mayúsculas de cristal, clic derecho del escritorio y tema completo de un clic |
 | 0.45 | Mission Control |
 | 0.46 | Semáforo en las ventanas de las demás apps |
 | 0.47 | Bienvenida al iniciar sesión y al desbloquear, y salvapantallas con widgets |
@@ -326,7 +335,7 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 
 | Versión | Qué trae |
 |---|---|
-| 0.44 – 0.47 | Las seis ideas de arriba |
+| 0.45 – 0.47 | Lo que falta de las seis ideas de arriba |
 | Después | Nada nuevo: solo arreglos de lo que aparezca al usarlo |
 | **1.0** | Cuando se cumpla la lista de abajo |
 

@@ -16,7 +16,14 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 29] = [
+const NEWS: [(&str, &[Item]); 30] = [
+    ("0.44.0", &[
+        ("\u{e771}", 0x5e5ce6, ["Todo Windows con tu estilo", "All of Windows in your style"], ["Un clic en Ajustes > Mi PC > Estilo Dockito.", "One click in Settings > My PC > Dockito Style."], STYLE),
+        ("\u{e7c9}", 0x0a84ff, ["Clic derecho de cristal", "Glass right-click"], ["En el escritorio. Con Mayús sale el de Windows.", "On the desktop. Hold Shift for the Windows one."], STYLE),
+        ("\u{e706}", 0xff9f0a, ["Brillo y mayúsculas", "Brightness and Caps Lock"], ["Con un aviso igual al del volumen.", "With a hint just like the volume one."], STYLE),
+        ("\u{e90e}", 0x0a84ff, ["Dockito en el botón de Inicio", "Dockito on the Start button"], ["Un dibujo más, también en tu color.", "One more picture, in your color too."], START),
+        ("\u{e823}", 0x30b158, ["El reloj ya no se corre", "The clock stays put"], ["Los widgets crecen sin moverse del centro.", "Widgets now grow from their center."], GADGETS),
+    ]),
     ("0.43.0", &[
         ("\u{e7f4}", 0x0a84ff, ["Tu pantalla, en el celular", "Your screen on the phone"], ["O en la tablet: una pantalla o una sola ventana.", "Or on the tablet: a screen or a single window."], PHONES),
         ("\u{e7c9}", 0x30b158, ["Tócala y responde", "Touch it and it answers"], ["Clic, arrastrar, bajar, acercar y escribir.", "Click, drag, scroll, zoom and type."], PHONES),

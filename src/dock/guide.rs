@@ -22,7 +22,7 @@ struct Topic {
     try_it: Option<(Both, Do)>,
 }
 
-const TOPICS: [Topic; 13] = [
+const TOPICS: [Topic; 14] = [
     Topic {
         name: ["Primeros pasos", "Getting started"], hint: ["Qué es cada cosa en tu pantalla.", "What everything on your screen is."], glyph: "\u{e80f}", rgb: 0x0a84ff, try_it: None,
         rows: &[
@@ -56,8 +56,9 @@ const TOPICS: [Topic; 13] = [
             (["Altavoz", "Speaker"], ["Volumen y por dónde suena: altavoces, audífonos… La rueda encima también lo cambia.", "Volume and where it plays: speakers, headphones… Scrolling over it works too."], Do::Nothing),
             (["Botón junto a la hora", "Button next to the clock"], ["Volumen, brillo y accesos rápidos.", "Volume, brightness and quick settings."], Do::Nothing),
             (["Fecha y hora", "Date and time"], ["Abre el panel de notificaciones.", "Opens the notification panel."], Do::Guide(Some(3))),
-            (["Notch", "Notch"], ["Pasa el mouse para pausar, cambiar de canción y mover el volumen. También con la rueda.", "Hover to pause, change the song and set the volume. The mouse wheel works too."], Do::Guide(Some(10))),
+            (["Notch", "Notch"], ["Pasa el mouse para pausar, cambiar de canción y mover el volumen. También con la rueda.", "Hover to pause, change the song and set the volume. The mouse wheel works too."], Do::Guide(Some(11))),
             (["Modos", "Modes"], ["La luna: Estudio, Trabajo, Juego o Stream. Cada uno con su dock y su fondo, con o sin avisos.", "The moon: Study, Work, Gaming or Stream. Each with its own dock and wallpaper, with or without notifications."], Do::Tab(super::settings::MODE)),
+            (["Brillo y mayúsculas", "Brightness and Caps Lock"], ["Un aviso de cristal al cambiarlos, igual al del volumen.", "A glass hint when they change, just like the volume one."], Do::Tab(super::control::STYLE)),
             (["Audífonos que se conectan", "Headphones that connect"], ["Una tarjeta con su nombre y su batería. En los AirPods, cada uno y el estuche.", "A card with their name and battery. For AirPods, each one and the case."], Do::Tab(ITEMS)),
         ],
     },
@@ -149,12 +150,20 @@ const TOPICS: [Topic; 13] = [
             (["Animar una foto tuya", "Animate your own photo"], ["“Animar esta foto”, y elige el efecto: 3D, agua, lluvia…", "“Animate This Photo”, then pick an effect: 3D, water, rain…"], Do::Tab(WALL)),
             (["Que gaste menos", "Make it use less"], ["En Retoques: velocidad, fluidez y batería. En los juegos se cierra.", "In Edit: speed, smoothness and battery. It closes during games."], Do::Tab(WALL)),
             (["Que cambie solo", "Change it automatically"], ["En Retoques: cada 30 minutos, cada hora o cada día.", "In Edit: every 30 minutes, every hour or every day."], Do::Tab(WALL)),
-            (["Darle tu estilo a Windows", "Give Windows your style"], ["Punteros, carpetas, color, sonidos y más. Todo se puede deshacer.", "Pointers, folders, color, sounds and more. All reversible."], Do::Tab(super::control::STYLE)),
-            (["Terminal y cursor", "Terminal and cursor"], ["En Estilo Dockito > Detalles: consolas de cristal y cursor de texto más ancho.", "In Dockito Style > Details: glass consoles and a wider text cursor."], Do::Tab(super::control::STYLE)),
-            (["Salvapantallas", "Screen saver"], ["Tu fondo con el reloj de cristal, en Estilo Dockito > Detalles.", "Your wallpaper with the glass clock, in Dockito Style > Details."], Do::Tab(super::control::STYLE)),
-            (["El Explorador a tu gusto", "File Explorer your way"], ["Nombres completos, más compacto y accesos directos sin flecha.", "Full names, more compact and shortcuts without the arrow."], Do::Tab(super::control::STYLE)),
             (["Galería de estilos", "Style gallery"], ["En Apariencia > Estilos: un clic cambia colores, cristal, iconos y fondo. “Lo tuyo” devuelve lo que tenías.", "In Appearance > Styles: one click changes colors, glass, icons and wallpaper. “Yours” brings back what you had."], Do::Tab(0)),
             (["Compartir tu estilo", "Share your style"], ["“Copiar código” y pégalo en un chat. Quien lo reciba usa “Pegar código”. Solo lleva la apariencia.", "“Copy Code” and paste it in a chat. Whoever gets it uses “Paste Code”. It only carries the look."], Do::Tab(0)),
+        ],
+    },
+    Topic {
+        name: ["Windows a tu estilo", "Windows in your style"], hint: ["Un clic y todo combina: punteros, carpetas, letra y más.", "One click and it all matches: pointers, folders, font and more."], glyph: "\u{e771}", rgb: 0x5e5ce6, try_it: Some((["Abrir Estilo Dockito", "Open Dockito Style"], Do::Tab(super::control::STYLE))),
+        rows: &[
+            (["Todo Windows en un clic", "All of Windows in one click"], ["En Ajustes > Mi PC > Estilo Dockito. Sigue a tu estilo, y al apagarlo vuelve lo que tenías.", "In Settings > My PC > Dockito Style. It follows your style, and turning it off brings back what you had."], Do::Tab(super::control::STYLE)),
+            (["Darle tu estilo a Windows", "Give Windows your style"], ["O pieza por pieza: punteros, carpetas, color, sonidos y más.", "Or piece by piece: pointers, folders, color, sounds and more."], Do::Tab(super::control::STYLE)),
+            (["La letra de Windows", "The Windows font"], ["En Estilo Dockito > Detalles. Cambia menús y ventanas clásicas, no las apps modernas.", "In Dockito Style > Details. Changes menus and classic windows, not modern apps."], Do::Tab(super::control::STYLE)),
+            (["Clic derecho del escritorio", "Desktop right-click"], ["El mismo menú, en cristal: carpetas, ver, ordenar, fondo y widgets. Con Mayús sale el de Windows.", "The same menu, in glass: folders, view, sort, wallpaper and widgets. Hold Shift for the Windows one."], Do::Tab(super::control::STYLE)),
+            (["Terminal y cursor", "Terminal and cursor"], ["En Estilo Dockito: consolas de cristal (en Cristal) y cursor de texto más ancho (en Detalles).", "In Dockito Style: glass consoles (under Glass) and a wider text cursor (under Details)."], Do::Tab(super::control::STYLE)),
+            (["Salvapantallas", "Screen saver"], ["Tu fondo con el reloj de cristal, en Estilo Dockito > Detalles.", "Your wallpaper with the glass clock, in Dockito Style > Details."], Do::Tab(super::control::STYLE)),
+            (["El Explorador a tu gusto", "File Explorer your way"], ["Nombres completos, más compacto y accesos directos sin flecha.", "Full names, more compact and shortcuts without the arrow."], Do::Tab(super::control::STYLE)),
         ],
     },
     Topic {

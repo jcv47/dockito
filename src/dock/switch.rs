@@ -70,33 +70,42 @@ impl Keys {
             return;
         }
         DOCK.store(dock.0 as isize, Relaxed);
-        let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::spawn(move || unsafe {
-            // Con el PC ocupado, Windows quita sin avisar a quien tarda en contestar.
-            let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
-            let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(pressed), None, 0);
-            let _ = tx.send(hook.is_ok().then(|| GetCurrentThreadId()));
-            let Ok(mut hook) = hook else { return };
-            // No hay forma de saber si ya lo quitó: se pone otro cada tanto.
-            SetTimer(None, 0, RENEW, None);
-            let mut msg = MSG::default();
-            while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-                if msg.message == WM_TIMER && let Ok(new) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(pressed), None, 0) {
-                    let _ = UnhookWindowsHookEx(std::mem::replace(&mut hook, new));
-                    // Lo que se soltó mientras no había nadie.
-                    let up = |k: VIRTUAL_KEY| GetAsyncKeyState(k.0 as i32) >= 0;
-                    if up(VK_LWIN) && up(VK_RWIN) {
-                        HELD.store(false, Relaxed);
-                    }
-                    if up(VK_SPACE) {
-                        SPACE.store(false, Relaxed);
-                    }
-                }
+        self.0 = listen(WH_KEYBOARD_LL, pressed, || {
+            // Lo que se soltó mientras no había nadie.
+            let up = |k: VIRTUAL_KEY| unsafe { GetAsyncKeyState(k.0 as i32) >= 0 };
+            if up(VK_LWIN) && up(VK_RWIN) {
+                HELD.store(false, Relaxed);
             }
-            let _ = UnhookWindowsHookEx(hook);
+            if up(VK_SPACE) {
+                SPACE.store(false, Relaxed);
+            }
         });
-        self.0 = rx.recv().ok().flatten();
     }
+}
+
+type Heard = unsafe extern "system" fn(i32, WPARAM, LPARAM) -> LRESULT;
+
+/// Un gancho en su propio hilo, que termina al mandarle `WM_QUIT`.
+pub fn listen(what: WINDOWS_HOOK_ID, heard: Heard, again: fn()) -> Option<u32> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || unsafe {
+        // Con el PC ocupado, Windows quita sin avisar a quien tarda en contestar.
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+        let hook = SetWindowsHookExW(what, Some(heard), None, 0);
+        let _ = tx.send(hook.is_ok().then(|| GetCurrentThreadId()));
+        let Ok(mut hook) = hook else { return };
+        // No hay forma de saber si ya lo quitó: se pone otro cada tanto.
+        SetTimer(None, 0, RENEW, None);
+        let mut msg = MSG::default();
+        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            if msg.message == WM_TIMER && let Ok(new) = SetWindowsHookExW(what, Some(heard), None, 0) {
+                let _ = UnhookWindowsHookEx(std::mem::replace(&mut hook, new));
+                again();
+            }
+        }
+        let _ = UnhookWindowsHookEx(hook);
+    });
+    rx.recv().ok().flatten()
 }
 
 unsafe extern "system" fn pressed(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
