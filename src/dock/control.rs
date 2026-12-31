@@ -202,7 +202,7 @@ pub fn scored(text: &str) -> Vec<(usize, Hit)> {
     let sections = SECTIONS.iter().enumerate().map(|(i, s)| (s.0, tr("Mi PC", "My PC"), s, Do::Tab(PC + i)));
     let own = TABS.iter().enumerate().map(|(i, s)| (s.0, "Dockito", s, Do::Tab(i)));
     let pages = PAGES.iter().map(|&(i, name, page)| (name, SECTIONS[i].0[l], &SECTIONS[i], Do::Open(page)));
-    let mut out: Vec<(usize, Hit)> = sections.chain(own).chain(pages).chain([(["Borrar archivos temporales", "Delete temporary files"], SECTIONS[15].0[l], &SECTIONS[15], Do::Tab(TUNE)), (["Aligerar Windows: telemetría, servicios, consumo", "Lighten Windows: telemetry, services, usage"], SECTIONS[15].0[l], &SECTIONS[15], Do::Tab(TUNE)), (["Archivos duplicados", "Duplicate files"], SECTIONS[16].0[l], &SECTIONS[16], Do::Tab(SPACE)), (["Desinstalar apps", "Uninstall apps"], SECTIONS[16].0[l], &SECTIONS[16], Do::Tab(SPACE)), (["Componentes del PC: procesador, memoria, gráfica, discos", "PC components: processor, memory, graphics, disks"], SECTIONS[17].0[l], &SECTIONS[17], Do::Tab(ZED))])
+    let mut out: Vec<(usize, Hit)> = sections.chain(own).chain(pages).chain([(["Borrar archivos temporales", "Delete temporary files"], SECTIONS[15].0[l], &SECTIONS[15], Do::Tab(TUNE)), (["Aligerar Windows: telemetría, servicios, consumo", "Lighten Windows: telemetry, services, usage"], SECTIONS[15].0[l], &SECTIONS[15], Do::Tab(TUNE)), (["Archivos duplicados", "Duplicate files"], SECTIONS[16].0[l], &SECTIONS[16], Do::Tab(SPACE)), (["Desinstalar apps", "Uninstall apps"], SECTIONS[16].0[l], &SECTIONS[16], Do::Tab(SPACE)), (["Componentes del PC: procesador, memoria, gráfica, discos", "PC components: processor, memory, graphics, disks"], SECTIONS[17].0[l], &SECTIONS[17], Do::Tab(ZED)), (["Reportar un error o mandar una idea", "Report a bug or send an idea"], TABS[COMMUNITY].0[l], &TABS[COMMUNITY], Do::Tab(COMMUNITY))])
         // Vale en cualquiera de los dos idiomas: se ve el nombre en el de la app.
         .filter_map(|(name, place, s, act)| Some((name.iter().filter_map(|n| query::score(n, text)).min()?, (name[l], place, s.1, s.2, act))))
         .collect();
@@ -386,7 +386,7 @@ impl Ui<'_> {
 
     /// El escáner: en qué se va el disco, y qué se puede borrar.
     /// Las partes de una página, a todo lo ancho.
-    fn sorts(&mut self, names: &[&str], on: usize, act: fn(usize) -> Do) {
+    pub fn sorts(&mut self, names: &[&str], on: usize, act: fn(usize) -> Do) {
         let w = IN / names.len() as f32;
         self.fill(SIDE + 24.0, self.y, IN, 32.0, 16.0, self.fg, 0.1);
         for (i, name) in names.iter().enumerate() {

@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Problema de seguridad / Security problem
+    url: https://github.com/jcv47/dockito/security/policy
+    about: No lo cuentes aquí en público. / Do not describe it here in public.

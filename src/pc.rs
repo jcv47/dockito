@@ -37,16 +37,21 @@ pub fn facts(hwnd: HWND, msg: u32, n: i32) -> Facts {
     });
     let bios = |name| text(w!(r"HARDWARE\DESCRIPTION\System\BIOS"), name);
     let (maker, model) = (bios(w!("SystemManufacturer")), bios(w!("SystemProductName")));
-    let nt = |name| text(w!(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"), name);
-    let version = Some(nt(w!("DisplayVersion"))).filter(|v| !v.is_empty()).unwrap_or_else(|| nt(w!("ReleaseId")));
     Facts {
         user,
         pc: std::env::var("COMPUTERNAME").unwrap_or_default(),
         model: if model.starts_with(&maker) { model } else { format!("{maker} {model}") },
         cpu: text(w!(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"), w!("ProcessorNameString")),
-        // En el registro, Windows 11 todavía dice que es el 10.
-        windows: format!("Windows {} {version} ({})", if shell::windows_11() { 11 } else { 10 }, nt(w!("CurrentBuild"))),
+        windows: windows(),
     }
+}
+
+/// Edición y compilación: "Windows 11 25H2 (26200)".
+pub fn windows() -> String {
+    let nt = |name| text(w!(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"), name);
+    let version = Some(nt(w!("DisplayVersion"))).filter(|v| !v.is_empty()).unwrap_or_else(|| nt(w!("ReleaseId")));
+    // En el registro, Windows 11 todavía dice que es el 10.
+    format!("Windows {} {version} ({})", if shell::windows_11() { 11 } else { 10 }, nt(w!("CurrentBuild")))
 }
 
 /// Un texto de la parte del registro que es de todo el PC.

@@ -190,6 +190,7 @@ const TOPICS: [Topic; 14] = [
             (["Desapareció la barra de arriba", "The top bar disappeared"], ["Se quita sola en los juegos y vuelve al cerrarlos.", "It hides during games and comes back when you close them."], Do::Nothing),
             (["Volver a la barra de Windows", "Go back to the Windows taskbar"], ["Clic derecho en el dock > Salir de Dockito.", "Right-click the dock > Quit Dockito."], Do::Nothing),
             (["Desinstalar", "Uninstall"], ["Configuración de Windows > Aplicaciones > Dockito.", "Windows Settings > Apps > Dockito."], Do::Nothing),
+            (["Reportar un error o dar una idea", "Report a bug or share an idea"], ["En Comunidad: escríbelo y GitHub se abre con todo lleno.", "In Community: type it and GitHub opens with everything filled in."], Do::Tab(COMMUNITY)),
         ],
     },
     Topic {

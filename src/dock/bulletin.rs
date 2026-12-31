@@ -36,6 +36,9 @@ struct Item {
 /// Lo nuevo de cada versión, primero la última. Publicar una versión sin sus novedades no pasa las pruebas.
 /// Las viejas se quitan cuando ya no caben: solo se muestran las `MOST` primeras.
 const NEWS: [(&str, &[Item]); 3] = [
+    ("0.49.0", &[
+        Item { sort: New, glyph: "\u{ed15}", rgb: 0x34c759, title: ["Comunidad", "Community"], text: ["¿Algo falla o tienes una idea? Escríbelo y ayuda a mejorar Dockito.", "Something wrong, or an idea? Write it down and help improve Dockito."], tab: COMMUNITY, clip: "Report a bug or share an idea" },
+    ]),
     ("0.48.0", &[
         Item { sort: New, glyph: "\u{e950}", rgb: 0x5e5ce6, title: ["Dockito-Z: tu PC por dentro", "Dockito-Z: inside your PC"], text: ["Qué procesador, memoria, gráfica y discos tienes, y a qué velocidad van ahora.", "Which processor, memory, graphics and disks you have, and how fast they run now."], tab: ZED, clip: "Dockito-Z" },
         Item { sort: Better, glyph: "\u{e789}", rgb: 0x0a84ff, title: ["Novedades con video", "News with video"], text: ["Toca una novedad y un video corto te muestra cómo se usa.", "Click a piece of news and a short video shows you how it works."], tab: UPDATES, clip: "Get the latest version" },
@@ -44,9 +47,6 @@ const NEWS: [(&str, &[Item]); 3] = [
     ("0.47.0", &[
         Item { sort: New, glyph: "\u{e77b}", rgb: 0x0a84ff, title: ["Bienvenida", "Welcome"], text: ["Al entrar o desbloquear el PC te saluda con tu foto y tu fondo.", "When you sign in or unlock, it greets you with your picture and wallpaper."], tab: STYLE, clip: "Welcome" },
         Item { sort: Better, glyph: "\u{e7f4}", rgb: 0x5e5ce6, title: ["Salvapantallas con widgets", "Screen saver with widgets"], text: ["Ahora muestra el clima, tu próximo evento y la batería bajo el reloj.", "It now shows the weather, your next event and the battery below the clock."], tab: STYLE, clip: "Screen saver" },
-    ]),
-    ("0.46.0", &[
-        Item { sort: New, glyph: "\u{e8bb}", rgb: 0xff5f57, title: ["Botones del Mac en tus ventanas", "Mac buttons on your windows"], text: ["Rojo, amarillo y verde para cerrar, minimizar y agrandar cualquier app.", "Red, yellow and green to close, minimize and enlarge any app."], tab: STYLE, clip: "Traffic lights on windows" },
     ]),
 ];
 
