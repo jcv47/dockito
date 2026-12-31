@@ -191,59 +191,78 @@ fn long(p: &Path) -> Vec<u16> {
 /// ponytail: sin índice propio, que ocuparía memoria siempre; en un disco entero tarda lo que tarde en recorrerlo.
 pub fn search(roots: Vec<PathBuf>, text: &str, stop: Arc<AtomicBool>, out: SyncSender<PathBuf>) {
     let words: Vec<String> = query::fold(text).split_whitespace().map(String::from).collect();
-    // Por carpetas, primero las de más arriba. `busy` son las que faltan por mirar, contando las que alguien mira.
-    let busy = Arc::new(AtomicI32::new(roots.len() as i32));
-    let todo = Arc::new((Mutex::new(VecDeque::from(roots)), Condvar::new()));
-    for _ in 0..HANDS {
-        let (todo, busy, stop, out, words) = (todo.clone(), busy.clone(), stop.clone(), out.clone(), words.clone());
-        std::thread::spawn(move || {
-            // Que no le quite el sitio a lo que se está usando.
-            let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
-            loop {
-                let dir = {
-                    let mut q = todo.0.lock().unwrap();
-                    loop {
-                        if stop.load(Relaxed) || busy.load(Relaxed) == 0 {
-                            todo.1.notify_all();
-                            return;
-                        }
-                        match q.pop_front() {
-                            Some(d) => break d,
-                            None => q = todo.1.wait(q).unwrap(),
-                        }
-                    }
-                };
-                let mut more = vec![];
-                each(&dir, |name, attributes| {
-                    let folded = query::fold(name);
-                    if words.iter().all(|w| folded.contains(w.as_str())) && out.send(dir.join(name)).is_err() {
-                        stop.store(true, Relaxed);
-                    }
-                    // Un enlace a otra carpeta puede dar vueltas sin fin.
-                    if attributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0 && attributes & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0 {
-                        more.push(dir.join(name));
-                    }
-                    !stop.load(Relaxed)
-                });
-                let mut q = todo.0.lock().unwrap();
-                busy.fetch_add(more.len() as i32 - 1, Relaxed);
-                q.extend(more);
-                todo.1.notify_all();
-            }
+    std::thread::spawn(move || {
+        sweep(roots.into_iter().map(|r| (r, ())).collect(), &stop, |dir, ()| {
+            let mut more = vec![];
+            each(dir, |name, d| {
+                let secret = FILE_ATTRIBUTE_HIDDEN.0 | FILE_ATTRIBUTE_SYSTEM.0;
+                if d.dwFileAttributes & secret == secret {
+                    return true;
+                }
+                let folded = query::fold(name);
+                if words.iter().all(|w| folded.contains(w.as_str())) && out.send(dir.join(name)).is_err() {
+                    stop.store(true, Relaxed);
+                }
+                // Un enlace a otra carpeta puede dar vueltas sin fin.
+                if d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0 && d.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0 {
+                    more.push((dir.join(name), ()));
+                }
+                !stop.load(Relaxed)
+            });
+            more
         });
-    }
+    });
 }
 
-/// Lo que hay en una carpeta, sin lo oculto del sistema: nombre y atributos.
-fn each(dir: &Path, mut f: impl FnMut(&str, u32) -> bool) {
+/// Recorre carpetas con varios hilos, primero las de más arriba, y espera a que acaben.
+/// `look` mira una y dice cuáles de adentro siguen; cada una lleva lo suyo en `T`.
+pub fn sweep<T: Send>(roots: Vec<(PathBuf, T)>, stop: &AtomicBool, look: impl Fn(&Path, T) -> Vec<(PathBuf, T)> + Sync) {
+    // Las que faltan por mirar, contando las que alguien mira.
+    let left = roots.len();
+    let (todo, wake) = (Mutex::new((VecDeque::from(roots), left)), Condvar::new());
+    let work = || {
+        // Que no le quite el sitio a lo que se está usando.
+        let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+        let mut q = todo.lock().unwrap();
+        while q.1 > 0 && !stop.load(Relaxed) {
+            let Some((dir, with)) = q.0.pop_front() else {
+                q = wake.wait(q).unwrap();
+                continue;
+            };
+            drop(q);
+            let more = look(&dir, with);
+            q = todo.lock().unwrap();
+            q.1 = q.1 + more.len() - 1;
+            q.0.extend(more);
+            wake.notify_all();
+        }
+        wake.notify_all();
+    };
+    std::thread::scope(|s| (0..HANDS).for_each(|_| _ = s.spawn(work)));
+}
+
+/// `f` de cada uno, varios a la vez y en el mismo orden.
+pub fn together<A: Sync, B: Send>(all: &[A], f: impl Fn(&A) -> B + Sync) -> Vec<B> {
+    let (next, done) = (AtomicUsize::new(0), Mutex::new(vec![]));
+    let work = || while let Some((i, a)) = { let i = next.fetch_add(1, Relaxed); all.get(i).map(|a| (i, a)) } {
+        let b = f(a);
+        done.lock().unwrap().push((i, b));
+    };
+    std::thread::scope(|s| (0..HANDS.min(all.len())).for_each(|_| _ = s.spawn(work)));
+    let mut done = done.into_inner().unwrap();
+    done.sort_unstable_by_key(|d| d.0);
+    done.into_iter().map(|d| d.1).collect()
+}
+
+/// Lo que hay en una carpeta, con lo que Windows dice de cada cosa.
+pub fn each(dir: &Path, mut f: impl FnMut(&str, &WIN32_FIND_DATAW) -> bool) {
     let mut d = WIN32_FIND_DATAW::default();
     unsafe {
         // Sin nombres cortos y pidiendo mucho de una vez: en carpetas grandes es varias veces más rápido.
         let Ok(h) = FindFirstFileExW(PCWSTR(long(&dir.join("*")).as_ptr()), FindExInfoBasic, (&raw mut d).cast(), FindExSearchNameMatch, None, FIND_FIRST_EX_LARGE_FETCH) else { return };
         loop {
             let name = crate::shell::text_of(&d.cFileName);
-            let secret = FILE_ATTRIBUTE_HIDDEN.0 | FILE_ATTRIBUTE_SYSTEM.0;
-            if name != "." && name != ".." && d.dwFileAttributes & secret != secret && !f(&name, d.dwFileAttributes) || FindNextFileW(h, &mut d).is_err() {
+            if name != "." && name != ".." && !f(&name, &d) || FindNextFileW(h, &mut d).is_err() {
                 break;
             }
         }

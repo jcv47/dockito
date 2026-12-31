@@ -1,13 +1,13 @@
 //! El escáner de espacio: en qué se va el disco, archivos repetidos, los más pesados y las apps.
 //! Solo propone borrar de las carpetas personales, y siempre a la Papelera.
 
-use crate::{find, pc, shell::{self, wide}};
+use crate::{find, pc, shell::{self, wide}, swift};
 use std::{
-    collections::HashMap, fs, hash::{DefaultHasher, Hasher}, io::Read, os::windows::fs::MetadataExt, path::{Path, PathBuf},
+    collections::HashMap, fs, hash::{DefaultHasher, Hasher}, io::{Read, Seek, SeekFrom}, path::{Path, PathBuf},
     sync::{Arc, Mutex, atomic::{AtomicBool, Ordering::Relaxed}}, time::Instant,
 };
 use windows::{
-    Win32::{Foundation::*, System::Registry::*, UI::{Shell::*, WindowsAndMessaging::PostMessageW}},
+    Win32::{Foundation::*, Storage::FileSystem::{FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT}, System::Registry::*, UI::{Shell::*, WindowsAndMessaging::PostMessageW}},
     core::*,
 };
 
@@ -26,6 +26,7 @@ const DATA: usize = 7;
 const SMALL: u64 = 10 << 10;
 const BIG: u64 = 20 << 20;
 const HEAD: usize = 64 << 10;
+const HUGE: u64 = 32 << 20;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct File {
@@ -257,48 +258,55 @@ fn personal() -> Vec<PathBuf> {
 }
 
 /// Las personales solo se miran si se piden: dentro de otra ya se contaron.
-fn walk(roots: &[(PathBuf, Option<usize>)], personal: &[PathBuf], mut seen: usize, stop: &AtomicBool, tick: &mut impl FnMut(usize)) -> ([u64; KINDS], Vec<File>, usize) {
+fn walk(roots: &[(PathBuf, Option<usize>)], personal: &[PathBuf], seen: usize, stop: &AtomicBool, tick: &mut (impl FnMut(usize) + Send)) -> ([u64; KINDS], Vec<File>, usize) {
     let system = std::env::var("SystemDrive").unwrap_or("C:".into()).to_lowercase();
     let local = std::env::var("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default();
-    let data = local.parent().map(Path::to_path_buf).unwrap_or_default();
-    let (mut kinds, mut mine) = ([0; KINDS], vec![]);
-    let mut todo: Vec<(PathBuf, Option<usize>, bool)> = roots.iter().map(|(p, k)| (p.clone(), *k, personal.contains(p))).collect();
-    while let Some((dir, all, own)) = todo.pop() {
-        if stop.load(Relaxed) {
-            break;
-        }
-        let items: Vec<_> = fs::read_dir(&dir).into_iter().flatten().flatten().collect();
-        let has = |ext: &str| items.iter().any(|e| e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case(ext)));
+    let (data, programs) = (local.parent().map(Path::to_path_buf).unwrap_or_default(), local.join("Programs"));
+    let sum = Mutex::new(([0; KINDS], vec![], seen, tick));
+    let todo = roots.iter().map(|(p, k)| (p.clone(), (*k, personal.contains(p)))).collect();
+    swift::sweep(todo, stop, |dir, (all, own)| {
+        let mut items = vec![];
+        swift::each(dir, |name, d| {
+            let a = d.dwFileAttributes;
+            // Solo en la nube (no ocupa, y leerlo lo bajaría) o un enlace a otra parte.
+            if a & (0x1000 | 0x40000 | 0x400000) == 0 && (a & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0 || d.dwReserved0 & 0x2000_0000 == 0) {
+                let pair = |high: u32, low: u32| (high as u64) << 32 | low as u64;
+                items.push((name.to_string(), a, pair(d.nFileSizeHigh, d.nFileSizeLow), pair(d.ftLastWriteTime.dwHighDateTime, d.ftLastWriteTime.dwLowDateTime)));
+            }
+            !stop.load(Relaxed)
+        });
+        let has = |ext: &str| items.iter().any(|e| e.0.rsplit_once('.').is_some_and(|x| x.1.eq_ignore_ascii_case(ext)));
         // Una carpeta de programa: sus archivos repetidos hacen falta.
         let own = own && !(has("dll") && has("exe"));
         let counts = dir.to_string_lossy().to_lowercase().starts_with(&system);
-        for e in items {
-            let (Ok(m), Ok(t)) = (e.metadata(), e.file_type()) else { continue };
-            // Solo en la nube (no ocupa, y leerlo lo bajaría) o un enlace a otra parte.
-            if t.is_symlink() || m.file_attributes() & (0x1000 | 0x40000 | 0x400000) != 0 {
-                continue;
-            }
-            let (path, name) = (e.path(), e.file_name().to_string_lossy().into_owned());
-            let hidden = m.file_attributes() & 6 != 0 || name.starts_with('.');
-            if t.is_dir() {
-                if personal.contains(&path) {
-                    continue;
+        let (mut kinds, mut mine, mut more, mut n) = ([0; KINDS], vec![], vec![], 0);
+        for (name, a, size, time) in items {
+            let hidden = a & 6 != 0 || name.starts_with('.');
+            if a & FILE_ATTRIBUTE_DIRECTORY.0 != 0 {
+                let path = dir.join(&name);
+                if !personal.contains(&path) {
+                    let all = if path == data { Some(DATA) } else if path == programs { Some(APPS) } else { all };
+                    more.push((path, (all, own && all.is_none() && !hidden && name != "node_modules")));
                 }
-                let all = if path == data { Some(DATA) } else if path == local.join("Programs") { Some(APPS) } else { all };
-                let own = own && all.is_none() && !hidden && name != "node_modules";
-                todo.push((path, all, own));
                 continue;
             }
-            seen += 1;
+            n += 1;
             if counts {
-                kinds[all.unwrap_or_else(|| kind(&name))] += m.len();
+                kinds[all.unwrap_or_else(|| kind(&name))] += size;
             }
-            if own && !hidden && m.len() >= SMALL {
-                mine.push(File { path: path.to_string_lossy().into_owned(), size: m.len(), time: m.last_write_time() });
+            if own && !hidden && size >= SMALL {
+                mine.push(File { path: dir.join(&name).to_string_lossy().into_owned(), size, time });
             }
         }
-        tick(seen);
-    }
+        let mut s = sum.lock().unwrap();
+        s.0.iter_mut().zip(kinds).for_each(|(a, b)| *a += b);
+        s.1.append(&mut mine);
+        s.2 += n;
+        let seen = s.2;
+        (s.3)(seen);
+        more
+    });
+    let (kinds, mine, seen, _) = sum.into_inner().unwrap();
     (kinds, mine, seen)
 }
 
@@ -326,15 +334,44 @@ fn plain(name: &str) -> String {
     }
 }
 
-fn hash(f: &File, max: usize) -> Option<u64> {
-    let mut r = fs::File::open(&f.path).ok()?.take(max as u64);
-    let (mut h, mut b) = (DefaultHasher::new(), vec![0; HEAD]);
+/// La huella del comienzo.
+fn head(f: &File) -> Option<u64> {
+    let (mut h, mut b) = (DefaultHasher::new(), vec![]);
+    fs::File::open(&f.path).ok()?.take(HEAD as u64).read_to_end(&mut b).ok()?;
+    h.write(&b);
+    Some(h.finish())
+}
+
+/// La del archivo entero. De los muy grandes, dieciséis pedazos repartidos hasta el final: leerlos enteros
+/// tarda minutos, y antes de borrar una copia `trash` la compara completa.
+fn hash(f: &File) -> Option<u64> {
+    const PARTS: u64 = 16;
+    let (mut r, mut h, mut b) = (fs::File::open(&f.path).ok()?, DefaultHasher::new(), vec![0; HEAD]);
+    if f.size > HUGE {
+        for i in 0..PARTS {
+            r.seek(SeekFrom::Start((f.size - (HEAD as u64) * 4) * i / (PARTS - 1))).ok()?;
+            for _ in 0..4 {
+                r.read_exact(&mut b).ok()?;
+                h.write(&b);
+            }
+        }
+        return Some(h.finish());
+    }
     loop {
         match r.read(&mut b).ok()? {
             0 => return Some(h.finish()),
             n => h.write(&b[..n]),
         }
     }
+}
+
+/// Los que coinciden en `key`, con varios hilos leyendo a la vez.
+fn alike<K: std::hash::Hash + Eq + Send + Sync>(files: Vec<(K, File)>, stop: &AtomicBool, key: impl Fn(&K, &File) -> Option<u64> + Sync) -> Vec<((u64, u64), File)> {
+    let keys = swift::together(&files, |(k, f)| if stop.load(Relaxed) { None } else { key(k, f) });
+    let all: Vec<_> = files.into_iter().zip(keys).filter_map(|((_, f), k)| Some(((f.size, k?), f))).collect();
+    let mut n: HashMap<(u64, u64), usize> = HashMap::new();
+    all.iter().for_each(|a| *n.entry(a.0).or_default() += 1);
+    all.into_iter().filter(|a| n[&a.0] > 1).collect()
 }
 
 fn split<K: std::hash::Hash + Eq>(files: Vec<File>, key: impl Fn(&File) -> Option<K>) -> impl Iterator<Item = Vec<File>> {
@@ -351,12 +388,16 @@ fn split<K: std::hash::Hash + Eq>(files: Vec<File>, key: impl Fn(&File) -> Optio
 fn repeated(files: Vec<File>, stop: &AtomicBool) -> Vec<Group> {
     let mut out: Vec<Group> = vec![];
     // Del filtro barato al caro: casi nunca hay que leer un archivo entero.
-    for g in split(files.clone(), |f| Some(f.size)).flat_map(|g| split(g, |f| (!stop.load(Relaxed)).then(|| hash(f, HEAD))?)) {
-        for mut files in split(g, |f| (!stop.load(Relaxed)).then(|| hash(f, usize::MAX))?) {
-            // Se queda el que no tiene nombre de copia; si no, el más viejo.
-            files.sort_by_cached_key(|f| (plain(f.name()) != plain_ext(f.name()), f.time, f.path.len(), f.path.clone()));
-            out.push(Group { same: true, files });
-        }
+    let sizes = split(files.clone(), |f| Some(f.size)).flatten().map(|f| ((), f)).collect();
+    let heads = alike(sizes, stop, |_, f| head(f));
+    // El que cabe en el comienzo ya está leído entero.
+    let whole = alike(heads, stop, |k, f| if f.size <= HEAD as u64 { Some(k.1) } else { hash(f) });
+    let mut same: HashMap<(u64, u64), Vec<File>> = HashMap::new();
+    whole.into_iter().for_each(|(k, f)| same.entry(k).or_default().push(f));
+    for mut files in same.into_values() {
+        // Se queda el que no tiene nombre de copia; si no, el más viejo.
+        files.sort_by_cached_key(|f| (plain(f.name()) != plain_ext(f.name()), f.time, f.path.len(), f.path.clone()));
+        out.push(Group { same: true, files });
     }
     let taken: std::collections::HashSet<&str> = out.iter().flat_map(|g| &g.files).map(|f| f.path.as_str()).collect();
     let rest: Vec<File> = files.into_iter().filter(|f| !taken.contains(f.path.as_str())).collect();
@@ -504,6 +545,16 @@ mod tests {
         assert_eq!(all.iter().map(|g| (g.same, g.files.len())).collect::<Vec<_>>(), [(true, 2), (false, 2)]);
         assert_eq!(all[0].files[0].name(), "foto.jpg");
         assert!(equal(&dir.join("foto.jpg"), &dir.join("foto - copia.jpg")) && !equal(&dir.join("foto.jpg"), &dir.join("foto (3).jpg")));
+        // Uno muy grande solo se lee por pedazos: el último cuenta.
+        let long = |name: &str, end: &[u8]| {
+            let mut f = fs::File::create(dir.join(name)).unwrap();
+            f.set_len(HUGE + 12_345 - end.len() as u64).unwrap();
+            f.seek(SeekFrom::End(0)).unwrap();
+            std::io::Write::write_all(&mut f, end).unwrap();
+            File { path: dir.join(name).to_string_lossy().into(), size: HUGE + 12_345, time: 0 }
+        };
+        let (a, b, c) = (long("a.mp4", b"fin"), long("b.mp4", b"fin"), long("c.mp4", b"FIN"));
+        assert!(hash(&a).is_some() && hash(&a) == hash(&b) && hash(&a) != hash(&c));
         fs::remove_dir_all(&dir).unwrap();
     }
 }
