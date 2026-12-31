@@ -118,6 +118,10 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   `deshacer` los devuelve. Son reglas, no IA: nada sale del computador.
 - **Organizador de apps**: como el Stage Manager del Mac. La app que usas queda en el centro y las demás
   esperan en pequeño a un lado; clic para cambiar. Se enciende en Comportamiento.
+- **Todas las ventanas a la vez**: Windows + Tab las aparta sin taparse, como el Mission Control del Mac. Clic
+  en una, o flechas y Enter, y vuelve a su sitio con ella delante. Arriba están los escritorios de Windows, para
+  cambiar, crear o cerrar uno. También se abre con una esquina o con tres dedos. Se apaga en
+  Comportamiento > Esquinas y queda la vista de tareas de Windows.
 - **Alt + Tab**: una fila con un icono por app, y la pantalla se desliza, como en macOS. Flechas o mouse para
   elegir, Esc para cancelar. Alt + la tecla encima de Tab rota entre las ventanas de la
   misma app. En juegos y a pantalla completa queda el de Windows.

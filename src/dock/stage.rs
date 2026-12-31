@@ -62,6 +62,11 @@ pub fn rect(r: RECT) -> Rect {
     Rect { x: r.left as f32, y: r.top as f32, w: (r.right - r.left) as f32, h: (r.bottom - r.top) as f32 }
 }
 
+/// Sin esto, Windows toma por un juego a pantalla completa lo que la ocupa entera, y el dock se aparta.
+pub fn polite(h: HWND) {
+    let _ = unsafe { SetPropW(h, w!("NonRudeHWND"), Some(HANDLE(std::ptr::without_provenance_mut(1)))) };
+}
+
 /// Donde Windows dibuja las miniaturas: ocupa `scr`, no se ve y los clics la atraviesan.
 pub fn stand(scr: RECT) -> Option<HWND> {
     let stand = create_window(w!("DockitoGlass"), WS_EX_LAYERED | WS_EX_TRANSPARENT).ok()?;
@@ -69,8 +74,7 @@ pub fn stand(scr: RECT) -> Option<HWND> {
         // Toda de vidrio: lo que no tiene miniatura no se ve.
         let _ = DwmExtendFrameIntoClientArea(stand, &MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 });
         let _ = SetLayeredWindowAttributes(stand, COLORREF(0), 255, LWA_ALPHA);
-        // Sin esto, Windows la toma por un juego a pantalla completa.
-        let _ = SetPropW(stand, w!("NonRudeHWND"), Some(HANDLE(std::ptr::without_provenance_mut(1))));
+        polite(stand);
         let _ = SetWindowPos(stand, None, scr.left, scr.top, scr.right - scr.left, scr.bottom - scr.top, SWP_NOACTIVATE | SWP_NOZORDER);
     }
     Some(stand)
