@@ -222,10 +222,15 @@ fn see() -> Seen {
     }
 }
 
+/// Si el XML de una tarea dice que está apagada. Sus desencadenadores también lo dicen, antes o después de los ajustes.
+fn asleep(xml: &str) -> bool {
+    xml.split_once("<Settings>").and_then(|x| x.1.split_once("</Settings>")).is_some_and(|x| x.0.contains("<Enabled>false</Enabled>"))
+}
+
 fn sleeps(task: &str) -> bool {
-    // El estado viene traducido; en el XML no. Los desencadenadores también dicen si están encendidos.
+    // El estado viene traducido; en el XML no.
     let out = std::process::Command::new("schtasks.exe").args(["/query", "/xml", "/tn", task]).creation_flags(0x08000000).output();
-    out.is_ok_and(|o| String::from_utf8_lossy(&o.stdout).split_once("<Settings>").is_some_and(|s| s.1.contains("<Enabled>false</Enabled>")))
+    out.is_ok_and(|o| asleep(&String::from_utf8_lossy(&o.stdout)))
 }
 
 /// Las órdenes para apagar una cosa, anotando antes cómo estaba. Lo que ya estaba apagado también se anota,
@@ -421,6 +426,12 @@ mod tests {
                 assert!(line.starts_with(&shell::system32()) && !line.contains('&') && !line.contains('|'), "{line}");
             }
         }
+    }
+
+    #[test]
+    fn a_trigger_that_is_off_is_not_the_task() {
+        assert!(!asleep("<Settings><Hidden>true</Hidden></Settings><Triggers><Enabled>false</Enabled></Triggers>"));
+        assert!(asleep("<Triggers><Enabled>true</Enabled></Triggers><Settings><Enabled>false</Enabled></Settings>"));
     }
 
     #[test]
