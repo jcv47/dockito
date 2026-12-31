@@ -54,7 +54,7 @@ $hd = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons
 foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c5-5595fe6b30ee}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}') { Set-ItemProperty $hd $g 0 -Type DWord }
 mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
 Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.49.3'
+Add-Content "$cfg\config.ini" 'novedades = 0.50.0'
 $in = 'HKCU:\Control Panel\International'; Set-ItemProperty $in sShortTime 'hh:mm tt'; Set-ItemProperty $in s1159 'a. m.'; Set-ItemProperty $in s2359 'p. m.'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
@@ -130,7 +130,7 @@ Add-Type -Namespace X -Name Sh -MemberDefinition '[DllImport("shell32.dll")] pub
 public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"DockitoBarra",null))!=IntPtr.Zero){ R r; GetWindowRect(h,out r); if(r.Ri-r.L<900) return h; } return h; }
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
-& $conf "novedades = 0.49.3"
+& $conf "novedades = 0.50.0"
 
 
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
@@ -156,7 +156,7 @@ $calc = "$env:WINDIR\System32\win32calc.exe"; $paint = "$env:WINDIR\System32\msp
 $apps = @("$env:WINDIR\explorer.exe","$env:WINDIR\System32\notepad.exe",$calc,$paint,$wp,"$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:ProgramFiles\Mozilla Firefox\firefox.exe") | ? { Test-Path $_ }
 & $log "apps $($apps -join ' | ')"
 $base = ($apps | % { "app = $_" }) -join "`n"
-$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.49.3`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.50.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
 & $sim 3; & $conf
 
 # ---------- grabar ----------
@@ -231,51 +231,50 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-# ---------- 0.49.3: semáforo en navegadores ----------
-Add-Type @"
-using System; using System.Text; using System.Runtime.InteropServices; using System.Collections.Generic;
-public static class QS {
-  [StructLayout(LayoutKind.Sequential)] public struct RR { public int L,T,R,B; }
-  delegate bool EP(IntPtr h, IntPtr l);
-  [DllImport("user32.dll")] static extern bool EnumWindows(EP f, IntPtr l);
-  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RR r);
-  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
-  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out RR r, int n);
-  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
-  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
-  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
-  [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr v);
-  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
-  [StructLayout(LayoutKind.Sequential)] public struct ID { public uint lo; public int hi; }
-  [StructLayout(LayoutKind.Sequential)] public struct SC { public int type; public int size; public ID ad; public uint id; public int rel; }
-  [DllImport("user32.dll")] static extern int DisplayConfigSetDeviceInfo(ref SC s);
-  [DllImport("user32.dll")] static extern int GetDisplayConfigBufferSizes(uint f, out uint p, out uint m);
-  [DllImport("user32.dll")] static extern int QueryDisplayConfig(uint f, ref uint p, byte[] pp, ref uint m, byte[] mm, IntPtr z);
-  public static string Escala(int paso){ uint p,m; GetDisplayConfigBufferSizes(2,out p,out m); var pp=new byte[p*72]; var mm=new byte[m*64]; int e=QueryDisplayConfig(2,ref p,pp,ref m,mm,IntPtr.Zero); var s=new SC(); s.type=-4; s.size=24; s.ad.lo=BitConverter.ToUInt32(pp,0); s.ad.hi=BitConverter.ToInt32(pp,4); s.id=BitConverter.ToUInt32(pp,8); s.rel=paso; return e+" "+DisplayConfigSetDeviceInfo(ref s); }
-  delegate bool EC(IntPtr h, IntPtr l); [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, EC f, IntPtr l);
-  public static string Hijas(IntPtr p){ var o=new List<string>(); RR w; GetWindowRect(p,out w); EnumChildWindows(p,(h,l)=>{ RR r; GetWindowRect(h,out r); if(IsWindowVisible(h)&&r.T-w.T<30&&r.B-r.T<130&&r.R-r.L<700){ var s=new StringBuilder(200); GetClassName(h,s,200); o.Add(s+" "+r.L+","+r.T+","+r.R+","+r.B); } return true; },IntPtr.Zero); return string.Join(" ; ",o.ToArray()); }
-  public static string All(){ var o=new List<string>(); EnumWindows((h,l)=>{ if(!IsWindowVisible(h)) return true; var s=new StringBuilder(200); GetClassName(h,s,200); var t=new StringBuilder(200); GetWindowText(h,t,200); RR r; GetWindowRect(h,out r); int w=r.R-r.L, a=r.B-r.T; string c=s.ToString();
-    if(c=="DockitoGlass"&&w>60&&w<400&&a>=16&&a<=60) o.Add("LUZ "+r.L+","+r.T+","+r.R+","+r.B);
-    else if((GetWindowLong(h,-16)&0x00C00000)==0x00C00000&&w>200){ RR b; DwmGetWindowAttribute(h,5,out b,16); o.Add(c+" "+t+" botones "+(r.L+b.L)+","+(r.T+b.T)+","+(r.L+b.R)+","+(r.T+b.B)); } return true; },IntPtr.Zero); return string.Join("\n     ",o.ToArray()); }
-}
-"@
-
-[void][QS]::SetThreadDpiAwarenessContext([IntPtr]-4)
-$paso = [int]$env:PARTE
-if ($paso) { & $log "escala: $([QS]::Escala($paso))"; W8 4000 }
-Remove-Item $cfg\cancion.txt -ea 0; & $conf 'semaforo = si'; W8 2500
-(New-Object -ComObject Shell.Application).MinimizeAll(); W8 1200
-$ver = { param($n)
-  $h = [QS]::GetForegroundWindow(); & $log "sem2: $n dpi $([QS]::GetDpiForWindow($h))`n     $([QS]::All())`n     hijas $([QS]::Hijas($h))"; [T]::Save("m-$n") }
-$mia = { [QS]::GetForegroundWindow() }
-$todo = { param($n)
-  $h = & $mia; [void][QS]::ShowWindow($h, 9); [void][T]::SetForegroundWindow($h); W8 1200
-  & $ver "$n-normal"; [void][QS]::ShowWindow($h, 3); W8 3500; [T]::Move(900, 600); W8 600; & $ver "$n-max"
-  [T]::Move(1795, 50); W8 700; [T]::Save("m-$n-encima"); [T]::Move(900, 600); [void][QS]::ShowWindow($h, 9); W8 1500; & $ver "$n-vuelve"; [void][QS]::ShowWindow($h, 6); W8 800 }
-$ch = "${env:ProgramFiles}\Google\Chrome\Application\chrome.exe"; Start-Process $ch '--no-first-run --window-position=200,60 --window-size=1000,600 about:blank'; W8 6000; $mia = { (Get-Process chrome | ? { $_.MainWindowHandle -ne 0 } | select -First 1).MainWindowHandle }; & $todo chrome; $mia = { [QS]::GetForegroundWindow() }
-& $conf "semaforo = si`nfinder = no"; W8 1500; Start-Process explorer.exe 'C:\Windows'; W8 4000; & $todo explorador
+# ---------- 0.50.0: transformación ----------
+$foto = {
+  $o = @()
+  foreach ($k in 'Control Panel\Cursors','Software\Microsoft\Windows\DWM','Software\Microsoft\Windows\CurrentVersion\Explorer\Accent','Console','Software\Microsoft\Windows\CurrentVersion\Themes\Personalize') { $i = Get-Item "HKCU:\$k" -ea 0; if ($i) { foreach ($n in $i.GetValueNames()) { $o += "$k|$n=" + (($i.GetValue($n)) -join ',') } } }
+  $i = Get-Item 'HKCU:\Control Panel\Desktop'; foreach ($n in 'WallPaper','WallpaperStyle','TileWallpaper') { $o += "$n=" + $i.GetValue($n) }
+  foreach ($e in Get-ChildItem 'HKCU:\AppEvents\Schemes\Apps\.Default') { $o += "$($e.PSChildName)=" + (Get-ItemProperty "$($e.PSPath)\.Current" -ea 0).'(default)' }
+  foreach ($e in Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID' -ea 0) { $o += "clsid $($e.PSChildName)=" + (Get-ItemProperty "$($e.PSPath)\DefaultIcon" -ea 0).'(default)' }
+  $o }
+$dif = { param($n, $a, $b) $q = Compare-Object $a $b; & $log "trf ${n}: $(@($q).Count) cambios"; $q | select -First 25 | % { & $log "   $($_.SideIndicator) $("$($_.InputObject)"[0..150] -join '')" } }
+$toca = { param($x, $y, $ms = 900) $r = & $rect 'DockitoCambio'; $k = ($r.Rr - $r.L) / 972.0; & $clic ([int]($r.L + (30 + $x) * $k)) ([int]($r.T + (30 + $y) * $k)) $ms }
+$pas = { param($n) [T]::Save("t-$n"); & $log "trf $n : ventana $(& $hay 'DockitoCambio') vivo $(-not $p.HasExited) mem $($p.Refresh(); [int]($p.PrivateMemorySize64/1MB))" }
+[void][T]::PostMessage((& $win 'Dockito'), 0x10, $z, $z); W8 4000; & $log "cerrado $($p.HasExited)"
+if ($env:PARTE -eq '2') { Set-DisplayResolution -Width 1366 -Height 768 -Force; W8 3000 }
+Remove-Item "$cfg\*" -Recurse -Force -ea 0; [void][X.W]::SystemParametersInfo(20,0,"$env:TEMP\fondo.bmp",3)
+Get-Process notepad -ea 0 | Stop-Process; Start-Process notepad; W8 2500; Start-Process explorer.exe 'C:\Windows'; W8 4000
+$a0 = & $foto; [T]::Save('t-00-antes')
+$p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru
+W8 2200; [T]::Save('t-01a'); W8 4000; & $pas '01-hola'
+[T]::Move(5, 300); & $toca 813 480; [T]::Move(5, 300); W8 500; & $pas '02-estilos'
+& $toca 625 125; [T]::Move(5, 300); W8 500; & $pas '03-original'
+& $toca 868 395; [T]::Move(5, 300); W8 500; & $pas '04-ultimo'
+& $toca 740 125; & $toca 813 480; [T]::Move(5, 300); W8 500; & $pas '05-detalles'
+& $toca 740 480 100; & $dif 'sin transformar' $a0 (& $foto)
+& $log "sigue: $(& $hay 'DockitoCambio')"
+if (-not (& $hay 'DockitoCambio')) { [void][T]::PostMessage((& $win), 0x10, $z, $z); W8 1500; & $pas '05b-ahora-no'; Get-Process dockito | Stop-Process -Force; W8 1500; Remove-Item "$cfg\*" -Recurse -Force -ea 0; $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; W8 6500; & $toca 813 480; & $toca 740 125; & $toca 813 480 }
+& $toca 813 480 0; [T]::Move(5, 300)
+1..12 | % { W8 600; [T]::Save("t-06-$('{0:d2}' -f $_)") }
+W8 5000; & $pas '07-final'; $a1 = & $foto; & $dif 'transformado' $a0 $a1
+& $toca 651 480 2500; [T]::Move(5, 300); W8 600; & $pas '08-compartir'
+$im = Get-ChildItem "$([Environment]::GetFolderPath('MyPictures'))\Screenshots\*.png" | sort LastWriteTime | select -Last 1; if ($im) { Copy-Item $im.FullName "out\t-imagen.png" -ea 0; & $log "imagen $($im.Name) $($im.Length)" }
+& $toca 89 480 7000; & $pas '09-atras'; & $dif 'volver atras' $a0 (& $foto); & $log ((Get-Content "$cfg\config.ini" | Select-String '^(tema_windows|semaforo|fondo|acento|app|barra_superior) =') -join ' ; ')
+[void][T]::PostMessage((& $win), 0x10, $z, $z); W8 2500; & $pas '10-ventanas'; & $log "carpeta $((Get-ChildItem $cfg).Name -join ',')"
+# Quien ya lo tiene: el boletín, las teclas y sin notch.
+[void][T]::PostMessage((& $win 'Dockito'), 0x10, $z, $z); W8 4000
+Set-Content "$cfg\config.ini" "app = C:\Windows\explorer.exe`napp = C:\Windows\System32\notepad.exe`ntema = oscuro`nidioma = $(if ($env:PARTE -eq '1') {'en'} else {'es'})`nfinder_listo = no`nacento = #ff9500`ntamano = 60`nnovedades = 0.49.3" -Encoding utf8
+$c0 = Get-Content "$cfg\config.ini"
+$p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; W8 9000; & $pas '11-boletin'
+$b0 = & $foto; $r = & $rect 'DockitoNovedades'; & $clic ($r.Rr - 86) ($r.T + 134) 3000; & $pas '12-desde-boletin'
+[X.K]::Tap(0x0D); W8 500; [X.K]::Tap(0x27); W8 300; [X.K]::Tap(0x27); W8 600; & $pas '13-teclas'; [X.K]::Tap(0x0D); W8 700
+$ini = Get-Content "$cfg\config.ini"
+& $toca 840 265; & $toca 815 265; [T]::Move(5, 300); W8 500; & $pas '14-barra'
+& $toca 813 480 0; [T]::Move(5, 300); 1..10 | % { W8 700; [T]::Save("t-15-$('{0:d2}' -f $_)") }; W8 4000; & $pas '16-final'
+& $toca 89 480 6000; & $pas '17-atras'; & $dif 'volver atras 2' $b0 (& $foto); & $dif 'config' $ini (Get-Content "$cfg\config.ini")
+[T]::Move(1187, 14); & $clic 1187 14 2000; & $pas '18-ajustes'
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
