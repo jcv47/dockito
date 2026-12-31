@@ -231,22 +231,54 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-# ---------- reloj con profundidad ----------
-$pon = { param($f) $p = "$env:TEMP\rel-$f.jpg"; Copy-Item "muestras\$f.jpg" $p -Force; (Get-Item $p).LastWriteTime = [datetime]"2026-01-01"; [void][X.W]::SystemParametersInfo(20,0,$p,3) }
-Remove-Item $cfg\cancion.txt -ea 0
-$n0 = [int]$env:PARTE
-$relo = "escritorio_widgets = profundidad 680 72`nreloj_estilo = $(@('lleno','plantilla','alto')[$n0])"
-& $pon torre; & $conf $relo; W8 5000; [T]::Save('r-1torre')
-# Arrastrarlo: en el aire va entero, y al soltarlo se esconde detrás.
-
-[T]::Move(960, 190); W8 300; [G]::Down(); W8 150; foreach ($k in 1..30) { [T]::Move(960 - 6 * $k, 190 + 3 * $k); W8 16 }; [T]::Save('r-2aire'); [G]::Up(); W8 1500; [T]::Move(1500, 900); W8 300; [T]::Save('r-3suelto')
-# Otra foto: no puede quedar el recorte de la anterior.
-& $conf $relo; W8 1500; & $pon flor; W8 900; [T]::Save('r-4cambio'); W8 6000; [T]::Save('r-5flor'); & $pon paisaje4; W8 6000; [T]::Save('r-6paisaje')
-# La misma ruta y la misma fecha, con otra foto dentro.
-Copy-Item muestras\flor.jpg "$env:TEMP\rel-paisaje4.jpg" -Force; (Get-Item "$env:TEMP\rel-paisaje4.jpg").LastWriteTime = [datetime]"2026-01-01"; [void][X.W]::SystemParametersInfo(20,0,"$env:TEMP\rel-paisaje4.jpg",3); W8 6000; [T]::Save('r-6b')
-# Con la foto en movimiento el reloj va delante.
-& $pon torre; W8 1000; & $conf "$relo`nvivo = foto camara`nfondo = $env:TEMP\rel-torre.jpg"; W8 7000; [T]::Save('r-7vivo'); & $conf; W8 1500
-[void][X.W]::SystemParametersInfo(20,0,$fondo,3); W8 800
+# ---------- control universal: un Dockito de verdad y el otro PC de mentira ----------
+Add-Type @"
+using System; using System.Threading; using System.Runtime.InteropServices;
+public static class R {
+  [DllImport("user32.dll")] static extern void mouse_event(uint f,int x,int y,int d,IntPtr e);
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x,int y);
+  [StructLayout(LayoutKind.Sequential)] public struct P { public int x, y; }
+  [StructLayout(LayoutKind.Sequential)] public struct CI { public int cb; public int f; public IntPtr c; public P p; }
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out P p); [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CI i);
+  public static void To(int x,int y){ SetCursorPos(x,y); }
+  public static void By(int x,int y,int n,int ms){ for(int i=0;i<n;i++){ mouse_event(1,x,y,0,IntPtr.Zero); Thread.Sleep(ms); } }
+  public static string At(){ P p; GetCursorPos(out p); return p.x+","+p.y; }
+  public static string Seen(){ var i=new CI(); i.cb=Marshal.SizeOf(typeof(CI)); GetCursorInfo(ref i); return i.f+" "+(i.c!=IntPtr.Zero); }
+}
+"@
+$ol = "$cfg\otro.log"; $n0 = [int]$env:PARTE; $exe = (Resolve-Path ./target/release/dockito.exe).Path
+$otro = { param($t) [IO.File]::WriteAllText("$cfg\otro.tmp", (($t -join "`r`n") + "`r`n.`r`n")); Move-Item "$cfg\otro.tmp" "$cfg\otro.txt" -Force; W8 400 }
+$oye = { param($n = 8) (Get-Content $ol -Tail $n) -join ' / ' }
+Remove-Item $cfg\cancion.txt, $ol, "$cfg\otro-pc.bin" -ea 0; Set-Content $cfg\codigo.txt x; & $conf; W8 1500
+$espera = $n0 -ne 1  # el de verdad muestra el código
+$borde = if ($espera) { 1919 } else { 0 }; $sig = if ($espera) { 1 } else { -1 }
+Ajustes; Aj 8; En 681 38 900; [T]::Save('h-1pagina')
+if ($espera) { En 658 174 1500; [T]::Save('h-2codigo'); Start-Process $exe '--otro llama' }
+else { Start-Process $exe '--otro espera'; W8 2500; [System.Windows.Forms.SendKeys]::SendWait('hhhhhhhhhhhh'); W8 500; [T]::Save('h-2codigo'); [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); W8 700; [T]::Save('h-2b') }
+foreach ($i in 1..60) { W8 250; if ((Test-Path "$cfg\otro-pc.bin") -and (Select-String -Path $ol 'conocidos' -Quiet)) { break } }; W8 2500; [T]::Save('h-3unidos'); & $log "unidos: $(& $oye 6)"
+& $cierraV 'DockitoAjustes'; W8 500
+# Cruzar: un latigazo no; insistir, sí. Lo escrito no llega a este PC.
+Set-Clipboard 'Hola desde este PC'; $q = Abre notepad 560 250 800 520 $null; W8 500
+[R]::To($borde, 540); [R]::By((40 * $sig), 0, 1, 1); W8 600; & $log "latigazo: $(& $oye 1)"
+[R]::To(960, 540); W8 200; [R]::To($borde, 540); [R]::By((6 * $sig), 0, 40, 10); W8 900; [T]::Save('h-4alla')
+& $log "alla: $(& $oye 3) | mouse $([R]::At()) visto $([R]::Seen())"
+[R]::By(3, 5, 20, 8); [G]::Down(); W8 60; [G]::Up(); [G]::Wheel(120); foreach ($v in 0x41, 0x42) { [X.K]::Tap($v); W8 60 }; W8 500; & $log "se oye: $(& $oye 14) | mouse $([R]::At())"
+[T]::Save('h-5teclas')
+# Volver con Ctrl + Alt + Esc
+[X.K]::Down(0x11); [X.K]::Down(0x12); W8 50; [X.K]::Tap(0x1B); W8 50; [X.K]::Up(0x12); [X.K]::Up(0x11); W8 700; & $log "volver: $(& $oye 3) | al frente la nota: $([T]::GetForegroundWindow() -eq $q.MainWindowHandle)"
+[R]::To(700, 700); [R]::By(4, 0, 5, 10); & $log "libre: $([R]::At()) visto $([R]::Seen())"; [T]::Save('h-6vuelta')
+# Ahora manda el otro: entra por el borde, escribe en la nota y vuelve.
+& $otro 'entra|50'; W8 300; $p0 = [R]::At(); & $otro (@(1..20 | % { "mueve|$(-45 * $sig)|-3" }) + 'boton|0|1','boton|0|0','espera|300','tecla|16|42|0|1','tecla|72|35|0|1','tecla|72|35|0|0','tecla|16|42|0|0','tecla|79|24|0|1','tecla|79|24|0|0','tecla|163|29|1|1','tecla|163|29|1|0','tecla|39|77|1|1','tecla|39|77|1|0'); W8 1200; & $log "huésped: $p0 -> $([R]::At())"; [T]::Save('h-7huesped')
+& $otro (@(1..30 | % { "mueve|$(60 * $sig)|0" }) + 'espera|200' + @(1..10 | % { "mueve|$(12 * $sig)|0" })); W8 900; & $log "de vuelta allá: $(& $oye 3)"; & $otro 'sale'
+# Copiar de allá, y archivos.
+& $otro 'copia|Texto del otro PC'; W8 700; & $log "pegar: $(Get-Clipboard)"
+$f = "$env:TEMP\Informe.txt"; Set-Content $f ('x' * 300000); & $otro "archivo|$f"; W8 1500; [T]::Save('h-8archivo'); & $log "descargas: $((Get-ChildItem "$env:USERPROFILE\Downloads" | % { "$($_.Name) $($_.Length)" }) -join ' | ')"
+Set-Clipboard -Path $f; [R]::To(960, 540); W8 200; [R]::To($borde, 540); [R]::By((6 * $sig), 0, 40, 10); W8 1500; & $log "copiado viaja: $(& $oye 4)"
+# El otro desaparece: el mouse vuelve solo.
+$t = [Diagnostics.Stopwatch]::StartNew(); Get-Process dockito | ? { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -match '--otro' } | Stop-Process -Force; foreach ($i in 1..80) { W8 100; [R]::By(5, 0, 1, 1); if ([R]::Seen() -eq '1 True') { break } }; & $log "se fue el otro: vuelve en $($t.ElapsedMilliseconds) ms, mouse $([R]::At()) $([R]::Seen())"
+W8 1500; Ajustes; Aj 8; En 681 38 900; [T]::Save('h-9solo'); & $cierraV 'DockitoAjustes'
+Get-Process dockito | % { & $log "proceso $($_.Id) privada $([math]::Round($_.PrivateMemorySize64/1MB,1)) MB cpu $([math]::Round($_.CPU,1))" }
+Copy-Item $ol out\otro.log -ea 0
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
