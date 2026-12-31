@@ -639,6 +639,7 @@ impl Finder {
                 image.hbm = bmp;
             }
             SendMessageW(list, LVM_SETTEXTBKCOLOR, None, Some(LPARAM(0xffff_ffff)));
+            { let v = fs::read_to_string(shell::dir().join("fuga.txt")).unwrap_or_default(); let mut m = 0u32; if v.contains('b') { m |= 0x10000 } if v.contains('c') { m |= 0x400 } if v.contains('d') { m |= 0x8 | 0x40 | 0x800 } if m != 0 { SendMessageW(list, 0x1036, Some(WPARAM(m as usize)), Some(LPARAM(0))); } if v.contains('e') { let _ = windows::Win32::UI::Controls::SetWindowTheme(list, w!(""), w!("")); } }
             SendMessageW(list, LVM_SETBKIMAGEW, None, Some(LPARAM(&image as *const _ as isize)));
             // Unos Windows la borran con la lista y otros no: borrarla dos veces no hace nada.
             let _ = DeleteObject(self.hung.replace(image.hbm).into());
@@ -1741,7 +1742,7 @@ unsafe extern "system" fn behind(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: u
     unsafe {
         // Windows 11 deja en memoria las animaciones de la lista clásica que se cierra a medias.
         if msg == WM_DESTROY {
-            let _ = windows::Win32::UI::Controls::BufferedPaintStopAllAnimations(h);
+            if fs::read_to_string(shell::dir().join("fuga.txt")).is_ok_and(|t| t.contains('a')) { let _ = windows::Win32::UI::Controls::BufferedPaintStopAllAnimations(h); }
         }
         let Some(f) = this().filter(|f| f.under.get().is_some()) else { return DefSubclassProc(h, msg, wp, lp) };
         // La columna por la que se ordena la llenaría de blanco.
