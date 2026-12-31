@@ -2,6 +2,7 @@
 
 use panel::Part;
 use crate::{config::{Config, Edge, Pin}, desk, draw::*, glass::Glass, install, lang::{self, tr}, shell::{self, wide}, update};
+mod change;
 mod community;
 mod control;
 pub mod deskmenu;
@@ -131,6 +132,7 @@ enum Ev {
     /// Mensaje del calendario, tal cual.
     Calendar(u32, WPARAM, LPARAM),
     Bulletin(u32, LPARAM),
+    Change(u32, LPARAM),
     Glance(u32, LPARAM),
     /// Mensaje de la tarjeta de los audífonos, tal cual, y lo que se sabe de ellos.
     Buds(u32, LPARAM),
@@ -337,6 +339,7 @@ struct App {
     mission: Option<mission::Mission>,
     lights: lights::Lights,
     welcome: Option<welcome::Welcome>,
+    change: Option<change::Change>,
     light_texts: settings::Texts,
     keys: switch::Keys,
     /// Aviso de Windows cuando el Explorador abre una carpeta.
@@ -830,7 +833,7 @@ impl App {
     // ------------------------------------------------------------ animación y dibujo
 
     fn hidden_goal(&self) -> bool {
-        self.cfg.auto_hide && !self.hover && !self.glancing() && self.press.is_none() && self.sliding.is_none()
+        self.cfg.auto_hide && self.change.is_none() && !self.hover && !self.glancing() && self.press.is_none() && self.sliding.is_none()
     }
 
     /// Avanza la animación. Devuelve si hay que seguir dibujando cuadros.
@@ -1096,7 +1099,7 @@ impl App {
                     update::check(self.hwnd, WM_UPDATE);
                 }
                 // La versión nueva entra cuando nadie está usando el dock.
-                let idle = !self.hover && self.settings.is_none() && self.spot.is_none() && self.panel.is_none() && self.cal.is_none() && self.flights.is_empty() && !self.tray.busy() && self.hands.idle();
+                let idle = !self.hover && self.settings.is_none() && self.change.is_none() && self.spot.is_none() && self.panel.is_none() && self.cal.is_none() && self.flights.is_empty() && !self.tray.busy() && self.hands.idle();
                 if idle && matches!(update::state(), update::State::Ready(_)) {
                     self.restart_updated(false);
                 }
@@ -1138,6 +1141,7 @@ impl App {
                 self.docked = None;
                 self.top_made = None;
                 self.bulletin = None;
+                self.moved_change();
                 self.apply();
                 self.settings_photo();
             }
@@ -1188,6 +1192,7 @@ impl App {
             Ev::Toast(msg, lp) => self.toast_event(msg, lp),
             Ev::ToastNews => self.toast_news(),
             Ev::Bulletin(msg, lp) => self.bulletin_event(msg, lp),
+            Ev::Change(msg, lp) => self.change_event(msg, lp),
             Ev::Glance(msg, lp) => self.glance_event(msg, lp),
             Ev::Buds(msg, lp) => self.buds_event(msg, lp),
             Ev::Pods(what, more) => self.buds_news(what, more),
@@ -1750,14 +1755,15 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
         let toast = class[..n] == *w!("DockitoAviso").as_wide();
         let glance = class[..n] == *w!("DockitoVistas").as_wide();
         let buds = class[..n] == *w!("DockitoAudifonos").as_wide();
-        if toast || glance || buds || class[..n] == *w!("DockitoNovedades").as_wide() {
+        let change = class[..n] == *w!("DockitoCambio").as_wide();
+        if toast || glance || buds || change || class[..n] == *w!("DockitoNovedades").as_wide() {
             match msg {
                 WM_MOUSEMOVE => track_leave(h),
                 WM_MOUSELEAVE | WM_LBUTTONUP => {}
                 WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
                 _ => return DefWindowProcW(h, msg, wp, lp),
             }
-            push(if toast { Ev::Toast(msg, lp) } else if glance { Ev::Glance(msg, lp) } else if buds { Ev::Buds(msg, lp) } else { Ev::Bulletin(msg, lp) });
+            push(if toast { Ev::Toast(msg, lp) } else if glance { Ev::Glance(msg, lp) } else if buds { Ev::Buds(msg, lp) } else if change { Ev::Change(msg, lp) } else { Ev::Bulletin(msg, lp) });
             return LRESULT(0);
         }
         if class[..n] == *w!("DockitoVolumen").as_wide() {
@@ -1968,7 +1974,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, buds: None, hands: Default::default(), phones: Default::default(), ears: None, met: None, tips: [None; 4], tipped: None, desktop_piles: Default::default(), fan: None, touch: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, switch: None, stage: None, mission: None, lights: Default::default(), welcome: None, light_texts: Default::default(), keys: Default::default(), folders: Default::default(), finder: None,
+            hwnd, buds: None, hands: Default::default(), phones: Default::default(), ears: None, met: None, tips: [None; 4], tipped: None, desktop_piles: Default::default(), fan: None, touch: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, switch: None, stage: None, mission: None, lights: Default::default(), welcome: None, change: None, light_texts: Default::default(), keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
@@ -1984,6 +1990,8 @@ pub fn run() {
             app.cfg.news = if new { update::VERSION } else { bulletin::from(&before) }.into();
             app.save_config();
         }
+        // La foto del antes, con la barra de Windows todavía en su sitio.
+        let before = if new { app.before() } else { None };
         app.apply();
         app.render();
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
@@ -2001,7 +2009,10 @@ pub fn run() {
         if std::env::args().nth(2).as_deref() == Some("ajustes") {
             app.open_settings(Some(settings::UPDATES));
         } else if new {
-            app.open_guide(Some(0));
+            app.open_change(before);
+            if app.change.is_none() {
+                app.open_guide(Some(0));
+            }
         }
 
         // En reposo el proceso duerme en GetMessage; solo da cuadros si algo se mueve.
@@ -2028,7 +2039,7 @@ pub fn run() {
             }
             let dt = last.elapsed().as_secs_f32().min(0.05);
             last = Instant::now();
-            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_glance(dt) | app.step_toast(dt) | app.step_volume(dt) | app.step_buds(dt) | app.step_hands(dt) | app.step_pile(dt) | app.step_switch(dt) | app.step_slide() | app.step_stage(dt) | app.step_mission(dt) | app.step_lights() | app.step_welcome();
+            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_glance(dt) | app.step_toast(dt) | app.step_volume(dt) | app.step_buds(dt) | app.step_hands(dt) | app.step_pile(dt) | app.step_switch(dt) | app.step_slide() | app.step_stage(dt) | app.step_mission(dt) | app.step_lights() | app.step_welcome() | app.step_change(dt);
             app.draw_top();
             app.draw_spot();
             app.draw_panel();
@@ -2044,6 +2055,7 @@ pub fn run() {
             app.draw_switch();
             app.draw_stage();
             app.draw_mission();
+            app.draw_change();
             if app.dirty {
                 app.render();
             }

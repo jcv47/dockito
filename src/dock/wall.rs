@@ -254,6 +254,68 @@ fn put(c: &Config, (w, h): (i32, i32)) {
     set_wallpaper(&path);
 }
 
+/// El fondo que tenía Windows, también si iba pasando fotos o era otro en cada monitor.
+/// ponytail: el de «Contenido destacado» vuelve como la foto de ese día; Windows no deja encenderlo desde fuera.
+pub struct Old {
+    path: String,
+    how: [String; 2],
+    each: Vec<(HSTRING, HSTRING)>,
+    show: Option<IShellItemArray>,
+}
+
+const HOW: [PCWSTR; 2] = [w!("WallpaperStyle"), w!("TileWallpaper")];
+
+fn desk() -> Option<IDesktopWallpaper> {
+    unsafe { CoCreateInstance(&DesktopWallpaper, None, CLSCTX_ALL) }.ok()
+}
+
+pub fn old() -> Old {
+    let (mut each, mut show) = (vec![], None);
+    let path = present();
+    if let Some(d) = desk().filter(|_| !path.eq_ignore_ascii_case(&file())) {
+        unsafe {
+            show = d.GetStatus().ok().filter(|s| s.contains(DSS_SLIDESHOW)).and_then(|_| d.GetSlideshow().ok());
+            for i in 0..d.GetMonitorDevicePathCount().unwrap_or(0) {
+                let Ok(id) = d.GetMonitorDevicePathAt(i) else { continue };
+                if let Ok(p) = d.GetWallpaper(PCWSTR(id.0)) {
+                    each.push((HSTRING::from_wide(id.as_wide()), HSTRING::from_wide(p.as_wide())));
+                    CoTaskMemFree(Some(p.0 as *const _));
+                }
+                CoTaskMemFree(Some(id.0 as *const _));
+            }
+        }
+        // El mismo en todos: basta con uno.
+        if each.iter().all(|e| e.1 == each[0].1) {
+            each.clear();
+        }
+    }
+    Old { path, how: HOW.map(|n| crate::space::text(windows::Win32::System::Registry::HKEY_CURRENT_USER, w!("Control Panel\\Desktop"), n)), each, show }
+}
+
+impl Old {
+    /// Lo devuelve. `false` si era el de Dockito: ese se vuelve a hacer con `put_wall`.
+    pub fn back(&self) -> bool {
+        TURN.fetch_add(1, Relaxed);
+        let _one = BUSY.lock();
+        if self.path.eq_ignore_ascii_case(&file()) {
+            return false;
+        }
+        for (n, v) in HOW.into_iter().zip(&self.how).filter(|p| !p.1.is_empty()) {
+            shell::set_text(w!("Control Panel\\Desktop"), n, v);
+        }
+        set_wallpaper(&self.path);
+        if let Some(d) = desk() {
+            for (id, p) in &self.each {
+                let _ = unsafe { d.SetWallpaper(id, p) };
+            }
+            if let Some(s) = &self.show {
+                let _ = unsafe { d.SetSlideshow(s) };
+            }
+        }
+        true
+    }
+}
+
 static TURN: AtomicU32 = AtomicU32::new(0);
 static BUSY: Mutex<()> = Mutex::new(());
 

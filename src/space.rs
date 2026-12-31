@@ -435,7 +435,7 @@ fn keys(root: HKEY, path: &str) -> Vec<String> {
     all
 }
 
-fn text(root: HKEY, key: PCWSTR, name: PCWSTR) -> String {
+pub fn text(root: HKEY, key: PCWSTR, name: PCWSTR) -> String {
     let mut b = [0u16; 2048];
     let mut n = size_of_val(&b) as u32;
     let r = unsafe { RegGetValueW(root, key, name, RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ, None, Some(b.as_mut_ptr().cast()), Some(&mut n)) };

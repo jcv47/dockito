@@ -4,7 +4,7 @@ use super::{settings::*, *};
 use crate::style::{self, READY, Style};
 
 const COLS: usize = 4;
-const CELL: (f32, f32) = (119.0, 74.0);
+pub const CELL: (f32, f32) = (119.0, 74.0);
 const STEP: (f32, f32) = (131.0, 104.0);
 pub const SEEN: usize = 4;
 
@@ -50,6 +50,25 @@ fn last() -> std::path::PathBuf {
 /// La apariencia del usuario sin estilo encima, y cómo quedó todo al poner el último.
 fn own() -> [std::path::PathBuf; 2] {
     ["estilo-mio.txt", "estilo-puesto.txt"].map(|f| shell::dir().join(f))
+}
+
+/// Los archivos de estilos como están ahora, para dejarlos igual (ver `change`).
+pub struct Files(Vec<(std::path::PathBuf, Option<Vec<u8>>)>);
+
+pub fn files() -> Files {
+    let [a, b] = own();
+    Files([mine(), last(), a, b].into_iter().map(|p| (p.clone(), fs::read(&p).ok())).collect())
+}
+
+impl Files {
+    pub fn back(&self) {
+        for (p, was) in &self.0 {
+            let _ = match was {
+                Some(b) => fs::write(p, b),
+                None => fs::remove_file(p),
+            };
+        }
+    }
 }
 
 /// Al volver a los ajustes de fábrica, lo de antes ya no es lo suyo.
@@ -113,6 +132,22 @@ impl Shelf {
         Self { all: all.collect(), own, undo: last().exists(), said: String::new() }
     }
 
+    /// El de fábrica `i`: cómo quedaría todo, y su fondo si trae uno.
+    pub fn look(&self, i: usize) -> (&Config, Option<&Photo>) {
+        let c = &self.all[self.own + 1 + i];
+        (&c.cfg, c.photo.as_ref())
+    }
+
+    pub fn ready(&self, i: usize) -> (Style, bool) {
+        let c = &self.all[self.own + 1 + i];
+        (c.style.clone(), c.whole)
+    }
+
+    /// Cuál de los de fábrica está puesto.
+    pub fn worn(&self, cfg: &Config) -> Option<usize> {
+        self.on(cfg)?.checked_sub(self.own + 1)
+    }
+
     /// El que está puesto tal cual.
     fn on(&self, cfg: &Config) -> Option<usize> {
         let now = style::before(cfg);
@@ -122,7 +157,7 @@ impl Shelf {
 
 impl App {
     /// Cambia la apariencia y deja anotada la de antes. A `change` le llega lo del usuario, sin estilo encima.
-    fn wear(&mut self, change: impl FnOnce(&mut Config, &str)) {
+    pub fn wear(&mut self, change: impl FnOnce(&mut Config, &str)) {
         self.own_wall();
         if self.cfg.wall.is_empty() {
             self.cfg.wall = wall::present();
@@ -278,7 +313,7 @@ impl Ui<'_> {
     }
 
     /// El dock y un panel, en pequeño, como quedarían.
-    fn little(&mut self, c: &Config, x: f32, y: f32, light: bool) {
+    pub fn little(&mut self, c: &Config, x: f32, y: f32, light: bool) {
         let tint = c.color.unwrap_or(if c.theme == "claro" || c.theme == "auto" && light { 0xf4f4f6 } else { 0x26262a });
         let (k, fg) = (0.26, ink(tint));
         // Un panel.
