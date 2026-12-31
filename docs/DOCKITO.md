@@ -274,7 +274,7 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 
 ### Que Windows parezca otro sistema
 
-Seis ideas propuestas el 31 de diciembre de 2026, revisadas contra el código. Ninguna está empezada.
+Seis ideas propuestas el 31 de diciembre de 2026, revisadas contra el código y confirmadas con el orden de abajo.
 
 | Idea | Lo que ya existe | Lo que falta | ¿Se puede? |
 |---|---|---|---|
@@ -296,7 +296,7 @@ Lo que no se va a hacer, aunque exista la forma:
 De los escritorios virtuales, Windows [solo deja saber en cuál está una ventana y moverla](https://learn.microsoft.com/windows/win32/api/shobjidl_core/nn-shobjidl_core-ivirtualdesktopmanager).
 Listarlos o cambiar entre ellos usa partes internas que varían con cada versión.
 
-Orden propuesto, de lo más seguro a lo más difícil:
+Orden, de lo más seguro a lo más difícil:
 
 | Versión | Qué trae |
 |---|---|
@@ -326,7 +326,7 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 
 | Versión | Qué trae |
 |---|---|
-| 0.44 – 0.47 | Las seis ideas de arriba, si se confirman |
+| 0.44 – 0.47 | Las seis ideas de arriba |
 | Después | Nada nuevo: solo arreglos de lo que aparezca al usarlo |
 | **1.0** | Cuando se cumpla la lista de abajo |
 
