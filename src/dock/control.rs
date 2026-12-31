@@ -373,7 +373,7 @@ impl Ui<'_> {
             self.icon(b.icon.as_deref(), cy);
             self.fit(&b.name, SIDE + 80.0, cy - 8.0, 0.0, 14.0, 400, self.fg, 300.0);
             let mem = query::bytes(b.mem);
-            self.text(&if b.mem == 0 { tr("Cerrada", "Closed").into() } else if b.shown { say!("{mem} · con ventana abierta", "{mem} · has an open window") } else { mem }, SIDE + 80.0, cy + 10.0, 0.0, 11.5, 400, self.dim());
+            self.text(&if !b.open { tr("Cerrada", "Closed").into() } else if b.shown { say!("{mem} · con ventana abierta", "{mem} · has an open window") } else { mem }, SIDE + 80.0, cy + 10.0, 0.0, 11.5, 400, self.dim());
             self.toggle(W - 40.0 - 42.0, cy, on);
             self.y += ROW;
         }

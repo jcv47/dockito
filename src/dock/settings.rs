@@ -234,6 +234,7 @@ pub struct Back {
     pub name: String,
     pub icon: Option<Rc<Img>>,
     pub mem: u64,
+    pub open: bool,
     pub shown: bool,
 }
 
@@ -596,7 +597,7 @@ impl Ui<'_> {
         self.flag(tr("Efecto vidrio", "Glass effect"), tr("Desenfoca el fondo. Se nota más con poca opacidad.", "Blurs what is behind. Easier to see with low opacity."), "desenfoque");
         self.y += 16.0;
         self.card(3);
-        self.flag(tr("Windows base", "Plain Windows"), tr("Sin dock ni estilo Mac, con todo lo útil de Dockito. Al apagarlo, todo vuelve igual.", "No dock or Mac look, with all the useful parts of Dockito. Turn it off and it all goes back."), "windows_base");
+        self.flag(tr("Windows base", "Plain Windows"), tr("Sin dock ni estilo Mac, con todo lo útil de Dockito. Al apagarlo, todo vuelve igual.", "No dock or Mac look, with the useful parts of Dockito. Turn it off to go back."), "windows_base");
         let cy = self.y + ROW / 2.0;
         self.text(tr("Transformación en un minuto", "One-minute transformation"), SIDE + 40.0, cy - 8.0, 0.0, 14.0, 400, self.fg);
         self.text(tr("Elige un estilo y cambia todo a la vez. Se puede volver atrás.", "Choose a style and change everything at once. You can go back."), SIDE + 40.0, cy + 10.0, 0.0, 11.5, 400, self.dim());
@@ -1083,7 +1084,7 @@ impl App {
                 Some(i) => { let b = old.swap_remove(i); (b.name, b.icon) }
                 None => (shell::name(&g.path), shell::icon(&g.path, n, false).map(Rc::new)),
             };
-            Back { path: g.path, name, icon, mem: g.mem, shown: g.shown }
+            Back { path: g.path, name, icon, mem: g.mem, open: !g.pids.is_empty(), shown: g.shown }
         }).collect();
         // Por nombre y no por memoria: así la fila no se mueve al ir a hacer clic.
         if users {
