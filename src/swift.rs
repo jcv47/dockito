@@ -18,7 +18,6 @@ use windows::{
 /// Con menos no se nota, y así Ctrl + Z de Windows sigue sirviendo para lo de todos los días.
 const MANY: usize = 100;
 const HANDS: usize = 8;
-pub static MANOS: AtomicUsize = AtomicUsize::new(HANDS);
 
 /// Lo que hay que hacer para copiar, ya mirado.
 struct Plan {
@@ -227,7 +226,7 @@ pub fn sweep<T: Send>(roots: Vec<(PathBuf, T)>, deep: bool, stop: &AtomicBool, l
         let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
         let mut q = todo.lock().unwrap();
         while q.1 > 0 && !stop.load(Relaxed) {
-            let Some((dir, with)) = (if deep && MANOS.load(Relaxed) != 9 { q.0.pop_back() } else { q.0.pop_front() }) else {
+            let Some((dir, with)) = (if deep { q.0.pop_back() } else { q.0.pop_front() }) else {
                 q = wake.wait(q).unwrap();
                 continue;
             };
@@ -240,7 +239,7 @@ pub fn sweep<T: Send>(roots: Vec<(PathBuf, T)>, deep: bool, stop: &AtomicBool, l
         }
         wake.notify_all();
     };
-    std::thread::scope(|s| (0..MANOS.load(Relaxed)).for_each(|_| _ = s.spawn(work)));
+    std::thread::scope(|s| (0..HANDS).for_each(|_| _ = s.spawn(work)));
 }
 
 /// `f` de cada uno, varios a la vez y en el mismo orden.

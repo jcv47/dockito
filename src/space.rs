@@ -135,23 +135,6 @@ impl Space {
             (f.busy, f.adding) = (true, true);
         }
         std::thread::spawn(move || {
-            if shell::dir().join("mide.txt").exists() {
-                use std::io::Write;
-                let mut o = fs::File::create(shell::dir().join("medida.txt")).unwrap();
-                let root = vec![(PathBuf::from("X:\\arbol"), None)];
-                for how in ["viejo", "8", "9", "32", "9", "32", "viejo", "8", "32", "8", "9", "viejo"] {
-                    let _ = std::process::Command::new("cmd").args(["/c", "C:\\frio\\otra.cmd"]).output();
-                    for _ in 0..50 { if Path::new("X:\\arbol").exists() { break } std::thread::sleep(std::time::Duration::from_millis(100)); }
-                    if let Ok(n) = how.parse() { swift::MANOS.store(n, Relaxed); }
-                    let t = Instant::now();
-                    let n = if how == "viejo" { crate::viejo::walk(&root, &[], 0, &stop, &mut |_| ()).2 } else { walk(&root, &[], 0, &stop, &mut |_| ()).2 };
-                    let a = t.elapsed().as_millis();
-                    let t = Instant::now();
-                    if how == "viejo" { crate::viejo::walk(&root, &[], 0, &stop, &mut |_| ()); } else { walk(&root, &[], 0, &stop, &mut |_| ()); }
-                    let _ = writeln!(o, "medida {how}: frio {a} ms, otra vez {} ms, {n} archivos", t.elapsed().as_millis());
-                }
-                let _ = writeln!(o, "medida fin");
-            }
             let mut last = Instant::now();
             let mut tick = |n, kinds: &[u64; KINDS]| {
                 if last.elapsed().as_millis() > 300 {
