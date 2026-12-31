@@ -99,6 +99,10 @@ impl Keys {
 
 unsafe extern "system" fn pressed(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
+        // Con el mouse en el otro PC, las teclas también son para él.
+        if super::hands::AWAY.load(Relaxed) {
+            return CallNextHookEx(None, code, wp, lp);
+        }
         let k = &*(lp.0 as *const KBDLLHOOKSTRUCT);
         let down = [WM_KEYDOWN, WM_SYSKEYDOWN].contains(&(wp.0 as u32));
         if code >= 0 && WIN.load(Relaxed) && k.dwExtraInfo != shell::OURS {

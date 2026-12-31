@@ -16,7 +16,12 @@ type Item = (&'static str, u32, [&'static str; 2], [&'static str; 2], usize);
 
 /// Lo nuevo de cada versión, primero la última: dibujo, color, título, detalle y la
 /// pestaña de ajustes donde se prueba. Publicar una versión sin sus novedades no pasa las pruebas.
-const NEWS: [(&str, &[Item]); 25] = [
+const NEWS: [(&str, &[Item]); 26] = [
+    ("0.40.0", &[
+        ("\u{e7f4}", 0x30b158, ["Un mouse para dos PC", "One mouse, two PCs"], ["Únelos en Ajustes > Otros aparatos.", "Link them in Settings > Devices."], DEVICES),
+        ("\u{e8c8}", 0x0a84ff, ["Copia aquí, pega allá", "Copy here, paste there"], ["Textos, imágenes y archivos viajan con el mouse.", "Texts, images and files travel with the mouse."], DEVICES),
+        ("\u{e898}", 0xff9f0a, ["Archivos al otro PC", "Files to the other PC"], ["Arrástralos hasta el borde de la pantalla.", "Drag them to the edge of the screen."], DEVICES),
+    ]),
     ("0.39.1", &[
         ("\u{e823}", 0x0a84ff, ["La hora siempre se lee", "The time always reads"], ["Si la foto tapa mucho, el reloj pasa adelante.", "If the photo hides too much, it moves in front."], GADGETS),
         ("\u{e91b}", 0x30b158, ["Sigue a tu fondo", "It follows your wallpaper"], ["Al cambiar de foto ya no queda la anterior en el reloj.", "The old photo no longer stays inside the clock."], GADGETS),
