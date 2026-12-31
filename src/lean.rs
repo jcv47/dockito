@@ -10,6 +10,10 @@ use windows::{
     core::*,
 };
 
+/// Desde cuánta memoria, en KB, Windows le da a cada servicio su propio proceso.
+const CONTROL: &str = r"SYSTEM\CurrentControlSet\Control";
+const SPLIT: &str = "SvcHostSplitThresholdInKB";
+
 /// Algo que se puede apagar.
 pub struct Thing {
     name: [&'static str; 2],
@@ -25,7 +29,9 @@ pub struct Thing {
     pub usual: bool,
 }
 
-pub const THINGS: [Thing; 6] = [
+/// Las nuevas van al final: lo anotado en cada PC las cuenta por su lugar. Los servicios salen de la guía de
+/// Microsoft para Windows IoT Enterprise, que dice cuáles se pueden apagar; SysMain dice que no.
+pub const THINGS: [Thing; 12] = [
     Thing {
         name: ["Telemetría", "Telemetry"], hint: ["Los datos de uso que Windows le envía a Microsoft.", "The usage data Windows sends to Microsoft."],
         services: &[("DiagTrack", 2)], values: &[], exes: &[("compattelrunner.exe", false)], usual: true,
@@ -58,6 +64,34 @@ pub const THINGS: [Thing; 6] = [
     Thing {
         name: ["Impresión", "Printing"], hint: ["Apágala solo si nunca imprimes ni guardas como PDF.", "Turn it off only if you never print or save as PDF."],
         services: &[("Spooler", 2)], values: &[], tasks: &[], exes: &[("spoolsv.exe", false)], usual: false,
+    },
+    Thing {
+        name: ["Copilot y Recall", "Copilot and Recall"], hint: ["La IA de Windows y sus capturas de lo que haces.", "The Windows AI and its snapshots of what you do."],
+        services: &[], tasks: &[], exes: &[("copilot.exe", true)], usual: true,
+        values: &[(r"SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot", "TurnOffWindowsCopilot", 1), (r"SOFTWARE\Policies\Microsoft\Windows\WindowsAI", "DisableAIDataAnalysis", 1)],
+    },
+    Thing {
+        name: ["Dibujos y noticias en la búsqueda", "Pictures and news in search"], hint: ["La búsqueda de Windows sigue igual, sin lo que baja de internet.", "Windows search stays the same, without what it downloads."],
+        services: &[], tasks: &[], exes: &[], usual: true,
+        values: &[(r"SOFTWARE\Policies\Microsoft\Windows\Windows Search", "EnableDynamicContentInWSB", 0)],
+    },
+    Thing {
+        name: ["Servicios que casi nadie usa", "Services hardly anyone uses"], hint: ["Modo tienda, pagos por NFC, billetera y avisos de programas viejos.", "Store demo, NFC payments, wallet and old program notices."],
+        services: &[("RetailDemo", 3), ("SEMgrSvc", 3), ("WalletService", 3), ("PcaSvc", 2), ("TrkWks", 2)], values: &[], tasks: &[], exes: &[], usual: true,
+    },
+    Thing {
+        name: ["Enlace Móvil", "Phone Link"], hint: ["Apágalo si no usas la app de Microsoft. Dockito Drop sigue igual.", "Turn it off if you do not use the Microsoft app. Dockito Drop stays the same."],
+        services: &[], tasks: &[], exes: &[("phoneexperiencehost.exe", true)], usual: false,
+        values: &[(r"SOFTWARE\Policies\Microsoft\Windows\System", "EnableMmx", 0)],
+    },
+    Thing {
+        name: ["Servicios de Xbox", "Xbox services"], hint: ["Apágalos solo si no juegas nada de Xbox ni de Game Pass.", "Turn them off only if you play nothing from Xbox or Game Pass."],
+        services: &[("XblAuthManager", 3), ("XblGameSave", 3), ("XboxNetApiSvc", 3)], values: &[], tasks: &[], exes: &[], usual: false,
+    },
+    Thing {
+        name: ["Un proceso por cada servicio", "One process per service"], hint: ["Apagado, van juntos y gastan menos. Se nota al reiniciar el PC.", "When off, they share and use less. Shows after you restart."],
+        services: &[], tasks: &[], exes: &[], usual: false,
+        values: &[(CONTROL, SPLIT, u32::MAX)],
     },
 ];
 
@@ -123,6 +157,11 @@ fn pid(service: &str) -> Option<u32> {
 /// La memoria que solo usa cada proceso, por su número.
 pub fn memory() -> std::collections::HashMap<u32, u64> {
     procs().into_iter().map(|p| (p.pid, p.mem)).collect()
+}
+
+/// Si ese programa está abierto, aunque sea de Windows.
+pub fn running(exe: &str) -> bool {
+    procs().iter().any(|p| p.exe == exe)
 }
 
 struct Proc {
@@ -217,7 +256,7 @@ pub struct Seen {
 fn see() -> Seen {
     let ram = crate::ram::used();
     let all = procs();
-    let own = ram.1 > 3_800_000_000;
+    let own = ram.1 / 1024 > number(CONTROL, SPLIT).unwrap_or(3_670_016) as u64;
     let before = read(&fs::read_to_string(file()).unwrap_or_default());
     Seen {
         things: THINGS.iter().map(|t| lit(t).map(|on| (on, weight(t, &all, own)))).collect(),
@@ -302,7 +341,8 @@ fn turn_on(t: &Thing, b: &Before) -> Vec<String> {
 }
 
 /// Deja cada cosa como dice `want`, con un solo permiso. Lo que no cambie, no se toca.
-fn apply(want: &[Option<bool>]) {
+/// `also` va en el mismo permiso.
+fn apply(want: &[Option<bool>], also: Vec<String>) {
     let was = see();
     let mut b = read(&fs::read_to_string(file()).unwrap_or_default());
     let mut all = vec![];
@@ -313,6 +353,7 @@ fn apply(want: &[Option<bool>]) {
     for (i, on, ..) in &changes {
         all.extend(if *on { turn_on(&THINGS[*i], &b) } else { { let again = b.contains_key(&format!("cosa{i}")); turn_off(&THINGS[*i], &mut b, again) } });
     }
+    all.extend(also);
     if all.is_empty() {
         return;
     }
@@ -344,10 +385,10 @@ fn apply(want: &[Option<bool>]) {
 }
 
 /// Lo que apagó Dockito vuelve a estar encendido.
-pub fn back() {
+pub fn back(also: Vec<String>) {
     let b = read(&fs::read_to_string(file()).unwrap_or_default());
-    if !b.is_empty() {
-        apply(&(0..THINGS.len()).map(|i| b.contains_key(&format!("cosa{i}")).then_some(true)).collect::<Vec<_>>());
+    if !b.is_empty() || !also.is_empty() {
+        apply(&(0..THINGS.len()).map(|i| b.contains_key(&format!("cosa{i}")).then_some(true)).collect::<Vec<_>>(), also);
     }
 }
 
@@ -407,11 +448,11 @@ impl Lean {
                 if want.iter().all(Option::is_none) {
                     want = THINGS.iter().map(|t| t.usual.then_some(false)).collect();
                 }
-                self.work(hwnd, msg, move || apply(&want));
+                self.work(hwnd, msg, move || apply(&want, vec![]));
             }
             Go::Back => {
                 self.want.fill(None);
-                self.work(hwnd, msg, back);
+                self.work(hwnd, msg, || back(vec![]));
             }
         }
     }

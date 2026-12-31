@@ -93,7 +93,9 @@ mod otro;
 
 fn main() {
     #[cfg(windows)]
-    if std::env::args().nth(1).as_deref() == Some("--otro") { return otro::run(std::env::args().nth(2).as_deref() == Some("espera")); }
+    if std::env::args().nth(1).as_deref() == Some(ram::ORDER) {
+        return ram::scrub();
+    }
     #[cfg(windows)]
     dock::run();
     #[cfg(not(windows))]

@@ -1,6 +1,6 @@
 # Dockito: lo que hay y lo que viene
 
-Estado a la versión **0.52.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
+Estado a la versión **0.53.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
 este documento cuenta qué existe, cómo está hecho, qué se descartó y qué sigue.
 
 1. [Qué es](#1-qué-es)
@@ -108,6 +108,7 @@ El número es la versión en la que llegó.
 | Windows ligero: apagar telemetría, widgets, Edge de fondo y más | 0.38 |
 | Memoria para los juegos: quién la usa, y liberarla con un botón o sola al abrir uno | 0.52 |
 | Windows base: sin nada del estilo Mac, con lo útil en un icono junto al reloj | 0.52 |
+| Limpieza de memoria a fondo, como RAMMap, y seis cosas más en Windows ligero | 0.53 |
 | Control universal: un mouse, un teclado y lo copiado para dos PC, y archivos por el borde | 0.40 |
 | Celular como control remoto: música, volumen, diapositivas y apagado, desde el navegador | 0.41 |
 | Seguir en el PC: un enlace del celular espera en el dock, y el texto pasa en los dos sentidos | 0.42 |
@@ -168,6 +169,7 @@ El número es la versión en la que llegó.
 | 0.50 | Transformación en un minuto: el asistente de la primera vez, con antes y después; y la barra que se esconde |
 | 0.51 | Seis mascotas nuevas: búho con gafas, pingüino, capibara, rana, zorro y panda |
 | 0.52 | Windows base, para quien quiere lo útil sin el estilo Mac, y memoria para los juegos |
+| 0.53 | Limpieza de memoria a fondo y un Windows más ligero, con lo aprendido de RAMMap y de Windows IoT LTSC |
 
 El detalle de cada una está en [Releases](https://github.com/jcv47/dockito/releases) y en el historial de `main`.
 
@@ -245,6 +247,8 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 ## 6. Seguridad y privacidad
 
 - Funciona sin permisos de administrador. Las pocas opciones que los necesitan los piden con la ventana de Windows.
+- La limpieza a fondo usa una tarea que corre como sistema. Su programa está en Archivos de programa, donde solo escribe un
+  administrador, y no recibe nada de fuera. Se quita al apagarla o al desinstalar.
 - Una actualización solo se instala si su SHA-256 es el publicado. Desde la 0.32, cada versión lleva una constancia
   firmada de qué código salió.
 - Drop cifra con XChaCha20-Poly1305. La clave solo está en el QR, y el PC escucha únicamente mientras se ve.
@@ -273,7 +277,8 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 | Asistente de IA integrado | Decisión de producto. La búsqueda por frases funciona con reglas, sin IA |
 | Widget de límites de ChatGPT, Claude y Gemini | No hay una vía permitida para leer el porcentaje. Se quitó en la 0.21 |
 | Conectar la cuenta de Google | Se quitó en la 0.32. Quedan el calendario propio y los enlaces iCal |
-| «Limpiador» de RAM | Vacía memoria que Windows vuelve a cargar enseguida; no acelera nada |
+| Limpiar la RAM sola cada tanto | Windows vuelve a cargar lo que se vació, y eso cuesta. Desde la 0.52 se hace solo al pedirlo o al abrir un juego |
+| Apagar SysMain o las apps de la Store en segundo plano | Microsoft pide no apagar SysMain, y sin lo segundo WhatsApp y otras dejan de avisar |
 | Apagar antivirus, firewall, actualizaciones o búsqueda | Deja el PC inseguro o roto |
 | Reemplazar el Explorador como base de Windows | Si algo falla, el PC queda sin escritorio |
 
@@ -307,6 +312,8 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 - Dockito-Z no muestra voltaje ni temperatura del procesador, latencias de la RAM, multiplicador ni BCLK. CPU-Z los lee con un controlador
   propio que corre con todos los permisos de Windows, y a esa clase de controlador la bloquean antivirus y juegos con antitrampas. La temperatura y el consumo de la
   gráfica salen solo si su controlador se los cuenta a Windows, y en un portátil sin RAM detallada en la BIOS faltan renglones.
+- La limpieza a fondo baja lo que está en uso, pero Windows vuelve a llenar la caché con el uso: es normal. La caché ya contaba como libre,
+  así que vaciarla no da memoria nueva. Justo después, algunas apps pueden tardar un poco en responder la primera vez.
 - El permiso de administrador y lo que pregunta cada app se siguen viendo como en Windows: Dockito solo cambia sus propios mensajes.
 - Las actividades en vivo no muestran el porcentaje de una descarga: los navegadores no comparten el total.
 - No se puede probar en las máquinas de prueba, y depende de verlo en PC reales: dos PC unidos por la red, celulares, audífonos Bluetooth,
@@ -383,6 +390,7 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 | 0.50 | Transformación en un minuto: el asistente de la primera vez. **Es la última función grande antes de la 1.0** |
 | 0.51 | Seis mascotas nuevas, con el búho con gafas |
 | 0.52 | Dos pedidos más: usar Dockito sin el estilo Mac, y dejarle la memoria libre a los juegos |
+| 0.53 | Otro pedido: bajar la RAM a fondo, como RAMMap y Windows IoT LTSC |
 | Después | Arreglos de lo que aparezca al usarlo, y detalles pequeños |
 | **1.0** | Cuando se cumpla la lista de abajo |
 
