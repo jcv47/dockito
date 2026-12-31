@@ -237,14 +237,14 @@ Add-Type 'using System; using System.Runtime.InteropServices; public static clas
 $exe = (Get-Process dockito | select -First 1).Path
 $que = { param($t) & $log "msj: $t | aviso $(& $hay 'DockitoAviso') ajustes $(& $hay 'DockitoAjustes') activos $([WE]::IsWindowEnabled((& $win 'DockitoAjustes'))) frente $([WE]::Fg())" }
 if ($env:PARTE -eq '1') {
-PonAj; W8 500; & $at 143 56 700; & $at 100 600 1000; [T]::Save('m-01pregunta'); & $que 'abierta'
+PonAj; W8 500; & $at 143 56 700; & $at 100 586 1000; [T]::Save('m-01pregunta'); & $que 'abierta'
 $r = & $rect 'DockitoAviso'; & $log "msj: $($r.L) $($r.T) $($r.Rr) $($r.B)"
 [X.K]::Tap(9); W8 400; [T]::Save('m-02tab'); [T]::Move($r.L + 280, $r.B - 60); W8 400; [T]::Save('m-03encima')
 & $at 100 180 700; & $que 'clic detras'; [X.K]::Tap(27); W8 700; & $que 'esc'; [T]::Save('m-04cerrada')
-& $at 100 600 900; $h = & $win 'DockitoAviso'; [void][T]::PostMessage($h, 0x10, $z, $z); W8 700; & $que 'WM_CLOSE'
-& $at 100 600 900; [T]::Move($r.L + 130, $r.B - 60); W8 300; [T]::Click(); W8 700; & $que 'clic en cancelar'
-& $at 100 600 900; [X.K]::Tap(13); W8 900; & $que 'intro'; [T]::Save('m-05aceptada'); & $cierraV 'DockitoAjustes'
-& $conf 'tema = claro'; W8 2500; PonAj; W8 500; & $at 100 600 1000; [T]::Save('m-06claro'); [X.K]::Tap(27); W8 500; & $cierraV 'DockitoAjustes'; & $conf; W8 1500
+& $at 100 586 900; $h = & $win 'DockitoAviso'; [void][T]::PostMessage($h, 0x10, $z, $z); W8 700; & $que 'WM_CLOSE'
+& $at 100 586 900; [T]::Move($r.L + 130, $r.B - 60); W8 300; [T]::Click(); W8 700; & $que 'clic en cancelar'
+& $at 100 586 900; [X.K]::Tap(13); W8 900; & $que 'intro'; [T]::Save('m-05aceptada'); & $cierraV 'DockitoAjustes'
+& $conf 'tema = claro'; W8 2500; PonAj; W8 500; & $at 100 586 1000; [T]::Save('m-06claro'); [X.K]::Tap(27); W8 500; & $cierraV 'DockitoAjustes'; & $conf; W8 1500
 } elseif ($env:PARTE -eq '2') {
 $p = Start-Process $exe '--manual no-existe Nada' -PassThru; W8 5000; [T]::Save('m-10error'); & $que 'error'; $p.Refresh(); & $log "msj: RAM $([math]::Round($p.PrivateMemorySize64/1MB,1)) MB CPU $([int]$p.TotalProcessorTime.TotalMilliseconds)"
 W8 5000; $p.Refresh(); & $log "msj: CPU 5 s $([int]$p.TotalProcessorTime.TotalMilliseconds)"; [X.K]::Tap(32); W8 900; & $log "msj: salio $($p.HasExited)"
@@ -266,9 +266,9 @@ PonAj; & $at 55 56 900; & $at 100 602 3000; & $at 681 38 600; & $log "zed: $(Get
 }
 $solo = @()
 $mio = { PonAj; & $at 55 56 1200 }
-Clip '10.12' { Cam 1560 640 1000; W8 1200; Go 1640 750; W8 800; Cl 900; Cam 960 540 1920; W8 5500; Mini zvid } 'novedades = 0.41.0' { W8 3500 }
+Clip '10.12' { Cam 1560 640 1000; W8 1200; Go 1640 750; W8 800; Cl 900; Cam 960 540 1920; W8 5500; Mini zvid } 'novedades = 0.41.0' { W8 3500; 1..2 | % { & $cierraV 'DockitoAviso'; & $cierraV 'DockitoVideo'; W8 500 } }
 Remove-Item $cfg\bios.bin -ea 0
-Clip '9.9' { Mira; W8 500; En 100 600 1500; Mini aviso; $r = & $rect 'DockitoAviso'; Cam 960 505 800; Go ($r.L + 130) ($r.B - 60); W8 900; Cl 1500; Mira; W8 600; En 100 600 1200; Key 'Esc' 'Esc' @(27) 1300 } '' { PonAj; & $at 143 56 500 }
+Clip '9.9' { Mira; W8 500; En 100 586 1500; Mini aviso; $r = & $rect 'DockitoAviso'; Cam 960 505 800; Go ($r.L + 130) ($r.B - 60); W8 900; Cl 1500; Mira; W8 600; En 100 586 1200; Key 'Esc' 'Esc' @(27) 1300 } '' { PonAj; & $at 143 56 500 }
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
