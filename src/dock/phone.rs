@@ -209,14 +209,16 @@ impl App {
         let news = if is_link(text) {
             let browser = shell::browser().unwrap_or_default();
             self.bounce.push((format!("{LINK}{browser}"), Instant::now()));
-            let news = say!("Enlace de {from}, en el dock", "Link from {from}, in the Dock");
+            let news = say!("Enlace de {from}", "Link from {from}");
             self.phones.link = Some((text.into(), browser, from, Instant::now()));
             self.refresh();
             (news, true)
         } else {
+            // Los programas viejos solo entienden el salto de línea de Windows.
+            let text = text.replace("\r\n", "\n").replace('\n', "\r\n");
             let wide: Vec<u8> = text.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect();
             match tray::put(self.hwnd, tray::TEXT, &wide) {
-                true => (say!("Texto de {from}, listo para pegar", "Text from {from}, ready to paste"), true),
+                true => (say!("Copiado de {from}", "Copied from {from}"), true),
                 false => (tr("Otro programa ocupa el portapapeles", "Another program is using the clipboard").into(), false),
             }
         };
