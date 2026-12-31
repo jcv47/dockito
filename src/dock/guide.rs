@@ -170,6 +170,7 @@ const TOPICS: [Topic; 14] = [
             (["Salvapantallas", "Screen saver"], ["Tu fondo con el reloj de cristal, el clima, el próximo evento y la batería. En Estilo Dockito > Detalles.", "Your wallpaper with the glass clock, the weather, the next event and the battery. In Dockito Style > Details."], Do::Tab(super::control::STYLE)),
             (["El Explorador a tu gusto", "File Explorer your way"], ["Nombres completos, más compacto y accesos directos sin flecha.", "Full names, more compact and shortcuts without the arrow."], Do::Tab(super::control::STYLE)),
             (["Mensajes de Dockito", "Dockito messages"], ["Las preguntas y los avisos salen de cristal. Intro acepta y Esc cancela.", "Questions and warnings show in glass. Enter accepts and Esc cancels."], Do::Tab(GLASS)),
+            (["Windows base", "Plain Windows"], ["En Apariencia: sin dock ni estilo Mac, con lo útil de Dockito en un icono junto al reloj.", "In Appearance: no dock or Mac look, with the useful parts in an icon next to the clock."], Do::Tab(0)),
         ],
     },
     Topic {
@@ -186,6 +187,7 @@ const TOPICS: [Topic; 14] = [
             (["Liberar espacio", "Free up space"], ["En Mi PC > Espacio: duplicados, pesados y apps. Los temporales, en Optimizar.", "In My PC > Storage: duplicates, large files, apps. Temporary files, in Optimize."], Do::Tab(super::control::SPACE)),
             (["Dockito-Z", "Dockito-Z"], ["En Mi PC: procesador, placa, memoria, gráfica y discos a detalle, y su velocidad ahora.", "In My PC: processor, board, memory, graphics and disks in detail, and their speed now."], Do::Tab(super::control::ZED)),
             (["Aligerar Windows", "Lighten Windows"], ["En Mi PC > Optimizar: apaga telemetría, widgets y más. Se puede volver atrás.", "In My PC > Optimize: turns off telemetry, widgets and more. You can go back."], Do::Tab(super::control::TUNE)),
+            (["Memoria para tus juegos", "Memory for your games"], ["En Mi PC > Optimizar > RAM: qué app la gasta, y dejarla libre sola al abrir un juego.", "In My PC > Optimize > RAM: which app uses it, and freeing it when a game opens."], Do::Tab(super::control::TUNE)),
             (["Cerrar lo que quedó abierto de fondo", "Close what is still running"], ["En Segundo plano.", "In Background."], Do::Tab(BACK)),
             (["Tener la última versión", "Get the latest version"], ["Se actualiza solo y te cuenta lo nuevo: toca una novedad y sale su video.", "It updates itself and tells you what is new: click a piece of news for its video."], Do::Tab(UPDATES)),
             (["Se movieron los iconos del escritorio", "Desktop icons moved"], ["Vuelven solos. Guarda tu orden y restáuralo en Comportamiento.", "They go back alone. Save and restore your layout in Behavior."], Do::Tab(BEHAVIOR)),

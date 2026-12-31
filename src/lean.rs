@@ -6,7 +6,7 @@ use crate::{lang::tr, shell::{self, wide}};
 use std::{collections::BTreeMap, fs, os::windows::process::CommandExt, path::PathBuf, sync::{Arc, Mutex}};
 use windows::{
     Wdk::System::SystemInformation::{NtQuerySystemInformation, SystemProcessInformation},
-    Win32::{Foundation::*, System::{Registry::*, Services::*, SystemInformation::*, WindowsProgramming::SYSTEM_PROCESS_INFORMATION}, UI::WindowsAndMessaging::{GetWindowThreadProcessId, PostMessageW}},
+    Win32::{Foundation::*, System::{Registry::*, Services::*, WindowsProgramming::SYSTEM_PROCESS_INFORMATION}, UI::WindowsAndMessaging::{GetWindowThreadProcessId, PostMessageW}},
     core::*,
 };
 
@@ -120,6 +120,11 @@ fn pid(service: &str) -> Option<u32> {
     }
 }
 
+/// La memoria que solo usa cada proceso, por su número.
+pub fn memory() -> std::collections::HashMap<u32, u64> {
+    procs().into_iter().map(|p| (p.pid, p.mem)).collect()
+}
+
 struct Proc {
     pid: u32,
     parent: u32,
@@ -210,14 +215,13 @@ pub struct Seen {
 }
 
 fn see() -> Seen {
-    let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
-    let _ = unsafe { GlobalMemoryStatusEx(&mut m) };
+    let ram = crate::ram::used();
     let all = procs();
-    let own = m.ullTotalPhys > 3_800_000_000;
+    let own = ram.1 > 3_800_000_000;
     let before = read(&fs::read_to_string(file()).unwrap_or_default());
     Seen {
         things: THINGS.iter().map(|t| lit(t).map(|on| (on, weight(t, &all, own)))).collect(),
-        ram: (m.ullTotalPhys - m.ullAvailPhys, m.ullTotalPhys), procs: all.len(),
+        ram, procs: all.len(),
         saved: (!before.is_empty()).then(|| before.get("kb").copied().unwrap_or(0) as u64 * 1024), busy: false,
     }
 }

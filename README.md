@@ -75,6 +75,10 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
 - **Windows ligero** (Ajustes > Mi PC > Optimizar): mide y apaga lo que Windows deja encendido y casi nadie usa: telemetría, sus widgets,
   Edge de fondo, repartir actualizaciones, mapas y, si quieres, la impresión. Pide permiso una vez y anota cómo estaba, para volver con un
   botón o al desinstalar. No toca el antivirus, las actualizaciones ni la búsqueda.
+- **Memoria para tus juegos** (Ajustes > Mi PC > Optimizar > RAM): muestra cuánta usa cada app y cuánta Windows. Con un botón, o sola al abrir
+  un juego, cierra las apps que marques (solo si no tienen ventana abierta) y las demás sueltan lo que no están usando. El juego no se toca.
+- **Windows base** (Ajustes > Apariencia): quita el dock, la barra y todo lo del estilo Mac, y deja lo útil: potenciador, memoria, limpieza,
+  búsqueda y vista previa. Dockito queda en un icono junto al reloj, y al apagarlo todo vuelve tal como lo tenías.
 - **Estilo Dockito para Windows** (Ajustes > Mi PC): punteros, carpetas e iconos de sistema estilo Mac, color de acento en botones,
   menús y bordes, sonidos suaves, tu fondo en la pantalla de bloqueo y modo oscuro de noche. «Todo Windows con tu estilo» lo pone
   completo de un clic y sigue al estilo que elijas. El volumen, el brillo y Bloq Mayús avisan en una píldora de cristal, y las consolas también pueden ser de cristal con tu color. Solo usa ajustes del usuario: al apagarlo o desinstalar, vuelve lo que había.

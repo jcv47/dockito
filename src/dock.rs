@@ -84,6 +84,9 @@ const WM_LINK: u32 = WM_APP + 13;
 const WM_PHONE: u32 = WM_APP + 14;
 /// Cambiaron los iconos de Windows.
 pub const WM_ICONS: u32 = WM_APP + 8;
+/// Del icono junto al reloj, en el "Windows base"; con `wParam` en `FREED`, que ya se liberó la memoria.
+const WM_TRAY: u32 = WM_APP + 15;
+const FREED: usize = 1 << 16;
 
 enum Ev {
     Move(i32, i32),
@@ -117,6 +120,8 @@ enum Ev {
     Top(HWND, u32, WPARAM, LPARAM),
     /// Atajo de teclado, por su número.
     Hotkey(usize),
+    /// Un clic en el icono junto al reloj, o cero si se acabó de liberar la memoria.
+    Tray(u32),
     /// Mensaje del panel de Alt + Tab.
     Switch(u32, LPARAM),
     Stage(HWND, u32, LPARAM),
@@ -214,6 +219,9 @@ enum Act {
     /// Entrar a un modo y cerrar estas apps.
     Enter(usize, Vec<String>),
     Modes,
+    /// Liberar la memoria, y ver en qué se va.
+    Free,
+    Tune,
     /// Qué hace una esquina o un gesto (ver `tips`).
     Move(usize, usize),
     Settings,
@@ -279,6 +287,10 @@ struct App {
     told_full: Option<HWND>,
     /// Juego abierto: sin barra superior hasta que se cierre o se minimice.
     game: Option<HWND>,
+    /// El último juego al que se le dejó libre la memoria.
+    fed: HWND,
+    /// Si el dock ya se quitó por el "Windows base".
+    plain: bool,
     /// Ventana en la que se busca un juego, y cuántas veces se miró.
     probe: (HWND, u32),
     bounce: Vec<(String, Instant)>,
@@ -524,6 +536,10 @@ impl App {
                 let _ = RegisterHotKey(Some(self.hwnd), 1, MOD_ALT | MOD_NOREPEAT, VK_SPACE.0 as u32);
             }
         }
+        if std::mem::replace(&mut self.plain, self.cfg.base) != self.cfg.base {
+            self.show_dock();
+        }
+        shell::tray(self.hwnd, WM_TRAY, self.cfg.base, None);
         self.hotkeys();
         self.folders.set(self.cfg.finder);
         finder::prepare(self.cfg.finder && self.cfg.finder_ready);
@@ -536,6 +552,14 @@ impl App {
         self.keep_tips();
         self.keep_hands();
         self.keep_phones();
+    }
+
+    /// El dock se ve o no: se quita con algo a pantalla completa, y en el "Windows base".
+    fn show_dock(&self) {
+        let off = self.fullscreen || self.cfg.base;
+        for h in [Some(self.hwnd), self.glass.as_ref().map(|g| g.hwnd)].into_iter().flatten() {
+            let _ = unsafe { ShowWindow(h, if off { SW_HIDE } else { SW_SHOWNOACTIVATE }) };
+        }
     }
 
     /// Reconstruye la lista de elementos a partir de lo fijado y las ventanas abiertas.
@@ -741,7 +765,7 @@ impl App {
         // El tamaño elegido y no el encogido: abrir o cerrar apps no cambia lo que se reserva.
         let full = self.cfg.size * self.dpi;
         let t = (full + 2.0 * (full * 0.17).round() + self.margin() * 1.5) as i32;
-        let reserve = self.cfg.reserve && !self.cfg.auto_hide;
+        let reserve = self.cfg.reserve && !self.cfg.auto_hide && !self.cfg.base;
         // Repetirlo sin necesidad hace parpadear las ventanas maximizadas.
         let docked = Some((self.cfg.edge, reserve, self.cfg.hide_taskbar, t));
         if self.docked == docked {
@@ -873,7 +897,7 @@ impl App {
 
     fn render(&mut self) {
         self.dirty = false;
-        if self.fullscreen {
+        if self.fullscreen || self.cfg.base {
             return;
         }
         // Lo que habla con el shell va antes de tocar el lienzo.
@@ -1179,6 +1203,14 @@ impl App {
             Ev::Hotkey(mission::MISSION) => self.toggle_mission(),
             Ev::Hotkey(id) if (mission::MISSION + 1..=mission::MISSION + mission::KEYS.len()).contains(&id) => self.mission_key(id - mission::MISSION - 1),
             Ev::Hotkey(id) => self.hotkey(id),
+            Ev::Tray(0) => {
+                let last = crate::ram::LAST.lock().unwrap().1;
+                if let Some(t) = last.filter(|_| self.cfg.base).map(control::freed) {
+                    shell::tray(self.hwnd, WM_TRAY, true, Some((tr("Memoria liberada", "Memory freed"), &t)));
+                }
+            }
+            Ev::Tray(WM_RBUTTONUP) => self.tray_menu(),
+            Ev::Tray(_) => self.open_settings(None),
             Ev::Switch(msg, lp) => self.switch_event(msg, lp),
             Ev::Stage(h, msg, lp) => self.stage_event(h, msg, lp),
             Ev::Moved(h) => self.follow(h),
@@ -1236,6 +1268,10 @@ impl App {
             self.hotkeys();
             self.apply_top();
             self.keep_live();
+            // Una vez por juego: al volver a él tras mirar otra cosa no se repite.
+            if let Some(h) = self.game.filter(|&h| self.cfg.ram_games && std::mem::replace(&mut self.fed, h) != h) {
+                crate::ram::free(self.gaming(), h, None);
+            }
         }
         let filled = unsafe { IsZoomed(fg).as_bool() && GetSystemMetrics(SM_CMONITORS) == 1 };
         if filled != self.filled {
@@ -1254,7 +1290,8 @@ impl App {
             self.hotkeys();
             self.touch_top();
             self.stage_sync();
-            for h in [Some(self.hwnd), self.glass.as_ref().map(|g| g.hwnd), self.corner].into_iter().chain(self.tips).flatten().chain(self.top_windows()) {
+            self.show_dock();
+            for h in [self.corner].into_iter().chain(self.tips).flatten().chain(self.top_windows()) {
                 let _ = unsafe { ShowWindow(h, if on { SW_HIDE } else { SW_SHOWNOACTIVATE }) };
             }
         }
@@ -1414,12 +1451,18 @@ impl App {
                 self.pins_changed();
             }
             Act::Set(key, value) => {
-                self.cfg.set(key, &value);
+                if key == "windows_base" { self.cfg.plain(value == "si") } else { self.cfg.set(key, &value) }
                 if key == "finder" {
                     self.icons.clear();
                 }
                 self.save_config();
                 self.apply();
+                if key == "windows_base" {
+                    if self.cfg.base {
+                        shell::tray(self.hwnd, WM_TRAY, true, Some((tr("Dockito sigue aquí", "Dockito is still here"), tr("Clic en este icono para los ajustes, y clic derecho para lo demás.", "Click this icon for settings, and right-click for the rest."))));
+                    }
+                    self.keep_folders(self.settings.as_ref().map(|s| s.hwnd));
+                }
                 if key.starts_with("fondo") && key != "fondo_carpeta" {
                     self.put_wall();
                 }
@@ -1454,6 +1497,11 @@ impl App {
             Act::Enter(i, close) => self.go_mode(i, close),
             Act::Move(i, n) => self.set_move(i, n),
             Act::Modes => self.open_settings(Some(settings::MODE)),
+            Act::Free => crate::ram::free(self.gaming(), unsafe { GetForegroundWindow() }, self.cfg.base.then_some((self.hwnd, WM_TRAY, FREED))),
+            Act::Tune => {
+                self.open_settings(Some(control::TUNE));
+                self.settings.iter_mut().for_each(|s| s.page = Some(control::RAM));
+            }
             Act::Settings => self.open_settings(None),
             Act::Guide => self.open_guide(None),
             Act::Quit => unsafe { PostQuitMessage(0) },
@@ -1545,11 +1593,41 @@ impl App {
         self.choose(m, root, self.hwnd, Some(spot));
     }
 
+    /// Las apps elegidas para cerrarse al jugar.
+    fn gaming(&self) -> Vec<String> {
+        self.cfg.shut.iter().filter(|s| s.0 == "juego").map(|s| s.1.clone()).collect()
+    }
+
+    /// El del icono junto al reloj: lo que hace falta cuando no hay dock.
+    fn tray_menu(&mut self) {
+        let mut m = Menu { acts: vec![] };
+        let root = m.new();
+        m.add(root, tr("Potenciador de sonido", "Sound Booster"), self.cfg.boost, Act::Set("potenciador", if self.cfg.boost { "no" } else { "si" }.into()));
+        m.add(root, tr("Liberar memoria", "Free Up Memory"), false, Act::Free);
+        m.add(root, tr("Memoria para juegos…", "Memory for Games…"), false, Act::Tune);
+        let more = m.new();
+        self.list_modes(&mut m, more);
+        m.sub(root, tr("Modo", "Mode"), more);
+        m.sep(root);
+        m.add(root, tr("Volver al estilo Dockito", "Back to the Dockito Look"), false, Act::Set("windows_base", "no".into()));
+        m.add(root, tr("Ajustes…", "Settings…"), false, Act::Settings);
+        m.add(root, tr("Salir de Dockito", "Quit Dockito"), false, Act::Quit);
+        self.choose(m, root, self.hwnd, None);
+    }
+
     /// Muestra el menú junto al mouse y hace lo que se elija.
     fn choose(&mut self, mut m: Menu, root: HMENU, owner: HWND, spot: Option<pop::Spot>) {
         let chosen = unsafe {
             let previous = GetForegroundWindow();
-            let id = pop::track(root, owner, spot);
+            // Con la cara de Windows, el menú también es el suyo.
+            let id = if self.cfg.base {
+                let mut p = POINT::default();
+                let _ = GetCursorPos(&mut p);
+                let _ = SetForegroundWindow(owner);
+                TrackPopupMenu(root, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, p.x, p.y, None, owner, None).0 as u32
+            } else {
+                pop::track(root, owner, spot)
+            };
             let _ = SetForegroundWindow(previous);
             let _ = DestroyMenu(root);
             id
@@ -1867,6 +1945,8 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             WM_LINK => push(Ev::Hands(wp.0, lp.0)),
             WM_PHONE => push(Ev::Phone),
             WM_SWIPE => push(Ev::Swipe(wp.0)),
+            WM_TRAY if wp.0 == FREED => push(Ev::Tray(0)),
+            WM_TRAY if [WM_LBUTTONUP, WM_RBUTTONUP, NIN_BALLOONUSERCLICK].contains(&(lp.0 as u32 & 0xffff)) => push(Ev::Tray(lp.0 as u32 & 0xffff)),
             WM_COPYDATA => match shot::heard(lp) {
                 Some(t) => {
                     push(Ev::Shot(t));
@@ -1984,7 +2064,7 @@ pub fn run() {
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
             dpi: 1.0, icon: 48.0, pad: 8.0, room: 0.0, win: App::screen(), pos: POINT::default(), size: SIZE::default(), surface: None,
-            mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, fullscreen: false, filled: false, clicks: Default::default(), lit: None, told_full: None, game: None, probe: (HWND::default(), 0), bounce: vec![], glide: None, push: (0, 0.0), tag: 0.0,
+            mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, fullscreen: false, filled: false, clicks: Default::default(), lit: None, told_full: None, game: None, fed: HWND::default(), plain: false, probe: (HWND::default(), 0), bounce: vec![], glide: None, push: (0, 0.0), tag: 0.0,
             live: Default::default(), booster: Default::default(), press: None, dragging: false, dirty: true, light: false, settings: None, sliding: None, docked: None,
         };
         // Quien lo estrena empieza por el manual.
@@ -1999,7 +2079,7 @@ pub fn run() {
         let before = if new { app.before() } else { None };
         app.apply();
         app.render();
-        let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        app.show_dock();
         DragAcceptFiles(hwnd, true);
         let _ = windows::Win32::System::DataExchange::AddClipboardFormatListener(hwnd);
         let _ = RegisterShellHookWindow(hwnd);
@@ -2085,6 +2165,7 @@ pub fn run() {
         app.gadgets.save();
         app.live = Default::default();
         shell::untoast(hwnd);
+        shell::tray(hwnd, WM_TRAY, false, None);
         desk::hold();
         app.top = None;
         let mut d = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: hwnd, ..Default::default() };

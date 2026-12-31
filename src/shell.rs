@@ -177,6 +177,11 @@ pub fn app_of(h: HWND) -> Option<String> {
 
 /// Apps del usuario que siguen abiertas sin ninguna ventana.
 pub fn background() -> Vec<Group> {
+    running().into_iter().filter(|g| !g.shown).collect()
+}
+
+/// Todas las apps abiertas, con ventana o sin ella.
+pub fn running() -> Vec<Group> {
     let pid_of = |h| {
         let mut pid = 0;
         unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
@@ -935,12 +940,14 @@ pub fn hour(min: i64) -> String {
     text_of(&b)
 }
 
+/// Un texto en un hueco de tamaño fijo, que ya viene en ceros.
+fn put(to: &mut [u16], t: &str) {
+    let end = to.len() - 1;
+    t.encode_utf16().take(end).enumerate().for_each(|(i, c)| to[i] = c);
+}
+
 /// Un aviso de Windows. Al pulsarlo llega `msg` a esa ventana.
 pub fn toast(hwnd: HWND, msg: u32, title: &str, text: &str) {
-    let put = |to: &mut [u16], t: &str| {
-        let end = to.len() - 1;
-        t.encode_utf16().take(end).enumerate().for_each(|(i, c)| to[i] = c);
-    };
     let mut n = NOTIFYICONDATAW { cbSize: size_of::<NOTIFYICONDATAW>() as u32, hWnd: hwnd, uID: 1, uFlags: NIF_ICON | NIF_MESSAGE | NIF_INFO | NIF_TIP, uCallbackMessage: msg, dwInfoFlags: NIIF_USER, ..Default::default() };
     put(&mut n.szInfoTitle, title);
     put(&mut n.szInfo, text);
@@ -958,6 +965,29 @@ pub fn toast(hwnd: HWND, msg: u32, title: &str, text: &str) {
 pub fn untoast(hwnd: HWND) {
     let n = NOTIFYICONDATAW { cbSize: size_of::<NOTIFYICONDATAW>() as u32, hWnd: hwnd, uID: 1, ..Default::default() };
     let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &n) };
+}
+
+/// El icono junto al reloj de Windows, con el que se maneja Dockito cuando no se ve nada suyo. Con `say`,
+/// además cuenta algo. Sus clics llegan a `hwnd` con `msg`.
+pub fn tray(hwnd: HWND, msg: u32, on: bool, say: Option<(&str, &str)>) {
+    let mut n = NOTIFYICONDATAW { cbSize: size_of::<NOTIFYICONDATAW>() as u32, hWnd: hwnd, uID: 2, uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP, uCallbackMessage: msg, dwInfoFlags: NIIF_USER, ..Default::default() };
+    if !on {
+        let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &n) };
+        return;
+    }
+    put(&mut n.szTip, "Dockito");
+    if let Some((title, text)) = say {
+        n.uFlags |= NIF_INFO;
+        put(&mut n.szInfoTitle, title);
+        put(&mut n.szInfo, text);
+    }
+    unsafe {
+        let inst = GetModuleHandleW(None).unwrap_or_default();
+        n.hIcon = LoadIconW(Some(inst.into()), PCWSTR(std::ptr::without_provenance(1))).unwrap_or_default();
+        if !Shell_NotifyIconW(NIM_MODIFY, &n).as_bool() {
+            let _ = Shell_NotifyIconW(NIM_ADD, &n);
+        }
+    }
 }
 
 /// Con qué día empieza la semana en este país, 0 = lunes.
