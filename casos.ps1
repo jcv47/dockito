@@ -231,79 +231,23 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-# ---------- el Finder rapido ----------
-Add-Type -TypeDefinition @'
-using System; using System.Runtime.InteropServices;
-public class CD { [StructLayout(LayoutKind.Sequential)] struct D { public IntPtr a; public int n; public IntPtr p; }
- [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
- [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, ref D d);
- public static int Pide(string s) { var h = FindWindow("DockitoFinder", "DockitoEspera"); if (h == IntPtr.Zero) return -1; var p = Marshal.StringToHGlobalUni(s); var d = new D { a = (IntPtr)1, n = s.Length * 2 + 2, p = p }; return (int)SendMessage(h, 0x4A, IntPtr.Zero, ref d); } }
-'@
-Remove-Item $cfg\cancion.txt -ea 0
-$dk_ = (Resolve-Path ./target/release/dockito.exe).Path
-$base_ = 'C:\prueba'; New-Item -ItemType Directory $base_ -Force | Out-Null
-$haz = { param($n) $d_ = "$base_\n$n"; [IO.Directory]::CreateDirectory($d_) | Out-Null; for ($i_ = 0; $i_ -lt $n; $i_++) { [IO.File]::WriteAllText("$d_\archivo $i_.txt", 'hola') } }
-$cierraF = { foreach ($n_ in 1..20) { $algo = $false; foreach ($p_ in Get-CimInstance Win32_Process -Filter "Name='dockito.exe'") { if ($p_.CommandLine -match '--finder' -and ($p_.CommandLine -notmatch 'espera' -or (Get-Process -Id $p_.ProcessId -ea 0).MainWindowHandle -ne 0)) { $algo = $true; Stop-Process -Id $p_.ProcessId -Force -ea 0 } }; if (-not $algo) { break }; W8 150 } }
-$log_ = "$cfg\finder.log"
-$cuando = { param($n, $que, $s = 8) $t_ = 0; foreach ($x_ in 1..($s * 20)) { $l_ = @(Get-Content $log_ -ea 0 | ? { $_ -like "$que*" }); if ($l_) { $t_ = [long]($l_[0].Split(' ')[-1]); break }; W8 50 }; $t_ }
-$mide = { param($n, $como, $cual) $m_ = @()
-  foreach ($v_ in 1..3) { & $cierraF; if ($v_ -gt 1 -and $como -eq 'lista') { & $conf 'finder_listo = si' }; W8 $(if ($como -eq 'lista') { 5500 } else { 700 }); Set-Content "$cfg\espero.txt" $cual; Set-Content $log_ $null
-    $t0 = [DateTime]::UtcNow.ToFileTimeUtc(); $c_ = "$base_\n$cual"
-    $r_ = switch ($como) { 'nueva' { Start-Process $dk_ "--finder `"$c_`""; 1 } 'lista' { [CD]::Pide($c_) } 'explorador' { Start-Process explorer.exe $c_; 1 } }
-    $l1 = & $cuando 0 'visible'; $l2 = & $cuando 0 'lista'; $m_ += "$([int](($l1 - $t0) / 10000))/$([int](($l2 - $t0) / 10000))$(if ($r_ -ne 1) { "(no: $r_)" })" }
-  & $log ("abrir {0} archivos, {1}: {2} ms (se ve/completa)" -f $cual, $n, ($m_ -join '  ')) }
-if ([int]$env:PARTE -eq 0) {
-  100, 10000 | % { & $haz $_ }
-  & $conf "finder_listo = no"; W8 4000; foreach ($c_ in 100, 10000) { & $mide 'ventana nueva' 'nueva' $c_ }; & $mide 'desde el Explorador, como antes' 'explorador' 100
-  & $conf "finder_listo = si"; W8 5000; Get-CimInstance Win32_Process -Filter "Name='dockito.exe'" | % { & $log "   $($_.CommandLine -replace '.*dockito.exe"?','dockito') : privada $([int]((Get-Process -Id $_.ProcessId).PrivateMemorySize64/1MB)) MB, en uso $([int]((Get-Process -Id $_.ProcessId).WorkingSet64/1MB)) MB" }
-  foreach ($c_ in 100, 10000) { & $mide 'ventana lista' 'lista' $c_ }; [T]::Save('f-1'); & $mide 'desde el Explorador, con lista' 'explorador' 100; [T]::Save('f-2')
-  & $cierraF; W8 5000; Key 'x' 'x' @(0x5B, 0x45) 1500; [T]::Save('f-3')
-}
-if ([int]$env:PARTE -eq 1) {
-  Add-Type -AssemblyName System.Drawing; ([System.Drawing.Icon]::ExtractAssociatedIcon($dk_)).ToBitmap().Save("$PWD\out\f-logo.png")
-  & $haz 100; $k_ = 'HKCU:\Software\Classes\Folder\shell\open\command'; $ve = { "$((Get-ItemProperty $k_ -ea 0).'(default)') [$((Get-Item $k_ -ea 0).GetValue('DelegateExecute', 'nada'))]" }
-  $asoc = { param($n) $m_ = @(); foreach ($v_ in 1..3) { W8 1500; & $cierraF; & $conf "finder_directo = $n`nfinder_listo = $(if ($v_ -eq 3) { "si" } else { "no" })"; W8 5500; Set-Content "$cfg\espero.txt" 100; Set-Content $log_ $null; $t0 = [DateTime]::UtcNow.ToFileTimeUtc(); (New-Object -ComObject Shell.Application).ShellExecute("$base_\n100"); $l1 = & $cuando 0 'visible'; $l2 = & $cuando 0 'lista'; $m_ += "$([int](($l1 - $t0) / 10000))/$([int](($l2 - $t0) / 10000))" }; & $log "abrir como el escritorio, directo $n : $($m_ -join '  ') ms; clave: $(& $ve)" }
-  & $log "clave antes: $(& $ve)"; & $asoc 'no'; & $asoc 'si'; [T]::Save('f-20')
-  $dcl = { param($x_, $y_) [T]::Move($x_, $y_); [T]::Click(); W8 60; [T]::Click() }
-  # dentro del Finder: el doble clic entra en la misma ventana
-  mkdir "$base_\padre\hija\nieta" -Force | Out-Null; 'x' > "$base_\padre\hija\dentro.txt"; & $cierraF; W8 2500; (New-Object -ComObject Shell.Application).ShellExecute("$base_\padre"); W8 2500; $r = & $rect 'DockitoFinder'; & $dcl ($r.L + 250) ($r.T + 98); W8 1800; [T]::Save('f-21'); & $log "ventanas tras doble clic: $(@(Get-CimInstance Win32_Process -Filter "Name='dockito.exe'" | ? { $_.CommandLine -match '--finder' -and (Get-Process -Id $_.ProcessId -ea 0).MainWindowHandle -ne 0 }).Count)"
-  [X.K]::Tap(0x24); W8 300; [X.K]::Tap(0x0D); W8 1500; [T]::Save('f-28'); Key 'x' 'x' @(0x12, 0x25) 1200; [T]::Save('f-29'); [X.K]::Tap(0x0D); W8 1500; [T]::Save('f-29b'); Key 'x' 'x' @(0x12, 0x25) 1200; Get-Process notepad -ea 0 | Stop-Process; Key 'x' 'x' @(0x12, 0x27) 1200; [X.K]::Tap(0x23); W8 300; [X.K]::Tap(0x0D); W8 2500; & $log "bloc de notas con Enter en un archivo: $(@(Get-Process notepad -ea 0).Count)"; [T]::Save('f-30'); Get-Process notepad -ea 0 | Stop-Process
-  & $cierraF; W8 2500; Start-Process 'C:\'; W8 2500; [T]::Save('f-22'); & $cierraF; W8 1500; Start-Process control.exe; W8 4000; [T]::Save('f-23'); Get-Process explorer | ? { $_.MainWindowTitle } | % { & $log "explorador: $($_.MainWindowTitle)" }
-  & $cierraF; & $conf "finder_directo = no"; W8 3000; & $log "clave al apagarlo: $(& $ve)"; Start-Process "$base_\padre"; W8 3500; [T]::Save('f-24')
-  & $cierraF; & $conf ''; W8 2500; PonAj 10; W8 600; [T]::Save('f-25'); $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + 571, $r.T + 38); [T]::Click(); W8 700; [T]::Save('f-26'); [T]::Move($r.L + 681, $r.T + 38); [T]::Click(); W8 700; [T]::Save('f-27'); & $cierraV 'DockitoAjustes'
-}
-if ([int]$env:PARTE -eq 2) {
-  # Un arbol de 40.000 archivos en 400 carpetas, y uno de 10.000 para copiar.
-  for ($a_ = 0; $a_ -lt 20; $a_++) { for ($b_ = 0; $b_ -lt 20; $b_++) { $d_ = "$base_\arbol\c$a_\d$b_"; [IO.Directory]::CreateDirectory($d_) | Out-Null; for ($i_ = 0; $i_ -lt 100; $i_++) { [IO.File]::WriteAllText("$d_\f$a_-$b_-$i_.txt", 'x') } } }
-  0..29 | % { [IO.File]::WriteAllText("$base_\arbol\c$($_ % 20)\d$($_ % 19)\Canción perdida $_.txt", 'x') }
-  $src_ = "$base_\muchos"; $kb = New-Object byte[] 4096; for ($a_ = 0; $a_ -lt 100; $a_++) { [IO.Directory]::CreateDirectory("$src_\g$a_") | Out-Null; for ($i_ = 0; $i_ -lt 100; $i_++) { $kb[0] = $i_; $kb[1] = $a_; [IO.File]::WriteAllBytes("$src_\g$a_\foto $i_.bin", $kb) } }
-  $dst_ = "$base_\destino"; mkdir $dst_ -Force | Out-Null; $dw = "$base_\windows"; mkdir $dw -Force | Out-Null
-  & $conf "finder_listo = si"; W8 5000
-  $sw = [Diagnostics.Stopwatch]::StartNew(); (New-Object -ComObject Shell.Application).NameSpace($dw).CopyHere($src_, 16); foreach ($x_ in 1..600) { if ([IO.Directory]::Exists("$dw\muchos\g99") -and ([IO.Directory]::GetFiles("$dw\muchos", '*', 'AllDirectories').Length -ge 10000)) { break }; W8 100 }; & $log "copiar 10000 con Windows: $($sw.ElapsedMilliseconds) ms"
-  foreach ($v_ in 1..2) {
-    Remove-Item "$dst_\muchos" -Recurse -Force -ea 0; & $cierraF; W8 2500; Set-Content $log_ $null; Set-Content "$cfg\espero.txt" 0
-    Set-Clipboard -Path $src_; Start-Process $dk_ "--finder `"$dst_`""; W8 2500; Set-Content $log_ $null; $t0 = [DateTime]::UtcNow.ToFileTimeUtc(); [System.Windows.Forms.SendKeys]::SendWait('^v'); if ($v_ -eq 1) { W8 500; [T]::Save('f-5') }
-    $l_ = & $cuando 0 'copiados' 60; & $log "copiar 10000 con Dockito: $([int](($l_ - $t0) / 10000)) ms; $(Get-Content $log_); en su sitio: $(@([IO.Directory]::GetFiles("$dst_\muchos", '*', 'AllDirectories')).Length); en Documentos: $(Test-Path "$env:USERPROFILE\Documents\muchos")" }
-  # la que espera no le quita el teclado a nadie
-  & $cierraF; W8 2500; Start-Process $dk_ "--finder `"$dst_`""; W8 700; Start-Process notepad; W8 900; $np_ = [X.K]::Fg().Split(":")[0]; foreach ($x_ in 1..10) { [System.Windows.Forms.SendKeys]::SendWait('a'); W8 700; if ([X.K]::Fg().Split(":")[0] -ne $np_) { & $log "FALLO: el teclado paso de $np_ a $([X.K]::Fg())" } }; & $log "teclado durante 7 s: $np_ -> $([X.K]::Fg())"; [T]::Save('f-12'); Get-Process notepad -ea 0 | Stop-Process -Force; W8 800
-  W8 1000; [T]::Save('f-6'); $h1 = Get-ChildItem $src_ -Recurse -File | Get-FileHash | % { $_.Hash } | sort; $h2 = Get-ChildItem "$dst_\muchos" -Recurse -File | Get-FileHash | % { $_.Hash } | sort; & $log "iguales: $(($h1 -join '') -eq ($h2 -join '')) ($($h1.Count), $($h2.Count))"
-  # Otra vez encima de lo mismo: pregunta Windows.
-  [System.Windows.Forms.SendKeys]::SendWait('^v'); W8 2500; [T]::Save('f-7'); [X.K]::Tap(0x1B); W8 600
-  Set-Content "$cfg\espero.txt" 30
-  $busca = { param($modo, $donde, $s) & $cierraF; & $conf "finder_busca = $(if ($modo -eq 'no') { 'no' } else { 'si' })"; Set-Content "$cfg\via.txt" $modo; W8 1500; Start-Process $dk_ "--finder `"$donde`""; W8 2500; $pide_ = @(Get-Content $log_ | ? { $_ -like 'pide*' })[-1]; [System.Windows.Forms.SendKeys]::SendWait('^f'); W8 300; Set-Content $log_ $null; $t0 = [DateTime]::UtcNow.ToFileTimeUtc(); [System.Windows.Forms.SendKeys]::SendWait('perdida')
-    $l1 = & $cuando 0 'lista' $s; $l2 = if ($modo -ne 'no') { & $cuando 0 'hallados' $(if ($l1) { $s } else { 1 }) } else { 0 }
-    & $log "$pide_ buscar en $donde, via $modo : 30 a la vista $([int](($l1 - $t0) / 10000)) ms, todo $([int](($l2 - $t0) / 10000)) ms; $((Get-Content $log_ | select -First 14) -join ' | ')"; [T]::Save("f-8$modo$($donde.Length)") }
-  $muerto = { Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000, 1001; StartTime = $t00 } -ea 0 | ? { $_.Message -match 'dockito' } | select -First 3 | % { & $log "FALLO: $(($_.Message -replace '\s+', ' ').Substring(0, [Math]::Min(700, $_.Message.Length - 20)))" }; Get-Content $log_ | ? { $_ -like 'PANICO*' } | % { & $log $_ } }
-  $t00 = Get-Date; Set-Content "$cfg\paso.txt" ''
-  if ($env:PARTE -eq '2') { foreach ($modo in '1', 'no') { & $busca $modo "$base_\arbol" 6; & $muerto }; & $busca '1' 'C:\' 40; & $muerto; & $busca 'no' 'C:\' 40 }
-  & $busca '1' "$base_\arbol" 6; [System.Windows.Forms.SendKeys]::SendWait(' 3'); W8 1500; [T]::Save('f-9'); foreach ($x_ in 'a') { Set-Content "$cfg\paso.txt" $x_; W8 900; [T]::Save("f-9$x_") }; Get-Content $log_ | ? { $_ -like 'paso*' } | % { & $log "   $_" }; [X.K]::Tap(0x1B); W8 1500; [T]::Save('f-10'); & $muerto
-  [System.Windows.Forms.SendKeys]::SendWait('^f'); W8 300; $t0 = Get-Date; Set-Content $log_ $null; [System.Windows.Forms.SendKeys]::SendWait('txt'); $l2 = & $cuando 0 'hallados' 25; & $log "buscar algo con miles: $([int](($l2 - $t0.ToFileTimeUtc()) / 10000)) ms; $((Get-Content $log_) -join ' | ')"; [T]::Save('f-11'); & $muerto
-}
-& $cierraF
+# ---------- clips de 0.39.0 ----------
+$solo = @(); $script:turno = -1; Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
+$ori_ = "$env:USERPROFILE\Pictures\$(L 'Viaje' 'Trip')"; $des_ = "$env:USERPROFILE\Documents\$(L 'Copia' 'Backup')"
+[IO.Directory]::CreateDirectory($ori_) | Out-Null; [IO.Directory]::CreateDirectory($des_) | Out-Null; $kb = New-Object byte[] 30000
+for ($i_ = 1; $i_ -le 6000; $i_++) { [IO.File]::WriteAllBytes("$ori_\$(L 'Foto' 'Photo') $i_.jpg", $kb) }
+Clip '5.11' { Cam 960 500 1240; Key 'Ctrl + V' 'Ctrl + V' @(17, 0x56) 1200; Mini cp1; $r = & $rect 'DockitoFinder'; Cam ($r.L + 420) ($r.B - 130) 800; W8 4500; Mini cp2; Cam 960 540 1700; $r = & $rect 'DockitoFinder'; Go ($r.L + 24) ($r.T + 26); Cl 900; Key 'Windows + E' 'Windows + E' @(0x5B, 0x45) 2600; Mini cp3 } $null { Set-Clipboard -Path $ori_; Fin $des_ }
+Remove-Item $ori_, $des_ -Recurse -Force -ea 0
+
+# ---------- busqueda, otra vez ----------
+Clip '5.6' { Cam 960 500 1240; Key 'Ctrl + F' 'Ctrl + F' @(17, 0x46) 700; Typ (L 'fac' 'inv') 1800; Key 'Esc' 'Esc' @(27) 1300 } $null { Fin }
+
+# ---------- el notch con carátula: sin puntos rojos en las pestañas ----------
+if ([int]$env:PARTE -eq 1) { Set-Content "$cfg\cancion.txt" x; & $conf; W8 2500; Isla 0; W8 1200; [T]::Save('n-1'); Go 960 700; W8 1200; Remove-Item "$cfg\cancion.txt" -ea 0; W8 1500 }
 
 # ---------- el estilo Minimalista, sobre blanco y sobre negro ----------
 if ([int]$env:PARTE -eq 0) {
-  & $cierraF; W8 800; $min_ = "opacidad = 0.05`ntamano = 40`nzoom = 1.3`nespaciado = 12`nredondeo = 0`nmargen = 2"
+  $min_ = "opacidad = 0.05`ntamano = 40`nzoom = 1.3`nespaciado = 12`nredondeo = 0`nmargen = 2"
   $neg_ = { param($rgb) $f_ = "$cfg\hoja.ps1"; Set-Content $f_ "Add-Type -A System.Windows.Forms; `$f = New-Object Windows.Forms.Form; `$f.Text='hoja'; `$f.BackColor=[Drawing.Color]::$rgb; `$f.StartPosition='Manual'; `$f.Left=300; `$f.Top=700; `$f.Width=1320; `$f.Height=380; [Windows.Forms.Application]::Run(`$f)"; Start-Process powershell "-WindowStyle Hidden -File `"$f_`"" -PassThru }
   foreach ($c_ in @(@('n-2', 'Black', 'oscuro'), @('n-3', 'White', 'oscuro'), @('n-4', 'Black', 'claro'))) { & $conf "$min_`ntema = $($c_[2])"; $h_ = & $neg_ $c_[1]; W8 5000; [T]::Save($c_[0]); Stop-Process $h_ -Force; W8 800 }
   & $conf; W8 1500
