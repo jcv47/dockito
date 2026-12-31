@@ -272,7 +272,7 @@ Stop-Process -Id $va[3].Id -Force; W8 1800; & $m 'una cerrada'; [T]::Save('i-09t
 & $abre; W8 1000; [T]::Save('i-20escritorios'); [X.K]::Tap(27); W8 800
 $claves = { $k = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops' -ea 0; "ids $([int]($k.VirtualDesktopIDs.Length / 16)) ahora $(($k.CurrentVirtualDesktop | select -First 4 | % { '{0:x2}' -f $_ }) -join '')" }
 & $log "mis: $(& $claves)"
-& $abre; W8 1000; [T]::Move(1052, 84); W8 300; [T]::Save('i-21mas'); [T]::Click(); W8 2200; & $log "mis: tras crear $(& $claves)"; & $m 'nuevo escritorio'
+& $abre; W8 1000; [T]::Move(1064, 84); W8 300; [T]::Save('i-21mas'); [T]::Click(); W8 2200; & $log "mis: tras crear $(& $claves)"; & $m 'nuevo escritorio'
 & $abre; W8 1000; [T]::Save('i-22dos'); [T]::Move(878, 84); W8 300; [T]::Click(); W8 2200; & $log "mis: tras ir al primero $(& $claves)"; [T]::Save('i-23primero')
 & $abre; W8 1000; [T]::Move(878, 84); W8 500; [T]::Save('i-24quitar'); [T]::Move(807, 45); W8 400; [T]::Click(); W8 2200; & $log "mis: tras cerrar $(& $claves)"; [T]::Save('i-25uno')
 & $conf 'esquinas = ventanas, no, no, no'; W8 2500; [T]::Move(600, 500); W8 400; [T]::Move(0, 0); W8 1500; & $m 'esquina'; [X.K]::Tap(27); W8 900
