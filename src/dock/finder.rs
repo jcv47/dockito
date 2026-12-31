@@ -609,9 +609,7 @@ impl Finder {
             new = bmp;
         }
         unsafe {
-            if let Ok(p) = v.cast::<IVisualProperties>() {
-                let _ = p.SetWatermark(new, VPWF_DEFAULT);
-            }
+            self.lay_test(&v, new, (lw, lh));
             let old = self.under.replace(new);
             if !old.is_invalid() {
                 let _ = DeleteObject(old.into());
@@ -624,6 +622,38 @@ impl Finder {
             let new = CreateFontW(-self.px(13.0), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, w!("Segoe UI"));
             SendMessageW(self.edit, WM_SETFONT, Some(WPARAM(new.0 as usize)), Some(LPARAM(1)));
             let _ = DeleteObject(self.font.replace(new).into());
+        }
+    }
+
+    unsafe fn lay_test(&self, v: &IFolderView2, bmp: HBITMAP, (lw, lh): (i32, i32)) {
+        use windows::Win32::UI::Controls::*;
+        unsafe {
+            let n = fv();
+            let Ok(view) = v.cast::<IShellView>().and_then(|v| v.GetWindow()) else { return };
+            let duis = FindWindowExW(Some(view), None, w!("DirectUIHWND"), None).unwrap_or_default();
+            let sys = FindWindowExW(Some(view), None, w!("SysListView32"), None).unwrap_or_default();
+            fvlog(format!("lay v{n} dui {} sys {} {lw}x{lh}", !duis.is_invalid(), !sys.is_invalid()));
+            match n {
+                1 | 2 => match v.cast::<IVisualProperties>() {
+                    Ok(p) => {
+                        fvlog(format!("  marca {:?}", p.SetWatermark(bmp, VPWF_ALPHABLEND)));
+                        if n == 2 {
+                            fvlog(format!("  color {:?}", p.SetColor(VPCF_BACKGROUND, COLORREF(0xffffffff))));
+                        }
+                    }
+                    e => fvlog(format!("  sin props {:?}", e.err())),
+                },
+                3 | 4 if !sys.is_invalid() => {
+                    let img = LVBKIMAGEW { ulFlags: if n == 3 { LVBKIF_TYPE_WATERMARK } else { LVBKIF_SOURCE_HBITMAP }, hbm: bmp, ..Default::default() };
+                    let r = SendMessageW(sys, LVM_SETBKIMAGEW, None, Some(LPARAM(&img as *const _ as isize)));
+                    SendMessageW(sys, LVM_SETTEXTBKCOLOR, None, Some(LPARAM(0xffffffff)));
+                    fvlog(format!("  fondo {}", r.0));
+                }
+                5 if !duis.is_invalid() => {
+                    let _ = windows::Win32::UI::Shell::SetWindowSubclass(duis, Some(over_photo), 77, bmp.0 as usize);
+                }
+                _ => {}
+            }
         }
     }
 
@@ -1657,10 +1687,67 @@ fn copied(owner: HWND) -> Option<Vec<PathBuf>> {
 }
 
 /// La lista de archivos de Windows, sin nada abierto todavía.
+fn fv() -> u32 {
+    std::fs::read_to_string("C:\\fv.txt").ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0)
+}
+
+fn fvlog(t: String) {
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open("C:\\fv.log") {
+        let _ = writeln!(f, "{t}");
+    }
+}
+
+unsafe extern "system" fn over_photo(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: usize, bmp: usize) -> LRESULT {
+    use windows::Win32::UI::Shell::DefSubclassProc;
+    unsafe {
+        if msg != WM_PAINT || wp.0 != 0 {
+            return DefSubclassProc(h, msg, wp, lp);
+        }
+        let t = Instant::now();
+        let mut ps = PAINTSTRUCT::default();
+        let dc = BeginPaint(h, &mut ps);
+        let mut r = RECT::default();
+        let _ = GetClientRect(h, &mut r);
+        let (w, hh) = (r.right, r.bottom);
+        if let (Some((a, abmp, apx)), Some((b, bbmp, bpx))) = (shell::dib(w, hh), shell::dib(w, hh)) {
+            DefSubclassProc(h, WM_PRINTCLIENT, WPARAM(a.0 as usize), LPARAM(4 | 8));
+            let old = SelectObject(b, HGDIOBJ(bbmp.0));
+            let src = CreateCompatibleDC(None);
+            SelectObject(src, HGDIOBJ(bmp as *mut _));
+            let _ = BitBlt(b, 0, 0, w, hh, Some(src), 0, 0, SRCCOPY);
+            let _ = GdiFlush();
+            let n = (w * hh) as usize;
+            let (ap, bp) = (std::slice::from_raw_parts_mut(apx, n), std::slice::from_raw_parts(bpx, n));
+            let base = ap[n - 1] & 0xffffff;
+            for (c, p) in ap.iter_mut().zip(bp) {
+                let d = [16, 8, 0].iter().map(|s| ((*c >> s & 255) as i32 - (base >> s & 255) as i32).abs()).max().unwrap_or(0);
+                if d < 48 {
+                    *c = 0xff000000 | mixed(*p & 0xffffff, *c & 0xffffff, d as f32 / 48.0);
+                }
+            }
+            let _ = BitBlt(dc, 0, 0, w, hh, Some(a), 0, 0, SRCCOPY);
+            SelectObject(b, old);
+            for d in [src, a, b] {
+                let _ = DeleteDC(d);
+            }
+            let _ = DeleteObject(abmp.into());
+            let _ = DeleteObject(bbmp.into());
+            fvlog(format!("  pinta {}x{} base {base:06x} {:?}", w, hh, t.elapsed()));
+        }
+        let _ = EndPaint(h, &ps);
+        LRESULT(0)
+    }
+}
+
 fn viewer(hwnd: HWND, mode: usize) -> Result<IExplorerBrowser> {
     unsafe {
         let b: IExplorerBrowser = CoCreateInstance(&ExplorerBrowser, None, CLSCTX_INPROC_SERVER)?;
         b.SetOptions(EBO_NOBORDER | EBO_NOTRAVELLOG)?;
+        if matches!(fv(), 3 | 4) {
+            let r = b.cast::<IFolderViewOptions>().and_then(|o| o.SetFolderViewOptions(FVO_VISTALAYOUT, FVO_VISTALAYOUT));
+            fvlog(format!("clasica {r:?}"));
+        }
         let fs = FOLDERSETTINGS { ViewMode: MODES[mode].1.0 as u32, fFlags: (FWF_NOCLIENTEDGE.0 | FWF_SHOWSELALWAYS.0 | FWF_NOHEADERINALLVIEWS.0) as u32 };
         b.Initialize(hwnd, &RECT { right: 100, bottom: 100, ..Default::default() }, Some(&fs))?;
         let events: IExplorerBrowserEvents = Events.into();
