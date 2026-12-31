@@ -216,9 +216,10 @@ function En([int]$x, [int]$y, [int]$ms = 700) { $r = & $rect 'DockitoAjustes'; G
 function Rel($c, [int]$x, [int]$y, [int]$ms = 0) { $r = & $rect $c; Go ($r.L + $x) ($r.T + $y) $ms }
 function Fin($carpeta = $docs) { Start-Process explorer $carpeta; foreach ($n in 1..50) { W8 100; if (& $hay 'DockitoFinder') { break } }; W8 1300; $h = & $win 'DockitoFinder'; [void][T]::MoveWindow($h, 440, 170, 1040, 660, $true); W8 500 }
 function Ar([int]$i) { $r = & $rect 'DockitoFinder'; Go ($r.L + 250 + 83 * $i) ($r.T + 98) }
-function PonAj([int]$i = 0) { [T]::Move((Bar 0), 13); [T]::Click(); W8 1500; if ($i) { & $tab $i; W8 400 } }
+function PonAj([int]$i = 0) { Eng; W8 1500; if ($i) { & $tab $i; W8 400 } }
 function Mini($n) { [T]::Save("s-$n") }
-function Ajustes { Go (Bar 0) 13; Cl 1300 }
+function Eng { [void][T]::PostMessage([T]::FindWindow('Dockito', 'Dockito'), 0x8002, $z, $z) }
+function Ajustes { Eng; W8 1300 }
 $con = [T]::FindWindow('ConsoleWindowClass', $null_); if ($con -ne $z) { [T]::ShowWindow($con, 0) | Out-Null }; $con = [T]::FindWindow('CASCADIA_HOSTING_WINDOW_CLASS', $null_); if ($con -ne $z) { [T]::ShowWindow($con, 0) | Out-Null }
 $apps = $apps | ? { $_ -notmatch 'wordpad' }; $base = ($apps | % { "app = $_" }) -join "`n"
 Set-Content "$cfg\cancion.txt" x; Set-Content "$cfg\redes.txt" x; & $conf; Limpia; W8 2500
@@ -240,18 +241,11 @@ $mide = { param($n, $c) & $conf $c; [T]::Move(900, 500); W8 3500; $a = & $ciclos
   & $log ("mas cpu {0}: {1:n2} % de un nucleo, {2} en pantalla, {3:n1} MB" -f $n, (100 * ($b_ - $a) / ($t.ElapsedMilliseconds * 1000.0 * $mhz)), (& $cuantas), ((Get-Process dockito | measure PrivateMemorySize64 -Sum).Sum / 1MB)) }
 $todas = 'mascotas = gato,perro,conejo,pato,dino,fantasma,buho,pinguino,capibara,rana,zorro,panda'
 Remove-Item $cfg\cancion.txt -ea 0
-Clip '1.7' { Cam 960 540 1180; [T]::Move((L 1486 1469), 13); W8 300; Cl 1500; Aj 4; W8 700; En 455 236 900; En 455 284 900; En 711 332 1300; Mini 'mas-ajustes'
+Clip '1.7' { Cam 960 540 1180; Ajustes; Aj 4; W8 700; En 455 236 900; En 455 284 900; En 711 332 1300; Mini 'mas-ajustes'
   & $log "mas config: $((Get-Content $cfg\config.ini | ? { $_ -like 'mascotas*' }) -join ' ; ') en pantalla $(& $cuantas)"
   & $cierraV 'DockitoAjustes'; W8 500; Cam 960 960 760; Go 960 800 700; W8 5000; Mini 'mas-dock'
   $h = & $win 'DockitoMascota'; foreach ($k in 1..2) { $r = & $rect 'DockitoMascota'; Go (($r.L + $r.Rr) / 2) ($r.B - 20) 700 }; W8 900; Mini 'mas-caricia'; W8 1500; Go 960 780 600; W8 3500 } "mascotas = gato`nmascotas_tamano = 3" { W8 1500 }
-if ([int]$env:PARTE -eq 1) { & $mide 'ninguna' ''; & $mide 'una' 'mascotas = buho'; & $mide 'doce' $todas }
-if ([int]$env:PARTE -eq 2) {
-  & $conf "$todas`nmascotas_tamano = 3"; W8 3000
-  foreach ($k in 1..5) { [T]::Save("mas-todas$k"); W8 5000 }
-  $q = Start-Process notepad -PassThru; W8 2000; $q.Refresh(); [void][M.Q]::ShowWindow($q.MainWindowHandle, 3); W8 2500; & $log "mas maximizada: $(& $cuantas) en pantalla"; [M.Q]::ShowWindow($q.MainWindowHandle, 6) | Out-Null; W8 2500; & $log "mas de vuelta: $(& $cuantas) en pantalla"; Stop-Process $q -Force
-  & $conf 'novedades = 0.50.0'; W8 2500; [T]::Save('mas-boletin'); & $log "mas boletin: $(& $hay 'DockitoNovedades')"
-  & $conf "tema = claro`n$todas"; [T]::Move((L 1486 1469), 13); [T]::Click(); W8 1700; & $tab 4; W8 700; [T]::Save('mas-claro')
-}
+if ([int]$env:PARTE -eq 2) { & $conf "tema = claro`n$todas"; PonAj 4; W8 700; [T]::Save('mas-claro'); & $log "mas ajustes $(& $hay 'DockitoAjustes')"; & $cierraV 'DockitoAjustes' }
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
