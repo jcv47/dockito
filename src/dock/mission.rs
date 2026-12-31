@@ -7,7 +7,7 @@
 
 use super::{settings::*, stage::between, top::Pane, *};
 use std::sync::atomic::Ordering::Relaxed;
-use windows::Win32::Graphics::Dwm::*;
+use windows::Win32::{Graphics::Dwm::*, System::RemoteDesktop::ProcessIdToSessionId};
 
 /// Windows + Tab, y desde aquí las teclas mientras está abierto, en el orden de `KEYS`.
 pub const MISSION: usize = 20;
@@ -133,7 +133,13 @@ fn beside(all: &[Rect], from: usize, (dx, dy): (f32, f32)) -> Option<usize> {
 fn desks() -> (Vec<String>, usize) {
     const AT: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops";
     let bytes = |name| crate::theme::read(AT, name).map(|v| v.1).unwrap_or_default();
-    let (all, now) = (bytes("VirtualDesktopIDs"), bytes("CurrentVirtualDesktop"));
+    let (all, mut now) = (bytes("VirtualDesktopIDs"), bytes("CurrentVirtualDesktop"));
+    if now.is_empty() {
+        // Windows 10 lo anota aparte, por sesión.
+        let mut id = 0;
+        let _ = unsafe { ProcessIdToSessionId(std::process::id(), &mut id) };
+        now = crate::theme::read(&format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\SessionInfo\{id}\VirtualDesktops"), "CurrentVirtualDesktop").map(|v| v.1).unwrap_or_default();
+    }
     let names = all.chunks_exact(16).enumerate().map(|(i, g)| {
         let n = |a: &[u8]| a.iter().rev().map(|b| format!("{b:02X}")).collect::<String>();
         let id = format!("{{{}-{}-{}-{}-{}}}", n(&g[..4]), n(&g[4..6]), n(&g[6..8]), hex(&g[8..10]), hex(&g[10..]));
@@ -188,6 +194,7 @@ impl App {
         self.refresh();
         self.mission = self.new_mission();
         OPEN.store(self.mission.is_some(), Relaxed);
+        self.stage_aside(self.mission.is_some());
     }
 
     fn new_mission(&mut self) -> Option<Mission> {
@@ -298,6 +305,7 @@ impl App {
         if m.leaving && m.t == 0.0 {
             let then = std::mem::take(&mut m.then);
             self.mission = None;
+            self.stage_aside(false);
             then.iter().for_each(|k| shell::keys(k));
             return true;
         }
@@ -346,7 +354,8 @@ impl App {
                 for (i, t) in tiles.iter().enumerate().filter(|(_, t)| t.board == n) {
                     let r = to(&t.spot);
                     let over = ui.zone(r.x, r.y, r.w, r.h + FOOT, Do::Hit(i));
-                    let hot = over || *sel == Some(i);
+                    // Con las flechas, el mouse quieto ya no cuenta.
+                    let hot = sel.map_or(over, |s| s == i);
                     if hot {
                         ui.ring(r.x - 3.0, r.y - 3.0, r.w + 6.0, r.h + 6.0, 6.0, accent(), 1.0, 3.0);
                     }
