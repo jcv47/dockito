@@ -124,7 +124,9 @@ impl App {
                 false => self.cfg.calm.push(mode),
             },
             Do::Shut(path) => {
-                let it = (mode, path);
+                // En la página de la memoria se eligen las que se cierran al jugar.
+                let game = self.settings.as_ref().is_some_and(Settings::users);
+                let it = (if game { "juego".into() } else { mode }, path);
                 match self.cfg.shut.iter().position(|s| *s == it) {
                     Some(at) => _ = self.cfg.shut.remove(at),
                     None => self.cfg.shut.push(it),

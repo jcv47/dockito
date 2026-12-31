@@ -81,6 +81,18 @@ pub struct Feed {
 /// Estilos de cristal: desenfoque, color, refracción y brillo.
 const STYLES: [(&str, [f32; 4]); 3] = [("liquido", [10.0, 0.2, 36.0, 0.8]), ("esmerilado", [40.0, 0.5, 14.0, 0.5]), ("solido", [0.0, 1.0, 0.0, 0.3])];
 
+/// Lo que cambia la cara de Windows, y cómo queda con el "Windows base". Lo que solo ayuda (potenciador,
+/// búsqueda, vista previa, celular, limpieza) no está: sigue igual.
+const FACE: [(&str, &str); 34] = [
+    ("ocultar_barra_windows", "no"), ("barra_superior", "no"), ("escritorio", "no"), ("cambiar_apps", "no"), ("deslizar_apps", "no"), ("organizador", "no"),
+    ("finder", "no"), ("finder_directo", "no"), ("configuracion", "no"), ("menu", "no"), ("menu_tecla", "no"), ("panel", "no"), ("avisos", "windows"),
+    ("volumen", "no"), ("indicadores", "no"), ("ventanas", "no"), ("vistas", "no"), ("semaforo", "no"), ("bienvenida", "no"), ("clic_escritorio", "no"), ("captura", "no"), ("audifonos", "no"),
+    ("widgets", ""), ("mascotas", ""), ("escritorio_widgets", ""), ("tema_windows", "no"), ("letra_windows", "windows"), ("punteros", "windows"), ("acento_windows", "no"), ("bordes_windows", "no"),
+    ("iconos_windows", "windows"), ("sonidos", "windows"), ("terminal", "no"), ("salvapantallas", "0"),
+];
+/// Bajo qué nombre se guarda lo de antes, junto a lo de los modos.
+const BASE: &str = "base";
+
 pub const MODES: [&str; 5] = ["normal", "estudio", "trabajo", "juego", "stream"];
 
 #[derive(Clone, PartialEq, Debug)]
@@ -88,6 +100,10 @@ pub struct Config {
     /// El modo de ahora (ver `MODES`), y en cuáles no salen avisos.
     pub mode: String,
     pub calm: Vec<String>,
+    /// Windows con su propia cara: sin dock ni nada de Dockito a la vista, pero con lo que ayuda.
+    pub base: bool,
+    /// Al abrir un juego, le deja libre la memoria que otras apps no están usando.
+    pub ram_games: bool,
     /// Qué hace cada esquina: arriba izquierda, arriba derecha, abajo izquierda, abajo derecha.
     pub corners: [String; 4],
     /// Y cada gesto de tres dedos: arriba, abajo, izquierda, derecha, toque.
@@ -375,6 +391,8 @@ impl Default for Config {
             boost_clear: 3.0,
             toasts: "arriba".into(),
             mode: MODES[0].into(),
+            base: false,
+            ram_games: false,
             corners: std::array::from_fn(|_| "no".into()),
             swipes: std::array::from_fn(|_| "no".into()),
             calm: ["estudio", "juego", "stream"].map(String::from).into(),
@@ -631,10 +649,12 @@ impl Config {
                 }
             }
             "modo_guarda" => {
-                if let Some((m, (k, v))) = v.split_once('|').and_then(|(m, r)| Some((m.trim(), r.split_once('=')?))).filter(|p| MODES.contains(&p.0)) {
+                if let Some((m, (k, v))) = v.split_once('|').and_then(|(m, r)| Some((m.trim(), r.split_once('=')?))).filter(|p| MODES.contains(&p.0) || p.0 == BASE) {
                     self.kept.push([m.into(), k.trim().into(), v.trim().into()]);
                 }
             }
+            "windows_base" => flag(&mut self.base, v),
+            "ram_juegos" => flag(&mut self.ram_games, v),
             "vivo_fuerza" => num(&mut self.live_force, v, 0.25, 2.0),
             "vivo_cuadros" => num(&mut self.live_fps, v, 15.0, 60.0),
             "vivo_bateria" => flag(&mut self.live_battery, v),
@@ -708,6 +728,23 @@ impl Config {
         next.iter().for_each(|k| self.set(&k[1], &k[2]));
         let walls = |l: Vec<(String, String)>| l.into_iter().filter(|p| p.0.starts_with("fondo")).collect::<Vec<_>>();
         walls(now) != walls(self.mine())
+    }
+
+    /// Le devuelve a Windows su cara, o vuelve a poner la de Dockito tal como estaba.
+    pub fn plain(&mut self, on: bool) {
+        if self.base == on {
+            return;
+        }
+        self.base = on;
+        if on {
+            self.kept.retain(|k| k[0] != BASE);
+            self.kept.extend(FACE.map(|(k, _)| [BASE.into(), k.into(), self.get(k)]));
+            FACE.iter().for_each(|(k, v)| self.set(k, v));
+        } else {
+            let (was, rest) = std::mem::take(&mut self.kept).into_iter().partition::<Vec<_>, _>(|k| k[0] == BASE);
+            self.kept = rest;
+            was.iter().for_each(|k| self.set(&k[1], &k[2]));
+        }
     }
 
     /// Valor actual de una clave, tal como se escribe en el archivo.
@@ -806,6 +843,7 @@ impl Config {
         s += &format!("# Esquinas: arriba izquierda, arriba derecha, abajo izquierda, abajo derecha. Gestos de tres dedos: arriba, abajo, izquierda, derecha, toque\n# {}\nesquinas = {}\ngestos = {}\n", MOVES.join(" | "), self.corners.join(","), self.swipes.join(","));
         s += &format!("# El mismo mouse y teclado para otro PC. otro_lado: derecha | izquierda\ncontrol_universal = {}\notro_lado = {}\notro_copia = {}\n# Control remoto desde el celular\ncelular = {}\ncelular_pantalla = {}\n", b(self.hands), self.hands_side, b(self.hands_copy), b(self.phone), b(self.phone_screen));
         s += &format!("# Todo Windows según el estilo puesto, y la letra de sus menús y ventanas (windows = la suya)\ntema_windows = {}\nletra_windows = {}\n# Brillo y Bloq Mayús de cristal, y el clic derecho del escritorio\nindicadores = {}\nclic_escritorio = {}\n# Todas las ventanas a la vez con Windows + Tab\nventanas = {}\n# Los botones de las ventanas como los del Mac, y las apps que se quedan con los suyos, separadas por |\nsemaforo = {}\nsemaforo_no = {}\n# Un saludo al entrar y al desbloquear; clima, evento y batería en el salvapantallas\nbienvenida = {}\nsalvapantallas_widgets = {}\n# La barra de arriba sale al llevar el mouse al borde; el notch se queda siempre\nbarra_oculta = {}\n", b(self.full), self.font, b(self.hints), b(self.desk_menu), b(self.mission), b(self.lights), self.unlit.join("|"), b(self.welcome), b(self.saver_cards), b(self.top_hide));
+        s += &format!("# Windows con su propia cara, y lo útil de Dockito. Al abrir un juego, dejarle libre la memoria\nwindows_base = {}\nram_juegos = {}\n", b(self.base), b(self.ram_games));
         for (m, app) in &self.shut {
             s += &format!("modo_cierra = {m} | {app}\n");
         }
@@ -902,6 +940,26 @@ mod tests {
         assert_eq!(Config::parse(&c.dump()), c);
         assert!(c.enter("juego"));
         assert_eq!((c.wall.as_str(), c.pins.len(), c.shut.len()), (r"C:\dos.jpg", 2, 1));
+    }
+
+    #[test]
+    fn plain_windows_goes_back() {
+        // Todo distinto de como queda con el Windows base, para ver que nada se pierde.
+        let mut c = Config::parse("barra_superior = completa\norganizador = si\nfinder = si\nmascotas = buho,gato\nescritorio_widgets = reloj 40 60, musica 40 190\nwidgets = clima\navisos = arriba\nletra_windows = Inter\nsalvapantallas = 5\npotenciador = si\napp = C:\\a.exe");
+        let before = c.clone();
+        c.plain(true);
+        FACE.iter().for_each(|(k, v)| assert_eq!(c.get(k), *v, "{k}"));
+        assert!(c.base && c.boost && c.pins.len() == 1);
+        // Aguanta guardarse, pulsarlo dos veces, cambiar de modo y tocar algo útil.
+        let mut c = Config::parse(&c.dump());
+        c.plain(true);
+        c.enter("juego");
+        c.enter("normal");
+        c.set("potenciador", "no");
+        c.plain(false);
+        assert!(!c.kept.iter().any(|k| k[0] == BASE));
+        (c.boost, c.kept) = (true, vec![]);
+        assert_eq!(c.dump(), before.dump());
     }
 
     #[test]

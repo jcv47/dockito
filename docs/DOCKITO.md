@@ -1,6 +1,6 @@
 # Dockito: lo que hay y lo que viene
 
-Estado a la versión **0.51.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
+Estado a la versión **0.52.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
 este documento cuenta qué existe, cómo está hecho, qué se descartó y qué sigue.
 
 1. [Qué es](#1-qué-es)
@@ -106,6 +106,8 @@ El número es la versión en la que llegó.
 | Espacio: en qué se va el disco, duplicados y archivos pesados | 0.27 |
 | Potenciador de sonido propio, sin controladores (Windows 11) | 0.29 |
 | Windows ligero: apagar telemetría, widgets, Edge de fondo y más | 0.38 |
+| Memoria para los juegos: quién la usa, y liberarla con un botón o sola al abrir uno | 0.52 |
+| Windows base: sin nada del estilo Mac, con lo útil en un icono junto al reloj | 0.52 |
 | Control universal: un mouse, un teclado y lo copiado para dos PC, y archivos por el borde | 0.40 |
 | Celular como control remoto: música, volumen, diapositivas y apagado, desde el navegador | 0.41 |
 | Seguir en el PC: un enlace del celular espera en el dock, y el texto pasa en los dos sentidos | 0.42 |
@@ -165,6 +167,7 @@ El número es la versión en la que llegó.
 | 0.49 | Comunidad: errores e ideas de quienes lo usan |
 | 0.50 | Transformación en un minuto: el asistente de la primera vez, con antes y después; y la barra que se esconde |
 | 0.51 | Seis mascotas nuevas: búho con gafas, pingüino, capibara, rana, zorro y panda |
+| 0.52 | Windows base, para quien quiere lo útil sin el estilo Mac, y memoria para los juegos |
 
 El detalle de cada una está en [Releases](https://github.com/jcv47/dockito/releases) y en el historial de `main`.
 
@@ -199,7 +202,7 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 | Panel, avisos y calendario | `dock/panel.rs`, `src/quick.rs`, `dock/toast.rs`, `dock/calendar.rs`, `src/agenda.rs` |
 | Fondos y widgets | `dock/wall.rs`, `src/live.rs`, `src/cut.rs`, `dock/desktop.rs`, `dock/gadget.rs` |
 | Estilos y modos | `src/style.rs`, `dock/styles.rs`, `dock/modes.rs` |
-| Windows: aspecto y limpieza | `src/theme.rs`, `src/icons.rs`, `src/cursor.rs`, `src/tune.rs`, `src/lean.rs`, `src/space.rs` |
+| Windows: aspecto y limpieza | `src/theme.rs`, `src/icons.rs`, `src/cursor.rs`, `src/tune.rs`, `src/lean.rs`, `src/ram.rs`, `src/space.rs` |
 | Clic derecho del escritorio | `dock/deskmenu.rs`, `dock/pop.rs` |
 | Transformación en un minuto | `dock/change.rs` |
 | Mensajes con botones | `dock/notice.rs` |
@@ -379,6 +382,7 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 | 0.49 | Comunidad: un espacio para que quienes lo usan cuenten errores e ideas |
 | 0.50 | Transformación en un minuto: el asistente de la primera vez. **Es la última función grande antes de la 1.0** |
 | 0.51 | Seis mascotas nuevas, con el búho con gafas |
+| 0.52 | Dos pedidos más: usar Dockito sin el estilo Mac, y dejarle la memoria libre a los juegos |
 | Después | Arreglos de lo que aparezca al usarlo, y detalles pequeños |
 | **1.0** | Cuando se cumpla la lista de abajo |
 

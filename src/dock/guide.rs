@@ -22,7 +22,7 @@ struct Topic {
     try_it: Option<(Both, Do)>,
 }
 
-const TOPICS: [Topic; 14] = [
+const TOPICS: [Topic; 15] = [
     Topic {
         name: ["Primeros pasos", "Getting started"], hint: ["Qué es cada cosa en tu pantalla.", "What everything on your screen is."], glyph: "\u{e80f}", rgb: 0x0a84ff, try_it: None,
         rows: &[
@@ -170,23 +170,17 @@ const TOPICS: [Topic; 14] = [
             (["Salvapantallas", "Screen saver"], ["Tu fondo con el reloj de cristal, el clima, el próximo evento y la batería. En Estilo Dockito > Detalles.", "Your wallpaper with the glass clock, the weather, the next event and the battery. In Dockito Style > Details."], Do::Tab(super::control::STYLE)),
             (["El Explorador a tu gusto", "File Explorer your way"], ["Nombres completos, más compacto y accesos directos sin flecha.", "Full names, more compact and shortcuts without the arrow."], Do::Tab(super::control::STYLE)),
             (["Mensajes de Dockito", "Dockito messages"], ["Las preguntas y los avisos salen de cristal. Intro acepta y Esc cancela.", "Questions and warnings show in glass. Enter accepts and Esc cancels."], Do::Tab(GLASS)),
+            (["Windows base", "Plain Windows"], ["En Apariencia: sin dock ni estilo Mac, con lo útil de Dockito en un icono junto al reloj.", "In Appearance: no dock or Mac look, with the useful parts in an icon next to the clock."], Do::Tab(0)),
         ],
     },
     Topic {
         name: ["Ajustes y dudas", "Settings and help"], hint: ["Personalizar, actualizar, salir o desinstalar.", "Customize, update, quit or uninstall."], glyph: "\u{e713}", rgb: 0x30b158, try_it: None,
         rows: &[
             (["Abrir los ajustes", "Open settings"], ["Con el engranaje de la barra de arriba, o clic derecho en el dock.", "With the gear in the top bar, or right-click the dock."], Do::Nothing),
-            (["Configurar Windows", "Set up Windows"], ["En Mi PC: Wi-Fi, sonido, fondo, mouse… También con Win + I.", "In My PC: Wi-Fi, sound, background, mouse… Also with Win + I."], Do::Tab(super::control::PC)),
-            (["Mejorar el sonido", "Improve the sound"], ["Más graves y volumen parejo, si tu salida usa las mejoras de Windows.", "Bass boost and even volume, if your output uses the Windows enhancements."], Do::Tab(super::control::SOUND)),
-            (["Potenciar el sonido", "Boost the sound"], ["En Mi PC > Sonido > Potenciador: más volumen, graves y claridad en todo.", "In My PC > Sound > Booster: more volume, bass and clarity in everything."], Do::Tab(super::control::SOUND)),
             (["Cambiar colores, tamaño y zoom", "Change colors, size and zoom"], ["En Apariencia y en Iconos.", "In Appearance and in Icons."], Do::Tab(0)),
             (["Mover u ocultar el dock", "Move or hide the dock"], ["En Comportamiento.", "In Behavior."], Do::Tab(BEHAVIOR)),
             (["Quitar lo que no uses", "Turn off what you don't use"], ["En Elementos.", "In Items."], Do::Tab(ITEMS)),
             (["Cambiar el icono de una app", "Change an app's icon"], ["En Apps fijadas.", "In Pinned Apps."], Do::Tab(APPS)),
-            (["Liberar espacio", "Free up space"], ["En Mi PC > Espacio: duplicados, pesados y apps. Los temporales, en Optimizar.", "In My PC > Storage: duplicates, large files, apps. Temporary files, in Optimize."], Do::Tab(super::control::SPACE)),
-            (["Dockito-Z", "Dockito-Z"], ["En Mi PC: procesador, placa, memoria, gráfica y discos a detalle, y su velocidad ahora.", "In My PC: processor, board, memory, graphics and disks in detail, and their speed now."], Do::Tab(super::control::ZED)),
-            (["Aligerar Windows", "Lighten Windows"], ["En Mi PC > Optimizar: apaga telemetría, widgets y más. Se puede volver atrás.", "In My PC > Optimize: turns off telemetry, widgets and more. You can go back."], Do::Tab(super::control::TUNE)),
-            (["Cerrar lo que quedó abierto de fondo", "Close what is still running"], ["En Segundo plano.", "In Background."], Do::Tab(BACK)),
             (["Tener la última versión", "Get the latest version"], ["Se actualiza solo y te cuenta lo nuevo: toca una novedad y sale su video.", "It updates itself and tells you what is new: click a piece of news for its video."], Do::Tab(UPDATES)),
             (["Se movieron los iconos del escritorio", "Desktop icons moved"], ["Vuelven solos. Guarda tu orden y restáuralo en Comportamiento.", "They go back alone. Save and restore your layout in Behavior."], Do::Tab(BEHAVIOR)),
             (["Desapareció la barra de arriba", "The top bar disappeared"], ["Se quita sola en los juegos y vuelve al cerrarlos.", "It hides during games and comes back when you close them."], Do::Nothing),
@@ -233,6 +227,19 @@ const TOPICS: [Topic; 14] = [
             (["Pasar texto entre los dos", "Share text between them"], ["Lo que envías queda listo para pegar, y también traes lo copiado en el PC.", "What you send is ready to paste, and you can get what the PC copied too."], Do::Tab(PHONES)),
             (["Ver y tocar tu pantalla", "See and touch your screen"], ["Actívalo y ábrela en el celular: tocar es hacer clic, y con dos dedos se acerca.", "Turn it on and open it on the phone: a tap is a click, and two fingers zoom."], Do::Tab(PHONES)),
             (["Una ventana en la tablet", "A window on your tablet"], ["Elige cuál: se ve aunque otra la tape en el PC.", "Choose which: it shows even if another one covers it on the PC."], Do::Tab(PHONES)),
+        ],
+    },
+    Topic {
+        name: ["Tu PC", "Your PC"], hint: ["Sonido, memoria, espacio y limpieza.", "Sound, memory, storage and cleanup."], glyph: "\u{e7f8}", rgb: 0x0a84ff, try_it: None,
+        rows: &[
+            (["Configurar Windows", "Set up Windows"], ["En Mi PC: Wi-Fi, sonido, fondo, mouse… También con Win + I.", "In My PC: Wi-Fi, sound, background, mouse… Also with Win + I."], Do::Tab(super::control::PC)),
+            (["Mejorar el sonido", "Improve the sound"], ["Más graves y volumen parejo, si tu salida usa las mejoras de Windows.", "Bass boost and even volume, if your output uses the Windows enhancements."], Do::Tab(super::control::SOUND)),
+            (["Potenciar el sonido", "Boost the sound"], ["En Mi PC > Sonido > Potenciador: más volumen, graves y claridad en todo.", "In My PC > Sound > Booster: more volume, bass and clarity in everything."], Do::Tab(super::control::SOUND)),
+            (["Liberar espacio", "Free up space"], ["En Mi PC > Espacio: duplicados, pesados y apps. Los temporales, en Optimizar.", "In My PC > Storage: duplicates, large files, apps. Temporary files, in Optimize."], Do::Tab(super::control::SPACE)),
+            (["Dockito-Z", "Dockito-Z"], ["En Mi PC: procesador, placa, memoria, gráfica y discos a detalle, y su velocidad ahora.", "In My PC: processor, board, memory, graphics and disks in detail, and their speed now."], Do::Tab(super::control::ZED)),
+            (["Aligerar Windows", "Lighten Windows"], ["En Mi PC > Optimizar: apaga telemetría, widgets y más. Se puede volver atrás.", "In My PC > Optimize: turns off telemetry, widgets and more. You can go back."], Do::Tab(super::control::TUNE)),
+            (["Memoria para tus juegos", "Memory for your games"], ["En Mi PC > Optimizar > RAM: qué app la gasta, y dejarla libre sola al abrir un juego.", "In My PC > Optimize > RAM: which app uses it, and freeing it when a game opens."], Do::Tab(super::control::TUNE)),
+            (["Cerrar lo que quedó abierto de fondo", "Close what is still running"], ["En Segundo plano.", "In Background."], Do::Tab(BACK)),
         ],
     },
 ];

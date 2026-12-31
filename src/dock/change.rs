@@ -266,6 +266,7 @@ impl App {
         match part {
             0 => {
                 let (st, whole) = c.shelf.ready(c.pick);
+                self.cfg.plain(false);
                 return self.wear(|cfg, mine| st.wear(cfg, mine, whole));
             }
             1 => {

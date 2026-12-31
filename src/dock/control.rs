@@ -26,6 +26,9 @@ pub const SPACE: usize = PC + 16;
 pub const ZED: usize = PC + 17;
 /// Apps de inicio que caben a la vez.
 const BOOTS: usize = 4;
+/// La parte de Optimizar donde se ve la memoria, y cuántas apps caben en ella.
+pub const RAM: usize = 2;
+pub const USERS: usize = 6;
 pub const SECTIONS: [([&str; 2], &str, u32); 18] = [
     (["Inicio", "Home"], "\u{e80f}", 0x0a84ff),
     (["Red e Internet", "Network"], "\u{e774}", 0x32ade6),
@@ -286,8 +289,8 @@ impl Ui<'_> {
     fn tune(&mut self, p: &Pc, first: usize) {
         let Some(t) = &p.tune else { return };
         let f = *t.found.lock().unwrap();
-        self.halves(halves_of_tune(), false);
-        self.button(tr("Optimizar todo", "Optimize All"), W - 24.0 - 220.0 - 10.0 - 120.0, 38.0, 120.0, self.fg, Do::Sweep(true));
+        let x = self.pills(&parts_of_tune(), 0);
+        self.button(tr("Optimizar todo", "Optimize All"), x - 10.0 - 110.0, 38.0, 110.0, self.fg, Do::Sweep(true));
         self.card(2);
         let wait = tr("Calculando…", "Calculating…").to_string();
         let temp = match (f.busy, f.freed, f.temp) {
@@ -329,10 +332,64 @@ impl Ui<'_> {
         self.scrollbar(top, BOOTS as f32 * ROW, first, t.boot.len(), BOOTS);
     }
 
+    /// Quién usa la memoria, y cómo dejársela libre a un juego.
+    pub fn ram(&mut self, first: usize, all: &[Back]) {
+        self.title(tr("Optimizar", "Optimize"));
+        self.pills(&parts_of_tune(), RAM);
+        let ((used, total), last) = (crate::ram::used(), *crate::ram::LAST.lock().unwrap());
+        self.card(3);
+        let cy = self.y + ROW / 2.0;
+        self.text(tr("Memoria en uso", "Memory in use"), SIDE + 40.0, cy - 8.0, 0.0, 14.0, 400, self.fg);
+        self.text(&say!("{} de {}", "{} of {}", query::bytes(used), query::bytes(total)), W - 40.0, cy - 8.0, 1.0, 12.5, 400, self.dim());
+        self.gauge(SIDE + 40.0, cy + 11.0, IN - 32.0, total - used, total);
+        self.y += ROW;
+        let cy = self.y + ROW / 2.0;
+        self.text(tr("Liberar memoria", "Free up memory"), SIDE + 40.0, cy - 8.0, 0.0, 14.0, 400, self.fg);
+        let hint = match last {
+            (true, _) => tr("Liberando…", "Freeing…").into(),
+            (_, Some(l)) => freed(l),
+            _ => tr("Cierra las que marques y las demás sueltan lo que no usan.", "Closes the ones you mark; the rest release what they are not using.").to_string(),
+        };
+        self.text(&hint, SIDE + 40.0, cy + 10.0, 0.0, 11.5, 400, self.dim());
+        if !last.0 {
+            self.button(tr("Liberar", "Free Up"), W - 40.0 - 90.0, cy, 90.0, self.fg, Do::Free);
+        }
+        self.y += ROW;
+        self.flag(tr("Hacerlo solo al abrir un juego", "Do it when a game opens"), tr("Una vez por juego y sin preguntar. El juego no se toca.", "Once per game, without asking. The game is not touched."), "ram_juegos");
+        self.y += 22.0;
+        let apps: u64 = all.iter().map(|b| b.mem).sum();
+        self.text(&say!("Tus apps: {}  ·  Windows y lo demás: {}", "Your apps: {}  ·  Windows and the rest: {}", query::bytes(apps), query::bytes(used.saturating_sub(apps))), SIDE + 24.0, self.y, 0.0, 12.0, 600, self.fg);
+        self.text(tr("Cerrar", "Close"), W - 40.0, self.y, 1.0, 12.0, 600, self.fg);
+        self.y += 16.0;
+        self.card(all.len().clamp(1, USERS));
+        if all.is_empty() {
+            self.row(tr("Mirando qué hay abierto…", "Checking what is open…"));
+        }
+        let top = self.y;
+        for b in all.iter().skip(first).take(USERS) {
+            let cy = self.y + ROW / 2.0;
+            let on = self.cfg.shut.iter().any(|s| s.0 == "juego" && s.1 == b.path);
+            self.zone(SIDE + 24.0, self.y, IN, ROW, Do::Shut(b.path.clone()));
+            self.icon(b.icon.as_deref(), cy);
+            self.fit(&b.name, SIDE + 80.0, cy - 8.0, 0.0, 14.0, 400, self.fg, 300.0);
+            let mem = query::bytes(b.mem);
+            self.text(&if !b.open { tr("Cerrada", "Closed").into() } else if b.shown { say!("{mem} · con ventana abierta", "{mem} · has an open window") } else { mem }, SIDE + 80.0, cy + 10.0, 0.0, 11.5, 400, self.dim());
+            self.toggle(W - 40.0 - 42.0, cy, on);
+            self.y += ROW;
+        }
+        self.scrollbar(top, USERS as f32 * ROW, first, all.len(), USERS);
+        for (i, t) in [
+            tr("Las que tienen ventana abierta no se cierran. Las cerradas no vuelven solas.", "Apps with an open window are never closed. Closed ones stay closed."),
+            tr("Para bajar lo de Windows: Windows ligero, y las apps de inicio en Limpieza.", "To lower the Windows part: turn off extras in Light Windows, and startup apps in Cleanup."),
+        ].into_iter().enumerate() {
+            self.fit(t, SIDE + 24.0, H - 38.0 + i as f32 * 18.0, 0.0, 11.5, 400, self.dim(), IN);
+        }
+    }
+
     /// Lo que Windows trae encendido de más, y lo que gasta.
     fn lean(&mut self, p: &Pc) {
         let Some(l) = &p.lean else { return };
-        self.halves(halves_of_tune(), true);
+        self.pills(&parts_of_tune(), 1);
         let s = l.seen.lock().unwrap().clone();
         self.card(1);
         let cy = self.y + ROW / 2.0;
@@ -960,9 +1017,18 @@ fn halves_of_sound() -> [&'static str; 2] {
     [tr("Salida", "Output"), tr("Potenciador", "Booster")]
 }
 
-/// Las dos mitades de Optimizar.
-fn halves_of_tune() -> [&'static str; 2] {
-    [tr("Limpieza", "Cleanup"), tr("Windows ligero", "Light Windows")]
+/// Las partes de Optimizar, y lo que mide el botón de cada una.
+fn parts_of_tune() -> [(&'static str, f32); 3] {
+    [(tr("Limpieza", "Cleanup"), 82.0), (tr("Windows ligero", "Light Windows"), 116.0), ("RAM", 58.0)]
+}
+
+/// Cómo quedó la memoria al liberarla.
+pub fn freed((before, after): (u64, u64)) -> String {
+    // Con las apps en uso puede volver a subir enseguida: no se promete lo que no pasó.
+    if after + (64 << 20) > before {
+        return tr("Ya estaba todo suelto: no había nada de sobra.", "Everything was already released: nothing to spare.").into();
+    }
+    say!("Pasó de {} a {}.", "It went from {} to {}.", query::bytes(before), query::bytes(after))
 }
 
 /// Resolución y escala de la pantalla principal.

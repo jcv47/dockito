@@ -2,7 +2,6 @@
 //! Sale una vez por versión, no quita el foco y nunca aparece sobre un juego.
 
 use super::{liquid::{AIR, Liquid}, settings::*, top::Pane, *};
-use super::control::ZED;
 use crate::config::newer;
 
 const W: f32 = 430.0;
@@ -39,6 +38,10 @@ const CHANGE: usize = 999;
 /// Lo nuevo de cada versión, primero la última. Publicar una versión sin sus novedades no pasa las pruebas.
 /// Las viejas se quitan cuando ya no caben: solo se muestran las `MOST` primeras.
 const NEWS: [(&str, &[Item]); 4] = [
+    ("0.52.0", &[
+        Item { sort: New, glyph: "\u{e7fc}", rgb: 0x30b158, title: ["Memoria para tus juegos", "Memory for your games"], text: ["Mira qué app gasta la RAM y déjala libre sola al abrir un juego.", "See which app uses your RAM and free it when a game opens."], tab: super::control::TUNE, clip: "Memory for your games" },
+        Item { sort: New, glyph: "\u{e782}", rgb: 0x0a84ff, title: ["Windows base", "Plain Windows"], text: ["Quita el estilo Mac y quédate con lo útil: sonido, memoria y limpieza.", "Drop the Mac look and keep what helps: sound, memory and cleanup."], tab: 0, clip: "Plain Windows" },
+    ]),
     ("0.51.0", &[
         Item { sort: Better, glyph: "\u{e76e}", rgb: 0xffa94d, title: ["Seis mascotas nuevas", "Six new pets"], text: ["Búho con gafas, pingüino, capibara, rana, zorro y panda, para tu dock.", "An owl with glasses, a penguin, a capybara, a frog, a fox and a panda."], tab: PETS, clip: "Pets" },
     ]),
@@ -48,11 +51,6 @@ const NEWS: [(&str, &[Item]); 4] = [
     ]),
     ("0.49.3", &[
         Item { sort: New, glyph: "\u{ed15}", rgb: 0x34c759, title: ["Comunidad", "Community"], text: ["¿Algo falla o tienes una idea? Escríbelo y ayuda a mejorar Dockito.", "Something wrong, or an idea? Write it down and help improve Dockito."], tab: COMMUNITY, clip: "Report a bug or share an idea" },
-    ]),
-    ("0.48.0", &[
-        Item { sort: New, glyph: "\u{e950}", rgb: 0x5e5ce6, title: ["Dockito-Z: tu PC por dentro", "Dockito-Z: inside your PC"], text: ["Qué procesador, memoria, gráfica y discos tienes, y a qué velocidad van ahora.", "Which processor, memory, graphics and disks you have, and how fast they run now."], tab: ZED, clip: "Dockito-Z" },
-        Item { sort: Better, glyph: "\u{e789}", rgb: 0x0a84ff, title: ["Novedades con video", "News with video"], text: ["Toca una novedad y un video corto te muestra cómo se usa.", "Click a piece of news and a short video shows you how it works."], tab: UPDATES, clip: "Get the latest version" },
-        Item { sort: Better, glyph: "\u{e8bd}", rgb: 0xff9f0a, title: ["Mensajes de cristal", "Glass messages"], text: ["Las preguntas y los avisos de Dockito ya no salen con la ventana de Windows.", "Dockito's questions and warnings no longer use the Windows box."], tab: GLASS, clip: "Dockito messages" },
     ]),
 ];
 

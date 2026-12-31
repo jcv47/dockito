@@ -182,6 +182,8 @@ pub enum Do {
     Wear(super::styles::Wear),
     Calm,
     Shut(String),
+    /// Liberar la memoria que las apps no están usando.
+    Free,
     Modes,
     /// Los ajustes de Dockito, donde se dejaron.
     Settings,
@@ -231,7 +233,9 @@ pub struct Back {
     pub path: String,
     pub name: String,
     pub icon: Option<Rc<Img>>,
-    mem: u64,
+    pub mem: u64,
+    pub open: bool,
+    pub shown: bool,
 }
 
 pub struct Settings {
@@ -302,7 +306,12 @@ impl Settings {
 
     /// Si está a la vista la lista de apps de fondo, que cambia sola.
     pub fn watching(&self) -> bool {
-        [BACK, MODE].contains(&self.tab) && !unsafe { IsIconic(self.hwnd) }.as_bool()
+        ([BACK, MODE].contains(&self.tab) || self.users()) && !unsafe { IsIconic(self.hwnd) }.as_bool()
+    }
+
+    /// La parte de Optimizar con la memoria de cada app.
+    pub fn users(&self) -> bool {
+        self.tab == control::TUNE && self.page == Some(control::RAM)
     }
 
     /// Borra lo escrito.
@@ -314,6 +323,7 @@ impl Settings {
     fn show(&mut self, tab: usize) {
         let phones = tab == PHONES;
         (self.tab, self.scroll, self.page, self.dirty) = (if phones { DEVICES } else { tab }, 0, phones.then_some(1), true);
+        self.back.clear();
         self.clear();
     }
 }
@@ -586,7 +596,8 @@ impl Ui<'_> {
         self.slider(tr("Distancia al borde", "Distance from the edge"), "margen", (0.0, 60.0, 1.0), |v| format!("{v:.0} px"));
         self.flag(tr("Efecto vidrio", "Glass effect"), tr("Desenfoca el fondo. Se nota más con poca opacidad.", "Blurs what is behind. Easier to see with low opacity."), "desenfoque");
         self.y += 16.0;
-        self.card(2);
+        self.card(3);
+        self.flag(tr("Windows base", "Plain Windows"), tr("Sin dock ni estilo Mac, con todo lo útil de Dockito. Al apagarlo, todo vuelve igual.", "No dock or Mac look, with the useful parts of Dockito. Turn it off to go back."), "windows_base");
         let cy = self.y + ROW / 2.0;
         self.text(tr("Transformación en un minuto", "One-minute transformation"), SIDE + 40.0, cy - 8.0, 0.0, 14.0, 400, self.fg);
         self.text(tr("Elige un estilo y cambia todo a la vez. Se puede volver atrás.", "Choose a style and change everything at once. You can go back."), SIDE + 40.0, cy + 10.0, 0.0, 11.5, 400, self.dim());
@@ -1039,6 +1050,7 @@ impl App {
             (_, MODE) => (s.back.len() + VISIBLE).saturating_sub(modes::SEEN),
             _ => self.cfg.pins.len(),
         };
+        let total = if s.users() { s.back.len().saturating_sub(control::USERS) + s.pc.as_ref().map_or(VISIBLE, |p| p.list(s.tab).1) } else { total };
         s.scroll = s.scroll.min(total.saturating_sub(s.pc.as_ref().map_or(VISIBLE, |p| p.list(s.tab).1)));
         let mut rows = vec![];
         if s.tab == APPS {
@@ -1057,11 +1069,14 @@ impl App {
     fn look_back(&mut self, s: &mut Settings) {
         let n = (30.0 * s.s) as i32;
         let mut old = std::mem::take(&mut s.back);
-        let mut all = shell::background();
-        if s.tab == MODE {
+        let users = s.users();
+        let order: Vec<String> = old.iter().map(|b| b.path.clone()).collect();
+        let mut all = if users { crate::ram::apps() } else { shell::background() };
+        if users || s.tab == MODE {
+            let mode = if users { "juego" } else { &self.cfg.mode };
             // Las elegidas para este modo salen aunque ahora no estén abiertas: si no, no se podrían quitar.
-            let more: Vec<_> = self.cfg.shut.iter().filter(|c| c.0 == self.cfg.mode && !all.iter().any(|g| g.path == c.1)).map(|c| c.1.clone()).collect();
-            all.extend(more.into_iter().map(|path| crate::back::Group { path, pids: vec![], mem: 0 }));
+            let more: Vec<_> = self.cfg.shut.iter().filter(|c| c.0 == mode && !all.iter().any(|g| g.path == c.1)).map(|c| c.1.clone()).collect();
+            all.extend(more.into_iter().map(|path| crate::back::Group { path, pids: vec![], mem: 0, shown: false }));
         }
         s.back = all.into_iter().map(|g| {
             // El nombre y el icono se leen del disco una sola vez.
@@ -1069,10 +1084,15 @@ impl App {
                 Some(i) => { let b = old.swap_remove(i); (b.name, b.icon) }
                 None => (shell::name(&g.path), shell::icon(&g.path, n, false).map(Rc::new)),
             };
-            Back { path: g.path, name, icon, mem: g.mem }
+            Back { path: g.path, name, icon, mem: g.mem, open: !g.pids.is_empty(), shown: g.shown }
         }).collect();
         // Por nombre y no por memoria: así la fila no se mueve al ir a hacer clic.
-        s.back.sort_by_cached_key(|b| (b.name.to_lowercase(), b.path.clone()));
+        if users {
+            // Aquí las que más usan van primero, pero solo al entrar: después cada una guarda su lugar.
+            s.back.sort_by_key(|b| (order.iter().position(|p| *p == b.path).unwrap_or(usize::MAX), std::cmp::Reverse(b.mem)));
+        } else {
+            s.back.sort_by_cached_key(|b| (b.name.to_lowercase(), b.path.clone()));
+        }
         // Si a los seis segundos sigue ahí, se puede volver a intentar.
         s.closing.retain(|c| c.1.elapsed().as_secs() < 6 && s.back.iter().any(|b| b.path == c.0));
         s.looked = Some(Instant::now());
@@ -1103,6 +1123,7 @@ impl App {
         }
         ui.sidebar(s.tab, &s.text);
         match s.tab {
+            control::TUNE if s.page == Some(control::RAM) && s.text.trim().is_empty() => ui.ram(s.scroll, &s.back),
             PC.. => s.pc.iter().for_each(|p| ui.control(s.tab, s.page.unwrap_or(0), s.scroll, p, &s.text, &s.liquid.raw, lens)),
             0 => match &s.shelf {
                 Some(f) => ui.styles(s.scroll, f, &s.text, &s.liquid.raw, lens, self.light),
@@ -1340,7 +1361,12 @@ impl App {
             }
             Do::Board(i) => self.toggle_board(i),
             Do::Touch | Do::Side(_) | Do::Uncut => self.fix_cut(act),
-            Do::Guide(page) => self.settings.iter_mut().for_each(|s| (s.page, s.scroll) = (page, 0)),
+            Do::Guide(page) => self.settings.iter_mut().for_each(|s| {
+                (s.page, s.scroll) = (page, 0);
+                s.back.clear();
+                s.looked = None;
+            }),
+            Do::Free => self.act(Act::Free),
             Do::Say(what) => community::run(what),
             Do::Change(go) => self.run_change(Some(go)),
             Do::Report => {
