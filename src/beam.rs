@@ -304,15 +304,9 @@ pub fn heading(all: &mut BufReader<TcpStream>) -> io::Result<Option<String>> {
     let (mut head, mut few) = (String::new(), all.take(MAX_HEAD as u64));
     loop {
         let from = head.len();
-        let n = few.read_line(&mut head)?;
-        if n == 0 {
-            if head.is_empty() {
-                return Ok(None);
-            }
-            if head.len() >= MAX_HEAD && !head.ends_with("\n\n") && !head.ends_with("\r\n\r\n") {
-                return Err(io::Error::new(io::ErrorKind::InvalidData, "header too large"));
-            }
-            return Ok(None);
+        if few.read_line(&mut head)? == 0 {
+            // Llegar al tope sin la línea vacía no es colgar.
+            return if head.len() < MAX_HEAD { Ok(None) } else { Err(io::Error::new(io::ErrorKind::InvalidData, "header too large")) };
         }
         if head[from..].trim().is_empty() {
             return Ok(Some(head));
