@@ -45,7 +45,7 @@ $z = [IntPtr]::Zero; $null_ = [NullString]::Value
 $win = { param($c = 'DockitoAjustes') [T]::FindWindow($c, $null_) }
 $rect = { param($c) $r = New-Object T+R; [void][T]::GetWindowRect((& $win $c), [ref]$r); $r }
 $at = { param($x, $y, $ms = 450) $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + $x, $r.T + $y); [T]::Click(); Start-Sleep -Milliseconds $ms }
-$tab = { param($i) & $at 100 ([int](94 + 32.6 * $i)) }
+$tab = { param($i) & $at 100 ([int](93 + 30.6 * $i)) }
 $shot = { param($n) [T]::Move(5, 500); Start-Sleep -Milliseconds 350; [T]::Save($n) }
 $mem = { param($n) $p.Refresh(); & $log "$n : vivo $(-not $p.HasExited), privada $([int]($p.PrivateMemorySize64/1MB)) MB, $([X.K]::Fg())" }
 $cierra = { [void][T]::PostMessage((& $win), 0x10, $z, $z); Start-Sleep -Milliseconds 600 }
@@ -54,7 +54,7 @@ $hd = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons
 foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c5-5595fe6b30ee}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}') { Set-ItemProperty $hd $g 0 -Type DWord }
 mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
 Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.39.1'
+Add-Content "$cfg\config.ini" 'novedades = 0.40.0'
 $in = 'HKCU:\Control Panel\International'; Set-ItemProperty $in sShortTime 'hh:mm tt'; Set-ItemProperty $in s1159 'a. m.'; Set-ItemProperty $in s2359 'p. m.'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
@@ -130,7 +130,7 @@ Add-Type -Namespace X -Name Sh -MemberDefinition '[DllImport("shell32.dll")] pub
 public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"DockitoBarra",null))!=IntPtr.Zero){ R r; GetWindowRect(h,out r); if(r.Ri-r.L<900) return h; } return h; }
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
-& $conf "novedades = 0.39.1"
+& $conf "novedades = 0.40.0"
 
 
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
@@ -156,7 +156,7 @@ $calc = "$env:WINDIR\System32\win32calc.exe"; $paint = "$env:WINDIR\System32\msp
 $apps = @("$env:WINDIR\explorer.exe","$env:WINDIR\System32\notepad.exe",$calc,$paint,$wp,"$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:ProgramFiles\Mozilla Firefox\firefox.exe") | ? { Test-Path $_ }
 & $log "apps $($apps -join ' | ')"
 $base = ($apps | % { "app = $_" }) -join "`n"
-$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.39.1`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.40.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
 & $sim 3; & $conf
 
 # ---------- grabar ----------
@@ -211,7 +211,7 @@ function Isla([int]$i) { Cam 960 0 760; Go 960 12; W8 900; Go (799 + 46 * $(if (
 function Mezcla { Cam 960 0 760; Go 960 12; W8 900; Go 845 212; Cl 900 }
 function Bv([int]$x, [int]$y, [int]$ms = 700) { $r = & $rect 'DockitoVideo'; $an = [math]::Min(620, $r.Rr - $r.L - 32); if ($x -lt 0) { $x = $an + $x }; Go (($r.L + $r.Rr) / 2 - $an / 2 + $x) ($r.B - 100 + $y); if ($ms) { Cl $ms } }
 function Pon($f, [int]$ms = 2500) { Start-Process ./target/release/dockito.exe "--video `"$f`""; W8 $ms }
-function Aj([int]$i) { $r = & $rect 'DockitoAjustes'; Go ($r.L + 100) ($r.T + 94 + [int](32.6 * $i)); Cl 700 }
+function Aj([int]$i) { $r = & $rect 'DockitoAjustes'; Go ($r.L + 100) ($r.T + 93 + [int](30.6 * $i)); Cl 700 }
 function En([int]$x, [int]$y, [int]$ms = 700) { $r = & $rect 'DockitoAjustes'; Go ($r.L + $x) ($r.T + $y); Cl $ms }
 function Rel($c, [int]$x, [int]$y, [int]$ms = 0) { $r = & $rect $c; Go ($r.L + $x) ($r.T + $y) $ms }
 function Fin($carpeta = $docs) { Start-Process explorer $carpeta; foreach ($n in 1..50) { W8 100; if (& $hay 'DockitoFinder') { break } }; W8 1300; $h = & $win 'DockitoFinder'; [void][T]::MoveWindow($h, 440, 170, 1040, 660, $true); W8 500 }
@@ -252,11 +252,13 @@ $oye = { param($n = 8) (Get-Content $ol -Tail $n) -join ' / ' }
 Remove-Item $cfg\cancion.txt, $ol, "$cfg\otro-pc.bin" -ea 0; Set-Content $cfg\codigo.txt x; & $conf; W8 1500
 $espera = $n0 -ne 1  # el de verdad muestra el código
 $borde = if ($espera) { 1919 } else { 0 }; $sig = if ($espera) { 1 } else { -1 }
-Ajustes; Aj 8; En 681 38 900; [T]::Save('h-1pagina')
+$ram = { param($q) $d = Get-Process dockito | ? { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -notmatch '--' } | select -First 1; $c = $d.CPU; W8 6000; $d.Refresh(); & $log "$q : privada $([math]::Round($d.PrivateMemorySize64/1MB,1)) MB, cpu en 6 s $([math]::Round(($d.CPU - $c)*1000)) ms" }
+& $ram 'antes de unir'
+Ajustes; Aj 13; [T]::Save('h-1pagina')
 if ($espera) { En 658 174 1500; [T]::Save('h-2codigo'); Start-Process $exe '--otro llama' }
 else { Start-Process $exe '--otro espera'; W8 2500; [System.Windows.Forms.SendKeys]::SendWait('hhhhhhhhhhhh'); W8 500; [T]::Save('h-2codigo'); [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); W8 700; [T]::Save('h-2b') }
 foreach ($i in 1..60) { W8 250; if ((Test-Path "$cfg\otro-pc.bin") -and (Select-String -Path $ol 'conocidos' -Quiet)) { break } }; W8 2500; [T]::Save('h-3unidos'); & $log "unidos: $(& $oye 6)"
-& $cierraV 'DockitoAjustes'; W8 500
+& $cierraV 'DockitoAjustes'; W8 1500; & $ram 'unidos en reposo'
 # Cruzar: un latigazo no; insistir, sí. Lo escrito no llega a este PC.
 Set-Clipboard 'Hola desde este PC'; $q = Abre notepad 560 250 800 520 $null; W8 500
 [R]::To($borde, 540); [R]::By((40 * $sig), 0, 1, 1); W8 600; & $log "latigazo: $(& $oye 1)"
@@ -269,14 +271,19 @@ Set-Clipboard 'Hola desde este PC'; $q = Abre notepad 560 250 800 520 $null; W8 
 [R]::To(700, 700); [R]::By(4, 0, 5, 10); & $log "libre: $([R]::At()) visto $([R]::Seen())"; [T]::Save('h-6vuelta')
 # Ahora manda el otro: entra por el borde, escribe en la nota y vuelve.
 & $otro 'entra|50'; W8 300; $p0 = [R]::At(); & $otro (@(1..20 | % { "mueve|$(-45 * $sig)|-3" }) + 'boton|0|1','boton|0|0','espera|300','tecla|16|42|0|1','tecla|72|35|0|1','tecla|72|35|0|0','tecla|16|42|0|0','tecla|79|24|0|1','tecla|79|24|0|0','tecla|163|29|1|1','tecla|163|29|1|0','tecla|39|77|1|1','tecla|39|77|1|0'); W8 1200; & $log "huésped: $p0 -> $([R]::At())"; [T]::Save('h-7huesped')
-& $otro (@(1..30 | % { "mueve|$(60 * $sig)|0" }) + 'espera|200' + @(1..10 | % { "mueve|$(12 * $sig)|0" })); W8 900; & $log "de vuelta allá: $(& $oye 3)"; & $otro 'sale'
+& $otro (@(1..30 | % { "mueve|$(60 * $sig)|0" }) + 'espera|200' + @(1..20 | % { "mueve|$(6 * $sig)|0"; 'espera|12' })); W8 1300; & $log "de vuelta allá: $((gc $ol | ? { $_ -match 'Back' }) -join ' / ')"; & $otro 'sale'
 # Copiar de allá, y archivos.
 & $otro 'copia|Texto del otro PC'; W8 700; & $log "pegar: $(Get-Clipboard)"
 $f = "$env:TEMP\Informe.txt"; Set-Content $f ('x' * 300000); & $otro "archivo|$f"; W8 1500; [T]::Save('h-8archivo'); & $log "descargas: $((Get-ChildItem "$env:USERPROFILE\Downloads" | % { "$($_.Name) $($_.Length)" }) -join ' | ')"
 Set-Clipboard -Path $f; [R]::To(960, 540); W8 200; [R]::To($borde, 540); [R]::By((6 * $sig), 0, 40, 10); W8 1500; & $log "copiado viaja: $(& $oye 4)"
+[X.K]::Down(0x11); [X.K]::Down(0x12); W8 50; [X.K]::Tap(0x1B); W8 50; [X.K]::Up(0x12); [X.K]::Up(0x11); W8 700
+# Arrastrar un archivo hasta el borde.
+$d = "$env:TEMP\Envio"; New-Item $d -ItemType Directory -Force | Out-Null; Set-Content "$d\Presupuesto.txt" ('y' * 90000); Stop-Process -Id $q.Id -Force -ea 0; Start-Process explorer $d; W8 5000
+$r = & $rect 'DockitoFinder'; & $log "finder $($r.L) $($r.T) $($r.Rr) $($r.B)"; [T]::Move($r.L + 310, $r.T + 170); W8 400; [T]::Save('h-a1'); [G]::Down(); W8 200; [G]::Go(960, 700, 500); [G]::Go($borde, 540, 700); [R]::By((6 * $sig), 0, 40, 10); W8 700; [T]::Save('h-a2tarjeta')
+$c = & $rect 'DockitoManos'; & $log "tarjeta $($c.L) $($c.T) $($c.Rr) $($c.B)"; [G]::Go([int](($c.L + $c.Rr) / 2), [int](($c.T + $c.B) / 2), 500); W8 500; [T]::Save('h-a3encima'); [G]::Up(); W8 2500; [T]::Save('h-a4'); & $log "arrastrado: $((gc $ol | ? { $_ -match 'archivos' }) -join ' / ')"
 # El otro desaparece: el mouse vuelve solo.
 $t = [Diagnostics.Stopwatch]::StartNew(); Get-Process dockito | ? { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -match '--otro' } | Stop-Process -Force; foreach ($i in 1..80) { W8 100; [R]::By(5, 0, 1, 1); if ([R]::Seen() -eq '1 True') { break } }; & $log "se fue el otro: vuelve en $($t.ElapsedMilliseconds) ms, mouse $([R]::At()) $([R]::Seen())"
-W8 1500; Ajustes; Aj 8; En 681 38 900; [T]::Save('h-9solo'); & $cierraV 'DockitoAjustes'
+W8 1500; Ajustes; Aj 13; [T]::Save('h-9solo'); & $cierraV 'DockitoAjustes'
 Get-Process dockito | % { & $log "proceso $($_.Id) privada $([math]::Round($_.PrivateMemorySize64/1MB,1)) MB cpu $([math]::Round($_.CPU,1))" }
 Copy-Item $ol out\otro.log -ea 0
 
