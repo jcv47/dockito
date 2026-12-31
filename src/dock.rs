@@ -477,6 +477,7 @@ impl App {
         }
         self.hotkeys();
         self.folders.set(self.cfg.finder);
+        finder::prepare(self.cfg.finder && self.cfg.finder_ready);
         self.clock_text = Default::default();
         self.refresh();
         self.relayout();
@@ -1088,6 +1089,7 @@ impl App {
             Ev::Hotkey(1) => self.toggle_search(),
             Ev::Hotkey(switch::LOOK) => _ = finder::spawn(&["--vista", &(unsafe { GetForegroundWindow() }.0 as isize).to_string()]),
             Ev::Hotkey(switch::SNAP) => self.shoot(crate::reel::Kind::Photo, false),
+            Ev::Hotkey(switch::FILES) => _ = finder::spawn(&[]),
             Ev::Hotkey(switch::START) => self.toggle_start(false),
             Ev::Hotkey(id) => self.hotkey(id),
             Ev::Switch(msg, lp) => self.switch_event(msg, lp),
@@ -1497,16 +1499,20 @@ fn track_leave(h: HWND) {
 
 fn dropped(wp: WPARAM) -> Vec<String> {
     let d = HDROP(wp.0 as *mut _);
-    let mut files = vec![];
+    let files = names(d);
+    unsafe { DragFinish(d) };
+    files
+}
+
+/// Los archivos que se arrastran o se copiaron.
+fn names(d: HDROP) -> Vec<String> {
     unsafe {
-        for i in 0..DragQueryFileW(d, u32::MAX, None) {
+        (0..DragQueryFileW(d, u32::MAX, None)).map(|i| {
             let mut buf = vec![0u16; DragQueryFileW(d, i, None) as usize + 1];
             let n = DragQueryFileW(d, i, Some(&mut buf)) as usize;
-            files.push(String::from_utf16_lossy(&buf[..n]));
-        }
-        DragFinish(d);
+            String::from_utf16_lossy(&buf[..n])
+        }).collect()
     }
-    files
 }
 
 extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -1897,6 +1903,7 @@ pub fn run() {
             }
         }
 
+        finder::rest();
         shot::stop();
         app.stage_end();
         app.uncalm();

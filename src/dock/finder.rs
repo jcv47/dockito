@@ -5,12 +5,13 @@
 //! al cerrarla se va toda su memoria y el dock no carga con nada.
 
 use super::{settings::*, *};
-use std::cell::{Cell, OnceCell};
+use crate::swift;
+use std::{cell::{Cell, OnceCell}, sync::{Arc, atomic::{AtomicBool, AtomicU32, Ordering::Relaxed}, mpsc::{Receiver, TryRecvError, sync_channel}}};
 use windows::Win32::{
     Graphics::Dwm::*,
     Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives},
     Storage::EnhancedStorage::PKEY_ItemNameDisplay,
-    System::{Ole::{IObjectWithSite, OleInitialize}, Search::{Common::COP_VALUE_CONTAINS, *}, SystemServices::SFGAO_FOLDER, Variant::VARIANT},
+    System::{DataExchange::*, Memory::{GlobalLock, GlobalUnlock}, Ole::{IObjectWithSite, OleInitialize}, Search::{Common::COP_VALUE_CONTAINS, *}, SystemServices::SFGAO_FOLDER, Variant::VARIANT},
     UI::{Accessibility::*, Controls::MARGINS, Shell::Common::ITEMIDLIST},
 };
 
@@ -26,6 +27,16 @@ const T_COUNT: usize = 1;
 const T_FIND: usize = 2;
 const T_ADOPT: usize = 3;
 const T_NAME: usize = 4;
+const T_NEXT: usize = 5;
+const T_HUNT: usize = 6;
+const T_COPY: usize = 7;
+const T_ALONE: usize = 8;
+/// A la ventana que espera ya le dijeron qué abrir.
+const WM_TAKE: u32 = WM_APP + 1;
+/// El título de la que espera.
+const WAITING: PCWSTR = w!("DockitoEspera");
+/// Con más resultados ya nadie los mira uno por uno.
+const HUNTED: usize = 5000;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Cmd {
@@ -42,6 +53,8 @@ pub enum Cmd {
     NewFolder,
     Find,
     Clear,
+    /// Parar la copia.
+    Stop,
     /// De la vista previa: abrir el archivo.
     Open,
 }
@@ -98,6 +111,26 @@ struct Model {
     /// Ventana del Explorador a la que se reemplaza, y cuántas veces se miró
     /// si traía algo elegido.
     from: Option<(HWND, u32)>,
+    copy: Option<Arc<swift::Copy>>,
+    hunt: Option<Hunt>,
+    /// Con qué ajustes se preparó, mientras espera; y lo que le mandaron abrir.
+    waiting: Option<Vec<u8>>,
+    asked: Vec<String>,
+}
+
+/// Una búsqueda propia. Al soltarla, se detiene.
+struct Hunt {
+    stop: Arc<AtomicBool>,
+    found: Receiver<PathBuf>,
+    folder: IResultsFolder,
+    n: usize,
+    over: bool,
+}
+
+impl Drop for Hunt {
+    fn drop(&mut self) {
+        self.stop.store(true, Relaxed);
+    }
 }
 
 struct Finder {
@@ -125,8 +158,57 @@ fn this() -> Option<Rc<Finder>> {
 
 // ---------------------------------------------------------------- lado del dock
 
-/// Abre una ventana en otro proceso. Devuelve si se pudo.
+/// La ventana que espera, si hay.
+fn waiting() -> Option<HWND> {
+    unsafe { FindWindowW(w!("DockitoFinder"), WAITING) }.ok()
+}
+
+/// Deja una ventana lista de fondo, o la quita. Se rehace un rato después del último cambio de ajustes,
+/// que al arrastrar un control son muchos seguidos.
+pub fn prepare(on: bool) {
+    static TURN: AtomicU32 = AtomicU32::new(0);
+    let turn = TURN.fetch_add(1, Relaxed) + 1;
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(3));
+        if TURN.load(Relaxed) == turn {
+            rest();
+            if on {
+                start(&["--espera"]);
+            }
+        }
+    });
+}
+
+/// Cierra la que espera.
+pub fn rest() {
+    if let Some(h) = waiting() {
+        let _ = unsafe { PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+    }
+}
+
+fn settings() -> Vec<u8> {
+    fs::read(shell::dir().join("config.ini")).unwrap_or_default()
+}
+
+/// Abre una ventana: la que ya espera, o una nueva. Devuelve si se pudo.
 pub fn spawn(args: &[&str]) -> bool {
+    if args.first() != Some(&"--vista") && let Some(h) = waiting() {
+        let text = wide(&args.join("\n"));
+        let data = COPYDATASTRUCT { dwData: 1, cbData: text.len() as u32 * 2, lpData: text.as_ptr() as *mut _ };
+        let (mut pid, mut taken) = (0, 0);
+        unsafe {
+            GetWindowThreadProcessId(h, Some(&mut pid));
+            let _ = AllowSetForegroundWindow(pid);
+            SendMessageTimeoutW(h, WM_COPYDATA, WPARAM(0), LPARAM(&raw const data as isize), SMTO_ABORTIFHUNG, 300, Some(&mut taken));
+        }
+        if taken == 1 {
+            return true;
+        }
+    }
+    start(args)
+}
+
+fn start(args: &[&str]) -> bool {
     let Ok(exe) = std::env::current_exe() else { return false };
     let child = std::process::Command::new(exe).arg("--finder").args(args).spawn();
     if let Ok(c) = &child {
@@ -271,6 +353,8 @@ fn folder_of(h: HWND) -> Option<IShellItem> {
     None
 }
 
+const COMPUTER: &str = "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}";
+
 fn places() -> Vec<Place> {
     let mut out = vec![];
     let mut known = |id: &GUID, glyph| unsafe {
@@ -293,7 +377,7 @@ fn places() -> Vec<Place> {
             out.push(Place { name: called(i, SIGDN_NORMALDISPLAY), glyph, path, item });
         }
     };
-    add("::{20D04FE0-3AEA-1069-A2D8-08002B30309D}".into(), "\u{e977}");
+    add(COMPUTER.into(), "\u{e977}");
     let mask = unsafe { GetLogicalDrives() };
     let mut remote = vec![];
     for i in (0..26).filter(|i| mask >> i & 1 == 1) {
@@ -416,6 +500,7 @@ impl Finder {
                 let extra = folder.as_ref().map(|_| tr("Abrir en una pestaña nueva", "Open in new tab"));
                 shell::context_menu(&menu, self.hwnd, self.hwnd, if some { CMF_CANRENAME } else { CMF_NORMAL }, spot, extra, |verb| match verb {
                     "rename" => v.DoRename().is_ok(),
+                    "paste" => self.paste(),
                     "extra" => {
                         folder.iter().for_each(|i| self.open_tab(i));
                         true
@@ -517,6 +602,7 @@ impl Finder {
     }
 
     fn go(&self, item: &IShellItem) {
+        self.m.borrow_mut().hunt = None;
         let _ = unsafe { self.browser.BrowseToObject(item, SBSP_ABSOLUTE) };
     }
 
@@ -549,6 +635,7 @@ impl Finder {
                 m.trail.push(item);
                 m.at = m.trail.len() - 1;
             }
+            m.hunt = None;
             // Se salió de la búsqueda entrando a una carpeta.
             let out = m.base.take().is_some();
             drop(m);
@@ -615,12 +702,154 @@ impl Finder {
             return;
         }
         let Some(b) = base.or(here) else { return };
+        if self.cfg.finder_find && self.hunt(&b, &q).is_some() {
+            return;
+        }
         let Ok(item) = named(&q, &b) else { return };
         {
             let mut m = self.m.borrow_mut();
             (m.base, m.asking) = (Some(b), true);
         }
         self.go(&item);
+    }
+
+    /// Busca recorriendo las carpetas, y los va poniendo en la lista según aparecen.
+    fn hunt(&self, base: &IShellItem, q: &str) -> Option<()> {
+        let path = PathBuf::from(called(base, SIGDN_FILESYSPATH));
+        let roots = if path.is_absolute() {
+            vec![path]
+        } else if called(base, SIGDN_DESKTOPABSOLUTEPARSING).eq_ignore_ascii_case(COMPUTER) {
+            let mask = unsafe { GetLogicalDrives() };
+            (0..26).filter(|i| mask >> i & 1 == 1).map(|i| format!("{}:\\", (b'A' + i) as char)).filter(|r| unsafe { GetDriveTypeW(PCWSTR(wide(r).as_ptr())) } == 3).map(PathBuf::from).collect()
+        } else {
+            return None;
+        };
+        // Al seguir escribiendo se usa la misma lista: ni parpadea ni se pierde el cursor.
+        let old = self.m.borrow_mut().hunt.take().map(|h| h.folder.clone());
+        let folder = match old {
+            Some(f) => f,
+            None => unsafe {
+                self.m.borrow_mut().asking = true;
+                self.browser.FillFromObject(None, EBF_NODROPTARGET).ok()?;
+                self.view()?.GetFolder().ok()?
+            },
+        };
+        let _ = unsafe { folder.RemoveAll() };
+        let (stop, (out, found)) = (Arc::new(AtomicBool::new(false)), sync_channel(4096));
+        swift::search(roots, q, stop.clone(), out);
+        {
+            let mut m = self.m.borrow_mut();
+            m.base = Some(base.clone());
+            m.asking = false;
+            m.title = say!("Buscando “{q}”", "Searching “{q}”");
+            m.hunt = Some(Hunt { stop, found, folder, n: 0, over: false });
+        }
+        unsafe {
+            SetTimer(Some(self.hwnd), T_HUNT, 30, None);
+            let _ = SetFocus(Some(self.edit));
+        }
+        self.redraw();
+        Some(())
+    }
+
+    /// Pone en la lista lo que haya llegado, sin quedarse más de un momento.
+    fn hunted(&self) {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_millis(12) {
+            let (folder, path) = {
+                let m = self.m.borrow();
+                let Some(h) = m.hunt.as_ref().filter(|h| !h.over) else { break };
+                match h.found.try_recv() {
+                    Ok(p) if h.n < HUNTED => (h.folder.clone(), p),
+                    Err(TryRecvError::Empty) => {
+                        self.count();
+                        return;
+                    }
+                    _ => break,
+                }
+            };
+            // Llamar a Windows puede volver a entrar aquí: sin nada prestado.
+            if let Some(i) = parse(&path.to_string_lossy()) && unsafe { folder.AddItem(&i) }.is_ok() && let Some(h) = &mut self.m.borrow_mut().hunt {
+                h.n += 1;
+            }
+        }
+        self.count();
+        if start.elapsed() < Duration::from_millis(12) {
+            let _ = unsafe { KillTimer(Some(self.hwnd), T_HUNT) };
+            let q = self.asked();
+            let mut m = self.m.borrow_mut();
+            let Some(h) = &mut m.hunt else { return };
+            h.over = true;
+            h.stop.store(true, Relaxed);
+            m.title = say!("Resultados de “{q}”", "Results for “{q}”");
+            drop(m);
+            self.redraw();
+        }
+    }
+
+    /// Pega lo copiado con varios hilos, si son muchos archivos. Si no, `false`: lo hace Windows.
+    fn paste(&self) -> bool {
+        let here = self.m.borrow().crumbs.last().map(|c| PathBuf::from(called(&c.1, SIGDN_FILESYSPATH)));
+        let Some(here) = here.filter(|h| h.is_absolute()) else { return false };
+        // Durante una búsqueda no hay una carpeta donde pegar.
+        if !self.cfg.finder_copy || self.m.borrow().copy.is_some() || self.m.borrow().base.is_some() {
+            return false;
+        }
+        let Some(files) = copied(self.hwnd).filter(|f| swift::many(f)) else { return false };
+        self.m.borrow_mut().copy = Some(swift::paste(files, here));
+        unsafe { SetTimer(Some(self.hwnd), T_COPY, 100, None) };
+        self.redraw();
+        true
+    }
+
+    fn copying(&self) {
+        self.redraw();
+        let done = self.m.borrow().copy.clone().filter(|c| c.over.load(Relaxed));
+        let Some(c) = done else { return };
+        let _ = unsafe { KillTimer(Some(self.hwnd), T_COPY) };
+        self.m.borrow_mut().copy = None;
+        self.count();
+        let failed = std::mem::take(&mut *c.failed.lock().unwrap());
+        if let Some((path, why)) = failed.first() {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            install::ask(&say!("No se pudieron copiar {}. El primero: {name}\n{why}", "{} could not be copied. The first one: {name}\n{why}", failed.len()), MB_ICONWARNING);
+        }
+        // La ventana ya se había cerrado: solo faltaba esto.
+        if !unsafe { IsWindowVisible(self.hwnd) }.as_bool() {
+            unsafe { PostQuitMessage(0) };
+        }
+    }
+
+    /// La que esperaba pasa a ser una ventana normal.
+    fn wake(&self) {
+        let args = std::mem::take(&mut self.m.borrow_mut().asked);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        // Si no era para aquí, sigue esperando.
+        let Some((start, pick, from)) = wanted(&args) else { return };
+        unsafe {
+            let (mode, w, h) = saved();
+            {
+                let mut m = self.m.borrow_mut();
+                (m.waiting, m.pick, m.from, m.mode) = (None, pick, from.map(|h| (h, 0)), mode);
+                (m.trail, m.at) = (vec![], 0);
+            }
+            let _ = KillTimer(Some(self.hwnd), T_ALONE);
+            let _ = SetWindowTextW(self.hwnd, w!("Finder"));
+            let size = |v: i32| (v as f32 * self.s.get()) as i32;
+            let area = App::screen();
+            let _ = SetWindowPos(self.hwnd, None, 0, 0, size(w).min(area.right - area.left), size(h).min(area.bottom - area.top - size(60)), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+            if let Some(i) = start {
+                self.go(&i);
+            }
+            let _ = ShowWindow(self.hwnd, SW_SHOWNORMAL);
+            shell::focus(self.hwnd);
+            self.focus_list();
+            if from.is_some() {
+                SetTimer(Some(self.hwnd), T_ADOPT, 150, None);
+            }
+            // Cuando esta ya se pueda usar, otra queda esperando.
+            SetTimer(Some(self.hwnd), T_NEXT, 1500, None);
+        }
     }
 
     /// La crea y deja su nombre listo para escribirse.
@@ -726,6 +955,7 @@ impl Finder {
                     let _ = ShowWindow(self.edit, SW_HIDE);
                     self.focus_list();
                 }
+                Cmd::Stop => self.m.borrow().copy.iter().for_each(|c| c.cancel()),
                 Cmd::Open => {}
             }
         }
@@ -778,6 +1008,7 @@ impl Finder {
                     let n = m.tabs.len();
                     Cmd::Tab((m.tab + if shift { n - 1 } else { 1 }) % n)
                 }
+                VK_V if ctrl && !shift && !alt && !naming && self.paste() => return true,
                 VK_N if ctrl && shift => Cmd::NewFolder,
                 VK_N if ctrl && !alt => {
                     let here = self.m.borrow().crumbs.last().map(|c| called(&c.1, SIGDN_DESKTOPABSOLUTEPARSING));
@@ -907,7 +1138,38 @@ impl Finder {
                     }
                     _ => {}
                 },
+                WM_COPYDATA => {
+                    let d = &*(lp.0 as *const COPYDATASTRUCT);
+                    // Con otros ajustes ya no sirve: que se abra una nueva, y esta se va.
+                    let mine = self.m.borrow().waiting.as_ref().is_some_and(|w| *w == settings());
+                    if d.dwData != 1 || !mine || !self.m.borrow().asked.is_empty() {
+                        let old = self.m.borrow().waiting.is_some() && !mine;
+                        if old {
+                            let _ = PostMessageW(Some(self.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
+                        }
+                        return Some(LRESULT(0));
+                    }
+                    let text = std::slice::from_raw_parts(d.lpData.cast::<u16>(), d.cbData as usize / 2);
+                    self.m.borrow_mut().asked = shell::text_of(text).split('\n').map(String::from).collect();
+                    let _ = PostMessageW(Some(self.hwnd), WM_TAKE, WPARAM(0), LPARAM(0));
+                    return Some(LRESULT(1));
+                }
+                WM_TAKE => self.wake(),
                 WM_TIMER => match wp.0 {
+                    T_HUNT => self.hunted(),
+                    T_COPY => self.copying(),
+                    T_NEXT => {
+                        let _ = KillTimer(Some(self.hwnd), T_NEXT);
+                        if self.cfg.finder_ready && waiting().is_none() && FindWindowW(w!("Dockito"), None).is_ok() {
+                            start(&["--espera"]);
+                        }
+                    }
+                    // El dock se cerró de golpe: sin él, esta no hace falta.
+                    T_ALONE => {
+                        if FindWindowW(w!("Dockito"), None).is_err() {
+                            PostQuitMessage(0);
+                        }
+                    }
                     T_COUNT => {
                         if !self.count() {
                             let _ = KillTimer(Some(self.hwnd), T_COUNT);
@@ -940,6 +1202,10 @@ impl Finder {
                     self.m.borrow_mut().places = new;
                     self.redraw();
                 }
+                WM_CLOSE if self.m.borrow().waiting.is_some() => {
+                    let _ = self.browser.Destroy();
+                    PostQuitMessage(0);
+                }
                 WM_CLOSE => {
                     let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
                     let _ = GetWindowPlacement(self.hwnd, &mut p);
@@ -949,8 +1215,11 @@ impl Finder {
                     if let Some((h, _)) = self.m.borrow().from {
                         let _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0));
                     }
-                    let _ = self.browser.Destroy();
-                    PostQuitMessage(0);
+                    // Una copia a medias termina antes, ya sin ventana.
+                    if self.m.borrow().copy.is_none() {
+                        let _ = self.browser.Destroy();
+                        PostQuitMessage(0);
+                    }
                 }
                 _ => return None,
             }
@@ -1028,6 +1297,33 @@ fn notes() -> PathBuf {
     shell::dir().join("finder.txt")
 }
 
+/// Cómo se dejó la última: vista, ancho y alto.
+fn saved() -> (usize, i32, i32) {
+    let saved: Vec<i32> = fs::read_to_string(notes()).unwrap_or_default().split(' ').filter_map(|n| n.parse().ok()).collect();
+    match saved[..] {
+        [m, w, h] => (m.clamp(0, 2) as usize, w.clamp(740, 4000), h.clamp(380, 3000)),
+        _ => (0, 980, 620),
+    }
+}
+
+/// Los archivos copiados con Ctrl + C. Si se cortaron, nada: moverlos es cosa de Windows.
+fn copied(owner: HWND) -> Option<Vec<PathBuf>> {
+    unsafe {
+        let effect = RegisterClipboardFormatW(w!("Preferred DropEffect"));
+        OpenClipboard(Some(owner)).ok()?;
+        let how = GetClipboardData(effect).ok().and_then(|h| {
+            let p = GlobalLock(HGLOBAL(h.0)).cast::<u32>();
+            let v = (!p.is_null()).then(|| *p);
+            let _ = GlobalUnlock(HGLOBAL(h.0));
+            v
+        });
+        let files = GetClipboardData(15).ok().map(|h| names(HDROP(h.0)));
+        let _ = CloseClipboard();
+        // Copiar es 1 y mover, 2.
+        files.filter(|f| !f.is_empty() && how.is_none_or(|h| h & 3 == 1)).map(|f| f.into_iter().map(PathBuf::from).collect())
+    }
+}
+
 unsafe extern "system" fn list_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: usize, _: usize) -> LRESULT {
     if msg == WM_CONTEXTMENU && this().is_some_and(|f| f.context(lp)) {
         return LRESULT(0);
@@ -1048,11 +1344,27 @@ pub fn run() {
     if let ["--vista", h] = args[..] {
         return look::run(HWND(h.parse::<isize>().unwrap_or_default() as *mut _));
     }
+    let wait = args[..] == ["--espera"];
+    let Some((start, pick, from)) = wanted(if wait { &[] } else { &args }) else { return };
+    if open_window(start, pick, from, wait).is_err() {
+        return from.into_iter().for_each(give_back);
+    }
+    listen();
+}
+
+/// Qué carpeta abrir, qué dejar elegido y a qué ventana del Explorador reemplaza.
+type Wanted = (Option<IShellItem>, Option<IShellItem>, Option<HWND>);
+
+/// `None` si la ventana del Explorador no era de carpetas: se le devuelve.
+fn wanted(args: &[&str]) -> Option<Wanted> {
     let (mut from, mut pick) = (None, None);
     let start = match args[..] {
         ["--de", h] => {
             let h = HWND(h.parse::<isize>().unwrap_or_default() as *mut _);
-            let Some(i) = folder_of(h) else { return give_back(h) };
+            let Some(i) = folder_of(h) else {
+                give_back(h);
+                return None;
+            };
             from = Some(h);
             Some(i)
         }
@@ -1064,11 +1376,10 @@ pub fn run() {
         [] => None,
     };
     let start = start.or_else(|| unsafe { SHGetKnownFolderItem(&FOLDERID_Documents, KF_FLAG_DEFAULT, None) }.ok());
-    if open_window(start, pick, from).is_err()
-        && let Some(h) = from
-    {
-        return give_back(h);
-    }
+    Some((start, pick, from))
+}
+
+fn listen() {
     let mut msg = MSG::default();
     while unsafe { GetMessageW(&mut msg, None, 0, 0) }.as_bool() {
         let Some(f) = this() else { break };
@@ -1102,15 +1413,12 @@ fn give_back(h: HWND) {
     shell::focus(h);
 }
 
-fn open_window(start: Option<IShellItem>, pick: Option<IShellItem>, from: Option<HWND>) -> Result<()> {
+fn open_window(start: Option<IShellItem>, pick: Option<IShellItem>, from: Option<HWND>, wait: bool) -> Result<()> {
+    let was = settings();
     let cfg = shell::config();
     let light = is_light(&cfg);
     dark_lists(light);
-    let saved: Vec<i32> = fs::read_to_string(notes()).unwrap_or_default().split(' ').filter_map(|n| n.parse().ok()).collect();
-    let (mode, w, h) = match saved[..] {
-        [m, w, h] => (m.clamp(0, 2) as usize, w.clamp(740, 4000), h.clamp(380, 3000)),
-        _ => (0, 980, 620),
-    };
+    let (mode, w, h) = saved();
     unsafe {
         let inst: HINSTANCE = GetModuleHandleW(None)?.into();
         let class = w!("DockitoFinder");
@@ -1120,7 +1428,7 @@ fn open_window(start: Option<IShellItem>, pick: Option<IShellItem>, from: Option
         let s = GetDpiForSystem() as f32 / 96.0;
         let area = App::screen();
         let (ww, wh) = (((w as f32 * s) as i32).min(area.right - area.left), ((h as f32 * s) as i32).min(area.bottom - area.top - (60.0 * s) as i32));
-        let hwnd = CreateWindowExW(WINDOW_EX_STYLE(0), class, w!("Finder"), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, ww, wh, None, None, Some(inst), None)?;
+        let hwnd = CreateWindowExW(WINDOW_EX_STYLE(0), class, if wait { WAITING } else { w!("Finder") }, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, ww, wh, None, None, Some(inst), None)?;
         let dark = BOOL::from(!light);
         let _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, (&raw const dark).cast(), 4);
         // Sin esto, al quitar el título se pierde la sombra.
@@ -1130,7 +1438,7 @@ fn open_window(start: Option<IShellItem>, pick: Option<IShellItem>, from: Option
         let swap = |c: u32| COLORREF((c & 255) << 16 | c & 0xff00 | c >> 16 & 255);
         let f = Rc::new(Finder {
             hwnd, edit, browser, light, cfg, brush: CreateSolidBrush(swap(field(light))), font: Default::default(), s: Cell::new(GetDpiForWindow(hwnd) as f32 / 96.0),
-            m: RefCell::new(Model { mode, tabs: vec![Tab::default()], places: places(), pick, from: from.map(|h| (h, 0)), mouse: (-1.0, -1.0), ..Default::default() }),
+            m: RefCell::new(Model { mode, tabs: vec![Tab::default()], places: places(), pick, from: from.map(|h| (h, 0)), mouse: (-1.0, -1.0), waiting: wait.then_some(was), ..Default::default() }),
         });
         THIS.with(|t| _ = t.set(f.clone()));
         f.browser.SetOptions(EBO_NOBORDER | EBO_NOTRAVELLOG)?;
@@ -1142,6 +1450,12 @@ fn open_window(start: Option<IShellItem>, pick: Option<IShellItem>, from: Option
         // Que Windows vuelva a medir el marco, ahora sin título.
         SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)?;
         f.arrange();
+        if wait {
+            // Se abre una carpeta ya, para que Windows tenga cargado todo lo suyo.
+            start.iter().for_each(|i| f.go(i));
+            SetTimer(Some(hwnd), T_ALONE, 60_000, None);
+            return Ok(());
+        }
         let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
         shell::focus(hwnd);
         let _ = UpdateWindow(hwnd);
@@ -1152,6 +1466,8 @@ fn open_window(start: Option<IShellItem>, pick: Option<IShellItem>, from: Option
         if from.is_some() {
             SetTimer(Some(hwnd), T_ADOPT, 150, None);
         }
+        // Sin una esperando, la próxima también tardaría.
+        SetTimer(Some(hwnd), T_NEXT, 1500, None);
     }
     Ok(())
 }
@@ -1297,6 +1613,18 @@ impl Ui<'_> {
         let mut first = 0;
         while first + 1 < wide.len() && SIDE + 14.0 + wide[first..].iter().sum::<f32>() > end {
             first += 1;
+        }
+        if let Some(c) = &m.copy {
+            let (done, all) = (c.done.load(Relaxed), c.total.load(Relaxed));
+            let text = if all == 0 { tr("Preparando la copia…", "Getting ready to copy…").into() } else { say!("Copiando {done} de {all}", "Copying {done} of {all}") };
+            self.text(&text, SIDE + 14.0, cy, 0.0, 11.5, 600, self.fg);
+            self.fill(SIDE + 200.0, cy - 2.0, 140.0, 4.0, 2.0, self.fg, 0.14);
+            self.fill(SIDE + 200.0, cy - 2.0, 140.0 * done as f32 / all.max(1) as f32, 4.0, 2.0, accent(), 1.0);
+            if all > 0 {
+                let hot = self.zone(SIDE + 350.0, cy - 11.0, 60.0, 22.0, Do::Finder(Cmd::Stop));
+                self.text(tr("Cancelar", "Cancel"), SIDE + 354.0, cy, 0.0, 11.5, 400, if hot { self.fg } else { self.dim() });
+            }
+            return;
         }
         let mut x = SIDE + 14.0;
         for (i, (name, _)) in m.crumbs.iter().enumerate().skip(first) {
