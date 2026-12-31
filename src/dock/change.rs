@@ -187,7 +187,13 @@ impl App {
         give_back(&c.before.1);
         self.dirty = true;
         if c.first {
-            // Lo siguiente al estrenarlo es el manual.
+            // Lo siguiente al estrenarlo es el manual, delante: cada ventana se pone al frente al volver, y no enseguida.
+            for _ in 0..30 {
+                if !c.before.1.iter().any(|h| unsafe { IsIconic(*h) }.as_bool()) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
             self.open_guide(Some(0));
         }
     }
@@ -621,13 +627,10 @@ impl Ui<'_> {
             }
             self.text(t, x + w / 2.0, AIR + TOP + h + 32.0, 0.5, 13.5, 600, self.fg);
         }
-        let hint = if !said.is_empty() {
-            said
-        } else if first {
-            tr("Volver atrás deja Windows como estaba y Dockito con su aspecto normal. Antes de mandar la imagen, mira que no muestre nada privado.", "Going back leaves Windows as it was and Dockito with its normal look. Before you send the image, check it shows nothing private.")
-        } else {
-            tr("La imagen solo sale de tu PC si tú la mandas. Antes de hacerlo, mira que no muestre nada privado.", "The image only leaves your PC if you send it. Before you do, check it shows nothing private.")
-        };
+        if first && said.is_empty() {
+            self.fit(tr("Volver atrás deja Windows como estaba y Dockito con su aspecto normal.", "Going back leaves Windows as it was and Dockito with its normal look."), AIR + W / 2.0, foot - 58.0, 0.5, 12.0, 400, self.dim(), W - 48.0);
+        }
+        let hint = if said.is_empty() { tr("La imagen solo sale de tu PC si tú la mandas. Antes de hacerlo, mira que no muestre nada privado.", "The image only leaves your PC if you send it. Before you do, check it shows nothing private.") } else { said };
         self.fit(hint, AIR + W / 2.0, foot - 38.0, 0.5, 12.0, 400, self.dim(), W - 48.0);
         self.pale(tr("Volver atrás", "Go Back"), AIR + 24.0, foot, 130.0, Do::Change(Go::Undo));
         self.pale(tr("Compartir imagen", "Share Image"), AIR + W - 24.0 - 150.0 - 162.0, foot, 150.0, Do::Change(Go::Share));
