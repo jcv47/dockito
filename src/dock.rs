@@ -1656,7 +1656,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             push(Ev::Settings(msg, wp, lp));
             return LRESULT(0);
         }
-        if class[..n] == *w!("DockitoAviso").as_wide() {
+        if class[..n] == *w!("DockitoMensaje").as_wide() {
             // Los demás los atiende `notice`. Cerrarlo de otra forma es como Escape.
             if msg == WM_CLOSE {
                 let _ = PostMessageW(Some(h), WM_KEYDOWN, WPARAM(VK_ESCAPE.0 as usize), LPARAM(0));
