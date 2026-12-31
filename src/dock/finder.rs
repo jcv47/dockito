@@ -186,6 +186,8 @@ pub fn rest() {
     }
 }
 
+fn anota(que: &str) { use std::io::Write; let t = unsafe { windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime() }; let t = (t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64; if let Ok(mut f) = fs::OpenOptions::new().append(true).open(shell::dir().join("finder.log")) { let _ = writeln!(f, "{que} {t}"); } }
+
 fn settings() -> Vec<u8> {
     fs::read(shell::dir().join("config.ini")).unwrap_or_default()
 }
@@ -779,7 +781,7 @@ impl Finder {
             let q = self.asked();
             let mut m = self.m.borrow_mut();
             let Some(h) = &mut m.hunt else { return };
-            h.over = true;
+            h.over = true; anota(&format!("hallados {}", h.n));
             h.stop.store(true, Relaxed);
             m.title = say!("Resultados de “{q}”", "Results for “{q}”");
             drop(m);
@@ -809,6 +811,7 @@ impl Finder {
         let _ = unsafe { KillTimer(Some(self.hwnd), T_COPY) };
         self.m.borrow_mut().copy = None;
         self.count();
+        anota(&format!("copiados {} de {}", c.done.load(Relaxed), c.total.load(Relaxed)));
         let failed = std::mem::take(&mut *c.failed.lock().unwrap());
         if let Some((path, why)) = failed.first() {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -842,6 +845,7 @@ impl Finder {
                 self.go(&i);
             }
             let _ = ShowWindow(self.hwnd, SW_SHOWNORMAL);
+            anota("visible"); SetTimer(Some(self.hwnd), 99, 10, None);
             shell::focus(self.hwnd);
             self.focus_list();
             if from.is_some() {
@@ -1157,6 +1161,7 @@ impl Finder {
                 WM_TAKE => self.wake(),
                 WM_TIMER => match wp.0 {
                     T_HUNT => self.hunted(),
+                    99 => { let n: i32 = fs::read_to_string(shell::dir().join("espero.txt")).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(-1); if self.view().is_some_and(|v| v.ItemCount(SVGIO_ALLVIEW).unwrap_or(0) >= n) { let _ = KillTimer(Some(self.hwnd), 99); if n >= 0 { anota("lista"); } } }
                     T_COPY => self.copying(),
                     T_NEXT => {
                         let _ = KillTimer(Some(self.hwnd), T_NEXT);
@@ -1457,6 +1462,7 @@ fn open_window(start: Option<IShellItem>, pick: Option<IShellItem>, from: Option
             return Ok(());
         }
         let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
+        anota("visible"); SetTimer(Some(hwnd), 99, 10, None);
         shell::focus(hwnd);
         let _ = UpdateWindow(hwnd);
         if let Some(i) = start {
