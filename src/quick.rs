@@ -168,7 +168,7 @@ fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: Option<i32>, wifi: bool, tell
         let sound = devices.as_ref().and_then(|d| sound(d).ok());
         let outputs = devices.as_ref().and_then(|d| outputs(d).ok()).unwrap_or_default();
         let real = outputs.len();
-        let outputs = match fake() { None => outputs, Some(n) => (0..n).map(|i| Output { id: format!("{i}"), name: [crate::lang::tr("Altavoces", "Speakers"), crate::lang::tr("Audífonos", "Headphones"), crate::lang::tr("Televisor", "TV"), "USB"][i % 4].into(), glyph: ["\u{e7f5}", "\u{e7f6}", "\u{e7f4}", "\u{e95b}"][i % 4], on: i == NOW.load(std::sync::atomic::Ordering::Relaxed) }).collect() };
+        let outputs = match fake() { None => outputs, Some(n) => (0..n).map(|i| Output { id: format!("{i}"), name: ["Altavoces (Realtek(R) Audio)", "Audífonos (AirPods Pro de prueba, nombre muy largo)", "LG ULTRAGEAR (NVIDIA High Definition Audio)", "Headset (USB)"][i % 4].into(), glyph: ["\u{e7f5}", "\u{e7f6}", "\u{e7f4}", "\u{e95b}"][i % 4], on: i == NOW.load(std::sync::atomic::Ordering::Relaxed) }).collect() };
         let _ = real;
         let volume = sound.as_ref().and_then(|s| unsafe { Some((s.GetMasterVolumeLevelScalar().ok()?, s.GetMute().ok()?.as_bool())) });
         let lit = screen.as_ref().and_then(|_| wmi("WmiMonitorBrightness")).and_then(|o| unsafe { call(&o, w!("CurrentBrightness"), vec![]) }.ok()).and_then(|v| i32::try_from(&v).ok());
@@ -182,7 +182,7 @@ fn work(rx: &Receiver<Cmd>, out: &Mutex<State>, n: Option<i32>, wifi: bool, tell
         let playing = outputs.iter().find(|o| o.on).map(|o| o.id.clone());
         let extras = if fake().is_some_and(|n| n > 0) { (!dir().join("sin-mejoras.txt").exists()).then(|| *EXT.lock().unwrap()) } else { playing.as_deref().and_then(extras) };
         let volume = if fake().is_some_and(|n| n > 0) { Some(*VOL.lock().unwrap()) } else { volume };
-        let (on, lit, network) = if fake().is_some_and(|n| n > 0) { (*RAD.lock().unwrap(), LIT.lock().unwrap().map(|v| (v * 100.0) as i32), crate::lang::tr("Casa", "Home").to_string()) } else { (on, lit, network) };
+        let (on, lit, network) = if fake().is_some_and(|n| n > 0) { (*RAD.lock().unwrap(), LIT.lock().unwrap().map(|v| (v * 100.0) as i32), "Casa 5G".to_string()) } else { (on, lit, network) };
         if let Ok(mut s) = out.lock() {
             (s.wifi, s.extras, s.voices) = (nets, extras, voices);
             (s.volume, s.radios, s.network, s.outputs) = (volume, on, network, Some(outputs));
