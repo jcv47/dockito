@@ -301,20 +301,13 @@ if ([int]$env:PARTE -eq 2) {
 }
 & $cierraF
 
-# ---------- el notch con carátula: sin puntos rojos en las pestañas ----------
-if ([int]$env:PARTE -eq 1) { Set-Content "$cfg\cancion.txt" x; & $conf; W8 2500; Isla 0; W8 1200; [T]::Save('n-1'); Go 960 700; W8 1200; Remove-Item "$cfg\cancion.txt" -ea 0; W8 1500 }
-
-# ---------- el Finder de siempre ----------
-$solo = @(); $script:turno = -1; Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
-Clip '5.0' { Ar 5; Cl 600; Key 'Espacio' 'Space' @(32) 2400; Key 'Espacio' 'Space' @(32) 900 } $null { Fin }
-Clip '5.3' { $r = & $rect 'DockitoFinder'; $x = $r.L; $y = $r.T + 26; Go ($x + 64) $y; Cl 1700; $r = & $rect 'DockitoFinder'; Go ($r.L + 64) ($r.T + 26); Cl 1500; $r = & $rect 'DockitoFinder'; Go ($r.L + 44) ($r.T + 26); Cl 1700; Go (D 1) 1038; Cl 2200; $r = & $rect 'DockitoFinder'; Go ($r.L + 24) ($r.T + 26); Cl 1200 } $null { Fin }
-Clip '5.4' { Cam 960 500 1240; Key 'Ctrl + 2' 'Ctrl + 2' @(17, 0x32) 1500; Key 'Ctrl + 3' 'Ctrl + 3' @(17, 0x33) 1700; Key 'Ctrl + 1' 'Ctrl + 1' @(17, 0x31) 1300 } $null { Fin $fotos }
-Clip '5.5' { Cam 960 500 1240; Ar 1; Dc 1300; Key 'Alt + ←' 'Alt + ←' @(0x12, 0x25) 1400; Key 'Alt + →' 'Alt + →' @(0x12, 0x27) 1400; Key 'Alt + ↑' 'Alt + ↑' @(0x12, 0x26) 1400 } $null { Fin }
-Clip '5.6' { Cam 960 500 1240; Key 'Ctrl + F' 'Ctrl + F' @(17, 0x46) 700; Typ (L 'fac' 'inv') 1800; Key 'Esc' 'Esc' @(27) 1300 } $null { Fin }
-Clip '5.7' { Cam 960 500 1240; Key 'Ctrl + Shift + N' 'Ctrl + Shift + N' @(17, 16, 0x4E) 1100; Typ (L 'Vacaciones' 'Holidays') 600; Key 'Enter' 'Enter' @(13) 1600 } $null { Fin }
-Clip '5.8' { Cam 960 500 1240; Key 'Ctrl + T' 'Ctrl + T' @(17, 0x54) 1500; Key 'Ctrl + Tab' 'Ctrl + Tab' @(17, 9) 1300; Key 'Ctrl + Tab' 'Ctrl + Tab' @(17, 9) 1300; Key 'Ctrl + W' 'Ctrl + W' @(17, 0x57) 1400 } $null { Fin }
-Clip '5.9' { Cam 960 500 1240; Ar 1; Mc 1800; Ar 0; Rc 1500; Mini fmenu; [X.K]::Tap(27); W8 300 } $null { Fin }
-Clip '5.10' { Cam 960 500 1240; Ar 4; Cl 500; Key 'Ctrl + C' 'Ctrl + C' @(17, 0x43) 800; Key 'Ctrl + V' 'Ctrl + V' @(17, 0x56) 1800; Mini pega; Ar 5; Cl 500; Key 'Supr' 'Delete' @(0x2E) 1800; Mini borra } $null { Fin }
+# ---------- el estilo Minimalista, sobre blanco y sobre negro ----------
+if ([int]$env:PARTE -eq 0) {
+  & $cierraF; W8 800; $min_ = "opacidad = 0.05`ntamano = 40`nzoom = 1.3`nespaciado = 12`nredondeo = 0`nmargen = 2"
+  $neg_ = { param($rgb) $f_ = "$cfg\hoja.ps1"; Set-Content $f_ "Add-Type -A System.Windows.Forms; `$f = New-Object Windows.Forms.Form; `$f.Text='hoja'; `$f.BackColor=[Drawing.Color]::$rgb; `$f.StartPosition='Manual'; `$f.Left=300; `$f.Top=700; `$f.Width=1320; `$f.Height=380; [Windows.Forms.Application]::Run(`$f)"; Start-Process powershell "-WindowStyle Hidden -File `"$f_`"" -PassThru }
+  foreach ($c_ in @(@('n-2', 'Black', 'oscuro'), @('n-3', 'White', 'oscuro'), @('n-4', 'Black', 'claro'))) { & $conf "$min_`ntema = $($c_[2])"; $h_ = & $neg_ $c_[1]; W8 5000; [T]::Save($c_[0]); Stop-Process $h_ -Force; W8 800 }
+  & $conf; W8 1500
+}
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
