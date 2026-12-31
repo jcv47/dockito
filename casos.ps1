@@ -54,7 +54,7 @@ $hd = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons
 foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c5-5595fe6b30ee}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}') { Set-ItemProperty $hd $g 0 -Type DWord }
 mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
 Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.42.0'
+Add-Content "$cfg\config.ini" 'novedades = 0.43.0'
 $in = 'HKCU:\Control Panel\International'; Set-ItemProperty $in sShortTime 'hh:mm tt'; Set-ItemProperty $in s1159 'a. m.'; Set-ItemProperty $in s2359 'p. m.'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
@@ -130,7 +130,7 @@ Add-Type -Namespace X -Name Sh -MemberDefinition '[DllImport("shell32.dll")] pub
 public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"DockitoBarra",null))!=IntPtr.Zero){ R r; GetWindowRect(h,out r); if(r.Ri-r.L<900) return h; } return h; }
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
-& $conf "novedades = 0.42.0"
+& $conf "novedades = 0.43.0"
 
 
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
@@ -156,7 +156,7 @@ $calc = "$env:WINDIR\System32\win32calc.exe"; $paint = "$env:WINDIR\System32\msp
 $apps = @("$env:WINDIR\explorer.exe","$env:WINDIR\System32\notepad.exe",$calc,$paint,$wp,"$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:ProgramFiles\Mozilla Firefox\firefox.exe") | ? { Test-Path $_ }
 & $log "apps $($apps -join ' | ')"
 $base = ($apps | % { "app = $_" }) -join "`n"
-$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.42.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.43.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
 & $sim 3; & $conf
 
 # ---------- grabar ----------
@@ -231,61 +231,93 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-$solo = @(); $script:turno = -1; Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
+# ---------- el celular como control remoto ----------
+Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
 python -m pip install -q playwright opencv-python-headless zxing-cpp 2>&1 | Out-Null
-Set-Content $env:TEMP\tel.py @'
-import sys,time,os,cv2,zxingcpp
-from PIL import ImageGrab
-import numpy as np
+$pid0 = (Get-Process dockito | ? { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -notmatch '--otro|--finder|--fondo' } | select -First 1).Id
+$mide = { param($t) $p = Get-Process -Id $pid0; $c = $p.TotalProcessorTime.TotalMilliseconds; W8 6000; $p.Refresh(); & $log "$t : privada $([math]::Round($p.PrivateMemorySize64/1MB,1)) MB, cpu en 6 s $([int]($p.TotalProcessorTime.TotalMilliseconds - $c)) ms, escucha $([bool](Get-NetTCPConnection -LocalPort 47821 -State Listen -ea 0))" }
+& $mide 'antes'
+Set-Content $env:TEMP\qr.py "import cv2,sys,zxingcpp`nprint(zxingcpp.read_barcodes(cv2.imread(sys.argv[1]))[0].text)"
+Set-Content $env:TEMP\cel.py @'
+import sys,time,os
 from playwright.sync_api import sync_playwright
-out,es=sys.argv[1],sys.argv[2]=='es'
-def orden():
+url,out,es=sys.argv[1],sys.argv[2],sys.argv[3]=='es'
+def dice(t): print(t,flush=True)
+def orden(n):
     p=os.path.join(out,'orden.txt')
-    for i in range(900):
+    for i in range(400):
         if os.path.exists(p):
             try: t=open(p).read().strip(); os.remove(p); return t
             except OSError: pass
-        time.sleep(.04)
+        time.sleep(.1)
     return 'fin'
 with sync_playwright() as w:
-    c=None
+    b=w.chromium.launch(channel='chrome'); c=b.new_context(**w.devices['iPhone 13'],locale='es-CO' if es else 'en-US'); p=c.new_page()
+    p.on('pageerror',lambda e:dice('ERROR '+str(e)))
+    p.goto(url); p.wait_for_timeout(2500); casa=p.url; dice('titulo '+p.inner_text('#t')+' | '+p.inner_text('#p')); p.screenshot(path=out+'/tel-1.png')
+    n=1
     while True:
-        o=orden(); print(o,flush=True)
+        o=orden(n); n+=1
         if o=='fin': break
-        if o=='abre':
-            url=zxingcpp.read_barcodes(cv2.cvtColor(np.array(ImageGrab.grab()),cv2.COLOR_RGB2BGR))[0].text
-            c=w.chromium.launch_persistent_context(os.path.join(out,'perfil'),channel='chrome',headless=False,no_viewport=True,has_touch=True,locale='es-CO' if es else 'en-US',user_agent='Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',ignore_default_args=['--enable-automation'],args=['--app='+url,'--window-size=400,860','--window-position=1430,60','--no-first-run'])
-            time.sleep(1); p=c.pages[0]; open(os.path.join(out,'listo.txt'),'w').write('x')
-        elif o.startswith('vol'):
-            a,b=map(int,o[4:].split())
-            for i in range(13):
-                p.locator('#v').evaluate('(e,v)=>{e.value=v;e.dispatchEvent(new Event("input"))}',a+(b-a)*i//12); time.sleep(.06)
-        elif o.startswith('escribe '):
-            p.fill('#x',''); p.locator('#x').press_sequentially(o[8:],delay=28)
-        elif o in('#g','#b'): p.tap(o)
-        elif o.startswith('donde '):
-            p.locator(o[6:]).scroll_into_view_if_needed()
-            r=p.locator(o[6:]).evaluate('e=>{const r=e.getBoundingClientRect(),d=devicePixelRatio;return [(screenX+(outerWidth-innerWidth)/2+r.x+r.width/2)*d,(screenY+outerHeight-innerHeight+r.y+r.height/2)*d]}'); open(os.path.join(out,'donde.txt'),'w').write(f'{int(r[0])} {int(r[1])}')
-        else: p.tap(f'[data-o={o}],[data-s={o}]')
-    if c: c.close()
+        if o=='recarga': p.reload(); p.wait_for_timeout(2500); dice('recarga '+p.inner_text('body')[:160].replace('\n',' / '))
+        elif o.startswith('vol'): p.locator('#v').evaluate('(e,v)=>{e.value=v;e.dispatchEvent(new Event("input"))}',o[4:])
+        elif o.startswith('manda '): p.fill('#x',o[6:].replace('|','\n')); p.tap('#g')
+        elif o=='ver': p.locator('#o').scroll_into_view_if_needed(); p.tap('#o'); p.wait_for_timeout(1500); dice('ve: '+p.inner_text('#e')+' lista '+p.eval_on_selector('#l','e=>[...e.options].map(o=>o.value[0]+":"+o.text).join(", ")'))
+        elif o.startswith('acuesta '): a,l=map(int,o[8:].split()); p.set_viewport_size({'width':a,'height':l}); p.wait_for_timeout(600)
+        elif o.startswith('que '): p.select_option('#l',o[4:]); p.wait_for_timeout(900)
+        elif o.startswith(('toca ','manten ','jala ','baja ')):
+            v,*n=o.split(); n=[float(i) for i in n]; pt=lambda x,y:p.evaluate('([x,y])=>[V.x+x*V.w*V.s,V.y+y*V.h*V.s]',[x,y]); g=c.new_cdp_session(p); T=lambda t,q=[]:g.send('Input.dispatchTouchEvent',{'type':t,'touchPoints':[{'x':a,'y':b} for a,b in q]})
+            a=pt(n[0],n[1]); T('touchStart',[a])
+            if v in('manten','jala'): p.wait_for_timeout(620)
+            else: p.wait_for_timeout(50)
+            if len(n)>2:
+                z=pt(n[2],n[3])
+                for i in range(1,21): T('touchMove',[[a[0]+(z[0]-a[0])*i/20,a[1]+(z[1]-a[1])*i/20]]); p.wait_for_timeout(25)
+            T('touchEnd')
+        elif o.startswith('letras '): p.tap('#j'); p.keyboard.type(o[7:],delay=30)
+        elif o=='fps': a=p.evaluate('V.n'); p.wait_for_timeout(3000); dice('cuadros por segundo: %.1f, imagen %s'%((p.evaluate('V.n')-a)/3,p.evaluate('V.w+"x"+V.h')))
+        elif o=='vista': p.screenshot(path=out+f'/ve-{n}.png')
+        elif o=='cerrada': dice('cerrada: '+str(p.evaluate("document.getElementById('w').hidden"))+' boton oculto: '+str(p.evaluate("document.getElementById('y').hidden")))
+        elif o=='vuelve': p.tap('#z')
+        elif o=='trae': p.tap('#b'); p.wait_for_timeout(1500); dice('traido: '+p.input_value('#x').replace('\n',' / ')+' | '+p.inner_text('#g')+' | '+p.inner_text('#s'))
+        elif o=='foto': p.screenshot(path=out+f'/tel-{n}.png',full_page=True)
+        else:
+            s=f'[data-o={o}],[data-s={o}]'; p.tap(s)
+            if p.locator(f'[data-s={o}]').count() and o!='bloquear': p.wait_for_timeout(200); p.tap(s)
+        dice('hecho '+o)
+    b.close()
 '@
-$ot = "$env:TEMP\tel"; mkdir $ot -Force | Out-Null
-$pide = { param($o, $ms = 300) Set-Content "$ot\orden.t" $o; Move-Item "$ot\orden.t" "$ot\orden.txt" -Force; W8 $ms }
-$enciende = { Remove-Item "$ot\*.txt" -ea 0; Start-Process python "$env:TEMP\tel.py $ot $(L 'es' 'en')" -WindowStyle Hidden -RedirectStandardOutput "$ot\tel.log" -RedirectStandardError "$ot\err.log"; W8 3500 }
-$abre = { & $pide abre; foreach ($i in 1..60) { W8 200; if (Test-Path "$ot\listo.txt") { break } } }
-$ve = { param($q) Remove-Item "$ot\donde.txt" -ea 0; & $pide "donde $q" 100; foreach ($i in 1..20) { if (Test-Path "$ot\donde.txt") { break }; W8 50 }; W8 60; $d = (Get-Content "$ot\donde.txt") -split ' '; Go ([int]$d[0]) ([int]$d[1]) 600 }
-$toca = { param($o, $ms = 900) & $ve "[data-o=$o],[data-s=$o]"; & $pide $o $ms }
-$unido = { & $enciende; Ajustes; Aj 13; En 681 38 700; En 658 174 1200; & $abre; W8 1500; & $cierraV 'DockitoAjustes'; W8 600 }
-$apaga = { & $pide fin 1800; & $log "tel: $((Get-Content "$ot\tel.log","$ot\err.log" -ea 0) -join ' / ')" }
-Clip '12.4' { Mira; Ajustes; Aj 13; W8 500; En 681 38 1100; En 658 174 1600; Mini t1; Cam 960 540 1920; & $abre; W8 2600; Mini t2; Go 1100 700; W8 1500; & $cierraV 'DockitoAjustes'; & $apaga } $null $enciende
-Clip '12.5' { W8 600; Mini t3; & $toca pausa 50; Set-Content "$cfg\pausa.txt" x; W8 1500; & $toca pausa 50; Remove-Item "$cfg\pausa.txt"; W8 1400; & $ve '#v'; & $pide 'vol 40 80' 1700; & $pide 'vol 80 25' 1700; Mini t4; & $apaga } $null { Set-Content "$cfg\cancion.txt" x; W8 2500; & $unido }
-Clip '12.6' { W8 600; & $toca sigue 1100; & $toca sigue 1100; & $toca sigue 1100; & $toca atras 1300; Mini t5; & $ve '[data-s=apagar]'; & $pide apagar 1500; Mini t6; & $apaga; Get-Process chrome -ea 0 | Stop-Process -Force -ea 0 } $null { & $unido
-  $h = "$env:TEMP\diapos.html"; Set-Content $h -Encoding utf8 "<title>$(L 'Presentación' 'Slides')</title><style>body{margin:0;background:#fff;font:600 52px Segoe UI;display:grid;place-items:center;height:100vh;color:#1c2a4a;text-align:center}small{display:block;font:400 24px Segoe UI;color:#667;margin-top:14px}</style><body></body><script>const t=$(L "[['Viaje a la costa','Plan de verano'],['Presupuesto','Transporte, hotel y comida'],['Fechas','Del 3 al 10 de julio'],['Gracias','Preguntas']]" "[['Trip to the coast','Summer plan'],['Budget','Travel, hotel and food'],['Dates','July 3 to 10'],['Thank you','Questions']]");let i=0;const p=()=>document.body.innerHTML='<div>'+t[i][0]+'<small>'+t[i][1]+' &middot; '+(i+1)+'/4</small></div>';onkeydown=e=>{i=Math.max(0,Math.min(3,i+(e.key=='ArrowRight')-(e.key=='ArrowLeft')));p()};p()</script>"
-  Start-Process "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" "--app=file:///$($h -replace '\\','/') --user-data-dir=$env:TEMP\dia --no-first-run --window-position=260,180 --window-size=1080,680"; W8 3500; Go 800 700; Cl 500 }
-$edge = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'; New-Item $edge -Force | Out-Null; Set-ItemProperty $edge HideFirstRunExperience 1 -Type DWord
-Clip '12.7' { W8 500; & $ve '#x'; & $pide 'escribe https://www.example.com' 1700; & $ve '#g'; & $pide '#g' 1700; Mini t7; Go 972 1040 800; W8 1300; Cl 3800; Mini t8; & $apaga; Get-Process msedge, firefox, chrome -ea 0 | Stop-Process -Force -ea 0 } $null $unido
-Clip '12.8' { W8 500; & $ve '#x'; & $pide "escribe $(L 'Mesa para cuatro a las 8' 'Table for four at 8')" 1500; & $ve '#g'; & $pide '#g' 1500; Mini t9; Go 700 420 700; Cl 400; Key 'Ctrl + V' 'Ctrl + V' @(0x11, 0x56) 1300; Key 'Ctrl + A' 'Ctrl + A' @(0x11, 0x41) 400; Key 'Ctrl + C' 'Ctrl + C' @(0x11, 0x43) 700; & $ve '#b'; & $pide '#b' 2200; Mini u1; Stop-Process -Id $nota.Id -Force -ea 0; & $apaga } $null { & $unido; $script:nota = Abre notepad 360 220 760 480 $null; W8 500; Typ (L 'Reserva: ' 'Booking: '); W8 300 }
-Remove-Item "$cfg\cancion.txt", "$cfg\celulares.bin" -ea 0
+$ot = "$pwd\out\cel"; mkdir $ot -Force | Out-Null
+$pide = { param($o, $ms = 900) Set-Content "$ot\orden.t" $o; Move-Item "$ot\orden.t" "$ot\orden.txt" -Force; W8 $ms }
+PonAj 13;
+En 681 38 900; [T]::Save('c-1pagina'); En 658 172 1600; [T]::Save('c-2codigo'); & $mide 'con el codigo a la vista'
+$u = python $env:TEMP\qr.py (Get-ChildItem -Recurse -Filter '*c-2codigo*.png' | select -First 1).FullName; & $log "qr: $([bool]($u -match '^http://[\d.]+:47821/[\w-]+/#[\w-]{43}$'))"
+$py = Start-Process python "$env:TEMP\cel.py $u $ot $(L 'es' 'en')" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$ot\cel.log" -RedirectStandardError "$ot\err.log"
+foreach ($i in 1..60) { W8 250; if (Test-Path "$cfg\celulares.bin") { break } }; W8 700; [T]::Save('c-3unido'); W8 2500; [T]::Save('c-4lista')
+& $log "guardado $((Get-Item "$cfg\celulares.bin" -ea 0).Length) bytes, celular = $((Select-String -Path "$cfg\config.ini" '^celular').Line)"; En 696 290 900; [T]::Save('v-1activada'); & $log "$((Select-String -Path "$cfg\config.ini" '^celular_pantalla').Line)"; & $cierraV 'DockitoAjustes'
+
+& $pide 'acuesta 844 390' 900
+$nota = Abre notepad 400 200 900 600 $null; W8 500; Typ 'abc'; W8 400
+Add-Type -Namespace X -Name R -MemberDefinition '[DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, int[] r); public static string De(IntPtr h){ var r=new int[4]; GetWindowRect(h,r); return r[0]+","+r[1]+" "+(r[2]-r[0])+"x"+(r[3]-r[1]); }'
+$lugar = { [X.R]::De($nota.MainWindowHandle) }
+& $pide ver 2600; & $pide vista 900; [T]::Save('v-2notch')
+& $mide 'viendo la pantalla quieta'
+& $pide fps 50; foreach ($i in 0..110) { [void][T]::MoveWindow($nota.MainWindowHandle, 400 + 3 * $i, 200, 900, 600, $true); W8 30 }; W8 600
+$t0 = (Get-Process -Id $pid0).TotalProcessorTime.TotalMilliseconds; foreach ($i in 0..100) { [void][T]::MoveWindow($nota.MainWindowHandle, 700 - 3 * $i, 200, 900, 600, $true); W8 30 }; & $log "cpu con movimiento, unos 5 s: $([int]((Get-Process -Id $pid0).TotalProcessorTime.TotalMilliseconds - $t0)) ms"
+[void][T]::MoveWindow($nota.MainWindowHandle, 400, 200, 900, 600, $true); [T]::Move(60, 600); [T]::Click(); W8 500
+& $pide 'toca 0.4427 0.4630' 700; & $pide 'letras  desde el cel ñ€' 1800; [T]::Save('v-3escrito'); [System.Windows.Forms.SendKeys]::SendWait('^a^c'); W8 400; & $log "nota por el celular: $(Get-Clipboard)"
+& $log "antes de jalar: $(& $lugar)"; & $pide 'jala 0.4427 0.2 0.5427 0.3' 2400; & $log "despues: $(& $lugar)"
+& $pide 'manten 0.4427 0.5' 1800; [T]::Save('v-4derecho'); & $pide vista 700; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); W8 400
+Set-Clipboard ((1..120 | % { "linea $_" }) -join "`r`n"); [System.Windows.Forms.SendKeys]::SendWait('^a^v'); W8 600; & $pide 'baja 0.5 0.4 0.5 0.8' 2200; [T]::Save('v-5bajado')
+$h = $nota.MainWindowHandle; $tapa = Abre mspaint 300 120 1300 850 $null; W8 1500
+& $pide "que w$h" 2200; & $pide vista 800; [T]::Save('v-6tapada'); & $mide 'viendo una ventana'
+& $pide 'toca 0.5 0.5' 1200; [T]::Save('v-7al frente'); & $pide vista 700
+Stop-Process -Id $nota.Id -Force; W8 2600; & $pide vista 700; Stop-Process -Id $tapa.Id -Force -ea 0; Get-Process mspaint -ea 0 | Stop-Process -Force
+& $pide 'acuesta 1080 810' 1200; & $pide 'toca 0.307 0.964' 1800; & $pide vista 900; [T]::Save('v-8inicio'); [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); W8 700
+& $pide vuelve 4500; [T]::Save('v-9sin nadie'); & $mide 'despues de cerrar'
+& $pide 'acuesta 390 664' 700; & $pide ver 2000; & $conf "celular = si`ncelular_pantalla = no`nnovedades = 0.43.0"; W8 3500; & $pide cerrada 700; & $pide foto 800
+& $pide fin 1500; Get-Content "$ot\cel.log", "$ot\err.log" -ea 0 | % { & $log "cel: $_" }
+Remove-Item "$cfg\celulares.bin" -ea 0
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
