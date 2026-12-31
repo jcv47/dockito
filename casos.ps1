@@ -233,14 +233,33 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
 
-# ---------- fondo de Finder: variantes ----------
-$foto1 = (Resolve-Path muestras\paisaje3.jpg).Path
+# ---------- 0.54.0 ----------
+Add-Type @"
+using System; using System.Runtime.InteropServices; public static class GR { [DllImport("user32.dll")] public static extern uint GetGuiResources(IntPtr p, uint f); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n); }
+"@
+$foto1 = (Resolve-Path muestras\paisaje3.jpg).Path; $foto2 = (Resolve-Path muestras\paisaje5.jpg).Path; $flog = "$cfg\finder.log"
+$fp = { Get-Process dockito -ea 0 | ? { $_.MainWindowHandle -ne 0 -and $_.Id -ne $p.Id } | select -First 1 }
+$mide = { param($n) $q_ = & $fp; if ($q_) { $q_.Refresh(); & $log "fondo $n | privada $([math]::Round($q_.PrivateMemorySize64/1MB,1)) MB | gdi $([GR]::GetGuiResources($q_.Handle, 0)) | cpu $([int]$q_.TotalProcessorTime.TotalMilliseconds) ms" } else { & $log "fondo $n | sin finder" } }
 $ctrl = { param($v) [X.K]::Down(17); [X.K]::Tap($v); [X.K]::Up(17); W8 1300 }
-$prueba = { param($n, $extra, $s) Set-Content C:\fv.txt $n; Add-Content C:\fv.log "== v$n $s"; & $conf "finder_fondo = $foto1`n$extra"; Fin; W8 1500; [T]::Save("fv-$n$s-1"); & $ctrl 0x32; [T]::Save("fv-$n$s-2"); & $ctrl 0x31; Ar 0; Dc 900; Ar 0; Cl 500; [T]::Save("fv-$n$s-3"); & $cierraV 'DockitoFinder'; W8 600 }
-$lee = { Get-Content C:\fv.log -ea 0 | % { & $log "fv $_" } }
-if ([int]$env:PARTE -eq 0) { & $prueba 1 '' ''; & $prueba 2 '' ''; & $lee }
-if ([int]$env:PARTE -eq 1) { & $prueba 3 '' ''; & $prueba 4 '' ''; & $prueba 3 'tema = claro' 'c'; & $lee }
-if ([int]$env:PARTE -eq 2) { & $prueba 5 '' ''; & $prueba 5 'tema = claro' 'c'; Fin $env:WINDIR\System32; W8 1500; Go 1100 560; 1..10 | % { [G]::Wheel(-240); W8 60 }; W8 700; [T]::Save('fv-5baja'); & $lee }
+$pinta = { param($n) $l_ = @(Get-Content $flog -ea 0); & $log "fondo $n | pintadas $(@($l_ -match '^pinta').Count) | $(($l_ -match '^pinta' | select -Last 3) -join ' ; ') | $(($l_ -match 'sin caso|PANICO' | select -Last 1))"; Set-Content $flog '' }
+Set-Content $flog ''
+if ([int]$env:PARTE -eq 0) {
+  & $conf "finder_fondo = $foto1"; Fin; W8 1500; & $mide 'con foto'; & $pinta 'abrir'; [T]::Save('ffo-1iconos'); & $ctrl 0x32; [T]::Save('ffo-2lista'); & $ctrl 0x33; [T]::Save('ffo-3galeria'); & $ctrl 0x31
+  1..8 | % { Ar 0; Dc 700; [X.K]::Down(0x12); [X.K]::Tap(0x25); [X.K]::Up(0x12); W8 600 }; & $mide '16 carpetas despues'; & $pinta 'navegar'
+  Go 1300 700; [G]::Down(); W8 200; [G]::Go(720, 230, 600); W8 300; [T]::Save('ffo-4marco'); [G]::Up(); W8 500; [X.K]::Tap(0x71); W8 700; [T]::Save('ffo-4nombre'); [X.K]::Tap(27); W8 500
+  & $ctrl 0x54; & $ctrl 0x46; Typ (L 'fac' 'inv') 2500; [T]::Save('ffo-6busqueda'); [X.K]::Tap(27); W8 800; & $cierraV 'DockitoFinder'; W8 600
+}
+if ([int]$env:PARTE -eq 1) {
+  & $conf "tema = claro`nfinder_fondo = $foto1"; Fin $env:WINDIR\System32; W8 2500; [T]::Save('ffo-1claro'); & $pinta 'claro'; Go 1100 560; 1..15 | % { [G]::Wheel(-240); W8 60 }; W8 700; [T]::Save('ffo-2bajado'); & $pinta 'bajar'
+  $h_ = & $win 'DockitoFinder'; [void][GR]::ShowWindow($h_, 3); W8 1500; & $pinta 'maximizar'; Go 1000 560; 1..15 | % { [G]::Wheel(-240); W8 60 }; W8 700; [T]::Save('ffo-3maximizada'); & $pinta 'bajar maximizada'; & $mide 'maximizada'; [void][GR]::ShowWindow($h_, 9); W8 900; & $ctrl 0x32; [T]::Save('ffo-3lista'); & $cierraV 'DockitoFinder'; W8 600
+  & $conf 'finder_fondo = escritorio'; Fin; W8 2000; [T]::Save('ffo-4escritorio'); & $cierraV 'DockitoFinder'; W8 600
+  & $conf "finder_fondo = $foto2`nfinder_fondo_desenfoque = 30`nfinder_fondo_fuerza = 0.8"; Fin $fotos; W8 2000; $r = & $rect 'DockitoFinder'; Go ($r.Rr - 3) (($r.T + $r.B) / 2); Drag ($r.Rr + 200) (($r.T + $r.B) / 2) 1500; W8 900; [T]::Save('ffo-6estirada'); & $cierraV 'DockitoFinder'; W8 600
+}
+if ([int]$env:PARTE -eq 2) {
+  & $conf "finder_fondo = $foto1"; Fin; W8 1000; PonAj 10; En 690 37 900; En 585 382 1500; & $cierraV 'DockitoAjustes'; W8 700; [T]::Save('ffo-1quitada'); & $cierraV 'DockitoFinder'; W8 600
+  Remove-Item $cfg\boletin* -ea 0; & $conf 'novedades = 0.53.2'; W8 5500; [T]::Save('ffo-2boletin')
+}
+Clip '5.13' { Mira; W8 300; Mini f0; En 475 382 2600; Mini f1; $r = & $rect 'DockitoFinder'; Go ($r.L + 310) ($r.T + 170); Cl 1200; Mini f2; Go ($r.Rr - 68) ($r.B - 30); Cl 3000; Mini f3; Rel 'DockitoAjustes' 524 426; Drag 1205 626 1200; W8 900; Mini f4; & $cierraV 'DockitoAjustes'; W8 2500; Mini f5 } '' { Remove-Item $cfg\finder-elegir.txt -ea 0; Fin; PonAj 10; En 690 37 800 }
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
