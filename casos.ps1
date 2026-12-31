@@ -54,7 +54,7 @@ $hd = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons
 foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c5-5595fe6b30ee}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}') { Set-ItemProperty $hd $g 0 -Type DWord }
 mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
 Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.41.0'
+Add-Content "$cfg\config.ini" 'novedades = 0.42.0'
 $in = 'HKCU:\Control Panel\International'; Set-ItemProperty $in sShortTime 'hh:mm tt'; Set-ItemProperty $in s1159 'a. m.'; Set-ItemProperty $in s2359 'p. m.'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
@@ -130,7 +130,7 @@ Add-Type -Namespace X -Name Sh -MemberDefinition '[DllImport("shell32.dll")] pub
 public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"DockitoBarra",null))!=IntPtr.Zero){ R r; GetWindowRect(h,out r); if(r.Ri-r.L<900) return h; } return h; }
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
-& $conf "novedades = 0.41.0"
+& $conf "novedades = 0.42.0"
 
 
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
@@ -156,7 +156,7 @@ $calc = "$env:WINDIR\System32\win32calc.exe"; $paint = "$env:WINDIR\System32\msp
 $apps = @("$env:WINDIR\explorer.exe","$env:WINDIR\System32\notepad.exe",$calc,$paint,$wp,"$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:ProgramFiles\Mozilla Firefox\firefox.exe") | ? { Test-Path $_ }
 & $log "apps $($apps -join ' | ')"
 $base = ($apps | % { "app = $_" }) -join "`n"
-$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.41.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.42.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
 & $sim 3; & $conf
 
 # ---------- grabar ----------
@@ -259,8 +259,10 @@ with sync_playwright() as w:
     while True:
         o=orden(n); n+=1
         if o=='fin': break
-        if o=='recarga': p.goto(casa); p.wait_for_timeout(2500); dice('recarga '+p.inner_text('body')[:160].replace('\n',' / '))
+        if o=='recarga': p.reload(); p.wait_for_timeout(2500); dice('recarga '+p.inner_text('body')[:160].replace('\n',' / '))
         elif o.startswith('vol'): p.locator('#v').evaluate('(e,v)=>{e.value=v;e.dispatchEvent(new Event("input"))}',o[4:])
+        elif o.startswith('manda '): p.fill('#x',o[6:].replace('|','\n')); p.tap('#g')
+        elif o=='trae': p.tap('#b'); p.wait_for_timeout(1500); dice('traido: '+p.input_value('#x').replace('\n',' / ')+' | '+p.inner_text('#g')+' | '+p.inner_text('#s'))
         elif o=='foto': p.screenshot(path=out+f'/tel-{n}.png',full_page=True)
         else:
             s=f'[data-o={o}],[data-s={o}]'; p.tap(s)
@@ -280,8 +282,16 @@ $nota = Abre notepad 560 250 800 520 $null; W8 400; Typ 'abc'; W8 400
 & $pide atras 700; & $pide atras 700; & $pide empieza 900; & $pide termina 600; Typ '#'; & $pide sigue 700; Typ '!'; W8 300; [T]::Save('c-5teclas')
 [System.Windows.Forms.SendKeys]::SendWait('^a^c'); W8 400; & $log "nota: $(Get-Clipboard)"; Stop-Process -Id $nota.Id -Force -ea 0
 Set-Content "$cfg\cancion.txt" x; W8 3000; & $pide foto 1200; & $pide 'vol 30' 900; & $pide pausa 900; & $pide foto 900; & $mide 'con la pagina abierta'; Remove-Item "$cfg\cancion.txt"
+Set-Clipboard 'del PC: uno
+dos ñ'; W8 700; & $pide trae 2600
+& $pide 'manda hola desde el cel|segunda línea ñ €' 1200; [T]::Save('d-1texto'); & $log "portapapeles: $((Get-Clipboard) -join ' / ')"
+& $pide 'manda file:///C:/Windows/System32/calc.exe' 900; & $log "no es enlace: $(Get-Clipboard)"
+& $pide 'manda https://www.example.com/viaje?dia=3' 250; [T]::Save('d-2salta'); W8 900; [T]::Save('d-3enlace'); & $pide foto 900
+[T]::Move(972, 1044); W8 1100; [T]::Save('d-4nombre'); [X.V]::B(8); W8 60; [X.V]::B(16); W8 1000; [T]::Save('d-5menu'); [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); W8 700
+$edge = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'; New-Item $edge -Force | Out-Null; Set-ItemProperty $edge HideFirstRunExperience 1 -Type DWord
+[T]::Move(972, 1040); W8 500; [T]::Click(); W8 6000; [T]::Save('d-6abierto'); Get-Process msedge, chrome, firefox -ea 0 | ? MainWindowTitle | % { & $log "abrio: $($_.Name) $($_.MainWindowTitle)"; if ($_.MainWindowTitle -match 'xample') { $_.CloseMainWindow() | Out-Null } }; W8 1500
 $r1 = curl.exe -s -m 3 -o NUL -w '%{http_code}' "$($u -replace '#.*')"; & $log "el codigo usado otra vez: $r1"
-& $log "reinicio"; Stop-Process -Id $pid0 -Force; W8 800; Start-Process ./target/release/dockito.exe; W8 4500; $pid0 = (Get-Process dockito | select -First 1).Id; & $pide recarga 3500
+& $log "reinicio"; Stop-Process -Id $pid0 -Force; W8 800; $pid0 = (Start-Process ./target/release/dockito.exe '--inicio' -PassThru).Id; W8 5500; & $pide recarga 3500
 PonAj 13; En 681 38 900; [T]::Save('c-6tras reiniciar'); En 674 290 900; [T]::Save('c-7quitado'); & $pide recarga 3500; & $pide foto 900; & $cierraV 'DockitoAjustes'; W8 1500; & $mide 'sin celulares'
 if ([int]$env:PARTE -eq 1) { & $log 'nada mas' }
 & $pide fin 1500; Get-Content "$ot\cel.log", "$ot\err.log" -ea 0 | % { & $log "cel: $_" }
