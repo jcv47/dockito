@@ -24,7 +24,7 @@ jobs:
       - run: cargo build --release --bins --examples
       - if: matrix.parte == 0
         shell: bash
-        run: cargo test --locked > todo.txt 2>&1 || true; grep -aE 'test result|FAILED|panicked|^error' -A3 todo.txt > pruebas.txt || true
+        run: timeout 420 cargo test --locked > todo.txt 2>&1 || true; grep -aE 'over 60 seconds|test result|FAILED|panicked|^error' -A3 todo.txt > pruebas.txt || true
       - shell: powershell
         timeout-minutes: 12
         env:

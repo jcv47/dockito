@@ -231,70 +231,61 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-# ---------- el celular como control remoto ----------
-Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
+$solo = @(); $script:turno = -1; Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 2500
 python -m pip install -q playwright opencv-python-headless zxing-cpp 2>&1 | Out-Null
-$pid0 = (Get-Process dockito | ? { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -notmatch '--otro|--finder|--fondo' } | select -First 1).Id
-$mide = { param($t) $p = Get-Process -Id $pid0; $c = $p.TotalProcessorTime.TotalMilliseconds; W8 6000; $p.Refresh(); & $log "$t : privada $([math]::Round($p.PrivateMemorySize64/1MB,1)) MB, cpu en 6 s $([int]($p.TotalProcessorTime.TotalMilliseconds - $c)) ms, escucha $([bool](Get-NetTCPConnection -LocalPort 47821 -State Listen -ea 0))" }
-& $mide 'antes'
-Set-Content $env:TEMP\qr.py "import cv2,sys,zxingcpp`nprint(zxingcpp.read_barcodes(cv2.imread(sys.argv[1]))[0].text)"
-Set-Content $env:TEMP\cel.py @'
-import sys,time,os
+Set-Content $env:TEMP\tel.py @'
+import sys,time,os,cv2,zxingcpp
+from PIL import ImageGrab
+import numpy as np
 from playwright.sync_api import sync_playwright
-url,out,es=sys.argv[1],sys.argv[2],sys.argv[3]=='es'
-def dice(t): print(t,flush=True)
-def orden(n):
+out,es=sys.argv[1],sys.argv[2]=='es'
+def orden():
     p=os.path.join(out,'orden.txt')
-    for i in range(400):
+    for i in range(900):
         if os.path.exists(p):
             try: t=open(p).read().strip(); os.remove(p); return t
             except OSError: pass
-        time.sleep(.1)
+        time.sleep(.04)
     return 'fin'
 with sync_playwright() as w:
-    b=w.chromium.launch(channel='chrome'); c=b.new_context(**w.devices['iPhone 13'],locale='es-CO' if es else 'en-US'); p=c.new_page()
-    p.on('pageerror',lambda e:dice('ERROR '+str(e)))
-    p.goto(url); p.wait_for_timeout(2500); casa=p.url; dice('titulo '+p.inner_text('#t')+' | '+p.inner_text('#p')); p.screenshot(path=out+'/tel-1.png')
-    n=1
+    c=None
     while True:
-        o=orden(n); n+=1
+        o=orden(); print(o,flush=True)
         if o=='fin': break
-        if o=='recarga': p.reload(); p.wait_for_timeout(2500); dice('recarga '+p.inner_text('body')[:160].replace('\n',' / '))
-        elif o.startswith('vol'): p.locator('#v').evaluate('(e,v)=>{e.value=v;e.dispatchEvent(new Event("input"))}',o[4:])
-        elif o.startswith('manda '): p.fill('#x',o[6:].replace('|','\n')); p.tap('#g')
-        elif o=='trae': p.tap('#b'); p.wait_for_timeout(1500); dice('traido: '+p.input_value('#x').replace('\n',' / ')+' | '+p.inner_text('#g')+' | '+p.inner_text('#s'))
-        elif o=='foto': p.screenshot(path=out+f'/tel-{n}.png',full_page=True)
-        else:
-            s=f'[data-o={o}],[data-s={o}]'; p.tap(s)
-            if p.locator(f'[data-s={o}]').count() and o!='bloquear': p.wait_for_timeout(200); p.tap(s)
-        dice('hecho '+o)
-    b.close()
+        if o=='abre':
+            url=zxingcpp.read_barcodes(cv2.cvtColor(np.array(ImageGrab.grab()),cv2.COLOR_RGB2BGR))[0].text
+            c=w.chromium.launch_persistent_context(os.path.join(out,'perfil'),channel='chrome',headless=False,no_viewport=True,has_touch=True,locale='es-CO' if es else 'en-US',user_agent='Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',ignore_default_args=['--enable-automation'],args=['--app='+url,'--window-size=400,860','--window-position=1430,60','--no-first-run'])
+            time.sleep(1); p=c.pages[0]; open(os.path.join(out,'listo.txt'),'w').write('x')
+        elif o.startswith('vol'):
+            a,b=map(int,o[4:].split())
+            for i in range(13):
+                p.locator('#v').evaluate('(e,v)=>{e.value=v;e.dispatchEvent(new Event("input"))}',a+(b-a)*i//12); time.sleep(.06)
+        elif o.startswith('escribe '):
+            p.fill('#x',''); p.locator('#x').press_sequentially(o[8:],delay=28)
+        elif o in('#g','#b'): p.tap(o)
+        elif o.startswith('donde '):
+            p.locator(o[6:]).scroll_into_view_if_needed()
+            r=p.locator(o[6:]).evaluate('e=>{const r=e.getBoundingClientRect(),d=devicePixelRatio;return [(screenX+(outerWidth-innerWidth)/2+r.x+r.width/2)*d,(screenY+outerHeight-innerHeight+r.y+r.height/2)*d]}'); open(os.path.join(out,'donde.txt'),'w').write(f'{int(r[0])} {int(r[1])}')
+        else: p.tap(f'[data-o={o}],[data-s={o}]')
+    if c: c.close()
 '@
-$ot = "$pwd\out\cel"; mkdir $ot -Force | Out-Null
-$pide = { param($o, $ms = 900) Set-Content "$ot\orden.t" $o; Move-Item "$ot\orden.t" "$ot\orden.txt" -Force; W8 $ms }
-PonAj 13;
-En 681 38 900; [T]::Save('c-1pagina'); En 658 172 1600; [T]::Save('c-2codigo'); & $mide 'con el codigo a la vista'
-$u = python $env:TEMP\qr.py (Get-ChildItem -Recurse -Filter '*c-2codigo*.png' | select -First 1).FullName; & $log "qr: $([bool]($u -match '^http://[\d.]+:47821/[\w-]+/#[\w-]{43}$'))"
-$py = Start-Process python "$env:TEMP\cel.py $u $ot $(L 'es' 'en')" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$ot\cel.log" -RedirectStandardError "$ot\err.log"
-foreach ($i in 1..60) { W8 250; if (Test-Path "$cfg\celulares.bin") { break } }; W8 700; [T]::Save('c-3unido'); W8 2500; [T]::Save('c-4lista')
-& $log "guardado $((Get-Item "$cfg\celulares.bin" -ea 0).Length) bytes, celular = $((Select-String -Path "$cfg\config.ini" '^celular').Line)"; & $cierraV 'DockitoAjustes'
-$nota = Abre notepad 560 250 800 520 $null; W8 400; Typ 'abc'; W8 400
-& $pide atras 700; & $pide atras 700; & $pide empieza 900; & $pide termina 600; Typ '#'; & $pide sigue 700; Typ '!'; W8 300; [T]::Save('c-5teclas')
-[System.Windows.Forms.SendKeys]::SendWait('^a^c'); W8 400; & $log "nota: $(Get-Clipboard)"; Stop-Process -Id $nota.Id -Force -ea 0
-Set-Content "$cfg\cancion.txt" x; W8 3000; & $pide foto 1200; & $pide 'vol 30' 900; & $pide pausa 900; & $pide foto 900; & $mide 'con la pagina abierta'; Remove-Item "$cfg\cancion.txt"
-Set-Clipboard 'del PC: uno
-dos ñ'; W8 700; & $pide trae 2600
-& $pide 'manda hola desde el cel|segunda línea ñ €' 1200; [T]::Save('d-1texto'); & $log "portapapeles: $((Get-Clipboard) -join ' / ')"
-& $pide 'manda file:///C:/Windows/System32/calc.exe' 900; & $log "no es enlace: $(Get-Clipboard)"
-& $pide 'manda https://www.example.com/viaje?dia=3' 250; [T]::Save('d-2salta'); W8 900; [T]::Save('d-3enlace'); & $pide foto 900
-[T]::Move(972, 1044); W8 1100; [T]::Save('d-4nombre'); [X.V]::B(8); W8 60; [X.V]::B(16); W8 1000; [T]::Save('d-5menu'); [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); W8 700
+$ot = "$env:TEMP\tel"; mkdir $ot -Force | Out-Null
+$pide = { param($o, $ms = 300) Set-Content "$ot\orden.t" $o; Move-Item "$ot\orden.t" "$ot\orden.txt" -Force; W8 $ms }
+$enciende = { Remove-Item "$ot\*.txt" -ea 0; Start-Process python "$env:TEMP\tel.py $ot $(L 'es' 'en')" -WindowStyle Hidden -RedirectStandardOutput "$ot\tel.log" -RedirectStandardError "$ot\err.log"; W8 3500 }
+$abre = { & $pide abre; foreach ($i in 1..60) { W8 200; if (Test-Path "$ot\listo.txt") { break } } }
+$ve = { param($q) Remove-Item "$ot\donde.txt" -ea 0; & $pide "donde $q" 100; foreach ($i in 1..20) { if (Test-Path "$ot\donde.txt") { break }; W8 50 }; W8 60; $d = (Get-Content "$ot\donde.txt") -split ' '; Go ([int]$d[0]) ([int]$d[1]) 600 }
+$toca = { param($o, $ms = 900) & $ve "[data-o=$o],[data-s=$o]"; & $pide $o $ms }
+$unido = { & $enciende; Ajustes; Aj 13; En 681 38 700; En 658 174 1200; & $abre; W8 1500; & $cierraV 'DockitoAjustes'; W8 600 }
+$apaga = { & $pide fin 1800; & $log "tel: $((Get-Content "$ot\tel.log","$ot\err.log" -ea 0) -join ' / ')" }
+Clip '12.4' { Mira; Ajustes; Aj 13; W8 500; En 681 38 1100; En 658 174 1600; Mini t1; Cam 960 540 1920; & $abre; W8 2600; Mini t2; Go 1100 700; W8 1500; & $cierraV 'DockitoAjustes'; & $apaga } $null $enciende
+Clip '12.5' { W8 600; Mini t3; & $toca pausa 50; Set-Content "$cfg\pausa.txt" x; W8 1500; & $toca pausa 50; Remove-Item "$cfg\pausa.txt"; W8 1400; & $ve '#v'; & $pide 'vol 40 80' 1700; & $pide 'vol 80 25' 1700; Mini t4; & $apaga } $null { Set-Content "$cfg\cancion.txt" x; W8 2500; & $unido }
+Clip '12.6' { W8 600; & $toca sigue 1100; & $toca sigue 1100; & $toca sigue 1100; & $toca atras 1300; Mini t5; & $ve '[data-s=apagar]'; & $pide apagar 1500; Mini t6; & $apaga; Get-Process chrome -ea 0 | Stop-Process -Force -ea 0 } $null { & $unido
+  $h = "$env:TEMP\diapos.html"; Set-Content $h -Encoding utf8 "<title>$(L 'Presentación' 'Slides')</title><style>body{margin:0;background:#fff;font:600 52px Segoe UI;display:grid;place-items:center;height:100vh;color:#1c2a4a;text-align:center}small{display:block;font:400 24px Segoe UI;color:#667;margin-top:14px}</style><body></body><script>const t=$(L "[['Viaje a la costa','Plan de verano'],['Presupuesto','Transporte, hotel y comida'],['Fechas','Del 3 al 10 de julio'],['Gracias','Preguntas']]" "[['Trip to the coast','Summer plan'],['Budget','Travel, hotel and food'],['Dates','July 3 to 10'],['Thank you','Questions']]");let i=0;const p=()=>document.body.innerHTML='<div>'+t[i][0]+'<small>'+t[i][1]+' &middot; '+(i+1)+'/4</small></div>';onkeydown=e=>{i=Math.max(0,Math.min(3,i+(e.key=='ArrowRight')-(e.key=='ArrowLeft')));p()};p()</script>"
+  Start-Process "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" "--app=file:///$($h -replace '\\','/') --user-data-dir=$env:TEMP\dia --no-first-run --window-position=260,180 --window-size=1080,680"; W8 3500; Go 800 700; Cl 500 }
 $edge = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'; New-Item $edge -Force | Out-Null; Set-ItemProperty $edge HideFirstRunExperience 1 -Type DWord
-[T]::Move(972, 1040); W8 500; [T]::Click(); W8 6000; [T]::Save('d-6abierto'); Get-Process msedge, chrome, firefox -ea 0 | ? MainWindowTitle | % { & $log "abrio: $($_.Name) $($_.MainWindowTitle)"; if ($_.MainWindowTitle -match 'xample') { $_.CloseMainWindow() | Out-Null } }; W8 1500
-$r1 = curl.exe -s -m 3 -o NUL -w '%{http_code}' "$($u -replace '#.*')"; & $log "el codigo usado otra vez: $r1"
-& $log "reinicio"; Stop-Process -Id $pid0 -Force; W8 800; $pid0 = (Start-Process ./target/release/dockito.exe '--inicio' -PassThru).Id; W8 5500; & $pide recarga 3500
-PonAj 13; En 681 38 900; [T]::Save('c-6tras reiniciar'); En 674 290 900; [T]::Save('c-7quitado'); & $pide recarga 3500; & $pide foto 900; & $cierraV 'DockitoAjustes'; W8 1500; & $mide 'sin celulares'
-if ([int]$env:PARTE -eq 1) { & $log 'nada mas' }
-& $pide fin 1500; Get-Content "$ot\cel.log", "$ot\err.log" -ea 0 | % { & $log "cel: $_" }
+Clip '12.7' { W8 500; & $ve '#x'; & $pide 'escribe https://www.example.com' 1700; & $ve '#g'; & $pide '#g' 1700; Mini t7; Go 972 1040 800; W8 1300; Cl 3800; Mini t8; & $apaga; Get-Process msedge, firefox, chrome -ea 0 | Stop-Process -Force -ea 0 } $null $unido
+Clip '12.8' { W8 500; & $ve '#x'; & $pide "escribe $(L 'Mesa para cuatro a las 8' 'Table for four at 8')" 1500; & $ve '#g'; & $pide '#g' 1500; Mini t9; Go 700 420 700; Cl 400; Key 'Ctrl + V' 'Ctrl + V' @(0x11, 0x56) 1300; Key 'Ctrl + A' 'Ctrl + A' @(0x11, 0x41) 400; Key 'Ctrl + C' 'Ctrl + C' @(0x11, 0x43) 700; & $ve '#b'; & $pide '#b' 2200; Mini u1; Stop-Process -Id $nota.Id -Force -ea 0; & $apaga } $null { & $unido; $script:nota = Abre notepad 360 220 760 480 $null; W8 500; Typ (L 'Reserva: ' 'Booking: '); W8 300 }
+Remove-Item "$cfg\cancion.txt", "$cfg\celulares.bin" -ea 0
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
