@@ -661,6 +661,7 @@ impl Finder {
 
     fn arrived(&self, item: Option<IShellItem>) {
         let asking = std::mem::take(&mut self.m.borrow_mut().asking);
+        if asking { anota("llego"); self.oscuro(2); }
         let mut title = say!("Buscando “{}”", "Searching “{}”", self.asked());
         if !asking {
             let Some(item) = item else { return };
@@ -815,6 +816,8 @@ impl Finder {
     }
 
     /// La lista de resultados no se entera del tema oscuro como las demás: se le pone a ella y a lo que lleva dentro.
+    fn oscuro(&self, n: i32) { let v: i32 = fs::read_to_string(shell::dir().join("via.txt")).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(1); if v == n { anota(&format!("oscurece {n}")); self.darken(); } }
+
     fn darken(&self) {
         unsafe extern "system" fn dark(h: HWND, _: LPARAM) -> BOOL {
             unsafe {
@@ -850,7 +853,7 @@ impl Finder {
             let folder = self.browser().FillFromObject(None, EBF_NODROPTARGET).ok().and_then(|_| self.view()?.GetFolder().ok());
             if folder.is_some() {
                 let _ = old.Destroy();
-                self.darken();
+                anota("creada"); self.oscuro(1); SetTimer(Some(self.hwnd), 97, 300, None); SetTimer(Some(self.hwnd), 96, 1000, None);
             } else {
                 self.m.borrow_mut().asking = false;
                 let _ = self.browser.replace(old).Destroy();
@@ -888,7 +891,7 @@ impl Finder {
             let mut m = self.m.borrow_mut();
             let Some(h) = &mut m.hunt else { return };
             h.over = true; anota(&format!("hallados {}", h.n));
-            h.stop.store(true, Relaxed);
+            h.stop.store(true, Relaxed); drop(m); self.oscuro(4); let mut m = self.m.borrow_mut();
             m.title = say!("Resultados de “{q}”", "Results for “{q}”");
             drop(m);
             self.redraw();
@@ -1287,7 +1290,9 @@ impl Finder {
                 }
                 WM_TAKE => self.wake(),
                 WM_TIMER => match wp.0 {
-                    T_HUNT => self.hunted(),
+                    T_HUNT => { self.oscuro(3); self.hunted() }
+                    97 => { let _ = KillTimer(Some(self.hwnd), 97); self.oscuro(5); }
+                    96 => { let _ = KillTimer(Some(self.hwnd), 96); self.oscuro(6); }
                     99 => { let n: i32 = fs::read_to_string(shell::dir().join("espero.txt")).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(-1); if self.view().is_some_and(|v| v.ItemCount(SVGIO_ALLVIEW).unwrap_or(0) >= n) { let _ = KillTimer(Some(self.hwnd), 99); if n >= 0 { anota("lista"); } } }
                     T_COPY => self.copying(),
                     T_NEXT => {
@@ -1485,6 +1490,7 @@ extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
 
 /// `--finder [carpeta | --ver archivo | --de ventana | --vista ventana]`
 pub fn run() {
+    std::panic::set_hook(Box::new(|i| anota(&format!("PANICO {i}"))));
     let args: Vec<String> = std::env::args().skip(2).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let _ = unsafe { OleInitialize(None) };
