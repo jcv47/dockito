@@ -251,6 +251,26 @@ public static class QS {
     else if((GetWindowLong(h,-16)&0x00C00000)==0x00C00000&&w>200){ RR b; DwmGetWindowAttribute(h,5,out b,16); o.Add(c+" "+t+" botones "+(r.L+b.L)+","+(r.T+b.T)+","+(r.L+b.R)+","+(r.T+b.B)); } return true; },IntPtr.Zero); return string.Join("\n     ",o.ToArray()); }
 }
 "@
+Add-Type @"
+using System; using System.Text; using System.Runtime.InteropServices; using System.Collections.Generic;
+public static class Q {
+  [StructLayout(LayoutKind.Sequential)] public struct RR { public int L,T,R,B; }
+  delegate bool EP(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EP f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RR r);
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern void keybd_event(byte k,byte s,uint f,IntPtr e);
+  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern bool SystemParametersInfo(uint a, uint n, ref NCM m, uint f);
+  [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] public struct LF { public int h,w,e,o,wt; public byte i,u,s,c,op,cp,q,pf; [MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)] public string face; }
+  [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] public struct NCM { public int cb, border, sw, sh, cw, ch; public LF cap; public int scw, sch; public LF sm; public int mw, mh; public LF menu, status, msg; public int pad; }
+  [DllImport("user32.dll")] static extern void mouse_event(uint f,int x,int y,uint d,IntPtr e); public static void Lleva(int x,int y,int X,int Y,int n){ for(int i=0;i<=n;i++){ mouse_event(0x8001,(int)((x+(X-x)*i/(double)n)*65536/1920)+1,(int)((y+(Y-y)*i/(double)n)*65536/1080)+1,0,IntPtr.Zero); System.Threading.Thread.Sleep(15); } }
+  public static void Tap(byte k){ keybd_event(k,0,0,IntPtr.Zero); System.Threading.Thread.Sleep(40); keybd_event(k,0,2,IntPtr.Zero); }
+  public static string Font(){ var m=new NCM(); m.cb=Marshal.SizeOf(typeof(NCM)); SystemParametersInfo(0x29,(uint)m.cb,ref m,0); return m.cap.face+"|"+m.menu.face+"|"+m.msg.face; }
+  public static string Vis(string c){ var o=new List<string>(); EnumWindows((h,l)=>{ var s=new StringBuilder(200); GetClassName(h,s,200); if(IsWindowVisible(h)&&s.ToString()==c){ RR r; GetWindowRect(h,out r); o.Add(r.L+","+r.T+","+r.R+","+r.B+" medio "+((r.L+r.R)/2)); } return true; },IntPtr.Zero); return string.Join(" ; ",o.ToArray()); }
+}
+"@
+
 Remove-Item $cfg\cancion.txt -ea 0; & $conf 'semaforo = si'; W8 2500
 $pid0 = (Get-Process dockito | ? { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -notmatch '--otro|--finder|--fondo' } | select -First 1).Id
 (New-Object -ComObject Shell.Application).MinimizeAll(); W8 1200
@@ -260,8 +280,8 @@ $gasto = { param($n, $f) $q = Get-Process -Id $pid0; $c = $q.TotalProcessorTime.
 $donde = { param($n) & $log "sem: $n (RAM $(& $ram))`n     $([QS]::All())" }
 if ($env:PARTE -eq '1') {
 & $donde 'cuatro'; [T]::Save('l-01cuatro')
-& $gasto 'quieto 5 s' { W8 5000 }
-& $gasto 'arrastrar' { [Q]::Lleva(600, 435, 900, 250, 40) }; W8 500; & $donde 'movida'; [T]::Save('l-02movida')
+& $gasto 'quieto 10 s' { W8 10000 }; & $conf; W8 2500; & $gasto 'apagado 10 s' { W8 10000 }; & $conf 'semaforo = si'; W8 2500
+[T]::Move(600, 435); W8 200; [G]::Down(); & $gasto 'arrastrar' { [Q]::Lleva(600, 435, 750, 330, 40) }; [T]::Save('l-02a'); [Q]::Lleva(750, 330, 900, 250, 3); [T]::Save('l-02b'); [G]::Up(); W8 500; & $donde 'movida'; [T]::Save('l-02movida')
 [QS]::ShowWindow($ve[3].MainWindowHandle, 3) | Out-Null; W8 900; & $donde 'maximizada'; [T]::Save('l-03maximizada'); [QS]::ShowWindow($ve[3].MainWindowHandle, 9) | Out-Null; W8 900
 $ve[0].Refresh(); [T]::Move(300, 105); [T]::Click(); W8 900; [T]::Save('l-04otra')
 [T]::Move(757, 106); W8 500; [T]::Save('l-05encima'); [T]::Click(); W8 1200; & $log "sem: cerrada con la roja: $($ve[0].HasExited)"; & $donde 'una menos'
