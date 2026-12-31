@@ -373,14 +373,14 @@ impl Ui<'_> {
             self.icon(b.icon.as_deref(), cy);
             self.fit(&b.name, SIDE + 80.0, cy - 8.0, 0.0, 14.0, 400, self.fg, 300.0);
             let mem = query::bytes(b.mem);
-            self.text(&if b.shown { say!("{mem} · con ventana abierta", "{mem} · has an open window") } else { mem }, SIDE + 80.0, cy + 10.0, 0.0, 11.5, 400, self.dim());
+            self.text(&if b.mem == 0 { tr("Cerrada", "Closed").into() } else if b.shown { say!("{mem} · con ventana abierta", "{mem} · has an open window") } else { mem }, SIDE + 80.0, cy + 10.0, 0.0, 11.5, 400, self.dim());
             self.toggle(W - 40.0 - 42.0, cy, on);
             self.y += ROW;
         }
         self.scrollbar(top, USERS as f32 * ROW, first, all.len(), USERS);
         for (i, t) in [
-            tr("Con la ventana abierta no se cierra ninguna: puede tener algo sin guardar. Las cerradas no vuelven solas.", "None is closed while its window is open: it may have unsaved work. Closed ones do not come back by themselves."),
-            tr("Para bajar lo de Windows: apaga lo que sobra en Windows ligero, y lo que abre al iniciar en Limpieza.", "To lower the Windows part: turn off extras in Light Windows, and startup apps in Cleanup."),
+            tr("Las que tienen ventana abierta no se cierran. Las cerradas no vuelven solas.", "Apps with an open window are never closed. Closed ones stay closed."),
+            tr("Para bajar lo de Windows: Windows ligero, y las apps de inicio en Limpieza.", "To lower the Windows part: turn off extras in Light Windows, and startup apps in Cleanup."),
         ].into_iter().enumerate() {
             self.fit(t, SIDE + 24.0, H - 38.0 + i as f32 * 18.0, 0.0, 11.5, 400, self.dim(), IN);
         }
