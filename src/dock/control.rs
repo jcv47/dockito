@@ -441,7 +441,7 @@ impl Ui<'_> {
         self.y += 32.0;
         for t in [
             tr("Se anota cómo estaba todo, y vuelve igual al desinstalar Dockito.", "How everything was is noted, and it goes back when you uninstall Dockito."),
-            tr("Sigue la guía de Microsoft para Windows IoT. No toca el antivirus, las actualizaciones ni la búsqueda.", "It follows the Microsoft guide for Windows IoT. Antivirus, updates and search are not touched."),
+            tr("Sigue la guía de Microsoft para Windows IoT. No toca el antivirus ni las actualizaciones.", "It follows the Microsoft guide for Windows IoT. Antivirus and updates are not touched."),
         ] {
             self.text(t, SIDE + 32.0, self.y, 0.0, 12.0, 400, self.dim());
             self.y += 18.0;
