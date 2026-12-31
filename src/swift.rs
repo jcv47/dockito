@@ -193,7 +193,7 @@ fn long(p: &Path) -> Vec<u16> {
 pub fn search(roots: Vec<PathBuf>, text: &str, stop: Arc<AtomicBool>, out: SyncSender<PathBuf>) {
     let words: Vec<String> = query::fold(text).split_whitespace().map(String::from).collect();
     std::thread::spawn(move || {
-        sweep(roots.into_iter().map(|r| (r, ())).collect(), &stop, |dir, ()| {
+        sweep(roots.into_iter().map(|r| (r, ())).collect(), false, &stop, |dir, ()| {
             let mut more = vec![];
             each(dir, |name, d| {
                 let secret = FILE_ATTRIBUTE_HIDDEN.0 | FILE_ATTRIBUTE_SYSTEM.0;
@@ -215,9 +215,10 @@ pub fn search(roots: Vec<PathBuf>, text: &str, stop: Arc<AtomicBool>, out: SyncS
     });
 }
 
-/// Recorre carpetas con varios hilos, primero las de más arriba, y espera a que acaben.
+/// Recorre carpetas con varios hilos y espera a que acaben. Primero las de más arriba o, con `deep`, las de adentro
+/// de la que se acaba de mirar: suelen estar juntas en el disco y quedan menos esperando turno.
 /// `look` mira una y dice cuáles de adentro siguen; cada una lleva lo suyo en `T`.
-pub fn sweep<T: Send>(roots: Vec<(PathBuf, T)>, stop: &AtomicBool, look: impl Fn(&Path, T) -> Vec<(PathBuf, T)> + Sync) {
+pub fn sweep<T: Send>(roots: Vec<(PathBuf, T)>, deep: bool, stop: &AtomicBool, look: impl Fn(&Path, T) -> Vec<(PathBuf, T)> + Sync) {
     // Las que faltan por mirar, contando las que alguien mira.
     let left = roots.len();
     let (todo, wake) = (Mutex::new((VecDeque::from(roots), left)), Condvar::new());
@@ -226,7 +227,7 @@ pub fn sweep<T: Send>(roots: Vec<(PathBuf, T)>, stop: &AtomicBool, look: impl Fn
         let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
         let mut q = todo.lock().unwrap();
         while q.1 > 0 && !stop.load(Relaxed) {
-            let Some((dir, with)) = q.0.pop_front() else {
+            let Some((dir, with)) = (if deep { q.0.pop_back() } else { q.0.pop_front() }) else {
                 q = wake.wait(q).unwrap();
                 continue;
             };

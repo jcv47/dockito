@@ -286,7 +286,7 @@ fn walk(roots: &[(PathBuf, Option<usize>)], personal: &[PathBuf], seen: usize, s
     let (data, programs) = (local.parent().map(Path::to_path_buf).unwrap_or_default(), local.join("Programs"));
     let sum = Mutex::new(([0; KINDS], vec![], seen, tick));
     let todo = roots.iter().map(|(p, k)| (p.clone(), (*k, personal.contains(p)))).collect();
-    swift::sweep(todo, stop, |dir, (all, own)| {
+    swift::sweep(todo, true, stop, |dir, (all, own)| {
         let mut items = vec![];
         swift::each(dir, |name, d| {
             let a = d.dwFileAttributes;
