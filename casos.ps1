@@ -251,15 +251,19 @@ if ([int]$env:PARTE -eq 0) {
 }
 if ([int]$env:PARTE -eq 1) {
   & $conf "tema = claro`nfinder_fondo = $foto1"; Fin $env:WINDIR\System32; W8 2500; [T]::Save('ffo-1claro'); & $pinta 'claro'; Go 1100 560; 1..15 | % { [G]::Wheel(-240); W8 60 }; W8 700; [T]::Save('ffo-2bajado'); & $pinta 'bajar'
-  $h_ = & $win 'DockitoFinder'; [void][GR]::ShowWindow($h_, 3); W8 1500; & $pinta 'maximizar'; Go 1000 560; 1..15 | % { [G]::Wheel(-240); W8 60 }; W8 700; [T]::Save('ffo-3maximizada'); & $pinta 'bajar maximizada'; & $mide 'maximizada'; [void][GR]::ShowWindow($h_, 9); W8 900; & $ctrl 0x32; [T]::Save('ffo-3lista'); & $cierraV 'DockitoFinder'; W8 600
+  $h_ = & $win 'DockitoFinder'; [void][GR]::ShowWindow($h_, 3); W8 1500; & $pinta 'maximizar'; Go 1000 560; 1..15 | % { [G]::Wheel(-240); W8 60 }; W8 700; [T]::Save('ffo-3maximizada'); & $pinta 'bajar maximizada'; & $mide 'maximizada'; [void][GR]::ShowWindow($h_, 9); W8 900; & $ctrl 0x32; [T]::Save('ffo-3lista'); $r = & $rect 'DockitoFinder'; Go ($r.L + 520) ($r.T + 62); Cl 900; [T]::Save('ffo-3orden'); & $ctrl 0x33; [T]::Save('ffo-3zgaleria'); & $ctrl 0x31; & $cierraV 'DockitoFinder'; W8 600
   & $conf 'finder_fondo = escritorio'; Fin; W8 2000; [T]::Save('ffo-4escritorio'); & $cierraV 'DockitoFinder'; W8 600
   & $conf "finder_fondo = $foto2`nfinder_fondo_desenfoque = 30`nfinder_fondo_fuerza = 0.8"; Fin $fotos; W8 2000; $r = & $rect 'DockitoFinder'; Go ($r.Rr - 3) (($r.T + $r.B) / 2); Drag ($r.Rr + 200) (($r.T + $r.B) / 2) 1500; W8 900; [T]::Save('ffo-6estirada'); & $cierraV 'DockitoFinder'; W8 600
 }
 if ([int]$env:PARTE -eq 2) {
   & $conf "finder_fondo = $foto1"; Fin; W8 1000; PonAj 10; En 690 37 900; En 585 382 1500; & $cierraV 'DockitoAjustes'; W8 700; [T]::Save('ffo-1quitada'); & $cierraV 'DockitoFinder'; W8 600
-  Remove-Item $cfg\boletin* -ea 0; & $conf 'novedades = 0.53.2'; W8 5500; [T]::Save('ffo-2boletin')
+  & $conf "tema = claro"; Fin; & $mide 'claro sin foto'; PonAj 10; En 690 37 900; En 675 382 1800; & $cierraV 'DockitoAjustes'; W8 700; [T]::Save('ffo-3puesta'); & $mide 'claro con foto'
+  1..10 | % { Ar 0; Dc 700; [X.K]::Down(0x12); [X.K]::Tap(0x25); [X.K]::Up(0x12); W8 600 }; & $mide 'claro 20 carpetas despues'; Go 1300 700; [G]::Down(); W8 200; [G]::Go(720, 230, 600); W8 300; [T]::Save('ffo-3zmarco'); [G]::Up(); W8 400
+  Ar 0; Rc 900; [T]::Save('ffo-4menu'); [X.K]::Tap(27); W8 500; & $ctrl 0x46; Typ (L 'fac' 'inv') 2500; [T]::Save('ffo-5busqueda'); [X.K]::Tap(27); W8 900; [T]::Save('ffo-5salir')
+  PonAj 10; En 690 37 900; En 585 382 1500; & $cierraV 'DockitoAjustes'; W8 900; [T]::Save('ffo-6quitadaclaro'); & $cierraV 'DockitoFinder'; W8 600
+  Remove-Item $cfg\boletin* -ea 0; & $conf 'novedades = 0.53.2'; W8 5500; [T]::Save('ffo-7boletin')
 }
-Clip '5.13' { Mira; W8 300; Mini f0; En 475 382 2600; Mini f1; $r = & $rect 'DockitoFinder'; Go ($r.L + 310) ($r.T + 170); Cl 1200; Mini f2; Go ($r.Rr - 68) ($r.B - 30); Cl 3000; Mini f3; Rel 'DockitoAjustes' 524 426; Drag 1205 626 1200; W8 900; Mini f4; & $cierraV 'DockitoAjustes'; W8 2500; Mini f5 } '' { Remove-Item $cfg\finder-elegir.txt -ea 0; Fin; PonAj 10; En 690 37 800 }
+Clip '5.13' { Mira; W8 300; Mini f0; En 475 382 2600; Mini f1; $r = & $rect 'DockitoFinder'; Go ($r.L + 310) ($r.T + 170); Cl 1200; Mini f2; Go ($r.Rr - 68) ($r.B - 30); Cl 3000; Mini f3; Rel 'DockitoAjustes' 524 426; Drag 1205 626 1200; W8 900; Mini f4; & $cierraV 'DockitoAjustes'; W8 2500; Mini f5 } '' { Set-Content $cfg\finder-elegir.txt $fotos -NoNewline; Fin; PonAj 10; En 690 37 800 }
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
