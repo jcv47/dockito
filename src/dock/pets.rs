@@ -5,7 +5,8 @@
 use super::{settings::*, top::Pane, *};
 use crate::config::PETS;
 
-pub const NAMES: [[&str; 2]; PETS.len()] = [["Gato", "Cat"], ["Perro", "Dog"], ["Conejo", "Bunny"], ["Pato", "Duck"], ["Dinosaurio", "Dinosaur"], ["Fantasma", "Ghost"]];
+pub const NAMES: [[&str; 2]; PETS.len()] = [["Gato", "Cat"], ["Perro", "Dog"], ["Conejo", "Bunny"], ["Pato", "Duck"], ["Dinosaurio", "Dinosaur"], ["Fantasma", "Ghost"],
+    ["Búho con gafas", "Owl with glasses"], ["Pingüino", "Penguin"], ["Capibara", "Capybara"], ["Rana", "Frog"], ["Zorro", "Fox"], ["Panda", "Panda"]];
 /// Alto y ancho de la ventana, en puntos del dibujo: sobra arriba para saltar y para el corazón.
 const ROOM: (i32, i32) = (18, 26);
 const HEART: [&str; 5] = [".p.p.", "ppppp", "ppppp", ".ppp.", "..p.."];
@@ -201,7 +202,8 @@ impl Ui<'_> {
                     // Un borde oscuro: se ve sobre cualquier fondo.
                     b'.' => if [(0, 1), (0, -1), (1, 0), (-1, 0)].iter().any(|(i, j)| y + j >= 0 && at(x + i, y + j) != b'.') { dot(self, 0, 0.45) },
                     c => {
-                        let c = if c == b'k' && mood == Mood::Sleep { b'b' } else { c };
+                        // Al dormir baja los párpados.
+                        let c = if matches!(c, b'k' | b'w') && mood == Mood::Sleep { b'b' } else { c };
                         dot(self, a.colors.iter().find(|k| k.0 == c).map_or(0, |k| k.1), 1.0);
                     }
                 }
@@ -225,24 +227,26 @@ impl Ui<'_> {
     pub fn pets(&mut self) {
         let en = lang::en() as usize;
         self.title(tr("Mascotas", "Pets"));
-        self.card(PETS.len());
-        for (id, name) in PETS.iter().zip(NAMES) {
-            let cy = self.row("");
+        // De a dos por fila: así caben todas sin pasar página.
+        self.card(PETS.len().div_ceil(2));
+        let (top, half) = (self.y, (W - SIDE - 48.0) / 2.0);
+        for (i, (id, name)) in PETS.iter().zip(NAMES).enumerate() {
+            let (left, cy) = (SIDE + (i % 2) as f32 * half, top + ((i / 2) as f32 + 0.5) * ROW);
             let a = art(id);
             for (y, row) in a.parts[0].iter().chain(&a.parts[1]).enumerate() {
                 for (x, c) in row.iter().enumerate().filter(|(_, c)| **c != b'.') {
                     let rgb = a.colors.iter().find(|k| k.0 == *c).map_or(0, |k| k.1);
-                    self.fill(SIDE + 38.0 + x as f32 * 2.0, cy - 14.0 + y as f32 * 2.0, 2.0, 2.0, 0.0, rgb, 1.0);
+                    self.fill(left + 38.0 + x as f32 * 2.0, cy - 14.0 + y as f32 * 2.0, 2.0, 2.0, 0.0, rgb, 1.0);
                 }
             }
-            self.text(name[en], SIDE + 84.0, cy, 0.0, 14.0, 400, self.fg);
+            self.text(name[en], left + 84.0, cy, 0.0, 14.0, 400, self.fg);
             let on = self.cfg.pets.iter().any(|p| p == id);
             let mut new = self.cfg.pets.clone();
             if on { new.retain(|p| p != id) } else { new.push(id.to_string()) }
-            self.zone(W - 86.0, cy - ROW / 2.0, 50.0, ROW, Do::Pick("mascotas", new.join(",")));
-            self.toggle(W - 82.0, cy, on);
+            self.zone(left + half - 26.0, cy - ROW / 2.0, 50.0, ROW, Do::Pick("mascotas", new.join(",")));
+            self.toggle(left + half - 22.0, cy, on);
         }
-        self.y += 16.0;
+        self.y = top + PETS.len().div_ceil(2) as f32 * ROW + 16.0;
         self.card(1);
         self.segments(tr("Tamaño", "Size"), "mascotas_tamano", &[(tr("Pequeña", "Small"), "1.5"), (tr("Mediana", "Medium"), "2"), (tr("Grande", "Large"), "3")]);
         self.text(tr("Pasea el mouse por encima para acariciarlas. Los clics las atraviesan, y se van si", "Hover to pet them. Clicks go through them, and they leave when"), SIDE + 24.0, self.y + 18.0, 0.0, 12.0, 400, self.dim());

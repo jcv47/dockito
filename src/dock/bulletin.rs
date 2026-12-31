@@ -38,7 +38,10 @@ const CHANGE: usize = 999;
 
 /// Lo nuevo de cada versión, primero la última. Publicar una versión sin sus novedades no pasa las pruebas.
 /// Las viejas se quitan cuando ya no caben: solo se muestran las `MOST` primeras.
-const NEWS: [(&str, &[Item]); 3] = [
+const NEWS: [(&str, &[Item]); 4] = [
+    ("0.51.0", &[
+        Item { sort: Better, glyph: "\u{e76e}", rgb: 0xffa94d, title: ["Seis mascotas nuevas", "Six new pets"], text: ["Búho con gafas, pingüino, capibara, rana, zorro y panda, para tu dock.", "An owl with glasses, a penguin, a capybara, a frog, a fox and a panda."], tab: PETS, clip: "Pets" },
+    ]),
     ("0.50.0", &[
         Item { sort: New, glyph: "\u{e790}", rgb: 0xbf5af2, title: ["Prueba la transformación", "Try the transformation"], text: ["Elige un estilo y todo tu PC cambia en un minuto, con marcha atrás.", "Choose a style and your whole PC changes in a minute. You can go back."], tab: CHANGE, clip: "One-minute transformation" },
         Item { sort: New, glyph: "\u{e70e}", rgb: 0x0a84ff, title: ["Barra que se esconde", "Bar that hides"], text: ["La barra de arriba se va sola y sale con el mouse. El notch se queda.", "The top bar leaves by itself and comes back with the mouse. The notch stays."], tab: ITEMS, clip: "Bar that hides" },
