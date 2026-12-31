@@ -182,7 +182,7 @@ fn withdraw_player() {
 /// Primer arranque tras actualizarse solo.
 pub fn finish_update() {
     close_running();
-    let _ = fs::remove_file(exe().with_extension("old"));
+    crate::update::sweep();
     let _ = register(&exe());
     refresh_copies();
 }

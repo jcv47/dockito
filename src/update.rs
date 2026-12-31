@@ -4,7 +4,7 @@
 //! dentro del dock, y cero memoria mientras no se usa.
 
 use crate::{config::newer, install};
-use std::{fs, os::windows::process::CommandExt, path::Path, process::Command, sync::{Mutex, atomic::{AtomicBool, Ordering::Relaxed}}, thread};
+use std::{fs, io, os::windows::process::CommandExt, path::Path, process::Command, sync::{Mutex, atomic::{AtomicBool, Ordering::Relaxed}}, thread, time::UNIX_EPOCH};
 use windows::Win32::{Foundation::*, System::Threading::CREATE_NO_WINDOW, UI::WindowsAndMessaging::PostMessageW};
 
 /// `usuario/repo`. GitHub Actions lo define al compilar; una copia compilada a
@@ -55,7 +55,7 @@ pub fn check(hwnd: HWND, msg: u32) {
 
 fn run() -> Result<State, String> {
     let exe = install::exe();
-    let (new, old, info) = (exe.with_extension("new"), exe.with_extension("old"), exe.with_extension("txt"));
+    let (new, info) = (exe.with_extension("new"), exe.with_extension("txt"));
     let base = format!("https://github.com/{}/releases", REPO.unwrap_or_default());
     download(&format!("{base}/latest/download/version.txt"), &info, 180)?;
     let version = fs::read_to_string(&info).unwrap_or_default().trim().to_string();
@@ -72,14 +72,32 @@ fn run() -> Result<State, String> {
         let _ = fs::remove_file(&new);
         return Err(crate::lang::tr("la descarga llegó dañada", "the download was damaged").into());
     }
-    // Un .exe abierto no se puede sobrescribir, pero sí renombrar.
-    let _ = fs::remove_file(&old);
-    fs::rename(&exe, &old).map_err(|e| e.to_string())?;
-    if let Err(e) = fs::rename(&new, &exe) {
-        let _ = fs::rename(&old, &exe);
-        return Err(e.to_string());
-    }
+    swap(&exe, &new).map_err(|e| match e.raw_os_error() {
+        Some(5) => crate::lang::tr("reinicia el PC o mira el antivirus", "restart the PC or check the antivirus").into(),
+        _ => e.to_string(),
+    })?;
     Ok(State::Ready(version))
+}
+
+/// Pone `new` en el lugar de `exe`. Un .exe abierto no se puede sobrescribir ni borrar, pero sí renombrar.
+fn swap(exe: &Path, new: &Path) -> io::Result<()> {
+    let old = exe.with_extension("old");
+    // Una ventana de archivos o un video de antes de la última actualización sigue corriendo desde ahí.
+    if fs::remove_file(&old).is_err() && old.exists() {
+        let ms = UNIX_EPOCH.elapsed().unwrap_or_default().as_millis();
+        fs::rename(&old, exe.with_extension(format!("{ms}.old")))?;
+    }
+    fs::rename(exe, &old)?;
+    fs::rename(new, exe).inspect_err(|_| _ = fs::rename(&old, exe))
+}
+
+/// Borra las versiones anteriores que ya nadie usa.
+pub fn sweep() {
+    for f in install::exe().parent().and_then(|d| fs::read_dir(d).ok()).into_iter().flatten().flatten() {
+        if f.path().extension().is_some_and(|e| e == "old") {
+            let _ = fs::remove_file(f.path());
+        }
+    }
 }
 
 /// Si `bytes` es lo que dice el resumen, en el formato de `sha256sum`.
@@ -123,6 +141,26 @@ pub fn restart(show_settings: bool) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_open_old_copy_does_not_block() {
+        use std::{fs, process::{Command, Stdio}};
+        let dir = std::env::temp_dir().join(format!("dockito-swap-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (exe, new, old) = (dir.join("dockito.exe"), dir.join("dockito.new"), dir.join("dockito.old"));
+        fs::copy(r"C:\Windows\System32\ping.exe", &exe).unwrap();
+        let mut open = Command::new(&exe).args(["-n", "60", "127.0.0.1"]).stdout(Stdio::null()).spawn().unwrap();
+        fs::write(&new, "2").unwrap();
+        super::swap(&exe, &new).unwrap();
+        // Lo que pasaba antes: "Acceso denegado. (os error 5)".
+        assert!(fs::remove_file(&old).is_err());
+        assert_eq!(fs::rename(&exe, &old).unwrap_err().raw_os_error(), Some(5));
+        fs::write(&new, "3").unwrap();
+        super::swap(&exe, &new).unwrap();
+        assert_eq!((fs::read(&exe).unwrap(), fs::read(&old).unwrap()), (b"3".to_vec(), b"2".to_vec()));
+        open.kill().and_then(|_| open.wait()).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn only_what_was_published() {
         let sum = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  dockito.exe\n";
