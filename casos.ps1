@@ -251,7 +251,7 @@ public static class Q4 {
 "@
 
 Remove-Item $cfg\cancion.txt -ea 0; & $conf; W8 1500
-$solo = @()
+$solo = @('9.1', '9.2')
 $desk = [Environment]::GetFolderPath('Desktop')
 $est = { PonAj; & $at 55 42 900; & $at 100 543 1000 }
 $det = { & $est; & $at 571 38 700 }
@@ -260,8 +260,8 @@ $nota = { param($x = 560, $y = 230) $script:np = Abre notepad $x $y 800 520 $nul
 Clip '9.0' { Mira; En 690 156 3200; Mini todo; W8 800; & $cierraV 'DockitoAjustes'; Cam 960 540 1920; Start-Process explorer 'shell:ControlPanelFolder'; W8 3200; Mini panel; Go 900 500; W8 1200; (New-Object -ComObject Shell.Application).Windows() | % { $_.Quit() }; W8 400 } '' $est
 Clip '2.9' { Cam 960 760 1100; Key 'Bloq Mayús' 'Caps Lock' @(20) 1500; Mini mayus; Key 'Bloq Mayús' 'Caps Lock' @(20) 1900; foreach ($v in 40, 60, 85) { powercfg /setacvalueindex scheme_current sub_video aded5e82-b909-4619-9949-f5d71dac0bcb $v; powercfg /setdcvalueindex scheme_current sub_video aded5e82-b909-4619-9949-f5d71dac0bcb $v; powercfg /setactive scheme_current; W8 800 }; Mini brillo; W8 1500 } '' $nota
 Clip '9.3' { Go 1150 480; Rc 1100; Cam 1200 600 1200; Mini menu; Go 1210 570 ; W8 700; Go 1210 502; Cl 1700; [System.Windows.Forms.SendKeys]::SendWait((L 'Viajes' 'Trips') + '{ENTER}'); W8 1300; Mini carpeta; Go 1350 330; Rc 1500; Mini otro; [X.K]::Tap(27); W8 700; Remove-Item "$desk\Viajes", "$desk\Trips" -Recurse -Force -ea 0 } '' $null
-Clip '9.1' { Mira; En 500 214 1100; En 676 214 1300; En 588 322 1600; Mini piezas; En 698 368 1500; [X.K]::Tap(27); W8 300 } '' $est
-Clip '9.2' { Mira; En 630 244 1200; Mini letras; W8 500; [X.K]::Tap(40); W8 250; [X.K]::Tap(40); W8 250; [X.K]::Tap(40); W8 250; [X.K]::Tap(40); W8 400; [X.K]::Tap(13); W8 2200; Mini puesta; & $cierraV 'DockitoAjustes'; & $nota; Cam 960 460 1000; Go 580 283; Cl 1800; Mini menu; [X.K]::Tap(27); W8 200; [X.K]::Tap(27) } '' $det
+Clip '9.1' { Mira; En 500 214 1100; En 676 214 1300; En 588 322 1700; [X.K]::Tap(27); W8 700; Mini piezas; En 698 368 1700 } '' $est
+Clip '9.2' { Mira; En 630 244 1200; Mini letras; W8 300; [X.K]::Tap(40); W8 200; [X.K]::Tap(40); W8 200; [X.K]::Tap(40); W8 200; [X.K]::Tap(40); W8 200; [X.K]::Tap(40); W8 250; [X.K]::Tap(40); W8 400; [X.K]::Tap(13); W8 300; & $rect 'DockitoAjustes' | % { Go ($_.L + 480) ($_.T + 470) }; W8 1700; Mini puesta; & $cierraV 'DockitoAjustes'; & $nota; Cam 960 460 1000; Go 580 283; Cl 1800; Mini menu; [X.K]::Tap(27); W8 200; [X.K]::Tap(27) } '' $det
 Clip '9.5' { Mira; Tira 438 505 398; Go ((& $rect 'DockitoAjustes').L + 656) ((& $rect 'DockitoAjustes').T + 448); W8 400; Cam 960 540 1920; W8 500; Cl 3800; Mini salva; Go 1100 640; W8 1200 } '' $det
 Clip '9.6' { Mira; En 698 90 1000; En 698 138 1200; W8 400; & $cierraV 'DockitoAjustes'; Fin; Mira; W8 1800; Mini nombres } '' $det
 Clip '3.4' { Mira; En 680 38 1000; En 676 208 1300; Mini logo; En 676 256 1300; En 498 304 1500; Mini naranja; Cam 960 700 1500; W8 1400 } '' { PonAj 6 }
