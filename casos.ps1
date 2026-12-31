@@ -54,7 +54,7 @@ $hd = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons
 foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c5-5595fe6b30ee}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}') { Set-ItemProperty $hd $g 0 -Type DWord }
 mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
 Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.54.1'
+Add-Content "$cfg\config.ini" 'novedades = 0.55.0'
 $in = 'HKCU:\Control Panel\International'; Set-ItemProperty $in sShortTime 'hh:mm tt'; Set-ItemProperty $in s1159 'a. m.'; Set-ItemProperty $in s2359 'p. m.'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
@@ -130,7 +130,7 @@ Add-Type -Namespace X -Name Sh -MemberDefinition '[DllImport("shell32.dll")] pub
 public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"DockitoBarra",null))!=IntPtr.Zero){ R r; GetWindowRect(h,out r); if(r.Ri-r.L<900) return h; } return h; }
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
-& $conf "novedades = 0.54.1"
+& $conf "novedades = 0.55.0"
 
 
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
@@ -156,7 +156,7 @@ $calc = "$env:WINDIR\System32\win32calc.exe"; $paint = "$env:WINDIR\System32\msp
 $apps = @("$env:WINDIR\explorer.exe","$env:WINDIR\System32\notepad.exe",$calc,$paint,$wp,"$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:ProgramFiles\Mozilla Firefox\firefox.exe") | ? { Test-Path $_ }
 & $log "apps $($apps -join ' | ')"
 $base = ($apps | % { "app = $_" }) -join "`n"
-$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.54.1`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.55.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
 & $sim 3; & $conf
 
 # ---------- grabar ----------
@@ -233,8 +233,23 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
 
-# ---------- el resumen de espacio, en vivo ----------
-if ([int]$env:PARTE -eq 0) { & $conf; PonAj; MiPC; W8 800; En 100 574 0; foreach ($k_ in 1..9) { W8 $(if ($k_ -lt 5) { 700 } else { 5000 }); [T]::Save("esv-$k_") } }
+# ---------- la barra de ruta ----------
+Clip '5.14' { $r = & $rect 'DockitoFinder'; Cam 960 330 1240; Mini r0; Go ($r.L + 262) ($r.T + 67); W8 500; Cl 1900; Mini r1; Key 'Alt + ←' 'Alt + ←' @(18, 0x25) 1600; Key 'Ctrl + L' 'Ctrl + L' @(17, 0x4C) 900; Mini r2; Typ 'C:\Windows' 600; Mini r3; Key 'Enter' 'Enter' @(13) 2200; Mini r4 } '' { Fin }
+if ([int]$env:PARTE -eq 0) {
+  $tit_ = { param($n_) $sb_ = [Text.StringBuilder]::new(200); $h_ = & $win 'DockitoFinder'; & $log "ruta $n_`: $((Get-Process dockito | ? MainWindowHandle -eq $h_).MainWindowTitle)"; [T]::Save("ruta-$n_") }
+  $ir_ = { param($t_) [X.K]::Down(17); [X.K]::Tap(0x4C); [X.K]::Up(17); W8 500; [Windows.Forms.Clipboard]::SetText($t_); [X.K]::Down(17); [X.K]::Tap(0x56); [X.K]::Up(17); W8 400 }
+  & $conf; Fin; & $tit_ 'inicio'
+  [X.K]::Down(17); [X.K]::Tap(0x4C); [X.K]::Tap(0x43); [X.K]::Up(17); W8 500; & $log "ruta copiada: $((Get-Clipboard -Raw) -eq $docs)"; [X.K]::Tap(27); W8 500; & $tit_ 'esc'
+  $f_ = (Get-ChildItem $docs -File | select -First 1).FullName
+  & $ir_ "`"$f_`""; [X.K]::Tap(13); W8 1800; & $tit_ 'archivo'
+  & $ir_ '%appdata%'; [X.K]::Tap(13); W8 1800; & $tit_ 'appdata'
+  & $ir_ 'C:\no existe'; [X.K]::Tap(13); W8 900; & $tit_ 'mala'; [X.K]::Tap(27); W8 400
+  & $ir_ 'C:\Windows\System32\drivers\etc'; [X.K]::Tap(13); W8 1800
+  [X.K]::Down(17); [X.K]::Tap(0x54); [X.K]::Up(17); W8 1500; & $tit_ 'pestanas'
+  [void][T]::MoveWindow((& $win 'DockitoFinder'), 440, 170, 700, 500, $true); W8 900; & $tit_ 'angosta'; & $cierraV 'DockitoFinder'; W8 800
+  & $conf "finder_ruta = no"; Fin; & $tit_ 'apagada'; & $cierraV 'DockitoFinder'; W8 600
+}
+if ([int]$env:PARTE -eq 2) { $im_ = (Get-ChildItem $fotos -File | select -First 1).FullName; & $conf "finder_fondo = $im_"; Fin; W8 1500; [T]::Save('ruta-foto') }
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
