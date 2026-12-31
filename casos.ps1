@@ -260,7 +260,7 @@ namespace B { public static class N {
 [StructLayout(LayoutKind.Sequential)] struct R { public int a,b,c,d; }
 [DllImport("shell32.dll")] static extern int Shell_NotifyIconGetRect(ref I i, out R r);
 [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
-public static bool Has(){ var i=new I(); i.cb=Marshal.SizeOf(typeof(I)); i.h=FindWindow("Dockito","Dockito"); i.id=2; R r; return Shell_NotifyIconGetRect(ref i, out r)==0; } } }
+public static string Has(){ var i=new I(); i.cb=Marshal.SizeOf(typeof(I)); i.h=FindWindow("Dockito","Dockito"); i.id=2; R r; int hr=Shell_NotifyIconGetRect(ref i, out r); i.id=99; R q; return "hr "+hr+" en "+r.a+","+r.b+" (uno que no existe: hr "+Shell_NotifyIconGetRect(ref i, out q)+")"; } } }
 '@
 Remove-Item $cfg\cancion.txt -ea 0
 $mac = "barra_superior = completa`nocultar_barra_windows = si`nescritorio = si`nmenu = si`nmenu_tecla = si`npanel = si`navisos = arriba`nvolumen = si`nfinder = si`nconfiguracion = si`ncambiar_apps = si`norganizador = si`nventanas = si`nsemaforo = si`nindicadores = si`nclic_escritorio = si`nmascotas = buho,gato`nescritorio_widgets = reloj 40 60`nwidgets = calendario,sistema`ntema_windows = si`nreservar_espacio = si"
@@ -284,7 +284,7 @@ $libre = { "$([int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory /
 
 if ([int]$env:PARTE -eq 0) {
   $solo = @('9.10'); $script:turno = -1
-  Clip '9.10' { Cam 960 540 1920; W8 1800; Ajustes; Cam 960 540 1280; W8 900; En 699 396 1200; W8 2200; & $cierraV 'DockitoAjustes'; Cam 960 540 1920; W8 1200; Mini 'base-clip'; Go 960 1070 900; W8 2600; Ajustes; Cam 960 540 1280; W8 700; En 699 396 1500; W8 1500; & $cierraV 'DockitoAjustes'; Cam 960 540 1920; W8 2500 } "$mac" { W8 1500 }
+  Clip '9.10' { Cam 960 540 1920; W8 1800; Ajustes; Cam 960 540 1280; W8 900; En 699 396 1200; W8 1800; & $cierraV 'DockitoAjustes'; Cam 960 540 1920; W8 2200; Mini 'base-clip'; Go 1700 1056 900; W8 700; & $menu_ 0x205; Cam 1500 800 960; W8 2600; Mini 'base-clip-menu'; foreach ($n in 1..3) { [X.K]::Tap(38); W8 300 }; W8 500; [X.K]::Tap(13); Cam 960 540 1920; W8 3800 } "$($mac -replace 'tema_windows = si', 'tema_windows = no')" { W8 1500 }
 }
 if ([int]$env:PARTE -eq 1) {
   # Va y vuelve: ventanas, barra, espacio, configuración e iconos del escritorio.
@@ -306,9 +306,9 @@ if ([int]$env:PARTE -eq 1) {
   $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; W8 6000; & $mira 'arrancado'; & $log "base icono al arrancar: $([B.N]::Has())"; Stop-Process -Name explorer -Force; W8 9000; & $log "base icono tras reiniciar explorer: $([B.N]::Has())"; & $mira 'explorer nuevo'; & $conf; W8 2500; & $mira 'normal'
 }
 if ([int]$env:PARTE -eq 2) {
-  $solo = @('10.11'); $script:turno = 1
+  $solo = @('14.6'); $script:turno = 1
   $uno = & $app 'C:\Program Files\Uno' 500; $dos = & $app 'C:\Program Files\Dos' 700; $tres = & $app 'C:\Program Files\Tres' 300 'Tres'; W8 9000
-  Clip '10.11' { Cam 960 540 1280; Ajustes; MiPC; En 100 546 900; En 707 38 1200; W8 2200; Mini 'ram-pagina'; En 699 274 900; W8 600; En 675 140 300; W8 5500; Mini 'ram-libre'; En 699 188 900; W8 1600 } '' { W8 500 }
+  Clip '14.6' { Cam 960 540 1280; Ajustes; MiPC; En 100 546 900; En 707 38 1200; W8 2200; Mini 'ram-pagina'; En 699 274 900; W8 600; En 675 140 300; W8 5500; Mini 'ram-libre'; En 699 188 900; W8 1600 } '' { W8 500 }
   & $log "ram tras el clip: uno $(& $ws $uno), dos $(& $ws $dos), tres $(& $ws $tres)"; & $cierraV 'DockitoAjustes'
   $uno, $dos, $tres | ? { -not $_.HasExited } | Stop-Process -Force
   $uno = & $app 'C:\Program Files\Uno' 500; $dos = & $app 'C:\Program Files\Dos' 700; $tres = & $app 'C:\Program Files\Tres' 300 'Tres'; W8 9000
@@ -324,7 +324,7 @@ if ([int]$env:PARTE -eq 2) {
   & $conf 'tema = claro'; W8 1500; Ajustes; MiPC; En 100 546 900; W8 900; [T]::Save('ram-limpieza'); En 707 38 1500; [T]::Save('ram-claro'); En 100 274 100 | Out-Null; & $cierraV 'DockitoAjustes'
   $dos, $tres | ? { -not $_.HasExited } | Stop-Process -Force
   & $conf 'novedades = 0.51.0'; W8 3000; [T]::Save('b52-boletin'); & $conf; PonAj 15; W8 700
-  $r = & $rect 'DockitoAjustes'; foreach ($t_ in 11) { & $tab 15; W8 700; En 450 (75 + 36 * $t_) 900; [T]::Save("b52-manual$t_") }; & $cierraV 'DockitoAjustes'
+  $r = & $rect 'DockitoAjustes'; foreach ($y_ in 443, 585) { & $tab 15; W8 700; [T]::Save('b52-indice'); En 450 $y_ 900; [T]::Save("b52-manual$y_") }; & $cierraV 'DockitoAjustes'
 }
 
 
