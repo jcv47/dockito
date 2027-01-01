@@ -242,7 +242,7 @@ if ([int]$env:PARTE -eq 0) {
   [X.K]::Down(17); [X.K]::Tap(0x4C); [X.K]::Tap(0x43); [X.K]::Up(17); W8 500; & $log "ruta copiada: $((Get-Clipboard -Raw) -eq $docs)"; [X.K]::Tap(27); W8 500; & $tit_ 'esc'
   $f_ = (Get-ChildItem $docs -File | select -First 1).FullName
   & $ir_ "`"$f_`""; [X.K]::Tap(13); W8 1800; & $tit_ 'archivo'
-  & $ir_ '%appdata%'; [X.K]::Tap(13); W8 1800; & $tit_ 'appdata'
+  Rel 'DockitoFinder' 70 88 0; Cl 1500; & $tit_ 'lado-escritorio'; Rel 'DockitoFinder' 70 114 0; Cl 1500; & $tit_ 'lado-documentos'; Rel 'DockitoFinder' 330 67 0; Cl 1500; & $tit_ 'migaja'; & $ir_ '%appdata%'; [X.K]::Tap(13); W8 1800; & $tit_ 'appdata'
   & $ir_ 'C:\no existe'; [X.K]::Tap(13); W8 900; & $tit_ 'mala'; [X.K]::Tap(27); W8 400
   & $ir_ 'C:\Windows\System32\drivers\etc'; [X.K]::Tap(13); W8 1800
   [X.K]::Down(17); [X.K]::Tap(0x54); [X.K]::Up(17); W8 1500; & $tit_ 'pestanas'
