@@ -275,17 +275,17 @@ if ([int]$env:PARTE -eq 1) {
 if ([int]$env:PARTE -eq 2) {
   & $despierta; & $conf 'isla = si'; & $lejos
   & $avisa 'Correo' (L 'Tu pedido ya va en camino' 'Your order is on its way'); foreach ($i in 1..16) { W8 250; [T]::Save("av-1simple-$i") }; & $log "av tarjeta aparte con uno sencillo: $(& $hay 'DockitoAviso')"
-  W8 7000; [T]::Save('av-2seva'); & $avisa 'Correo' (L 'Otro aviso' 'Another one'); W8 2500; [T]::Move(960, 30); W8 900; [T]::Save('av-3encima'); [T]::Click(); W8 1200; [T]::Save('av-4clic'); W8 1000; [T]::Save('av-4despues'); & $lejos; W8 5000
+  W8 7000; [T]::Save('av-2seva'); & $avisa 'Correo' (L 'Otro aviso' 'Another one'); W8 2500; [T]::Move(960, 30); W8 900; [T]::Save('av-3encima'); [T]::Click(); W8 1200; [T]::Save('av-4clic'); W8 1000; [T]::Save('av-4despues'); [T]::Move(960, 620); W8 600; [T]::Move(960, 12); W8 1400; [T]::Save('av-4vuelve'); & $lejos; W8 5000
   & $xml $rsp; foreach ($n in 1..14) { W8 400; if (& $hay 'DockitoAviso') { break } }; W8 600; [T]::Save('av-5botones'); & $log "av tarjeta con botones: $(& $hay 'DockitoAviso')"; W8 9000
   & $baja (L 'informe.pdf' 'report.pdf'); foreach ($i in 1..8) { W8 400; [T]::Save("av-6baja-$i") }; W8 7000
   Isla 4; $f_ = 0; Go 1023 84 200; Cl 700; [T]::Save('av-7minuto'); & $lejos; W8 56000; foreach ($i in 1..8) { W8 900; [T]::Save("av-8tiempo-$i") }
-  W8 6000; & $conf 'isla = no'; & $avisa 'Correo' 'Notch'; foreach ($n in 1..14) { W8 400; if (& $hay 'DockitoAviso') { break } }; W8 600; & $log "av con el notch de siempre, tarjeta: $(& $hay 'DockitoAviso')"; [T]::Save('av-9notch')
+  W8 5000; & $usa 'microphone' $disc $true; W8 2200; [T]::Move(960, 12); W8 1400; [T]::Save('av-8llamada'); & $lejos; & $nada; W8 1000; & $conf 'isla = no'; & $avisa 'Correo' 'Notch'; foreach ($n in 1..14) { W8 400; if (& $hay 'DockitoAviso') { break } }; W8 600; & $log "av con el notch de siempre, tarjeta: $(& $hay 'DockitoAviso')"; [T]::Save('av-9notch')
   W8 7000; & $conf "isla = si`nisla_avisos = no"; & $avisa 'Correo' 'Apagado'; foreach ($n in 1..14) { W8 400; if (& $hay 'DockitoAviso') { break } }; & $log "av apagado, tarjeta: $(& $hay 'DockitoAviso')"; W8 8000
 }
 Clip '2.10' { Cam 960 0 620; W8 900; & $usa 'webcam' $camara $true; W8 2600; $x = & $punto; Go $x 14 900; W8 1900; Mini c10; Go 960 380 600; W8 700 } 'isla = si'; & $nada
 Clip '2.11' { Cam 960 0 760; W8 700; & $usa 'microphone' $disc $true 5; W8 2600; foreach ($v in 0.1, 0.25, 0.05, 0.2, 0.25, 0) { & $voz $v; W8 450 }; Go 960 12 800; W8 1300; Go 1074 232 600; Cl 1500; Mini c11; Go 1074 232 100; Cl 1000; Go 960 430 700; W8 1300 } 'isla = si'; & $nada
 Clip '2.12' { Cam 960 0 620; W8 1100; Remove-Item "$cfg\sin-enchufe.txt" -ea 0; W8 1400; Mini c12; W8 3600 } 'isla = si' { Set-Content "$cfg\sin-enchufe.txt" x; W8 2000 }
-Clip '2.13' { Cam 960 0 760; W8 700; & $avisa (L 'Correo' 'Mail') (L 'Tu pedido ya va en camino' 'Your order is on its way'); W8 4200; Mini c13; W8 3500; & $baja (L 'informe.pdf' 'report.pdf'); W8 4000 } 'isla = si' $despierta
+Clip '2.13' { Cam 960 0 760; W8 700; & $avisa (L 'Correo' 'Mail') (L 'Tu pedido ya va en camino' 'Your order is on its way'); W8 4200; Mini c13; W8 3500; & $baja (L 'informe.pdf' 'report.pdf'); W8 4000 } 'isla = si' { & $despierta; & $conf 'isla = si' }
 & $usa 'microphone' 'NonPackaged\C:#viejo#ms-teams.exe' $false
 
 
