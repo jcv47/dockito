@@ -1,6 +1,6 @@
 # Dockito: lo que hay y lo que viene
 
-Estado a la versión **0.58.0** (1 de enero de 2027). Para aprender a usarlo está el manual dentro de la app;
+Estado a la versión **0.59.0** (1 de enero de 2027). Para aprender a usarlo está el manual dentro de la app;
 este documento cuenta qué existe, cómo está hecho, qué se descartó y qué sigue.
 
 1. [Qué es](#1-qué-es)
@@ -422,7 +422,8 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 | 0.55 | Otro pedido: la barra con la ruta completa en Finder |
 | 0.56 | Otro pedido: la isla, una forma del notch que flota como una píldora |
 | 0.57 | Otro pedido: la isla cuenta más, como en el iPhone: cámara y micrófono, llamadas, carga y avisos |
-| 0.58 | Otro pedido: el cristal nítido, casi transparente y con una línea de luz en el borde, que pasa a ser el de fábrica |
+| 0.58 | Otro pedido: el cristal nítido, casi transparente y con una línea de luz en el borde |
+| 0.59 | Otro pedido: el menú Inicio en mosaico, con cada app en su ficha de cristal, que pasa a ser el de fábrica |
 | Después | Arreglos de lo que aparezca al usarlo, y detalles pequeños |
 | **1.0** | Cuando se cumpla la lista de abajo |
 

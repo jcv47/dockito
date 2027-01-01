@@ -29,9 +29,9 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   para silenciarte, y salta al conectar el cargador o, con la isla, al llegar un aviso.
   También puede esconderse siempre y salir al llevar el mouse arriba; el notch se queda (Ajustes > Elementos)
   y las ventanas empiezan justo debajo: no les tapa nada.
-- **Menú Inicio** propio, de cristal: se abre con la tecla Windows, Ctrl + Esc o desde el dock,
+- **Menú Inicio** propio, en mosaico: cada app en su ficha de cristal (o en panel, tarjetas o apps). Se abre con la tecla Windows, Ctrl + Esc o desde el dock,
   y si el dock está escondido sale con él (o solo el dock, si lo prefieres). Apps
-  fijadas o todas, archivos recientes, búsqueda al escribir y apagado. Tres diseños.
+  fijadas o todas, archivos recientes, búsqueda al escribir y apagado. Cuatro diseños.
   Su botón cambia de logo, color, tono, brillo, opacidad y tamaño.
 - **Sonido**: el altavoz de la barra superior trae el volumen y las salidas de audio, para pasar
   de los altavoces a los audífonos con un clic. En Ajustes > Mi PC > Sonido, más graves y volumen
