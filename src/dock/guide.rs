@@ -77,7 +77,7 @@ const TOPICS: [Topic; 15] = [
             (["Sacar el dock escondido", "Bring up the hidden dock"], ["La tecla Windows o Ctrl + Esc. En Ajustes > Menú Inicio eliges si sale también el menú.", "The Windows key or Ctrl + Esc. In Settings > Start Menu, choose if the menu comes too."], Do::Tab(START)),
             (["Escribir con el menú abierto", "Type with the menu open"], ["Busca apps y archivos al momento.", "Finds apps and files right away."], Do::Nothing),
             (["Clic derecho en una app", "Right-click an app"], ["La fija en el menú o en el dock.", "Pins it to the menu or the dock."], Do::Nothing),
-            (["Cambiar el diseño del menú", "Change the menu layout"], ["Panel, tarjetas o apps; columnas, filas e iconos.", "Panel, cards or apps; columns, rows and icons."], Do::Tab(START)),
+            (["Cambiar el diseño del menú", "Change the menu layout"], ["Mosaico (fichas de cristal), panel, tarjetas o apps; columnas, filas e iconos.", "Mosaic (glass tiles), panel, cards or apps; columns, rows and icons."], Do::Tab(START)),
             (["Cambiar el botón de Inicio", "Change the Start button"], ["Logo, color, efectos y tamaño, en la pestaña Botón.", "Logo, color, effects and size, in the Button tab."], Do::Tab(START)),
             (["Avisos que llegan", "Incoming notifications"], ["En una tarjeta de cristal: tócala para abrirlo, o responde ahí mismo.", "On a glass card: click to open it, or reply right there."], Do::Tab(PANEL)),
             (["Panel de notificaciones", "Notification panel"], ["Haz clic en la hora o pulsa Windows + N. Trae música, botones y calendario.", "Click the clock or press Windows + N. It has music, buttons and a calendar."], Do::Notices),

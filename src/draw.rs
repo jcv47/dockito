@@ -677,8 +677,8 @@ impl Canvas<'_> {
         self.molten(r, side, bevel, photo, origin, l);
     }
 
-    /// Solo la línea de luz del cristal, para lo que no lleva foto detrás.
-    pub fn rim(&mut self, r: Rect, radius: f32, line: f32) {
+    /// Solo la línea de luz del cristal, con fuerza `a`, para lo que no lleva foto detrás.
+    pub fn rim(&mut self, r: Rect, radius: f32, line: f32, a: f32) {
         let (hw, hh) = (r.w / 2.0, r.h / 2.0);
         let rad = radius.min(hw).min(hh);
         let (x0, y0, x1, y1) = self.clip(r);
@@ -692,7 +692,7 @@ impl Canvas<'_> {
                     _ => (qy - rad, 0.0, sy.signum()),
                 };
                 if d > -line - 0.5 && d < 0.5 {
-                    over(&mut self.px[(y * self.w + x) as usize], premul(0xffffff, edge(d, line, (nx * 0.6 + ny * 0.8).powi(2))));
+                    over(&mut self.px[(y * self.w + x) as usize], premul(0xffffff, a * edge(d, line, (nx * 0.6 + ny * 0.8).powi(2))));
                 }
             }
         }
