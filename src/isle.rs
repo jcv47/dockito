@@ -1,6 +1,7 @@
 //! La isla: el notch como una píldora negra que flota, crece con rebote al abrirse
 //! y se parte en dos burbujas cuando hay dos cosas a la vez. Sin Win32: solo medidas
-//! y movimiento, en píxeles sin la escala de pantalla.
+//! y movimiento, en píxeles sin la escala de pantalla, y cómo leer a las apps que usan
+//! la cámara o el micrófono.
 
 /// Separación con el borde de arriba.
 pub const GAP: f32 = 3.0;
@@ -64,6 +65,60 @@ pub fn spring(mut at: f32, mut speed: f32, goal: f32, dt: f32, (k, d): (f32, f32
     (at, speed)
 }
 
+/// Verde de la cámara y naranja del micrófono, como en el iPhone.
+pub const CAMERA: u32 = 0x30d158;
+pub const MIC: u32 = 0xff9f0a;
+
+/// Windows anota a cada app que usa la cámara o el micrófono con una clave: las de la Store como
+/// `Editor.Nombre_firma`, y las demás con su ruta, con # en vez de \. De ahí, un nombre para leer.
+pub fn app_name(key: &str) -> String {
+    if let Some(call) = caller(key) {
+        return call.into();
+    }
+    let name = match key.rsplit_once('#') {
+        Some((_, exe)) => exe.rsplit_once('.').map_or(exe, |(n, _)| n),
+        None => {
+            let family = key.split('_').next().unwrap_or(key);
+            family.rsplit('.').next().unwrap_or(family)
+        }
+    };
+    let name = name.strip_suffix("Desktop").filter(|n| !n.is_empty()).unwrap_or(name);
+    let name = name.strip_prefix("Windows").filter(|n| !n.is_empty()).unwrap_or(name);
+    let mut c = name.chars();
+    c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
+}
+
+/// Las apps de llamadas que se reconocen.
+pub fn caller(key: &str) -> Option<&'static str> {
+    let k = key.to_lowercase();
+    let exe = k.rsplit('#').next().unwrap_or(&k);
+    if exe.contains("discord") {
+        Some("Discord")
+    } else if exe.starts_with("msteams") || exe == "ms-teams.exe" || exe == "teams.exe" {
+        Some("Teams")
+    } else if exe.contains("whatsapp") {
+        Some("WhatsApp")
+    } else {
+        None
+    }
+}
+
+/// Si ese .exe es el de la app de esa clave.
+pub fn owns(key: &str, exe: &str) -> bool {
+    let exe = exe.to_lowercase();
+    if key.contains('#') {
+        return key.replace('#', "\\").to_lowercase() == exe;
+    }
+    // Las de la Store viven en WindowsApps\Editor.Nombre_versión_…__firma.
+    let (family, sign) = key.split_once('_').unwrap_or((key, ""));
+    exe.contains(&format!("\\{}_", family.to_lowercase())) && exe.contains(&sign.to_lowercase())
+}
+
+/// Segundos entre dos horas de Windows (en décimas de microsegundo).
+pub fn secs(from: i64, to: i64) -> u64 {
+    (to - from).max(0) as u64 / 10_000_000
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -121,5 +176,24 @@ mod tests {
         // A medio salir es redonda, nunca más angosta que alta.
         let (_, b) = split(150.0, 0.3, 28.0, 30.0);
         assert!(b.w >= b.h && b.h > 0.0 && b.h < 22.0);
+    }
+
+    #[test]
+    fn who_uses_it() {
+        let discord = r"C:#Users#ana#AppData#Local#Discord#app-1.0.9#Discord.exe";
+        assert_eq!((app_name(discord), caller(discord)), ("Discord".into(), Some("Discord")));
+        assert_eq!(app_name("Microsoft.WindowsCamera_8wekyb3d8bbwe"), "Camera");
+        assert_eq!(app_name("5319275A.WhatsAppDesktop_cv1g1gvanyjgm"), "WhatsApp");
+        assert_eq!(app_name("MSTeams_8wekyb3d8bbwe"), "Teams");
+        assert_eq!(app_name(r"C:#Program Files#obs-studio#bin#64bit#obs64.exe"), "Obs64");
+        assert_eq!(app_name(r"C:#Program Files#Google#Chrome#Application#chrome.exe"), "Chrome");
+        assert_eq!(caller(r"C:#Program Files#Google#Chrome#Application#chrome.exe"), None);
+        assert!(owns(discord, r"c:\users\ana\appdata\local\discord\app-1.0.9\discord.exe"));
+        assert!(!owns(discord, r"C:\Windows\explorer.exe"));
+        let store = r"C:\Program Files\WindowsApps\5319275A.WhatsAppDesktop_2.2450.6.0_x64__cv1g1gvanyjgm\WhatsApp.exe";
+        assert!(owns("5319275A.WhatsAppDesktop_cv1g1gvanyjgm", store));
+        assert!(!owns("MSTeams_8wekyb3d8bbwe", store));
+        assert_eq!(secs(0, 754_000_000), 75);
+        assert_eq!(secs(10, 0), 0, "un reloj que se atrasa no da negativo");
     }
 }
