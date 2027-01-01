@@ -110,6 +110,8 @@ fn lay(c: &Config, cell: (f32, f32), cols: usize, rows: usize, recent: bool) -> 
         }
         "mosaico" => {
             (p.who, p.tiles) = (false, true);
+            // Sin que asome la fila siguiente.
+            let tall = tall - 4.0;
             p.search = rect(PAD, PAD, inner, SEARCH);
             p.grid = rect(PAD, PAD + SEARCH + 4.0, inner, tall);
             p.body = rect(PAD - 12.0, p.grid.y, inner + 24.0, tall);
@@ -171,6 +173,8 @@ impl Home {
     }
 
     pub fn scroll(&mut self, rows: isize) {
+        // Las apps se siguen leyendo después de abrir.
+        self.count();
         let last = self.total.div_ceil(self.plan.cols).saturating_sub(self.plan.rows);
         self.top = self.top.saturating_add_signed(rows).min(last);
     }
@@ -499,9 +503,11 @@ impl Ui<'_> {
     /// Una ficha de cristal: clara por dentro y con el canto iluminado.
     fn slab(&mut self, r: Rect, a: f32) {
         const ROUND: f32 = 13.0;
-        self.fill(r.x, r.y, r.w, r.h, ROUND, self.fg, a);
+        let light = self.fg < 0x808080;
+        let (rgb, a) = if light { (0xffffff, 0.08 + 2.5 * a) } else { (self.fg, a) };
+        self.fill(r.x, r.y, r.w, r.h, ROUND, rgb, a);
         let (line, px) = (self.cfg.glass[4], self.px(r.x, r.y, r.w, r.h));
-        if line > 0.0 && self.fg > 0x808080 {
+        if line > 0.0 {
             // Una banda ancha y tenue, y encima la línea: juntas parecen el grosor del cristal.
             self.c.rim(px, ROUND * self.s, 4.0 * self.s, 0.14);
             self.c.rim(px, ROUND * self.s, line.min(1.5) * self.s, 0.5);
