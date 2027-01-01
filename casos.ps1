@@ -241,7 +241,7 @@ $sale = { [X.K]::Tap(27); W8 700 }
 $viejo = "cristal_desenfoque = 10`ncristal_color = 0.2`ncristal_refraccion = 36`ncristal_brillo = 0.8"
 if ([int]$env:PARTE -eq 0) {
   & $pared $ondas; & $conf 'icono_x = 1'; [T]::Move(200, 300); W8 1200; [T]::Save('cn-01dock')
-  & $tecla; [T]::Save('cn-02inicio'); & $sale; [T]::Move(1737, 13); W8 300; [T]::Click(); W8 1800; [T]::Save('cn-03panel'); & $sale
+  foreach ($i in 1..3) { & $tecla; [T]::Save("cn-02inicio$i"); & $sale } [T]::Move(1737, 13); W8 300; [T]::Click(); W8 1800; [T]::Save('cn-03panel'); & $sale
   & $conf 'cristal = liquido'; & $tecla; [T]::Save('cn-04liquido'); & $sale
   & $conf $viejo; & $tecla; [T]::Save('cn-05deantes'); & $sale
   & $conf ($viejo -replace '0.2', '0.45'); & $tecla; [T]::Save('cn-06retocado'); & $sale
