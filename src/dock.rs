@@ -1130,6 +1130,7 @@ impl App {
             Ev::Tick => {
                 self.check_hover();
                 self.tray_tick();
+                self.isle_tick();
                 self.tick_tips();
                 self.hands_tick();
                 self.phone_tick();

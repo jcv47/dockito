@@ -1,6 +1,6 @@
 # Dockito: lo que hay y lo que viene
 
-Estado a la versión **0.56.0** (1 de enero de 2027). Para aprender a usarlo está el manual dentro de la app;
+Estado a la versión **0.57.0** (1 de enero de 2027). Para aprender a usarlo está el manual dentro de la app;
 este documento cuenta qué existe, cómo está hecho, qué se descartó y qué sigue.
 
 1. [Qué es](#1-qué-es)
@@ -56,6 +56,10 @@ El número es la versión en la que llegó.
 | El notch se aparta con el mouse cuando tapa una ventana, y los clics son de ella | 0.54 |
 | El notch tiene su franja: las ventanas empiezan debajo, también con la barra escondida o con el notch solo | 0.56 |
 | Isla: el notch como una píldora que flota, crece con rebote y se parte en dos burbujas (música y otra cosa) | 0.56 |
+| Punto verde junto al notch con la cámara en uso, naranja con el micrófono, y cuál app al pasar el mouse | 0.57 |
+| Llamadas de Discord, Teams y WhatsApp en el notch: su tiempo, verde al hablar, silenciarse e ir a la llamada | 0.57 |
+| Al conectar el cargador, el notch se estira un momento con el rayo y el porcentaje | 0.57 |
+| Avisos en la isla: un aviso, una descarga lista, un recordatorio o el temporizador saltan en ella, sin tarjeta aparte | 0.57 |
 | Dockito Drop: archivos entre el PC y el celular con un QR | 0.30 |
 | Actividades en vivo: copias, descargas e instalaciones | 0.31 |
 | Modos: Estudio, Trabajo, Juego y Stream | 0.33 |
@@ -200,7 +204,7 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 |---|---|
 | Dock: estado, entrada, animación | `src/dock.rs`, `dock/motion.rs`, `dock/glance.rs`, `dock/pets.rs` |
 | Dibujo y cristal | `src/draw.rs`, `src/glass.rs`, `dock/liquid.rs` |
-| Barra superior y notch | `dock/top.rs`, `dock/tray.rs`, `src/jobs.rs`, `src/media.rs`; la forma de la isla, en `src/isle.rs` |
+| Barra superior y notch | `dock/top.rs`, `dock/tray.rs`, `src/jobs.rs`, `src/media.rs`; la forma de la isla y cómo leer quién usa la cámara, en `src/isle.rs` |
 | Búsqueda | `dock/spot.rs`, `dock/orders.rs`, `src/find.rs`, `src/query.rs`, `src/units.rs` |
 | Finder y vista previa | `dock/finder.rs`, `src/swift.rs`, `dock/look.rs` |
 | Dockito Drop | `src/beam.rs`, `src/beam.js` |
@@ -314,6 +318,15 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
   moverlas a un programa ajeno. Los escritorios se ven por su nombre, sin foto.
 - Steam, Firefox y otras apps que dibujan sus propios botones sin decirle a Windows dónde están se quedan con ellos, sin semáforo:
   puesto encima, un color quedaría sobre otro botón. Y en las miniaturas de las ventanas se ven los de Windows.
+- El punto de la cámara y el micrófono es el mismo registro que usa Windows para su icono de privacidad, leído una vez por segundo:
+  puede llegar hasta un segundo tarde, y no ve lo que Windows no anota (algunos servicios y controladores).
+- En una llamada, el notch calla el micrófono de Windows (el de comunicaciones), para todas las apps a la vez, y no
+  cuelga: colgar exige meterse en la app o mandarle atajos de teclado, así que el botón lleva a su ventana. El brillo al
+  hablar sigue a ese mismo micrófono. La llamada se reconoce porque Discord, Teams o WhatsApp tienen el micrófono abierto:
+  Discord cuenta todo el rato en un canal de voz, y una prueba de micrófono también. Al acabar la llamada, el micrófono
+  que se calló desde el notch vuelve solo; si Dockito se cierra a mitad, hay que devolverlo a mano.
+- En la isla solo saltan los avisos sencillos: los que traen respuesta, botones o una lista, o varios a la vez, siguen en su
+  tarjeta de cristal. Con los avisos al estilo de Windows, solo saltan los propios: descargas, recordatorios y temporizador.
 - Con la isla partida en dos, la burbuja muestra el icono y solo lo corto, como el tiempo del temporizador o el porcentaje
   de una descarga; el nombre del archivo se ve al abrirla.
 - La transformación fotografía solo la pantalla principal.
@@ -406,6 +419,7 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 | 0.54.1 | Otro pedido: el analizador de espacio usa el motor de búsqueda de Finder, con varios hilos |
 | 0.55 | Otro pedido: la barra con la ruta completa en Finder |
 | 0.56 | Otro pedido: la isla, una forma del notch que flota como una píldora |
+| 0.57 | Otro pedido: la isla cuenta más, como en el iPhone: cámara y micrófono, llamadas, carga y avisos |
 | Después | Arreglos de lo que aparezca al usarlo, y detalles pequeños |
 | **1.0** | Cuando se cumpla la lista de abajo |
 

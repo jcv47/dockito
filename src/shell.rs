@@ -961,6 +961,12 @@ pub fn toast(hwnd: HWND, msg: u32, title: &str, text: &str) {
     }
 }
 
+/// El sonido de los avisos de Windows, sin aviso.
+pub fn chime() {
+    use windows::Win32::Media::Audio::{PlaySoundW, SND_ALIAS, SND_ASYNC, SND_NODEFAULT};
+    let _ = unsafe { PlaySoundW(w!("Notification.Default"), None, SND_ALIAS | SND_ASYNC | SND_NODEFAULT) };
+}
+
 /// Quita el icono que deja un aviso.
 pub fn untoast(hwnd: HWND) {
     let n = NOTIFYICONDATAW { cbSize: size_of::<NOTIFYICONDATAW>() as u32, hWnd: hwnd, uID: 1, ..Default::default() };
@@ -1072,6 +1078,78 @@ pub fn elevated(all: &[String]) {
             WaitForSingleObject(e.hProcess, 60000);
             let _ = CloseHandle(e.hProcess);
         }
+    }
+}
+
+/// Las apps que tienen abierta la cámara (`webcam`) o el micrófono (`microphone`) ahora mismo, con desde cuándo,
+/// en hora de Windows. Es lo que Windows anota para su propio icono de privacidad: aquí solo se lee.
+pub fn in_use(what: &str) -> Vec<(String, i64)> {
+    fn scan(key: HKEY, out: &mut Vec<(String, i64)>) {
+        let names: Vec<Vec<u16>> = (0..).map_while(|i| {
+            let (mut name, mut n) = ([0u16; 520], 520u32);
+            (unsafe { RegEnumKeyExW(key, i, Some(PWSTR(name.as_mut_ptr())), &mut n, None, None, None, None) } == ERROR_SUCCESS).then(|| name[..=n as usize].to_vec())
+        }).collect();
+        for name in names {
+            let text = String::from_utf16_lossy(&name[..name.len() - 1]);
+            if text == "NonPackaged" {
+                let mut sub = HKEY::default();
+                if unsafe { RegOpenKeyExW(key, PCWSTR(name.as_ptr()), None, KEY_READ, &mut sub) } == ERROR_SUCCESS {
+                    scan(sub, out);
+                    let _ = unsafe { RegCloseKey(sub) };
+                }
+                continue;
+            }
+            let time = |value: PCWSTR| {
+                let (mut v, mut n) = (0i64, 8u32);
+                (unsafe { RegGetValueW(key, PCWSTR(name.as_ptr()), value, RRF_RT_REG_QWORD, None, Some((&raw mut v).cast()), Some(&mut n)) } == ERROR_SUCCESS).then_some(v)
+            };
+            // Mientras la usa, la hora de soltarla está en cero.
+            if let (Some(from @ 1..), Some(0)) = (time(w!("LastUsedTimeStart")), time(w!("LastUsedTimeStop"))) {
+                out.push((text, from));
+            }
+        }
+    }
+    // Un apagón deja la hora de soltarla en cero para siempre: lo de antes de encender el PC no cuenta.
+    let boot = now() - unsafe { windows::Win32::System::SystemInformation::GetTickCount64() } as i64 * 10_000;
+    let root = wide(&format!(r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\{what}"));
+    let (mut key, mut out) = (HKEY::default(), vec![]);
+    if unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(root.as_ptr()), None, KEY_READ, &mut key) } == ERROR_SUCCESS {
+        scan(key, &mut out);
+        let _ = unsafe { RegCloseKey(key) };
+    }
+    out.retain(|a| a.1 > boot);
+    out
+}
+
+/// El micrófono de las llamadas: cuánto suena, sin oír lo que dice, y callarlo para todas las apps a la vez.
+#[derive(Clone)]
+pub struct Mic {
+    meter: windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation,
+    volume: windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume,
+}
+
+impl Mic {
+    /// El que Windows usa para las comunicaciones.
+    pub fn new() -> Option<Self> {
+        use windows::Win32::Media::Audio::{IMMDeviceEnumerator, MMDeviceEnumerator, eCapture, eCommunications};
+        unsafe {
+            let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+            let d = all.GetDefaultAudioEndpoint(eCapture, eCommunications).ok()?;
+            Some(Self { meter: d.Activate(CLSCTX_ALL, None).ok()?, volume: d.Activate(CLSCTX_ALL, None).ok()? })
+        }
+    }
+
+    /// De 0 a 1: lo más fuerte que sonó hace un momento.
+    pub fn level(&self) -> f32 {
+        unsafe { self.meter.GetPeakValue() }.unwrap_or(0.0)
+    }
+
+    pub fn muted(&self) -> bool {
+        unsafe { self.volume.GetMute() }.is_ok_and(|m| m.as_bool())
+    }
+
+    pub fn mute(&self, on: bool) {
+        let _ = unsafe { self.volume.SetMute(on, std::ptr::null()) };
     }
 }
 

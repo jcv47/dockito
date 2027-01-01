@@ -3,7 +3,7 @@
 //! Así manda Windows: No molestar, los sonidos, cuánto duran y qué se abre. Si Dockito falla, el
 //! siguiente sale donde siempre.
 
-use super::{liquid::{AIR, Liquid}, settings::*, top::{BAR, Pane}, *};
+use super::{liquid::{AIR, Liquid}, settings::*, top::{BAR, Pane, Pop}, *};
 use std::sync::{Arc, Mutex, atomic::{AtomicU8, Ordering::Relaxed}, mpsc::{Receiver, RecvTimeoutError, Sender, channel}};
 use windows::Win32::{Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute}, System::Com::*, UI::Accessibility::*};
 
@@ -385,9 +385,19 @@ impl App {
             // Se guarda: mientras su ventana siga a la vista pueden llegar más.
             t.face.iter_mut().for_each(|f| f.gone = true);
             self.toast = Some(t);
-            return;
+            return self.isle_unpop();
         }
         self.toast_window = Some(t.window);
+        // Con la isla, uno sencillo salta en ella. Con respuesta o botones, o varios a la vez, en su tarjeta.
+        if let [c] = &cards[..] && c.field.is_none() && c.verbs.is_empty() && self.cfg.isle && self.cfg.isle_pops {
+            let text = if c.text.is_empty() { &c.from } else { &c.text };
+            if self.isle_pop(Pop::note("\u{ea8f}", accent(), &c.title, text, c.icon.clone(), true)) {
+                t.face.iter_mut().for_each(|f| f.gone = true);
+                self.toast = Some(t);
+                return;
+            }
+        }
+        self.isle_unpop();
         let wide = |s: &str| shell::text(&[(s, 12.5 * d, 400)]).w as f32 / d;
         let cards: Vec<_> = cards.into_iter().map(|c| { let l = wrap(&c.text, W - 92.0, LINES, wide); (c, l) }).collect();
         let h = cards.iter().map(|c| c.0.height(c.1.len()) + GAP).sum::<f32>() - GAP;
@@ -407,6 +417,13 @@ impl App {
             t.face = Pane::new(w!("DockitoAviso"), size.cx as f32, size.cy as f32).map(|pane| Face { pane, liquid, texts: Texts::new(), at, cards, shown, gone: false });
         }
         self.toast = Some(t);
+    }
+
+    /// Abre el aviso de Windows que se ve en la isla.
+    pub fn toast_open(&self) {
+        if let Some(t) = &self.toast {
+            let _ = t.tx.send((0, Act::Open));
+        }
     }
 
     pub fn step_toast(&mut self, dt: f32) -> bool {

@@ -91,6 +91,8 @@ pub struct Tray {
     pub news: Option<(String, Instant, bool)>,
     /// Desde cuándo hay algo en curso: los turnos empiezan por eso.
     pub since: Option<Instant>,
+    /// Una llamada de Discord, Teams o WhatsApp en curso.
+    pub call: Option<super::top::Call>,
 }
 
 struct Drop {
@@ -435,6 +437,14 @@ impl App {
         now.extend(self.phone_job());
         now.extend(self.change_deed());
         // Con varias se turnan: hay que volver a dibujar aunque nada cambie.
+        // Lo que acaba de terminar salta en la isla.
+        let fresh = now.iter().find(|j| j.done && matches!(j.kind, Kind::Download | Kind::Copy | Kind::Install) && !self.tray.jobs.iter().any(|o| o.done && o.name == j.name));
+        if let Some(j) = fresh {
+            let (glyph, rgb) = face(j);
+            let what = match j.kind { Kind::Download => tr("Descarga lista", "Download done"), Kind::Copy => tr("Copia lista", "Copy done"), _ => tr("Instalación lista", "Install done") };
+            let name = j.name.clone();
+            self.isle_says(glyph, rgb, what, &name, false);
+        }
         if now != self.tray.jobs || !now.is_empty() {
             if now.len() > self.tray.jobs.len() {
                 self.tray.since = Some(Instant::now());
@@ -466,7 +476,9 @@ impl App {
             self.tray.save();
             self.tray.page = page;
             let what = due.iter().map(|t| &*t.1).collect::<Vec<_>>().join("\n");
-            shell::toast(self.hwnd, WM_NEWS, &what, tr("Recordatorio", "Reminder"));
+            if !self.isle_says("\u{e823}", 0xff9f0a, tr("Recordatorio", "Reminder"), &what.replace('\n', " · "), true) {
+                shell::toast(self.hwnd, WM_NEWS, &what, tr("Recordatorio", "Reminder"));
+            }
             self.touch_top();
         }
         let Some(c) = &self.tray.clock else { return };
@@ -474,7 +486,9 @@ impl App {
             if c.left().is_zero() {
                 let text = say!("Pasaron {} min", "{} min have passed", c.total.as_secs() / 60);
                 self.tray.clock = None;
-                shell::toast(self.hwnd, WM_NEWS, tr("Se acabó el tiempo", "Time is up"), &text);
+                if !self.isle_says("\u{e916}", 0xff9f0a, tr("Se acabó el tiempo", "Time is up"), &text, true) {
+                    shell::toast(self.hwnd, WM_NEWS, tr("Se acabó el tiempo", "Time is up"), &text);
+                }
             }
             self.touch_top();
         }
@@ -930,6 +944,10 @@ pub struct Peek {
 
 /// `song`: hay una canción, que también tiene su turno.
 pub fn peek(t: &Tray, song: bool, secs: f64) -> Option<Peek> {
+    // La llamada va primero, y en rojo si el micrófono está callado.
+    if let Some(c) = &t.call {
+        return Some(Peek { glyph: "\u{e717}", rgb: if c.quiet { 0xff453a } else { 0x30d158 }, text: minutes(c.since.elapsed()), side: String::new(), part: None, job: false });
+    }
     if let Some(r) = t.rec {
         return Some(Peek { glyph: "\u{ea3b}", rgb: 0xff453a, text: minutes(r.elapsed()), side: "●".into(), part: None, job: false });
     }

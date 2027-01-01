@@ -25,6 +25,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   notas, temporizador y recordatorios escritos como se dicen. Al abrir un juego la barra se quita sola y vuelve al cerrarlo.
   El notch también puede ser una **isla**: una píldora que flota, crece con rebote y se parte en dos burbujas
   cuando hay música y otra cosa a la vez (Ajustes > Elementos > Forma del notch).
+  Muestra un punto cuando una app usa la cámara o el micrófono, tus llamadas de Discord, Teams o WhatsApp con un botón
+  para silenciarte, y salta al conectar el cargador o, con la isla, al llegar un aviso.
   También puede esconderse siempre y salir al llevar el mouse arriba; el notch se queda (Ajustes > Elementos)
   y las ventanas empiezan justo debajo: no les tapa nada.
 - **Menú Inicio** propio, de cristal: se abre con la tecla Windows, Ctrl + Esc o desde el dock,
