@@ -235,6 +235,8 @@ pub struct Top {
     /// El reloj del ecualizador, con el notch cerrado.
     beating: bool,
     hover: bool,
+    /// Se le dio clic a un aviso: no se abre hasta que el mouse salga y vuelva.
+    hold: bool,
     /// La barra que se esconde sola: 0 a la vista, 1 escondida, y desde cuándo nadie la usa.
     low: f32,
     left: Instant,
@@ -828,7 +830,7 @@ impl App {
         let glass = if bar.is_some() && self.cfg.blur { Glass::new().ok() } else { None };
         // Múltiplo de 4: la versión pequeña es un cuarto.
         let media = Media::new(island.hwnd, WM_MEDIA, (24.0 * s).ceil() as u32 * 4);
-        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), quick: None, drag: None, held: None, beating: false, hover: false, low: 0.0, left: Instant::now(), near: None, aside: 0.0, away: None, edge: None, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, tall: 0.0, shown: None, old: None, fresh: 1.0, apart: 0.0, eyes: Default::default(), pop: None, pops: 0.0, pop_speed: 0.0, power: shell::battery(), born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
+        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), quick: None, drag: None, held: None, beating: false, hover: false, hold: false, low: 0.0, left: Instant::now(), near: None, aside: 0.0, away: None, edge: None, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, tall: 0.0, shown: None, old: None, fresh: 1.0, apart: 0.0, eyes: Default::default(), pop: None, pops: 0.0, pop_speed: 0.0, power: shell::battery(), born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
         if let Some(t) = &self.top {
             unsafe { DragAcceptFiles(t.island.hwnd, true) };
         }
@@ -967,8 +969,11 @@ impl App {
             if self.top.as_ref().and_then(|t| t.pop.as_ref()).is_some_and(|p| p.toast) {
                 self.toast_open();
             }
-            if let Some(p) = self.top.as_mut().and_then(|t| t.pop.as_mut()) {
-                p.until = Instant::now();
+            if let Some(t) = self.top.as_mut() {
+                t.hold = true;
+                if let Some(p) = &mut t.pop {
+                    p.until = Instant::now();
+                }
             }
             return self.touch_top();
         }
@@ -1189,6 +1194,10 @@ impl App {
             None if !self.tray.jobs.is_empty() => 250.0,
             None => 150.0,
         };
+        // En una llamada se abre donde está el botón de silenciar.
+        if t.hover && t.quick.is_none() && t.open == 0.0 && self.tray.call.is_some() && !self.tray.pinned() {
+            self.tray.page = tray::MUSIC;
+        }
         // Sin música, lo primero que se ve al abrirlo es lo que está en curso.
         if t.hover && t.quick.is_none() && song.is_none() && !self.tray.jobs.is_empty() && t.open == 0.0 && !self.tray.pinned() {
             self.tray.page = tray::LIVE;
@@ -1330,7 +1339,7 @@ impl App {
             WM_MOUSEMOVE => {
                 p.mouse = ((lp.0 as i16) as f32, ((lp.0 >> 16) as i16) as f32 + from);
                 // Lo propio de la isla, como el punto de la cámara, se mira sin abrirla.
-                t.hover |= island && !matches!(p.hit(), Some((_, Do::Isle(_))));
+                t.hover |= island && !t.hold && !matches!(p.hit(), Some((_, Do::Isle(_))));
                 if let (true, Some(r), Some(q)) = (island, t.drag, &t.quick) {
                     let v = ((p.mouse.0 - r.x) / r.w).clamp(0.0, 1.0);
                     q.send(match &t.held { Some(exe) => Loud::Voice(exe.clone(), v), None => Loud::Volume(v) });
@@ -1339,6 +1348,7 @@ impl App {
             WM_MOUSELEAVE => {
                 p.mouse = (-1.0, -1.0);
                 t.hover &= !island || t.drag.is_some();
+                t.hold &= !island;
             }
             WM_LBUTTONDOWN if island => {
                 if let (Some((r, act @ (Do::Slide(..) | Do::Voice(_)))), Some(q)) = (p.hit(), &t.quick) {
