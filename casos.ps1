@@ -275,7 +275,7 @@ if ([int]$env:PARTE -eq 1) {
 if ([int]$env:PARTE -eq 2) {
   & $despierta; & $conf 'isla = si'; & $lejos
   & $avisa 'Correo' (L 'Tu pedido ya va en camino' 'Your order is on its way'); foreach ($i in 1..16) { W8 250; [T]::Save("av-1simple-$i") }; & $log "av tarjeta aparte con uno sencillo: $(& $hay 'DockitoAviso')"
-  W8 7000; [T]::Save('av-2seva'); & $avisa 'Correo' (L 'Otro aviso' 'Another one'); W8 2500; [T]::Move(960, 30); W8 900; [T]::Save('av-3encima'); [T]::Click(); W8 1200; [T]::Save('av-4clic'); & $lejos; W8 5000
+  W8 7000; [T]::Save('av-2seva'); & $avisa 'Correo' (L 'Otro aviso' 'Another one'); W8 2500; [T]::Move(960, 30); W8 900; [T]::Save('av-3encima'); [T]::Click(); W8 1200; [T]::Save('av-4clic'); W8 1000; [T]::Save('av-4despues'); & $lejos; W8 5000
   & $xml $rsp; foreach ($n in 1..14) { W8 400; if (& $hay 'DockitoAviso') { break } }; W8 600; [T]::Save('av-5botones'); & $log "av tarjeta con botones: $(& $hay 'DockitoAviso')"; W8 9000
   & $baja (L 'informe.pdf' 'report.pdf'); foreach ($i in 1..8) { W8 400; [T]::Save("av-6baja-$i") }; W8 7000
   Isla 4; $f_ = 0; Go 1023 84 200; Cl 700; [T]::Save('av-7minuto'); & $lejos; W8 56000; foreach ($i in 1..8) { W8 900; [T]::Save("av-8tiempo-$i") }
