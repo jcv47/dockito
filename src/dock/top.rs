@@ -342,11 +342,16 @@ impl Ui<'_> {
         let x = mid - w / 2.0;
         let shape = if isle {
             let s = isle::shape(x, w, h.min(AREA.1 - 1.0), e, BAR);
-            // Una franja que no se ve, hasta el borde: el mouse arriba del todo sigue llegando a la isla.
-            for (sx, sw) in [(s.x, s.w), (mid + bubble.x, bubble.w)].into_iter().filter(|p| p.1 > 0.0) {
-                let strip = self.exact(sx, 0.0, sw, s.y + 1.0);
-                self.c.rrect(strip, 0.0, BLACK, isle::HIT, 0.0);
-            }
+            // Un fondo que no se ve, hasta el borde: el mouse arriba del todo sigue llegando a la isla. Con burbuja llega
+            // hasta donde ella estaba: al abrirse se encoge, y sin esto el mouse quedaría fuera y la isla se cerraría.
+            let (far, tall) = if two.is_some() {
+                let (shift, b) = isle::split(t.width, t.apart, BAR, extra);
+                (AREA.0 / 2.0 - shift + b.x + b.w, BAR)
+            } else {
+                (0.0, s.y + 1.0)
+            };
+            let under = self.exact(s.x, 0.0, far.max(s.x + s.w) - s.x, tall);
+            self.c.rrect(under, 0.0, BLACK, isle::HIT, 0.0);
             if bubble.h > 0.0 {
                 let b = self.exact(mid + bubble.x, bubble.y, bubble.w, bubble.h);
                 self.c.rrect(b, bubble.r * self.s, BLACK, 1.0, 0.0);
@@ -681,7 +686,8 @@ impl App {
             b.dirty = true;
         }
         t.said = said;
-        if t.hover && t.drag.is_none() && !self.tray.pinned() && !shell::under_mouse(t.island.hwnd) {
+        // Mientras vuelve de apartarse, los clics aún la atraviesan: no cuenta como que el mouse se fue.
+        if t.hover && t.away.is_none() && t.drag.is_none() && !self.tray.pinned() && !shell::under_mouse(t.island.hwnd) {
             t.hover = false;
         }
     }
