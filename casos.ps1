@@ -241,7 +241,7 @@ $sale = { [X.K]::Tap(27); W8 700 }
 
 $mues = { param($n_) [T]::Save($n_) }
 if ([int]$env:PARTE -eq 0) {
-  & $pared $ondas; & $conf; & $tecla; W8 2500; & $mues 'mo-01menu'; [T]::Move(960, 663); W8 600; & $mues 'mo-02encima'; & $sale
+  & $pared $ondas; & $conf; & $tecla; W8 2500; & $mues 'mo-01menu'; [T]::Move(960, 663); W8 600; & $mues 'mo-02encima'; foreach ($i in 1..3) { [G]::Wheel(-120); W8 300 }; W8 700; & $mues 'mo-02rueda'; & $sale
   & $tecla; W8 2500; foreach ($i in 1..8) { [X.K]::Tap(0x28); W8 120 }; W8 700; & $mues 'mo-03teclado'; & $sale
   & $tecla; W8 1500; [T]::Move(826, 559); W8 300; [G]::Bt(8, 16, 'r'); W8 1200; & $mues 'mo-04derecho'; & $sale; & $sale
   & $tecla; Typ 'cal' 1500; & $mues 'mo-05buscar'; & $sale; & $sale
