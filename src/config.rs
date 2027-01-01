@@ -451,7 +451,7 @@ impl Default for Config {
             menu: true,
             menu_key: true,
             win_key: "menu".into(),
-            menu_design: "panel".into(),
+            menu_design: "mosaico".into(),
             menu_place: "dock".into(),
             menu_cols: 6.0,
             menu_rows: 3.0,
@@ -510,6 +510,12 @@ impl Config {
             if c.glass == STYLES[1].1 {
                 c.glass = STYLES[0].1;
             }
+        }
+        // De antes del mosaico: el menú de fábrica pasa a él, y el que se retocó queda igual.
+        let d = Self::default();
+        let plain = (c.menu_cols, c.menu_rows, c.menu_icon, c.menu_plates) == (d.menu_cols, d.menu_rows, d.menu_icon, d.menu_plates);
+        if c.menu_design == "panel" && plain && newer("0.59.0", &c.news) {
+            c.menu_design = d.menu_design;
         }
         c
     }
@@ -720,7 +726,7 @@ impl Config {
             "inicio_tamano" => num(&mut self.start_tune[4], v, 0.5, 1.1),
             "menu_tecla" => flag(&mut self.menu_key, v),
             "tecla_saca" if ["menu", "dock"].contains(&v) => self.win_key = v.into(),
-            "menu_diseno" if ["panel", "tarjetas", "apps"].contains(&v) => self.menu_design = v.into(),
+            "menu_diseno" if ["mosaico", "panel", "tarjetas", "apps"].contains(&v) => self.menu_design = v.into(),
             "menu_lugar" if ["dock", "centro", "esquina"].contains(&v) => self.menu_place = v.into(),
             "menu_columnas" => num(&mut self.menu_cols, v, 4.0, 9.0),
             "menu_filas" => num(&mut self.menu_rows, v, 1.0, 5.0),
@@ -868,7 +874,7 @@ impl Config {
              cristal_desenfoque = {}\ncristal_color = {}\ncristal_refraccion = {}\ncristal_brillo = {}\n\
              # La línea de luz del borde, en píxeles (0-3)\ncristal_borde = {}\n\
              cristal_redondeo = {}\ncristal_ajustes = {}\n\n\
-             # Menú Inicio propio. menu_diseno: panel | tarjetas | apps. menu_lugar: dock | centro | esquina\n\
+             # Menú Inicio propio. menu_diseno: mosaico | panel | tarjetas | apps. menu_lugar: dock | centro | esquina\n\
              menu = {}\nmenu_tecla = {}\n# Con el dock escondido, la tecla Windows saca: menu (con el dock) | dock (solo)\ntecla_saca = {}\nmenu_diseno = {}\nmenu_lugar = {}\nmenu_columnas = {}\nmenu_filas = {}\n\
              menu_iconos = {}\nmenu_fichas = {}\nmenu_recientes = {}\n\
              inicio_dibujo = {}\ninicio_color = {}\ninicio_tono = {}\ninicio_saturacion = {}\ninicio_brillo = {}\ninicio_opacidad = {}\ninicio_tamano = {}\n\n\
@@ -974,6 +980,11 @@ mod tests {
         let kept = Config::parse(&old.replace("0.2", "0.35"));
         assert_eq!(kept.glass, [10.0, 0.35, 36.0, 0.8, 0.0]);
         assert_eq!(Config::parse(&format!("{old}\ncristal_borde = 0")).get("cristal"), "liquido");
+        // Y el menú, igual.
+        let menu = |t: &str| Config::parse(t).menu_design;
+        assert_eq!(menu("menu_diseno = panel\nnovedades = 0.58.0"), "mosaico");
+        assert_eq!(menu("menu_diseno = panel\nmenu_columnas = 7\nnovedades = 0.58.0"), "panel");
+        assert_eq!(menu("menu_diseno = panel\nnovedades = 0.59.0"), "panel");
         c.set("cristal_color", "0.3");
         assert_eq!(c.get("cristal"), "");
         assert_eq!(c.pins[0].icon.as_deref(), Some(r"C:\i.png"));

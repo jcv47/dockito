@@ -954,7 +954,7 @@ impl App {
         c.rrect(bar, radius, bg, self.cfg.bar(bg), 0.0);
         match self.cfg.glass[4] {
             0.0 => c.rrect(bar, radius, if fg < 0x808080 { 0xffffff } else { 0xb0b0b8 }, 0.35, dpi.max(1.0)),
-            line => c.rim(bar, radius, line * dpi),
+            line => c.rim(bar, radius, line * dpi, 1.0),
         }
 
         let base = margin + self.pad;

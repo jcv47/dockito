@@ -31,16 +31,34 @@ pub struct Plan {
     /// Usuario a la izquierda y botones a la derecha.
     foot: Rect,
     who: bool,
+    /// Cada app en su ficha de cristal, primero las fijadas y luego el resto.
+    tiles: bool,
 }
 
 fn rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
     Rect { x, y, w, h }
 }
 
+/// Columnas y filas que se ven de verdad: las fichas son más grandes, y en Apps caben más.
+pub fn size(design: &str, cols: usize, rows: usize) -> (usize, usize) {
+    match design {
+        "mosaico" => (cols.saturating_sub(3).max(2), rows + 1),
+        "apps" => (cols + 2, rows + 2),
+        _ => (cols, rows),
+    }
+}
+
+/// Todas las apps con las fijadas delante, sin repetirlas aunque su acceso directo sea otro.
+fn pins_first(pins: &[(String, String)], mut apps: Vec<(String, String)>) -> Vec<(String, String)> {
+    apps.retain(|a| !pins.iter().any(|p| p.1.eq_ignore_ascii_case(&a.1) || p.0.to_lowercase() == a.0.to_lowercase()));
+    apps.sort_by_cached_key(|a| a.0.to_lowercase());
+    pins.iter().cloned().chain(apps).collect()
+}
+
 /// Reparte el menú en `room` (ancho y alto). Si no cabe, primero quita filas,
 /// luego columnas y al final los recientes.
 fn plan(c: &Config, room: (f32, f32)) -> Plan {
-    let cell = ((c.menu_icon + 44.0).max(84.0), c.menu_icon + 42.0);
+    let cell = if c.menu_design == "mosaico" { (c.menu_icon + 90.0, c.menu_icon + 60.0) } else { ((c.menu_icon + 44.0).max(84.0), c.menu_icon + 42.0) };
     let (mut cols, mut rows, mut recent) = (c.menu_cols as usize, c.menu_rows as usize, c.menu_recent);
     loop {
         let p = lay(c, cell, cols, rows, recent);
@@ -58,6 +76,8 @@ fn plan(c: &Config, room: (f32, f32)) -> Plan {
 
 fn lay(c: &Config, cell: (f32, f32), cols: usize, rows: usize, recent: bool) -> Plan {
     let mut p = Plan { cell, cols, rows, who: true, ..Default::default() };
+    let (cols, rows) = size(&c.menu_design, cols, rows);
+    (p.cols, p.rows) = (cols, rows);
     let inner = cols as f32 * cell.0;
     let tall = rows as f32 * cell.1 + 12.0;
     p.w = inner + 2.0 * PAD;
@@ -80,14 +100,23 @@ fn lay(c: &Config, cell: (f32, f32), cols: usize, rows: usize, recent: bool) -> 
             }
         }
         "apps" => {
-            (p.cols, p.rows, p.who) = (cols + 2, rows + 2, false);
-            let inner = inner + 2.0 * cell.0;
-            p.w = inner + 2.0 * PAD;
+            p.who = false;
             p.search = rect(PAD, PAD, p.w - 2.0 * PAD - 176.0, SEARCH);
             p.foot = rect(p.w - PAD - 170.0, PAD - 6.0, 170.0 + PAD - 8.0, FOOT);
-            p.grid = rect(PAD, PAD + SEARCH + 14.0, inner, p.rows as f32 * cell.1 + 12.0);
+            p.grid = rect(PAD, PAD + SEARCH + 14.0, inner, tall);
             p.body = rect(8.0, p.grid.y, p.w - 16.0, p.grid.h);
             p.h = p.grid.y + p.grid.h + 14.0;
+            p.cards = vec![rect(0.0, 0.0, p.w, p.h)];
+        }
+        "mosaico" => {
+            (p.who, p.tiles) = (false, true);
+            // Sin que asome la fila siguiente.
+            let tall = tall - 4.0;
+            p.search = rect(PAD, PAD, inner, SEARCH);
+            p.grid = rect(PAD, PAD + SEARCH + 4.0, inner, tall);
+            p.body = rect(PAD - 12.0, p.grid.y, inner + 24.0, tall);
+            p.foot = rect(PAD, p.grid.y + tall + 4.0, inner, 42.0);
+            p.h = p.foot.y + p.foot.h + PAD;
             p.cards = vec![rect(0.0, 0.0, p.w, p.h)];
         }
         _ => {
@@ -144,6 +173,8 @@ impl Home {
     }
 
     pub fn scroll(&mut self, rows: isize) {
+        // Las apps se siguen leyendo después de abrir.
+        self.count();
         let last = self.total.div_ceil(self.plan.cols).saturating_sub(self.plan.rows);
         self.top = self.top.saturating_add_signed(rows).min(last);
     }
@@ -170,7 +201,7 @@ impl Home {
     }
 }
 
-fn load(rx: &Receiver<()>, data: &Mutex<Data>, pins: Vec<String>, n: i32, (skin, plate): (Skin, bool), recent: bool, tell: impl Fn()) {
+fn load(rx: &Receiver<()>, data: &Mutex<Data>, pins: Vec<(String, String)>, first: bool, n: i32, (skin, plate): (Skin, bool), recent: bool, tell: impl Fn()) {
     let put = |f: &mut dyn FnMut(&mut Data)| {
         if let Ok(mut d) = data.lock() {
             f(&mut d);
@@ -183,7 +214,7 @@ fn load(rx: &Receiver<()>, data: &Mutex<Data>, pins: Vec<String>, n: i32, (skin,
             put(&mut |d| _ = d.icons.insert(path.into(), i.clone()));
         }
     };
-    pins.iter().for_each(|p| icon(p, true));
+    pins.iter().for_each(|p| icon(&p.1, true));
     let mut user = Some(shell::user(n.max(48)));
     put(&mut |d| d.user = user.take().unwrap_or_default());
     if recent {
@@ -194,12 +225,12 @@ fn load(rx: &Receiver<()>, data: &Mutex<Data>, pins: Vec<String>, n: i32, (skin,
     let mut apps = find::installed();
     // Los enlaces a páginas y manuales que dejan los instaladores no son apps.
     apps.retain(|(_, p)| !p.contains("://") && ![".url", ".txt", ".html", ".htm", ".chm", ".pdf"].iter().any(|e| p.to_lowercase().ends_with(e)));
-    apps.sort_by_cached_key(|a| a.0.to_lowercase());
+    let apps = pins_first(if first { &pins } else { &[] }, apps);
     put(&mut |d| d.apps = apps.clone());
     if rx.recv().is_err() {
         return;
     }
-    for (_, path) in &apps {
+    for (_, path) in &apps[if first { pins.len() } else { 0 }..] {
         if rx.try_recv() == Err(TryRecvError::Disconnected) {
             return;
         }
@@ -239,13 +270,15 @@ impl App {
 
         let pins: Vec<_> = self.menu_pins().into_iter().map(|p| (self.name_at(&p), p)).collect();
         let (tx, rx) = channel();
-        let data = Arc::new(Mutex::new(Data::default()));
-        let (out, paths, hwnd) = (data.clone(), pins.iter().map(|p| p.1.clone()).collect(), self.hwnd.0 as isize);
+        // Las fijadas salen ya; el resto, en cuanto se lea.
+        let data = Arc::new(Mutex::new(Data { apps: if p.tiles { pins.clone() } else { vec![] }, ..Default::default() }));
+        let (out, paths, hwnd) = (data.clone(), pins.clone(), self.hwnd.0 as isize);
         let dress = self.dressed;
+        let first = p.tiles;
         let (n, recent) = ((self.cfg.menu_icon * d).ceil() as i32, p.recent.is_some());
         std::thread::spawn(move || {
             let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
-            load(&rx, &out, paths, n, dress, recent, || {
+            load(&rx, &out, paths, first, n, dress, recent, || {
                 let _ = unsafe { PostMessageW(Some(HWND(hwnd as *mut _)), WM_FOUND, WPARAM(1), LPARAM(0)) };
             });
         });
@@ -269,8 +302,12 @@ impl App {
         }
         self.cfg.menu_apps = pins;
         self.save_config();
-        let pins = self.menu_pins().into_iter().map(|p| (self.name_at(&p), p)).collect();
+        let pins: Vec<_> = self.menu_pins().into_iter().map(|p| (self.name_at(&p), p)).collect();
         if let Some(h) = self.spot.as_mut().and_then(|s| s.home.as_mut()) {
+            if h.plan.tiles {
+                let mut d = h.data();
+                d.apps = pins_first(&pins, std::mem::take(&mut d.apps));
+            }
             h.pins = pins;
             h.count();
         }
@@ -337,6 +374,15 @@ impl App {
                 self.close_search(false);
                 self.open_settings(Some(tab));
             }
+            Do::Network => {
+                self.close_search(false);
+                self.open_panel(Some(Part::Wifi));
+            }
+            Do::Phone(what) => {
+                self.close_search(false);
+                self.open_settings(Some(PHONES));
+                self.run_phone(what);
+            }
             Do::Power => {
                 let mut m = Menu { acts: vec![] };
                 let root = m.new();
@@ -396,7 +442,9 @@ impl Ui<'_> {
         }
         // El campo es un cristal aparte, o un hueco dentro del panel.
         let r = at(p.search);
-        if p.cards.len() == 1 {
+        if p.tiles {
+            self.slab(r, 0.13);
+        } else if p.cards.len() == 1 {
             self.fill(r.x, r.y, r.w, r.h, r.h / 2.0, self.fg, 0.09);
             self.ring(r.x, r.y, r.w, r.h, r.h / 2.0, self.fg, 0.16, 1.0);
             self.outline(r.x, r.y, r.w, r.h, r.h / 2.0);
@@ -405,6 +453,26 @@ impl Ui<'_> {
 
         let r = at(p.foot);
         let cy = r.y + r.h / 2.0;
+        if p.tiles {
+            let name = tr("Conectar un celular", "Link a phone");
+            let w = self.mask(name, 13.0, 600).w as f32 / self.s + 56.0;
+            // Con pocas columnas, solo el icono.
+            let w = if w + 3.0 * 52.0 > r.w { 44.0 } else { w };
+            let link = rect(r.x + 4.0, r.y, w, r.h);
+            let hot = self.zone(link.x, link.y, link.w, link.h, Do::Phone(0));
+            self.slab(link, if hot { 0.22 } else { 0.11 });
+            self.text("\u{e8ea}", link.x + 22.0, cy, 0.5, 16.0, 400, self.fg);
+            if w > 44.0 {
+                self.text(name, link.x + 40.0, cy, 0.0, 13.0, 600, self.fg);
+            }
+            for (i, (glyph, act)) in [("\u{e701}", Do::Network), ("\u{e713}", Do::Open("ms-settings:")), ("\u{e7e8}", Do::Power)].into_iter().enumerate() {
+                let b = rect(r.x + r.w - 4.0 - 44.0 - (2 - i) as f32 * 52.0, r.y, 44.0, r.h);
+                let hot = self.zone(b.x, b.y, b.w, b.h, act);
+                self.slab(b, if hot { 0.22 } else { 0.11 });
+                self.text(glyph, b.x + 22.0, cy, 0.5, 16.0, 400, self.fg);
+            }
+            return;
+        }
         if p.cards.len() == 1 && p.who {
             self.fill(r.x, r.y, r.w, r.h, 18.0, self.fg, 0.06);
             self.outline(r.x, r.y, r.w, r.h, 18.0);
@@ -432,6 +500,22 @@ impl Ui<'_> {
         }
     }
 
+    /// Una ficha de cristal: clara por dentro y con el canto iluminado.
+    fn slab(&mut self, r: Rect, a: f32) {
+        const ROUND: f32 = 13.0;
+        let light = self.fg < 0x808080;
+        let (rgb, a) = if light { (0xffffff, 0.08 + 2.5 * a) } else { (self.fg, a) };
+        self.fill(r.x, r.y, r.w, r.h, ROUND, rgb, a);
+        let (line, px) = (self.cfg.glass[4], self.px(r.x, r.y, r.w, r.h));
+        if line > 0.0 {
+            // Una banda ancha y tenue, y encima la línea: juntas parecen el grosor del cristal.
+            self.c.rim(px, ROUND * self.s, 4.0 * self.s, 0.14);
+            self.c.rim(px, ROUND * self.s, line.min(1.5) * self.s, 0.5);
+        } else {
+            self.ring(r.x, r.y, r.w, r.h, ROUND, self.fg, 0.16, 1.0);
+        }
+    }
+
     /// Botón de borde redondo; se aclara con el mouse encima.
     pub fn pill(&mut self, r: Rect, act: Do) -> bool {
         let hot = self.zone(r.x, r.y, r.w, r.h, act);
@@ -448,10 +532,14 @@ impl Ui<'_> {
             let (x, y) = (r.x + (i % p.cols) as f32 * p.cell.0, r.y + 6.0 + ((i / p.cols) as f32 - h.glide) * p.cell.1);
             let mid = y + p.cell.1 / 2.0;
             let hot = mid > r.y && mid < end && self.zone(x, y, p.cell.0, p.cell.1, Do::Home(i));
-            if hot || h.sel == Some(i) {
-                self.fill(x + 3.0, y + 1.0, p.cell.0 - 6.0, p.cell.1 - 2.0, 14.0, self.fg, if h.sel == Some(i) { 0.2 } else { 0.13 });
+            let sel = h.sel == Some(i);
+            if p.tiles {
+                self.slab(rect(x + 4.0, y + 4.0, p.cell.0 - 8.0, p.cell.1 - 8.0), if sel { 0.24 } else if hot { 0.17 } else { 0.05 });
+            } else if hot || sel {
+                self.fill(x + 3.0, y + 1.0, p.cell.0 - 6.0, p.cell.1 - 2.0, 14.0, self.fg, if sel { 0.2 } else { 0.13 });
             }
-            let mut b = rect(x + (p.cell.0 - icon) / 2.0, y + 9.0, icon, icon);
+            let low = if p.tiles { 15.0 } else { 9.0 };
+            let mut b = rect(x + (p.cell.0 - icon) / 2.0, y + low, icon, icon);
             if app.cfg.menu_plates && !app.cfg.plate {
                 let rgb = if self.fg > 0x808080 { 0x101014 } else { 0xffffff };
                 self.fill(b.x, b.y, b.w, b.h, icon * 0.26, rgb, 0.5);
@@ -461,13 +549,14 @@ impl Ui<'_> {
             }
             let place = self.px(b.x, b.y, b.w, b.h);
             // El del dock ya está cargado, y puede ser uno propio.
-            let ready = app.icons.get(&path.to_lowercase()).and_then(|i| i.as_deref()).filter(|_| !h.all);
+            let ready = app.icons.get(&path.to_lowercase()).and_then(|i| i.as_deref()).filter(|_| !h.all || (p.tiles && i < h.pins.len()));
             match ready.or_else(|| data.icons.get(path).map(|i| &**i)) {
                 Some(img) => self.c.image(img, place, 1.0),
                 None if (app.cfg.menu_plates && !app.cfg.plate) => {}
                 None => self.fill(b.x + 4.0, b.y + 4.0, b.w - 8.0, b.h - 8.0, icon * 0.22, self.fg, 0.1),
             }
-            self.fit(name, x + p.cell.0 / 2.0, y + 9.0 + icon + 14.0, 0.5, 12.0, 400, self.fg, p.cell.0 - 8.0);
+            let (size, weight, edge) = if p.tiles { (12.5, 600, 24.0) } else { (12.0, 400, 8.0) };
+            self.fit(name, x + p.cell.0 / 2.0, y + low + icon + 14.0, 0.5, size, weight, self.fg, p.cell.0 - edge);
         }
         // Lo que se salió por arriba o por abajo mientras se desliza.
         let w = self.c.w as usize;
@@ -501,5 +590,23 @@ impl Ui<'_> {
         if data.recent.is_empty() {
             self.text(tr("Aún no hay archivos recientes", "No recent files yet"), r.x + 6.0, r.y + HEAD + 14.0, 0.0, 12.5, 400, self.dim());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tiles_fit_and_pins_go_first() {
+        let c = Config { menu_design: "mosaico".into(), ..Config::default() };
+        let p = plan(&c, (1900.0, 1000.0));
+        assert_eq!((p.cols, p.rows), (3, 4));
+        // En una pantalla baja pierde filas, no el pie.
+        let low = plan(&c, (1300.0, 480.0));
+        assert!(low.h <= 480.0 && low.rows < 4 && low.foot.y + low.foot.h < low.h);
+        let app = |n: &str, p: &str| (n.to_string(), p.to_string());
+        let all = pins_first(&[app("Paint", "C:\\paint.exe")], vec![app("Word", "w.lnk"), app("paint", "p.lnk"), app("Excel", "e.lnk")]);
+        assert_eq!(all.iter().map(|a| a.0.as_str()).collect::<Vec<_>>(), ["Paint", "Excel", "Word"]);
     }
 }

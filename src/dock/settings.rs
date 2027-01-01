@@ -472,11 +472,11 @@ impl Ui<'_> {
         self.switch(label, hint, on, Do::Flip(key));
     }
 
-    pub fn slider(&mut self, label: &str, key: &'static str, range: (f32, f32, f32), show: fn(f32) -> String) {
+    pub fn slider(&mut self, label: &str, key: &'static str, range: (f32, f32, f32), show: impl Fn(f32) -> String) {
         self.track(label, self.cfg.get(key).parse().unwrap_or(range.0), key, range, show);
     }
 
-    pub fn track(&mut self, label: &str, v: f32, key: &'static str, (min, max, step): (f32, f32, f32), show: fn(f32) -> String) {
+    pub fn track(&mut self, label: &str, v: f32, key: &'static str, (min, max, step): (f32, f32, f32), show: impl Fn(f32) -> String) {
         let cy = self.row(label);
         let (x, w) = (W - 330.0, 220.0);
         self.zone(x, cy - 14.0, w, 28.0, Do::Slide(key, min, max, step));
@@ -728,14 +728,15 @@ impl Ui<'_> {
         self.own_menu();
         self.flag(tr("Abrir con la tecla Windows", "Open with the Windows key"), tr("Win + otra tecla sigue igual. En los juegos no se usa.", "Win + another key works as always. Not used in games."), "menu_tecla");
         self.segments(tr("Con el dock escondido, saca", "With the dock hidden, show"), "tecla_saca", &[(tr("Menú y dock", "Menu and dock"), "menu"), (tr("Solo el dock", "Dock only"), "dock")]);
-        self.segments(tr("Diseño", "Layout"), "menu_diseno", &[("Panel", "panel"), (tr("Tarjetas", "Cards"), "tarjetas"), ("Apps", "apps")]);
+        self.segments(tr("Diseño", "Layout"), "menu_diseno", &[(tr("Mosaico", "Mosaic"), "mosaico"), ("Panel", "panel"), (tr("Tarjetas", "Cards"), "tarjetas"), ("Apps", "apps")]);
         self.segments(tr("Lugar", "Place"), "menu_lugar", &[(tr("Junto al dock", "By the dock"), "dock"), (tr("Centro", "Center"), "centro"), (tr("Esquina", "Corner"), "esquina")]);
-        self.slider(tr("Columnas", "Columns"), "menu_columnas", (4.0, 9.0, 1.0), |v| format!("{v:.0}"));
-        self.slider(tr("Filas", "Rows"), "menu_filas", (1.0, 5.0, 1.0), |v| format!("{v:.0}"));
+        let design = self.cfg.menu_design.clone();
+        self.slider(tr("Columnas", "Columns"), "menu_columnas", (4.0, 9.0, 1.0), |v| start::size(&design, v as usize, 1).0.to_string());
+        self.slider(tr("Filas", "Rows"), "menu_filas", (1.0, 5.0, 1.0), |v| start::size(&design, 6, v as usize).1.to_string());
         self.slider(tr("Tamaño de los iconos", "Icon size"), "menu_iconos", (28.0, 72.0, 2.0), |v| format!("{v:.0} px"));
         self.flag(tr("Iconos sobre fichas", "Icons on tiles"), tr("Un cuadro redondeado detrás de cada icono.", "A rounded square behind every icon."), "menu_fichas");
-        self.flag(tr("Archivos recientes", "Recent files"), tr("Lo último que abriste. No aparece en el diseño Apps.", "What you opened last. Not shown in the Apps layout."), "menu_recientes");
-        self.text(tr("Clic derecho en una app del menú para fijarla o quitarla.", "Right-click an app in the menu to pin or remove it."), SIDE + 24.0, H - 34.0, 0.0, 11.5, 400, self.dim());
+        self.flag(tr("Archivos recientes", "Recent files"), tr("Lo último que abriste. Solo en Panel y Tarjetas.", "What you opened last. Only in Panel and Cards."), "menu_recientes");
+        self.text(tr("Clic derecho en una app del menú para fijarla o quitarla.", "Right-click an app in the menu to pin or unpin it."), SIDE + 24.0, H - 34.0, 0.0, 11.5, 400, self.dim());
     }
 
     fn start_button(&mut self) {
