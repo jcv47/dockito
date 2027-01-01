@@ -82,7 +82,7 @@ const TOPICS: [Topic; 15] = [
             (["Avisos que llegan", "Incoming notifications"], ["En una tarjeta de cristal: tócala para abrirlo, o responde ahí mismo.", "On a glass card: click to open it, or reply right there."], Do::Tab(PANEL)),
             (["Panel de notificaciones", "Notification panel"], ["Haz clic en la hora o pulsa Windows + N. Trae música, botones y calendario.", "Click the clock or press Windows + N. It has music, buttons and a calendar."], Do::Notices),
             (["Elegir qué lleva el panel", "Choose what the panel has"], ["Quita partes o cambia sus botones.", "Remove parts or change its buttons."], Do::Tab(PANEL)),
-            (["Cambiar el cristal", "Change the glass"], ["Desenfoque, color, refracción y brillo.", "Blur, color, refraction and shine."], Do::Tab(GLASS)),
+            (["Cambiar el cristal", "Change the glass"], ["Nítido, líquido, esmerilado o sólido, y a tu gusto: desenfoque, color, refracción, brillo y la línea del borde.", "Clear, liquid, frosted or solid, and to your taste: blur, color, refraction, shine and the edge line."], Do::Tab(GLASS)),
         ],
     },
     Topic {

@@ -38,6 +38,9 @@ const CHANGE: usize = 999;
 /// Lo nuevo de cada versión, primero la última. Publicar una versión sin sus novedades no pasa las pruebas.
 /// Las viejas se quitan cuando ya no caben: solo se muestran las `MOST` primeras.
 const NEWS: [(&str, &[Item]); 3] = [
+    ("0.58.0", &[
+        Item { sort: New, glyph: "\u{eb42}", rgb: 0x64d2ff, title: ["Un cristal más nítido", "A clearer glass"], text: ["Se ve tu fondo casi entero, con una línea de luz. En Liquid glass.", "Your wallpaper shows through, with a line of light. In Liquid Glass."], tab: super::settings::GLASS, clip: "Change the glass" },
+    ]),
     ("0.57.0", &[
         Item { sort: New, glyph: "\u{e722}", rgb: 0x30d158, title: ["Cámara y micrófono, a la vista", "Camera and mic, in plain sight"], text: ["Un punto junto al notch. Con el mouse encima, dice cuál app.", "A dot next to the notch. Hover it to see which app."], tab: ITEMS, clip: "Camera and microphone in use" },
         Item { sort: New, glyph: "\u{e717}", rgb: 0x0a84ff, title: ["Tus llamadas en el notch", "Your calls on the notch"], text: ["Cuánto llevan, verde al hablar, y silénciate desde ahí.", "How long they are, green as you talk, and mute from there."], tab: ITEMS, clip: "Calls on the notch" },
@@ -46,9 +49,6 @@ const NEWS: [(&str, &[Item]); 3] = [
     ("0.56.0", &[
         Item { sort: New, glyph: "\u{e91b}", rgb: 0x5e5ce6, title: ["El notch, como una isla", "The notch, as an island"], text: ["Una píldora que flota y crece con rebote. En Elementos.", "A floating pill that grows with a bounce. In Items."], tab: super::settings::ITEMS, clip: "Island" },
         Item { sort: Better, glyph: "\u{e8a7}", rgb: 0x32ade6, title: ["El notch no tapa nada", "The notch covers nothing"], text: ["Las ventanas empiezan justo debajo, con sus pestañas libres.", "Windows start right below it, with their tabs free."], tab: super::settings::ITEMS, clip: "Bar that hides" },
-    ]),
-    ("0.55.0", &[
-        Item { sort: New, glyph: "\u{e8b7}", rgb: 0x32ade6, title: ["La ruta, a la vista", "The path, in plain sight"], text: ["Arriba en Finder. Clic en una carpeta para ir, o cópiala.", "At the top of Finder. Click a folder to go, or copy it."], tab: super::settings::ITEMS, clip: "See and copy the path" },
     ]),
 ];
 
@@ -118,7 +118,7 @@ impl App {
         let card = Rect { x: (AIR * d).round(), y: (AIR * d).round(), w: (W * d).round(), h: (h * d).round() };
         let l = self.crystal();
         // ponytail: la foto de atrás es la del momento en que sale; más opaca, no se nota si cambia.
-        let lens = Lens { opacity: l.opacity.max(0.8), ..l };
+        let lens = l.firm(0.8);
         let (blur, at, list, opening, liquid) = (self.cfg.glass[0] * d, b.at, &b.list, b.opening, &mut b.liquid);
         b.pane.paint(&self.cfg, d, &mut b.texts, ink(self.background()), at, i32::MAX, |ui| {
             liquid.draw(&mut ui.c, at, vec![card], blur, lens);

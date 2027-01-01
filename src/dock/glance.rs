@@ -201,7 +201,7 @@ impl App {
         let Some(mut g) = self.glance.take_if(|g| g.pane.dirty) else { return };
         let (d, l) = (self.dpi, self.crystal());
         // ponytail: la foto de atrás es la del momento en que sale, como en el boletín.
-        let lens = Lens { opacity: l.opacity.max(0.6), ..l };
+        let lens = l.firm(0.6);
         let blur = self.cfg.glass[0] * d;
         let Glance { pane, thumbs, icon, liquid, texts, at, card, cells, shown, .. } = &mut g;
         let c = Rect { x: (card.x * d).round(), y: (card.y * d).round(), w: (card.w * d).round(), h: (card.h * d).round() };

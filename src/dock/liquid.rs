@@ -42,8 +42,8 @@ impl Liquid {
 }
 
 pub fn crystal(cfg: &Config, tint: u32, dpi: f32) -> Lens {
-    let [_, opacity, bend, shine] = cfg.glass;
-    Lens { tint, opacity, bend: bend * dpi, shine, radius: cfg.glass_radius * dpi, air: AIR * dpi }
+    let [_, opacity, bend, shine, line] = cfg.glass;
+    Lens { tint, opacity, bend: bend * dpi, shine, radius: cfg.glass_radius * dpi, air: AIR * dpi, line: line * dpi }
 }
 
 /// Lo que un panel de ese tamaño va a tapar. Hay que pedirlo antes de mostrarlo.

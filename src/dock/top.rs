@@ -743,7 +743,7 @@ impl Ui<'_> {
 
     fn strip(&mut self, w: f32, app: &str, battery: Option<(u8, bool)>, net: (&str, bool), bg: u32) {
         let cy = BAR / 2.0;
-        self.fill(0.0, 0.0, w, BAR, 0.0, bg, self.cfg.opacity);
+        self.fill(0.0, 0.0, w, BAR, 0.0, bg, self.cfg.bar());
         let hover = |ui: &mut Self, x: f32, w: f32, act| {
             if ui.zone(x, 0.0, w, BAR, act) {
                 ui.fill(x, 3.0, w, BAR - 6.0, 6.0, ui.fg, 0.12);

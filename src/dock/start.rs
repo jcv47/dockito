@@ -399,6 +399,7 @@ impl Ui<'_> {
         if p.cards.len() == 1 {
             self.fill(r.x, r.y, r.w, r.h, r.h / 2.0, self.fg, 0.09);
             self.ring(r.x, r.y, r.w, r.h, r.h / 2.0, self.fg, 0.16, 1.0);
+            self.outline(r.x, r.y, r.w, r.h, r.h / 2.0);
         }
         self.field(r, 15.5, t);
 
@@ -406,6 +407,7 @@ impl Ui<'_> {
         let cy = r.y + r.h / 2.0;
         if p.cards.len() == 1 && p.who {
             self.fill(r.x, r.y, r.w, r.h, 18.0, self.fg, 0.06);
+            self.outline(r.x, r.y, r.w, r.h, 18.0);
         }
         if p.who {
             let x = r.x + 12.0;
@@ -434,6 +436,7 @@ impl Ui<'_> {
     pub fn pill(&mut self, r: Rect, act: Do) -> bool {
         let hot = self.zone(r.x, r.y, r.w, r.h, act);
         self.fill(r.x, r.y, r.w, r.h, r.h / 2.0, self.fg, if hot { 0.2 } else { 0.1 });
+        self.outline(r.x, r.y, r.w, r.h, r.h / 2.0);
         hot
     }
 
