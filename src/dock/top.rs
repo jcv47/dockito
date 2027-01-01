@@ -1235,7 +1235,7 @@ impl App {
         t.level = if playing { (t.level + dt / 0.5).min(1.0) } else { (t.level - dt / 0.35).max(0.0) };
         // Abierto va al ritmo del monitor. Cerrado, el ecualizador mide 11 px: con 30 cuadros sobra,
         // y entre uno y otro el programa duerme.
-        let wide = t.open > 0.0 || t.level < 1.0;
+        let wide = t.open > 0.0 || t.level < 1.0 || shell::hay(1);
         // En una llamada se mira cuánto suena el micrófono, a 30 cuadros.
         if let Some(c) = &mut self.tray.call {
             let now = c.mic.as_ref().map_or(0.0, |m| (m.level() * 4.0).min(1.0));

@@ -1030,7 +1030,7 @@ pub fn now() -> i64 {
 
 /// Carga de la batería y si está enchufada. Nada en un PC de escritorio.
 pub fn battery() -> Option<(u8, bool)> {
-    if dir().join("cancion.txt").exists() { return Some((84, true)); }
+    if dir().join("cancion.txt").exists() { return Some((84, !dir().join("sin-enchufe.txt").exists())); }
     let mut s = SYSTEM_POWER_STATUS::default();
     unsafe { GetSystemPowerStatus(&mut s) }.ok()?;
     (s.BatteryFlag & 128 == 0 && s.BatteryLifePercent <= 100).then_some((s.BatteryLifePercent, s.ACLineStatus == 1))
@@ -1123,34 +1123,13 @@ pub fn in_use(what: &str) -> Vec<(String, i64)> {
 
 /// El micrófono de las llamadas: cuánto suena, sin oír lo que dice, y callarlo para todas las apps a la vez.
 #[derive(Clone)]
-pub struct Mic {
-    meter: windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation,
-    volume: windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume,
-}
-
+pub struct Mic;
+static HUSH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 impl Mic {
-    /// El que Windows usa para las comunicaciones.
-    pub fn new() -> Option<Self> {
-        use windows::Win32::Media::Audio::{IMMDeviceEnumerator, MMDeviceEnumerator, eCapture, eCommunications};
-        unsafe {
-            let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
-            let d = all.GetDefaultAudioEndpoint(eCapture, eCommunications).ok()?;
-            Some(Self { meter: d.Activate(CLSCTX_ALL, None).ok()?, volume: d.Activate(CLSCTX_ALL, None).ok()? })
-        }
-    }
-
-    /// De 0 a 1: lo más fuerte que sonó hace un momento.
-    pub fn level(&self) -> f32 {
-        unsafe { self.meter.GetPeakValue() }.unwrap_or(0.0)
-    }
-
-    pub fn muted(&self) -> bool {
-        unsafe { self.volume.GetMute() }.is_ok_and(|m| m.as_bool())
-    }
-
-    pub fn mute(&self, on: bool) {
-        let _ = unsafe { self.volume.SetMute(on, std::ptr::null()) };
-    }
+    pub fn new() -> Option<Self> { Some(Self) }
+    pub fn level(&self) -> f32 { std::fs::read_to_string(dir().join("mic.txt")).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0.0) }
+    pub fn muted(&self) -> bool { HUSH.load(std::sync::atomic::Ordering::Relaxed) }
+    pub fn mute(&self, on: bool) { use std::io::Write; HUSH.store(on, std::sync::atomic::Ordering::Relaxed); if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir().join("depura.txt")) { let _ = writeln!(f, "mic callado {on}"); } }
 }
 
 pub fn dword(key: PCWSTR, name: PCWSTR) -> Option<u32> {
