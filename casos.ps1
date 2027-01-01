@@ -54,7 +54,7 @@ $hd = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons
 foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c5-5595fe6b30ee}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}') { Set-ItemProperty $hd $g 0 -Type DWord }
 mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
 Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.56.0'
+Add-Content "$cfg\config.ini" 'novedades = 0.57.0'
 $in = 'HKCU:\Control Panel\International'; Set-ItemProperty $in sShortTime 'hh:mm tt'; Set-ItemProperty $in s1159 'a. m.'; Set-ItemProperty $in s2359 'p. m.'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
@@ -130,7 +130,7 @@ Add-Type -Namespace X -Name Sh -MemberDefinition '[DllImport("shell32.dll")] pub
 public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"DockitoBarra",null))!=IntPtr.Zero){ R r; GetWindowRect(h,out r); if(r.Ri-r.L<900) return h; } return h; }
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
-& $conf "novedades = 0.56.0"
+& $conf "novedades = 0.57.0"
 
 
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
@@ -156,7 +156,7 @@ $calc = "$env:WINDIR\System32\win32calc.exe"; $paint = "$env:WINDIR\System32\msp
 $apps = @("$env:WINDIR\explorer.exe","$env:WINDIR\System32\notepad.exe",$calc,$paint,$wp,"$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:ProgramFiles\Mozilla Firefox\firefox.exe") | ? { Test-Path $_ }
 & $log "apps $($apps -join ' | ')"
 $base = ($apps | % { "app = $_" }) -join "`n"
-$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.56.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.57.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
 & $sim 3; & $conf
 
 # ---------- grabar ----------
@@ -232,23 +232,61 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-Add-Type -Namespace X -Name Sube -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int t, uint f); [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, int[] r, uint f);'
-$chr = 'C:\Program Files\Google\Chrome\Application\chrome.exe'; $pag = "$env:TEMP\pags"; [void](New-Item $pag -ItemType Directory -Force)
-$nom = (L 'Inicio Correo Notas Recetas Viajes Musica Fotos Agenda' 'Home Mail Notes Recipes Travel Music Photos Planner').Split(' ')
-$nom | % { Set-Content "$pag\$_.html" "<title>$_</title><body style='font:600 64px Segoe UI;color:#334;background:linear-gradient(135deg,#fde8d7,#d7e3fd);margin:0;display:grid;place-items:start center;padding-top:150px;height:100vh'>$_</body>" -Encoding utf8 }
-$abreC = { Start-Process $chr (@('--no-first-run', '--no-default-browser-check', '--disable-sync', "--user-data-dir=$env:TEMP\chr", '--start-maximized') + ($nom | % { "file:///$($pag -replace '\\','/')/$_.html" })); for ($q_ = 0; $q_ -lt 60 -and -not (Get-Process chrome -ea 0 | ? { $_.MainWindowTitle -match "Chrome" }); $q_++) { W8 500 }; W8 4000 }
-$tit = { (Get-Process chrome -ea 0 | ? MainWindowTitle | select -First 1).MainWindowTitle -replace ' - Google Chrome.*' }
-$num = { param($n) [T]::Save("no-$n"); & $log "notch $n | '$(& $tit)' | pestanas $((Get-Process chrome -ea 0).Count)" }
-if ([int]$env:PARTE -eq 2) {
-  foreach ($m_ in 'barra_superior = notch', "isla = si`nbarra_superior = notch", 'barra_oculta = si') {
-    $n_ = $m_ -replace '\W+', '-'; & $conf $m_; W8 1500; & $abreC; [T]::Move(400, 600)
-    $w_ = (Get-Process chrome -ea 0 | ? MainWindowTitle | select -First 1).MainWindowHandle
-    [void][X.Sube]::ShowWindow($w_, 9); W8 900; [void][X.Sube]::SetWindowPos($w_, [IntPtr]::Zero, 200, 0, 1500, 800, 0x14); W8 900; [T]::Save("su-$n_-0")
-    foreach ($x in 900, 960, 1010) { [T]::Move(400, 600); W8 600; Go $x 14 250; W8 300; $a_ = & $tit; Cl 500; & $log "subida $n_ clic en $x '$a_' -> '$(& $tit)'" }
-    [T]::Save("su-$n_-1"); [T]::Move(400, 600); W8 900; [T]::Save("su-$n_-2")
-    Get-Process chrome -ea 0 | Stop-Process; W8 1000
-  }
+# ---------- 0.57: camara, llamadas, carga y avisos ----------
+$rk = 'HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore'
+$usa = { param($q_, $app_, $on_, $hace_ = 75) $k_ = "$rk\$q_\$app_"; if ($on_) { [Microsoft.Win32.Registry]::SetValue($k_, 'LastUsedTimeStart', [long](Get-Date).AddSeconds(-$hace_).ToFileTime(), 'QWord') }; [Microsoft.Win32.Registry]::SetValue($k_, 'LastUsedTimeStop', $(if ($on_) { [long]0 } else { [long](Get-Date).ToFileTime() }), 'QWord') }
+$dd = "$env:USERPROFILE\Discord"; [void](New-Item $dd -ItemType Directory -Force)
+Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -OutputType WindowsApplication -OutputAssembly "$dd\Discord.exe" -TypeDefinition 'using System.Windows.Forms; static class P { [System.STAThread] static void Main() { var f = new Form { Text = "Discord", Width = 900, Height = 560, StartPosition = FormStartPosition.Manual, Left = 500, Top = 300, BackColor = System.Drawing.Color.FromArgb(49, 51, 56) }; Application.Run(f); } }'
+$disc = 'NonPackaged\' + ("$dd\Discord.exe" -replace '\\', '#'); $camara = 'Microsoft.WindowsCamera_8wekyb3d8bbwe'
+& $usa 'microphone' 'NonPackaged\C:#viejo#ms-teams.exe' $true 864000
+$voz = { param($v_) Set-Content "$cfg\mic.txt" $v_ }; & $voz 0
+# Busca el punto verde o naranja a la derecha del notch.
+$punto = { $b_ = New-Object Drawing.Bitmap 400, 1; $g_ = [Drawing.Graphics]::FromImage($b_); $g_.CopyFromScreen(960, 14, 0, 0, $b_.Size); $x_ = -1; for ($i_ = 399; $i_ -ge 0; $i_--) { $p_ = $b_.GetPixel($i_, 0); if (($p_.R -lt 90 -and $p_.G -gt 180 -and $p_.B -lt 130) -or ($p_.R -gt 220 -and $p_.G -gt 130 -and $p_.G -lt 180 -and $p_.B -lt 50)) { $x_ = 957 + $i_; break } }; $g_.Dispose(); $b_.Dispose(); $x_ }
+$lejos = { [T]::Move(960, 620); W8 900 }
+$nada = { & $usa 'microphone' $disc $false; & $usa 'webcam' $camara $false; & $voz 0; W8 1600 }
+$avisa = { param($a_, $b_) & $xml ('<toast launch="abre"><visual><binding template="ToastGeneric"><text>' + $a_ + '</text><text>' + $b_ + '</text></binding></visual></toast>') }
+$rsp = '<toast launch="abre"><visual><binding template="ToastGeneric"><text>Mariana</text><text>' + (L '¿Vamos al cine esta noche?' 'Movies tonight?') + '</text></binding></visual><actions><input id="r" type="text" placeHolderContent="' + (L 'Responder' 'Reply') + '"/><action content="' + (L 'Enviar' 'Send') + '" arguments="enviar" hint-inputId="r"/></actions></toast>'
+$despierta = { & $conf 'panel = no'; [X.K]::Down(0x5B); [X.K]::Tap(0x4E); [X.K]::Up(0x5B); Start-Sleep 3
+  foreach ($h in [X.N]::Core()) { if ([X.N]::One($h) -match 'ShellExperience.*cloak 0') { foreach ($i in [System.Windows.Automation.AutomationElement]::FromHandle($h).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)) { if ($i.Current.AutomationId -eq 'DoNotDisturbButton') { $pt = $i.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern); if ($pt.Current.ToggleState -eq 'On') { $pt.Toggle() }; Start-Sleep 1; break } } } }
+  [X.K]::Tap(27); Start-Sleep 1; Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings' NOC_GLOBAL_SETTING_TOASTS_ENABLED 1 -Type DWord
+  & $conf ''; & $xml ($rsp -replace 'Mariana', 'Hola'); Start-Sleep 9 }
+$bajas = "$env:USERPROFILE\Downloads"; [void](New-Item $bajas -ItemType Directory -Force)
+$baja = { param($n_) $f_ = "$bajas\$n_.crdownload"; [IO.File]::WriteAllBytes($f_, (New-Object byte[] 200000)); W8 1500; [IO.File]::WriteAllBytes($f_, (New-Object byte[] 900000)); W8 2000; Move-Item $f_ "$bajas\$n_" -Force }
+
+if (-not ([int]$env:PARTE)) {
+  & $conf 'isla = si'; & $lejos; [T]::Save('mj-00viejo'); & $log "mj teams viejo, punto $(& $punto)"
+  & $usa 'webcam' $camara $true; W8 2200; $x = & $punto; & $log "mj punto camara $x"; [T]::Move($x, 14); W8 700; [T]::Save('mj-01camara'); & $lejos
+  Start-Process "$dd\Discord.exe"; W8 1500; & $usa 'microphone' $disc $true; W8 2200; $x = & $punto; [T]::Save('mj-02llamada'); [T]::Move($x, 14); W8 700; [T]::Save('mj-03quien'); & $lejos
+  & $voz 0.25; W8 500; [T]::Save('mj-04habla'); Start-Process notepad; W8 1500
+  [T]::Move(960, 12); W8 1400; [T]::Save('mj-05fila'); [T]::Move(1074, 232); W8 400; [T]::Save('mj-06encima'); [T]::Click(); W8 700; [T]::Save('mj-07callado'); & $log "mj antes de ir: $([X.K]::Fg())"
+  [T]::Move(1118, 232); W8 400; [T]::Click(); W8 1200; & $log "mj ir a la llamada: $([X.K]::Fg())"; & $lejos; [T]::Save('mj-08rojo')
+  $c0 = (Get-Process dockito | measure CPU -Sum).Sum; W8 5000; & $log ("mj en llamada {0:n0} ms en 5 s" -f (1000 * ((Get-Process dockito | measure CPU -Sum).Sum - $c0)))
+  & $nada; W8 700; [T]::Save('mj-09cuelga'); & $log "mj fin: $((Get-Content $cfg\depura.txt -ea 0 | ? { $_ -match 'mic callado' }) -join ', ')"
+  $c0 = (Get-Process dockito | measure CPU -Sum).Sum; W8 5000; & $log ("mj reposo con musica {0:n0} ms en 5 s, {1:n0} MB" -f (1000 * ((Get-Process dockito | measure CPU -Sum).Sum - $c0)), ((Get-Process dockito | measure PrivateMemorySize64 -Sum).Sum / 1MB))
+  Set-Content "$cfg\sin-enchufe.txt" x; W8 2200; Remove-Item "$cfg\sin-enchufe.txt"; foreach ($i in 1..14) { W8 130; [T]::Save("mj-10carga-$i") }; W8 3000; [T]::Save('mj-11carga-fin')
+  # sin musica, y con el notch de siempre
+  Move-Item "$cfg\cancion.txt" "$cfg\cancion.no"; W8 1500; & $usa 'microphone' $disc $true; W8 2200; [T]::Save('mj-12sinmusica'); [T]::Move(960, 12); W8 1400; [T]::Save('mj-13filasola'); & $lejos; Move-Item "$cfg\cancion.no" "$cfg\cancion.txt"
+  & $conf; & $voz 0.25; W8 2200; [T]::Save('mj-14notch'); [T]::Move(960, 12); W8 1400; [T]::Save('mj-15notchabre'); & $lejos; & $nada
+  Get-Process Discord, notepad -ea 0 | Stop-Process
 }
+if ([int]$env:PARTE -eq 1) {
+  & $conf 'isla = si'; PonAj 10; W8 600; foreach ($i in 0..3) { $r = & $rect 'DockitoAjustes'; [T]::Move($r.L + (411, 520, 618, 698)[$i], $r.T + 37); W8 300; [T]::Click(); W8 900; [T]::Save("aj-$i") }; & $cierraV 'DockitoAjustes'
+}
+if ([int]$env:PARTE -eq 2) {
+  & $despierta; & $conf 'isla = si'; & $lejos
+  & $avisa 'Correo' (L 'Tu pedido ya va en camino' 'Your order is on its way'); foreach ($i in 1..16) { W8 250; [T]::Save("av-1simple-$i") }; & $log "av tarjeta aparte con uno sencillo: $(& $hay 'DockitoAviso')"
+  W8 7000; [T]::Save('av-2seva'); & $avisa 'Correo' (L 'Otro aviso' 'Another one'); W8 2500; [T]::Move(960, 30); W8 900; [T]::Save('av-3encima'); [T]::Click(); W8 1200; [T]::Save('av-4clic'); & $lejos; W8 5000
+  & $xml $rsp; foreach ($n in 1..14) { W8 400; if (& $hay 'DockitoAviso') { break } }; W8 600; [T]::Save('av-5botones'); & $log "av tarjeta con botones: $(& $hay 'DockitoAviso')"; W8 9000
+  & $baja (L 'informe.pdf' 'report.pdf'); foreach ($i in 1..8) { W8 400; [T]::Save("av-6baja-$i") }; W8 7000
+  Isla 4; $f_ = 0; Go 1023 84 200; Cl 700; [T]::Save('av-7minuto'); & $lejos; W8 56000; foreach ($i in 1..8) { W8 900; [T]::Save("av-8tiempo-$i") }
+  W8 6000; & $conf 'isla = no'; & $avisa 'Correo' 'Notch'; foreach ($n in 1..14) { W8 400; if (& $hay 'DockitoAviso') { break } }; W8 600; & $log "av con el notch de siempre, tarjeta: $(& $hay 'DockitoAviso')"; [T]::Save('av-9notch')
+  W8 7000; & $conf "isla = si`nisla_avisos = no"; & $avisa 'Correo' 'Apagado'; foreach ($n in 1..14) { W8 400; if (& $hay 'DockitoAviso') { break } }; & $log "av apagado, tarjeta: $(& $hay 'DockitoAviso')"; W8 8000
+}
+Clip '2.10' { Cam 960 0 620; W8 900; & $usa 'webcam' $camara $true; W8 2600; $x = & $punto; Go $x 14 900; W8 1900; Mini c10; Go 960 380 600; W8 700 } 'isla = si'; & $nada
+Clip '2.11' { Cam 960 0 760; W8 700; & $usa 'microphone' $disc $true 5; W8 2600; foreach ($v in 0.1, 0.25, 0.05, 0.2, 0.25, 0) { & $voz $v; W8 450 }; Go 960 12 800; W8 1300; Go 1074 232 600; Cl 1500; Mini c11; Go 1074 232 100; Cl 1000; Go 960 430 700; W8 1300 } 'isla = si'; & $nada
+Clip '2.12' { Cam 960 0 620; W8 1100; Remove-Item "$cfg\sin-enchufe.txt" -ea 0; W8 1400; Mini c12; W8 3600 } 'isla = si' { Set-Content "$cfg\sin-enchufe.txt" x; W8 2000 }
+Clip '2.13' { Cam 960 0 760; W8 700; & $avisa (L 'Correo' 'Mail') (L 'Tu pedido ya va en camino' 'Your order is on its way'); W8 4200; Mini c13; W8 3500; & $baja (L 'informe.pdf' 'report.pdf'); W8 4000 } 'isla = si' $despierta
+& $usa 'microphone' 'NonPackaged\C:#viejo#ms-teams.exe' $false
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
