@@ -843,9 +843,10 @@ impl Finder {
             if crumbs.len() > 1 {
                 crumbs.remove(0); // El escritorio, raíz de todo.
             }
-            // Windows cuelga Documentos y las demás del escritorio: se arma la ruta de verdad.
+            // Windows cuelga Documentos y las demás del escritorio o de Este equipo: se arma la ruta de verdad.
             let path = called(&item, SIGDN_FILESYSPATH);
-            if crumbs.len() == 1 && path.get(1..3) == Some(":\\") {
+            if path.get(1..3) == Some(":\\") {
+                crumbs.drain(..crumbs.len() - 1);
                 let up = Path::new(&path).ancestors().skip(1).filter_map(|p| parse(&p.to_string_lossy()));
                 let pc = parse("::{20D04FE0-3AEA-1069-A2D8-08002B30309D}");
                 up.chain(pc).for_each(|i| crumbs.insert(0, (called(&i, SIGDN_NORMALDISPLAY), i)));
