@@ -232,7 +232,7 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int t, uint f); [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, int[] r, uint f);'
+Add-Type -Namespace X -Name Sube -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int t, uint f); [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, int[] r, uint f);'
 $chr = 'C:\Program Files\Google\Chrome\Application\chrome.exe'; $pag = "$env:TEMP\pags"; [void](New-Item $pag -ItemType Directory -Force)
 $nom = (L 'Inicio Correo Notas Recetas Viajes Musica Fotos Agenda' 'Home Mail Notes Recipes Travel Music Photos Planner').Split(' ')
 $nom | % { Set-Content "$pag\$_.html" "<title>$_</title><body style='font:600 64px Segoe UI;color:#334;background:linear-gradient(135deg,#fde8d7,#d7e3fd);margin:0;display:grid;place-items:start center;padding-top:150px;height:100vh'>$_</body>" -Encoding utf8 }
@@ -243,7 +243,7 @@ if ([int]$env:PARTE -eq 2) {
   foreach ($m_ in 'barra_superior = notch', "isla = si`nbarra_superior = notch", 'barra_oculta = si') {
     $n_ = $m_ -replace '\W+', '-'; & $conf $m_; W8 1500; & $abreC; [T]::Move(400, 600)
     $w_ = (Get-Process chrome -ea 0 | ? MainWindowTitle | select -First 1).MainWindowHandle
-    [void][X.V]::ShowWindow($w_, 9); W8 900; [void][X.V]::SetWindowPos($w_, [IntPtr]::Zero, 200, 0, 1500, 800, 0x14); W8 900; [T]::Save("su-$n_-0")
+    [void][X.Sube]::ShowWindow($w_, 9); W8 900; [void][X.Sube]::SetWindowPos($w_, [IntPtr]::Zero, 200, 0, 1500, 800, 0x14); W8 900; [T]::Save("su-$n_-0")
     foreach ($x in 900, 960, 1010) { [T]::Move(400, 600); W8 600; Go $x 14 250; W8 300; $a_ = & $tit; Cl 500; & $log "subida $n_ clic en $x '$a_' -> '$(& $tit)'" }
     [T]::Save("su-$n_-1"); [T]::Move(400, 600); W8 900; [T]::Save("su-$n_-2")
     Get-Process chrome -ea 0 | Stop-Process; W8 1000
