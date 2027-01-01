@@ -329,7 +329,7 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
   tarjeta de cristal. Con los avisos al estilo de Windows, solo saltan los propios: descargas, recordatorios y temporizador.
 - Con la isla partida en dos, la burbuja muestra el icono y solo lo corto, como el tiempo del temporizador o el porcentaje
   de una descarga; el nombre del archivo se ve al abrirla.
-- El cristal nítido se oscurece solo sobre fondos muy claros, para que la letra se lea. El dock y la barra de arriba no llevan
+- El cristal nítido se oscurece solo sobre fondos muy claros, para que la letra se lea, y se desenfoca si detrás hay una página con texto. El dock y la barra de arriba no llevan
   foto detrás: son transparentes con la misma línea de luz, sin doblar el fondo, para no gastar CPU todo el tiempo.
 - La transformación fotografía solo la pantalla principal.
 - La bienvenida sale solo en la pantalla principal, y no sale si al entrar ya hay una app abierta delante.

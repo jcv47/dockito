@@ -490,6 +490,19 @@ impl Photo {
         out
     }
 
+    /// Si es una página con letra: encima, la de un panel no se distingue. Una ola o un paisaje tienen
+    /// pocos saltos de luz; un párrafo, muchos y juntos.
+    pub fn busy(&self) -> bool {
+        const N: usize = 48;
+        let (w, h) = (self.w as usize, self.h as usize);
+        let tone = |p: u32| light([16, 8, 0].map(|s| (p >> s & 255) as f32));
+        let full = (0..h / N).flat_map(|y| (0..w / N).map(move |x| (x * N, y * N))).filter(|&(x, y)| {
+            let jumps: usize = (y..y + N).step_by(2).map(|y| self.px[y * w + x..y * w + x + N].windows(2).filter(|p| (tone(p[0]) - tone(p[1])).abs() > 50.0).count()).sum();
+            jumps * 100 > N * N / 2 * 8
+        });
+        full.take(2).count() == 2
+    }
+
     /// Cuánto color necesita `l` para que el texto se lea en `r`.
     pub fn enough(&self, r: Rect, l: &Lens) -> f32 {
         let mut v: Vec<f32> = (0..64).map(|i| light(self.get(r.x + r.w * ((i % 8) as f32 + 0.5) / 8.0, r.y + r.h * ((i / 8) as f32 + 0.5) / 8.0))).collect();
@@ -1451,6 +1464,13 @@ mod tests {
             assert!(mid >> 24 == 255 && if tint < 0x808080 { gray < 116.0 } else { gray > 160.0 }, "{tint:x} {gray}");
             assert_eq!((px[0], px[20 * 60 + 5]), (0, 0));
         }
+    }
+
+    #[test]
+    fn a_page_is_busy_and_a_wave_is_not() {
+        let paint = |f: &dyn Fn(i32, i32) -> bool| Photo::new(&(0..200 * 200).map(|i| if f(i % 200, i / 200) { 0xffffff } else { 0x101020 }).collect::<Vec<_>>(), 200, 200, (0.0, 0.0), 1).busy();
+        assert!(paint(&|x, y| y % 16 > 8 || x % 7 > 1));
+        assert!(!paint(&|x, y| (x - y).abs() < 30 || x > 150));
     }
 
     #[test]

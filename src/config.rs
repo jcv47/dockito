@@ -793,9 +793,11 @@ impl Config {
         }
     }
 
-    /// Cuánto tapan el dock y la barra de arriba: con borde de luz dejan ver más, como los paneles.
-    pub fn bar(&self) -> f32 {
-        self.opacity * (1.0 - 0.4 * self.glass[4].min(1.0))
+    /// Cuánto tapan el dock y la barra de arriba, de color `bg`: con borde de luz dejan ver más, como los
+    /// paneles. Con letra oscura no, que detrás suele haber algo oscuro.
+    pub fn bar(&self, bg: u32) -> f32 {
+        let dark = crate::draw::ink(bg) > 0x808080;
+        self.opacity * if dark { 1.0 - 0.33 * self.glass[4].min(1.0) } else { 1.0 }
     }
 
     /// Valor actual de una clave, tal como se escribe en el archivo.

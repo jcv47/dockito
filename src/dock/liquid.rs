@@ -11,17 +11,20 @@ pub struct Liquid {
     pub raw: Photo,
     soft: Photo,
     blur: f32,
+    /// Hay letra detrás: lleva más desenfoque (ver `Photo::busy`).
+    busy: bool,
     pub base: Vec<u32>,
     made: Option<(Vec<Rect>, Lens, (f32, f32), usize)>,
 }
 
 impl Liquid {
     pub fn new(raw: Photo) -> Self {
-        Self { soft: raw.blurred(0.0), raw, blur: 0.0, base: vec![], made: None }
+        Self { soft: raw.blurred(0.0), busy: raw.busy(), raw, blur: 0.0, base: vec![], made: None }
     }
 
     /// Rellena el lienzo con los cristales `cards`. `at`: dónde está en la pantalla.
     pub fn draw(&mut self, c: &mut Canvas, at: POINT, cards: Vec<Rect>, blur: f32, l: Lens) {
+        let blur = if self.busy { blur.max(14.0) } else { blur };
         if blur != self.blur {
             (self.soft, self.blur, self.made) = (self.raw.blurred(blur), blur, None);
         }
