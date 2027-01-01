@@ -116,8 +116,8 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   resolución o una actualización. También se puede guardar y restaurar a mano.
 - **Wi-Fi**: las redes, la contraseña y la conexión, en una tarjeta de cristal.
 - **Menús** de clic derecho de cristal, en el dock, el menú Inicio, Finder y el escritorio. Ahí, con Mayús sale el de Windows.
-- **Liquid glass**: desenfoque, color, refracción, brillo, esquinas y color de acento se
-  ajustan, y la propia ventana de ajustes los usa.
+- **Liquid glass**: nítido (casi transparente, con una línea de luz en el borde), líquido, esmerilado o
+  sólido. Desenfoque, color, refracción, brillo, borde, esquinas y color de acento se ajustan, y la propia ventana de ajustes los usa.
 - **Vista previa**: Espacio sobre un archivo, en Finder, el escritorio o el Explorador, lo
   muestra sin abrirlo: imágenes, PDF, texto, video, música y lo que tu Office permita.
 - **Espacio**: en qué se va el disco, archivos duplicados o de nombre parecido, los más pesados y

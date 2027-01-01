@@ -490,6 +490,19 @@ impl Photo {
         out
     }
 
+    /// Si es una página con letra: encima, la de un panel no se distingue. Una ola o un paisaje tienen
+    /// pocos saltos de luz; un párrafo, muchos y juntos.
+    pub fn busy(&self) -> bool {
+        const N: usize = 48;
+        let (w, h) = (self.w as usize, self.h as usize);
+        let tone = |p: u32| light([16, 8, 0].map(|s| (p >> s & 255) as f32));
+        let full = (0..h / N).flat_map(|y| (0..w / N).map(move |x| (x * N, y * N))).filter(|&(x, y)| {
+            let jumps: usize = (y..y + N).step_by(2).map(|y| self.px[y * w + x..y * w + x + N].windows(2).filter(|p| (tone(p[0]) - tone(p[1])).abs() > 50.0).count()).sum();
+            jumps * 100 > N * N / 2 * 8
+        });
+        full.take(2).count() == 2
+    }
+
     /// Cuánto color necesita `l` para que el texto se lea en `r`.
     pub fn enough(&self, r: Rect, l: &Lens) -> f32 {
         let mut v: Vec<f32> = (0..64).map(|i| light(self.get(r.x + r.w * ((i % 8) as f32 + 0.5) / 8.0, r.y + r.h * ((i / 8) as f32 + 0.5) / 8.0))).collect();
@@ -624,6 +637,21 @@ pub struct Lens {
     pub radius: f32,
     /// Hasta dónde llega la sombra.
     pub air: f32,
+    /// La línea de luz que recorre el borde.
+    pub line: f32,
+}
+
+impl Lens {
+    /// Con al menos ese color: para textos largos. El cristal con borde se queda más claro.
+    pub fn firm(self, least: f32) -> Self {
+        Self { opacity: self.opacity.max(if self.line > 0.0 { least * 0.75 } else { least }), ..self }
+    }
+}
+
+/// Cuánta luz lleva la línea del borde a `d` de él. Nunca se corta, y brilla más donde `lit`: arriba
+/// a la izquierda y en la esquina opuesta.
+fn edge(d: f32, line: f32, lit: f32) -> f32 {
+    ((0.5 - d).clamp(0.0, 1.0) - (0.5 - d - line).clamp(0.0, 1.0)) * (0.5 + 0.45 * lit)
 }
 
 fn light(c: [f32; 3]) -> f32 {
@@ -647,6 +675,27 @@ impl Canvas<'_> {
             if qx > qy { (qx - rad, sx.signum(), 0.0) } else { (qy - rad, 0.0, sy.signum()) }
         };
         self.molten(r, side, bevel, photo, origin, l);
+    }
+
+    /// Solo la línea de luz del cristal, para lo que no lleva foto detrás.
+    pub fn rim(&mut self, r: Rect, radius: f32, line: f32) {
+        let (hw, hh) = (r.w / 2.0, r.h / 2.0);
+        let rad = radius.min(hw).min(hh);
+        let (x0, y0, x1, y1) = self.clip(r);
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let (sx, sy) = (x as f32 + 0.5 - r.x - hw, y as f32 + 0.5 - r.y - hh);
+                let (qx, qy) = (sx.abs() - hw + rad, sy.abs() - hh + rad);
+                let (d, nx, ny) = match qx.hypot(qy) {
+                    n if qx > 0.0 && qy > 0.0 => (n - rad, qx / n * sx.signum(), qy / n * sy.signum()),
+                    _ if qx > qy => (qx - rad, sx.signum(), 0.0),
+                    _ => (qy - rad, 0.0, sy.signum()),
+                };
+                if d > -line - 0.5 && d < 0.5 {
+                    over(&mut self.px[(y * self.w + x) as usize], premul(0xffffff, edge(d, line, (nx * 0.6 + ny * 0.8).powi(2))));
+                }
+            }
+        }
     }
 
     /// Lo mismo con cualquier forma: `side` da la distancia al borde (negativa por dentro) y
@@ -676,11 +725,12 @@ impl Canvas<'_> {
             // La luz viene de arriba a la izquierda y sale por la esquina opuesta.
             let lit = (nx * 0.6 + ny * 0.8).powi(2);
             let rim = (1.0 - (d + 1.0).abs()).clamp(0.0, 1.0) * (0.2 + 0.7 * lit) + t.powi(3) * 0.2 * (0.25 + lit);
+            let rim = (rim * l.shine).max(edge(d, l.line, lit));
             let cover = (0.5 - d).clamp(0.0, 1.0);
             let c = [0, 1, 2].map(|i| {
                 let v = (gray + (c[i] - gray) * 1.3).clamp(0.0, 255.0);
                 let v = v + (tint[i] - v) * k;
-                ((v + (255.0 - v) * (rim * l.shine).min(1.0)) * cover) as u32
+                ((v + (255.0 - v) * rim.min(1.0)) * cover) as u32
             });
             over(dst, ((cover * 255.0) as u32) << 24 | c[0] << 16 | c[1] << 8 | c[2]);
         };
@@ -725,7 +775,7 @@ impl Canvas<'_> {
             x += m.w + gap;
         }
         let at = (mid - (all.w - gap) / 2, (top + if style == "alto" { 160.0 } else { 118.0 } * s) as i32 - all.h / 2);
-        let lens = Lens { tint, opacity, bend: 20.0 * s, shine: 1.2, radius: 0.0, air: 14.0 * s };
+        let lens = Lens { tint, opacity, bend: 20.0 * s, shine: 1.2, radius: 0.0, air: 14.0 * s, line: 0.0 };
         self.letters(&all, at, grow * s, bevel * s, if style == "rieles" { 2.7 * s } else { 0.0 }, (&slits, 2.6 * s), photo, (0.0, 0.0), &lens);
         spans.iter().map(|x| (x.0 + at.0, x.1 + at.0)).collect()
     }
@@ -1407,13 +1457,20 @@ mod tests {
             let mut px = vec![0; 60 * 40];
             let mut c = Canvas { w: 60, h: 40, px: &mut px };
             let (r, photo) = (Rect { x: 10.0, y: 10.0, w: 40.0, h: 20.0 }, Photo::new(&[back; 16], 4, 4, (0.0, 0.0), 1).blurred(2.0));
-            let l = Lens { tint, opacity: 0.1, bend: 6.0, shine: 0.7, radius: 8.0, air: 4.0 };
+            let l = Lens { tint, opacity: 0.1, bend: 6.0, shine: 0.7, radius: 8.0, air: 4.0, line: 1.5 };
             c.glass(r, &photo, (0.0, 0.0), &Lens { opacity: photo.enough(r, &l), ..l });
             let mid = px[20 * 60 + 30];
             let gray = light([16, 8, 0].map(|s| (mid >> s & 255) as f32));
             assert!(mid >> 24 == 255 && if tint < 0x808080 { gray < 116.0 } else { gray > 160.0 }, "{tint:x} {gray}");
             assert_eq!((px[0], px[20 * 60 + 5]), (0, 0));
         }
+    }
+
+    #[test]
+    fn a_page_is_busy_and_a_wave_is_not() {
+        let paint = |f: &dyn Fn(i32, i32) -> bool| Photo::new(&(0..200 * 200).map(|i| if f(i % 200, i / 200) { 0xffffff } else { 0x101020 }).collect::<Vec<_>>(), 200, 200, (0.0, 0.0), 1).busy();
+        assert!(paint(&|x, y| y % 16 > 8 || x % 7 > 1));
+        assert!(!paint(&|x, y| (x - y).abs() < 30 || x > 150));
     }
 
     #[test]
@@ -1514,8 +1571,8 @@ mod tests {
         let t = std::time::Instant::now();
         let raw = Photo::new(&px, w, h, (0.0, 0.0), 2);
         let mut c = Canvas { w, h, px: &mut px };
-        for (i, (blur, opacity, bend)) in [(6.0, 0.18, 26.0), (30.0, 0.35, 16.0), (40.0, 0.7, 0.0)].into_iter().enumerate() {
-            let l = Lens { tint: if i == 1 { 0xf4f4f6 } else { 0x26262a }, opacity, bend, shine: 0.8, radius: 28.0, air: 30.0 };
+        for (i, (blur, opacity, bend)) in [(2.0, 0.15, 16.0), (10.0, 0.2, 36.0), (40.0, 0.5, 14.0)].into_iter().enumerate() {
+            let l = Lens { tint: 0x26262a, opacity, bend, shine: if i == 0 { 1.0 } else { 0.8 }, radius: 26.0, air: 30.0, line: if i == 0 { 1.5 } else { 0.0 } };
             c.glass(Rect { x: 60.0 + 440.0 * i as f32, y: 80.0, w: 400.0, h: 600.0 }, &raw.blurred(blur), (0.0, 0.0), &l);
         }
         eprintln!("{:?}", t.elapsed());

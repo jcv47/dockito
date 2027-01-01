@@ -320,7 +320,7 @@ impl Ui<'_> {
         let (px, py, pw, ph) = (x + CELL.0 - 47.0, y + 7.0, 40.0, 38.0);
         let r = (c.glass_radius * k).min(12.0);
         self.fill(px, py, pw, ph, r, tint, c.glass[1].max(0.25));
-        self.ring(px, py, pw, ph, r, 0xffffff, 0.25 + 0.4 * c.glass[3], 0.8);
+        self.ring(px, py, pw, ph, r, 0xffffff, (0.25 + 0.4 * c.glass[3] + 0.1 * c.glass[4]).min(1.0), 0.8);
         self.fill(px + 6.0, py + 7.0, 16.0, 7.0, 3.5, c.accent, 1.0);
         self.fill(px + 6.0, py + 19.0, 28.0, 2.5, 1.2, fg, 0.7);
         self.fill(px + 6.0, py + 26.0, 20.0, 2.5, 1.2, fg, 0.4);

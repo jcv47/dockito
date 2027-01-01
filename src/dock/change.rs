@@ -393,7 +393,7 @@ impl App {
         let Some(mut c) = self.change.take_if(|c| c.card.dirty) else { return };
         let (s, tint, light) = (c.s, self.background(), self.light);
         let l = crate::dock::liquid::crystal(&self.cfg, tint, s);
-        let lens = Lens { opacity: l.opacity.max(0.8), ..l };
+        let lens = l.firm(0.8);
         let whole = Rect { x: (AIR * s).round(), y: (AIR * s).round(), w: (W * s).round(), h: (H * s).round() };
         let (at, blur) = (c.at, self.cfg.glass[0] * s);
         let Change { card, texts, liquid, step, first, before, after, raw, shelf, pick, apps, top, windows, said, .. } = &mut c;

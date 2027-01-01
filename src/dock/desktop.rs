@@ -313,7 +313,7 @@ impl App {
             let photo = shell::wallpaper(Self::screen(), 4).unwrap_or_else(|| Photo::plain(self.background()));
             let mut liquid = Liquid::new(photo);
             let l = liquid::crystal(&self.cfg, tint.unwrap_or(self.background()), d);
-            let l = if tint.is_some() { Lens { opacity: l.opacity.max(0.6), ..l } } else { l };
+            let l = if tint.is_some() { l.firm(0.6) } else { l };
             for b in self.desktop.list.iter_mut().filter(|b| b.base.is_empty()) {
                 let (w, h) = SIZES[b.kind];
                 let size = b.pane.size;

@@ -1,6 +1,6 @@
 # Dockito: lo que hay y lo que viene
 
-Estado a la versión **0.57.0** (1 de enero de 2027). Para aprender a usarlo está el manual dentro de la app;
+Estado a la versión **0.58.0** (1 de enero de 2027). Para aprender a usarlo está el manual dentro de la app;
 este documento cuenta qué existe, cómo está hecho, qué se descartó y qué sigue.
 
 1. [Qué es](#1-qué-es)
@@ -329,6 +329,8 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
   tarjeta de cristal. Con los avisos al estilo de Windows, solo saltan los propios: descargas, recordatorios y temporizador.
 - Con la isla partida en dos, la burbuja muestra el icono y solo lo corto, como el tiempo del temporizador o el porcentaje
   de una descarga; el nombre del archivo se ve al abrirla.
+- El cristal nítido se oscurece solo sobre fondos muy claros, para que la letra se lea, y se desenfoca si detrás hay una página con texto. El dock y la barra de arriba no llevan
+  foto detrás: son transparentes con la misma línea de luz, sin doblar el fondo, para no gastar CPU todo el tiempo.
 - La transformación fotografía solo la pantalla principal.
 - La bienvenida sale solo en la pantalla principal, y no sale si al entrar ya hay una app abierta delante.
 - Dockito-Z no muestra voltaje ni temperatura del procesador, latencias de la RAM, multiplicador ni BCLK. CPU-Z los lee con un controlador
@@ -420,6 +422,7 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 | 0.55 | Otro pedido: la barra con la ruta completa en Finder |
 | 0.56 | Otro pedido: la isla, una forma del notch que flota como una píldora |
 | 0.57 | Otro pedido: la isla cuenta más, como en el iPhone: cámara y micrófono, llamadas, carga y avisos |
+| 0.58 | Otro pedido: el cristal nítido, casi transparente y con una línea de luz en el borde, que pasa a ser el de fábrica |
 | Después | Arreglos de lo que aparezca al usarlo, y detalles pequeños |
 | **1.0** | Cuando se cumpla la lista de abajo |
 
