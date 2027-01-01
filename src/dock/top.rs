@@ -4,9 +4,9 @@
 
 use crate::quick::{Cmd as Loud, Quick};
 use super::{settings::*, *};
-use crate::isle;
+use crate::{isle, lyrics};
 use crate::media::{Cmd, Media, Song};
-use std::sync::{Arc, atomic::{AtomicUsize, Ordering::Relaxed}};
+use std::sync::{Arc, Mutex, atomic::{AtomicUsize, Ordering::Relaxed}};
 
 pub const BAR: f32 = 28.0;
 /// Lienzo del notch: lo transparente deja pasar los clics.
@@ -261,6 +261,10 @@ pub struct Top {
     old: Option<Arc<Song>>,
     /// 0 al cambiar de canción, 1 cuando la nueva ya se ve entera.
     fresh: f32,
+    /// Las letras pedidas: de qué canción (artista y título) y lo que llegó, que queda en nada si no hay.
+    words: Option<(String, Arc<Mutex<Option<lyrics::Verses>>>)>,
+    /// El verso a la vista y desde cuándo, para que entre fundiéndose.
+    verse: Option<(String, Instant)>,
     /// En la isla, 0 junta y 1 partida en dos burbujas: la música y lo otro.
     apart: f32,
     /// Quién usa ahora la cámara y quién el micrófono.
@@ -291,6 +295,8 @@ struct Look {
     apart: f32,
     eyes: [Vec<String>; 2],
     pops: f32,
+    /// El verso que suena, y cuánto se ve mientras entra.
+    verse: Option<(String, f32)>,
 }
 
 /// El dibujo del altavoz para ese volumen.
@@ -572,10 +578,17 @@ impl Ui<'_> {
         }
 
         if small * show > 0.0 {
-            for (s, k) in both() {
-                self.a = small * k * show;
-                let said = peek.as_ref().filter(|_| !isle).map(|p| if p.side.is_empty() { p.text.clone() } else { format!("{}  {}", p.side, p.text) });
-                self.fit(said.as_deref().unwrap_or(&s.title), mid + 1.0, BAR / 2.0, 0.5, 12.0, 600, WHITE, t.width - 78.0);
+            let said = peek.as_ref().filter(|_| !isle).map(|p| if p.side.is_empty() { p.text.clone() } else { format!("{}  {}", p.side, p.text) });
+            match (&said, &t.verse) {
+                // Con letra, el verso que suena en vez del título; cada uno entra fundiéndose.
+                (None, Some((v, fade))) => {
+                    self.a = small * show * fade;
+                    self.fit(v, mid + 1.0, BAR / 2.0, 0.5, 12.0, 600, WHITE, t.width - 78.0);
+                }
+                _ => for (s, k) in both() {
+                    self.a = small * k * show;
+                    self.fit(said.as_deref().unwrap_or(&s.title), mid + 1.0, BAR / 2.0, 0.5, 12.0, 600, WHITE, t.width - 78.0);
+                },
             }
         }
         if large == 0.0 {
@@ -833,7 +846,7 @@ impl App {
         let glass = if bar.is_some() && self.cfg.blur { Glass::new().ok() } else { None };
         // Múltiplo de 4: la versión pequeña es un cuarto.
         let media = Media::new(island.hwnd, WM_MEDIA, (24.0 * s).ceil() as u32 * 4);
-        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), quick: None, drag: None, held: None, beating: false, hover: false, hold: false, low: 0.0, left: Instant::now(), near: None, aside: 0.0, away: None, edge: None, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, width_speed: 0.0, tall: 0.0, shown: None, old: None, fresh: 1.0, apart: 0.0, eyes: Default::default(), pop: None, pops: 0.0, pop_speed: 0.0, power: shell::battery(), born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
+        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), quick: None, drag: None, held: None, beating: false, hover: false, hold: false, low: 0.0, left: Instant::now(), near: None, aside: 0.0, away: None, edge: None, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, width_speed: 0.0, tall: 0.0, shown: None, old: None, fresh: 1.0, words: None, verse: None, apart: 0.0, eyes: Default::default(), pop: None, pops: 0.0, pop_speed: 0.0, power: shell::battery(), born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
         if let Some(t) = &self.top {
             unsafe { DragAcceptFiles(t.island.hwnd, true) };
         }
@@ -1190,9 +1203,18 @@ impl App {
         if t.fresh == 1.0 {
             t.old = None;
         }
+        // Las letras se piden una vez por canción, y solo con título, artista y duración: sin ella no hay sincronía.
+        let key = song.as_ref().filter(|s| self.cfg.isle_lyrics && s.length > 0.0 && !s.artist.is_empty()).map(|s| (format!("{}\n{}", s.artist, s.title), s.length));
+        if key.as_ref().map(|k| &k.0) != t.words.as_ref().map(|w| &w.0) {
+            t.words = key.map(|(k, length)| (k.clone(), words(k, length)));
+        }
+        let verse = song.as_ref().zip(t.words.as_ref()).and_then(|(s, w)| w.1.lock().ok()?.as_ref().and_then(|v| lyrics::at(v, s.position()).map(String::from)));
+        if verse.as_ref() != t.verse.as_ref().map(|v| &v.0) {
+            t.verse = verse.map(|v| (v, Instant::now()));
+        }
         let wide = match &song {
-            // La carátula, el ecualizador y, entre medias, lo que quepa del título.
-            Some(s) => (shell_width(&mut t.texts, &s.title, dpi) + 82.0).clamp(150.0, 300.0),
+            // La carátula, el ecualizador y, entre medias, lo que quepa del título, o del verso que suena.
+            Some(s) => (shell_width(&mut t.texts, t.verse.as_ref().map_or(&s.title, |v| &v.0), dpi) + 82.0).clamp(150.0, if t.verse.is_some() { 340.0 } else { 300.0 }),
             None if self.tray.news.is_some() && self.tray.rec.is_none() => 200.0,
             None if !self.tray.jobs.is_empty() => 250.0,
             None => 150.0,
@@ -1298,7 +1320,7 @@ impl App {
                     self.tray.fit();
                 }
                 let at = POINT { x: (scr.left + scr.right - t.island.size.cx) / 2, y: scr.top };
-                let look = Look { open: t.open, width: t.width, level: t.level, fresh: t.fresh, secs: t.born.elapsed().as_secs_f64(), volume: t.quick.as_ref().and_then(|q| q.state().volume), tall: t.tall, apart: t.apart, eyes: t.eyes.clone(), pops: t.pops };
+                let look = Look { open: t.open, width: t.width, level: t.level, fresh: t.fresh, secs: t.born.elapsed().as_secs_f64(), volume: t.quick.as_ref().and_then(|q| q.state().volume), tall: t.tall, apart: t.apart, eyes: t.eyes.clone(), pops: t.pops, verse: t.verse.as_ref().map(|v| (v.0.clone(), (v.1.elapsed().as_secs_f32() / 0.25).min(1.0))) };
                 // Con el mouse en el punto de la cámara, su nombre va debajo.
                 let peep = matches!(t.island.hit(), Some((_, Do::Isle(DOT))));
                 let rows = if t.open == 0.0 && !peep && t.pop.as_ref().is_none_or(|p| p.text.is_empty()) { REST } else { AREA.1 };
@@ -1410,6 +1432,21 @@ impl App {
             _ => {}
         }
     }
+}
+
+/// Pide a LRCLIB la letra de esa canción (`artista\ntítulo`), en su propio hilo. Lo que llegue queda en lo devuelto.
+fn words(key: String, length: f32) -> Arc<Mutex<Option<lyrics::Verses>>> {
+    static ASKED: AtomicUsize = AtomicUsize::new(0);
+    let (got, n) = (Arc::new(Mutex::new(None)), ASKED.fetch_add(1, Relaxed));
+    let out = got.clone();
+    std::thread::spawn(move || {
+        let (artist, title) = key.split_once('\n').unwrap_or_default();
+        let found = super::gadget::fetch(&lyrics::url(title, artist, super::gadget::encode), &format!("letras-{n}.tmp")).and_then(|j| lyrics::pick(&j, length));
+        if let Ok(mut o) = out.lock() {
+            *o = found;
+        }
+    });
+    got
 }
 
 /// Ancho del título recogido, sin la escala de pantalla.
