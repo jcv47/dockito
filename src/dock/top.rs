@@ -807,8 +807,9 @@ impl App {
         let mut p = POINT::default();
         let covered = unsafe {
             let _ = GetCursorPos(&mut p);
-            // En las últimas filas de su franja: arriba está la orilla de la barra escondida, y abajo empiezan las demás ventanas.
-            let h = GetAncestor(WindowFromPoint(POINT { x: p.x, y: scr.top + (BAR * d) as i32 - 2 }), GA_ROOT);
+            // Ni arriba, donde está la orilla de la barra escondida, ni en las últimas filas: las ventanas maximizadas
+            // meten ahí su marco, que no se ve (8 puntos).
+            let h = GetAncestor(WindowFromPoint(POINT { x: p.x, y: scr.top + ((BAR - 11.0) * d) as i32 }), GA_ROOT);
             let mut pid = 0;
             GetWindowThreadProcessId(h, Some(&mut pid));
             pid != 0 && pid != std::process::id() && !shell::class_is(h, w!("Progman")) && !shell::class_is(h, w!("WorkerW"))
