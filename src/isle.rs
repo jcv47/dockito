@@ -1,0 +1,125 @@
+//! La isla: el notch como una píldora negra que flota, crece con rebote al abrirse
+//! y se parte en dos burbujas cuando hay dos cosas a la vez. Sin Win32: solo medidas
+//! y movimiento, en píxeles sin la escala de pantalla.
+
+/// Separación con el borde de arriba.
+pub const GAP: f32 = 3.0;
+/// Lo que la píldora sobra a cada lado de lo que lleva, para que sus puntas redondas no lo corten.
+pub const PAD: f32 = 4.0;
+/// Entre la píldora y su burbuja.
+pub const SPLIT: f32 = 6.0;
+/// Redondeo de la tarjeta abierta.
+const CARD: f32 = 28.0;
+/// Opacidad de la franja invisible que queda sobre la isla: lo transparente deja pasar el mouse,
+/// y esto no, así que llevarlo al borde de arriba la sigue abriendo.
+pub const HIT: f32 = 0.005;
+
+/// Resortes: (rigidez, freno). El del notch casi no se pasa; el de la isla, al abrirse, un 5 %.
+pub const NOTCH: (f32, f32) = (260.0, 27.0);
+pub const BOUNCE: (f32, f32) = (300.0, 23.5);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shape {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub r: f32,
+}
+
+/// La isla que ocupa lo mismo que el notch de ancho `w` y alto `h` que empieza en `x`.
+/// `e`: 0 recogida, 1 abierta; con el rebote puede pasarse un poco. `bar`: el alto recogido.
+pub fn shape(x: f32, w: f32, h: f32, e: f32, bar: f32) -> Shape {
+    let shut = (1.0 - e).clamp(0.0, 1.0);
+    let pad = PAD * shut;
+    let pill = bar / 2.0 - GAP;
+    let h = (h - GAP * (1.0 + shut)).max(2.0 * pill);
+    let r = (pill + (CARD - pill) * e.clamp(0.0, 1.0)).min(h / 2.0);
+    Shape { x: x - pad, y: GAP, w: w + 2.0 * pad, h, r }
+}
+
+/// Dos cosas a la vez: la píldora se corre a la izquierda y la otra sale en su burbuja, a la derecha.
+/// `w`: el ancho del notch; `k`: 0 juntas, 1 separadas; `extra`: lo que la burbuja lleva además de su icono.
+/// Devuelve cuánto se corre el centro y la burbuja, que mide 0 mientras no sale.
+pub fn split(w: f32, k: f32, bar: f32, extra: f32) -> (f32, Shape) {
+    let k = k.clamp(0.0, 1.0);
+    let d = bar - 2.0 * GAP;
+    let full = d + extra;
+    let shift = k * (SPLIT + full) / 2.0;
+    // Nace del borde de la píldora y crece hacia afuera.
+    let grow = k * k * (3.0 - 2.0 * k);
+    let x = w / 2.0 + PAD + SPLIT * k;
+    let h = d * grow;
+    (shift, Shape { x, y: bar / 2.0 - h / 2.0, w: (full * grow).max(h), h, r: h / 2.0 })
+}
+
+/// Un paso del resorte que abre y cierra: devuelve la posición y la velocidad nuevas.
+pub fn spring(mut at: f32, mut speed: f32, goal: f32, dt: f32, (k, d): (f32, f32)) -> (f32, f32) {
+    // En pasitos: si el mouse entra y sale a mitad de camino, no hay tirones.
+    for _ in 0..4 {
+        let dt = dt / 4.0;
+        speed += ((goal - at) * k - speed * d) * dt;
+        at += speed * dt;
+    }
+    (at, speed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Hasta dónde llega y cuándo se queda quieto, a 60 cuadros.
+    fn run(from: f32, goal: f32, s: (f32, f32)) -> (f32, f32, f32) {
+        let (mut at, mut speed, mut top, mut low, mut still) = (from, 0.0, from, from, 0.0);
+        for i in 0..240 {
+            (at, speed) = spring(at, speed, goal, 1.0 / 60.0, s);
+            (top, low) = (top.max(at), low.min(at));
+            if (at - goal).abs() > 0.001 || speed.abs() > 0.01 {
+                still = (i + 1) as f32 / 60.0;
+            }
+        }
+        (top, low, still)
+    }
+
+    #[test]
+    fn it_bounces_softly() {
+        let (top, _, still) = run(0.0, 1.0, BOUNCE);
+        assert!((1.03..1.08).contains(&top), "se pasa {top}");
+        assert!(still < 0.8, "tarda {still} s");
+        // El notch de siempre no cambia: casi no se pasa, ni al abrir ni al cerrar.
+        assert!(run(0.0, 1.0, NOTCH).0 < 1.01);
+        assert!(run(1.0, 0.0, NOTCH).1 > -0.01);
+    }
+
+    #[test]
+    fn pill_becomes_card() {
+        let bar = 28.0;
+        let pill = shape(100.0, 150.0, bar, 0.0, bar);
+        // Flota, con las puntas redondas, y lo de dentro no toca sus curvas.
+        assert_eq!(pill, Shape { x: 96.0, y: GAP, w: 158.0, h: 22.0, r: 11.0 });
+        assert!(pill.x + pill.r <= 100.0 + 8.0, "la carátula cae en lo recto");
+        assert_eq!(pill.y + pill.h / 2.0, bar / 2.0, "centrada donde va el texto");
+        let card = shape(30.0, 400.0, 244.0, 1.0, bar);
+        assert_eq!(card, Shape { x: 30.0, y: GAP, w: 400.0, h: 241.0, r: CARD });
+        // Con el rebote se pasa un poco, sin romperse.
+        let over = shape(25.0, 410.0, 256.0, 1.05, bar);
+        assert!(over.w > card.w && over.r == CARD && over.h > card.h);
+        // Cerrando, si se pasa hacia dentro, no queda más fina que la píldora.
+        assert!(shape(100.0, 148.0, 27.0, -0.01, bar).h >= 22.0);
+    }
+
+    #[test]
+    fn two_bubbles() {
+        let (shift, b) = split(150.0, 0.0, 28.0, 0.0);
+        assert_eq!((shift, b.w, b.h), (0.0, 0.0, 0.0), "juntas no hay burbuja");
+        let (shift, b) = split(150.0, 1.0, 28.0, 30.0);
+        // Centrado el grupo: lo que se corre la píldora es la mitad de lo que se suma.
+        assert_eq!(shift, (SPLIT + 22.0 + 30.0) / 2.0);
+        assert_eq!(b, Shape { x: 75.0 + PAD + SPLIT, y: 3.0, w: 52.0, h: 22.0, r: 11.0 });
+        let (left, right) = (-75.0 - PAD - shift, b.x + b.w - shift);
+        assert!((left + right).abs() < 0.01, "el par queda centrado");
+        // A medio salir es redonda, nunca más angosta que alta.
+        let (_, b) = split(150.0, 0.3, 28.0, 30.0);
+        assert!(b.w >= b.h && b.h > 0.0 && b.h < 22.0);
+    }
+}

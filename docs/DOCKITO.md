@@ -1,6 +1,6 @@
 # Dockito: lo que hay y lo que viene
 
-Estado a la versión **0.55.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
+Estado a la versión **0.56.0** (1 de enero de 2027). Para aprender a usarlo está el manual dentro de la app;
 este documento cuenta qué existe, cómo está hecho, qué se descartó y qué sigue.
 
 1. [Qué es](#1-qué-es)
@@ -54,6 +54,8 @@ El número es la versión en la que llegó.
 | El portapapeles se une con el de Windows + V | 0.27 |
 | La barra se esconde sola y sale con el mouse; el notch se queda | 0.50 |
 | El notch se aparta con el mouse cuando tapa una ventana, y los clics son de ella | 0.54 |
+| El notch tiene su franja: las ventanas empiezan debajo, también con la barra escondida o con el notch solo | 0.56 |
+| Isla: el notch como una píldora que flota, crece con rebote y se parte en dos burbujas (música y otra cosa) | 0.56 |
 | Dockito Drop: archivos entre el PC y el celular con un QR | 0.30 |
 | Actividades en vivo: copias, descargas e instalaciones | 0.31 |
 | Modos: Estudio, Trabajo, Juego y Stream | 0.33 |
@@ -198,7 +200,7 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 |---|---|
 | Dock: estado, entrada, animación | `src/dock.rs`, `dock/motion.rs`, `dock/glance.rs`, `dock/pets.rs` |
 | Dibujo y cristal | `src/draw.rs`, `src/glass.rs`, `dock/liquid.rs` |
-| Barra superior y notch | `dock/top.rs`, `dock/tray.rs`, `src/jobs.rs`, `src/media.rs` |
+| Barra superior y notch | `dock/top.rs`, `dock/tray.rs`, `src/jobs.rs`, `src/media.rs`; la forma de la isla, en `src/isle.rs` |
 | Búsqueda | `dock/spot.rs`, `dock/orders.rs`, `src/find.rs`, `src/query.rs`, `src/units.rs` |
 | Finder y vista previa | `dock/finder.rs`, `src/swift.rs`, `dock/look.rs` |
 | Dockito Drop | `src/beam.rs`, `src/beam.js` |
@@ -312,6 +314,8 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
   moverlas a un programa ajeno. Los escritorios se ven por su nombre, sin foto.
 - Steam, Firefox y otras apps que dibujan sus propios botones sin decirle a Windows dónde están se quedan con ellos, sin semáforo:
   puesto encima, un color quedaría sobre otro botón. Y en las miniaturas de las ventanas se ven los de Windows.
+- Con la isla partida en dos, la burbuja muestra el icono y solo lo corto, como el tiempo del temporizador o el porcentaje
+  de una descarga; el nombre del archivo se ve al abrirla.
 - La transformación fotografía solo la pantalla principal.
 - La bienvenida sale solo en la pantalla principal, y no sale si al entrar ya hay una app abierta delante.
 - Dockito-Z no muestra voltaje ni temperatura del procesador, latencias de la RAM, multiplicador ni BCLK. CPU-Z los lee con un controlador
@@ -401,6 +405,7 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 | 0.54 | Otros pedidos: una foto de fondo en Finder, el notch que no estorba y un solo cuadro de brillo |
 | 0.54.1 | Otro pedido: el analizador de espacio usa el motor de búsqueda de Finder, con varios hilos |
 | 0.55 | Otro pedido: la barra con la ruta completa en Finder |
+| 0.56 | Otro pedido: la isla, una forma del notch que flota como una píldora |
 | Después | Arreglos de lo que aparezca al usarlo, y detalles pequeños |
 | **1.0** | Cuando se cumpla la lista de abajo |
 
