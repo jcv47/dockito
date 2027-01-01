@@ -684,7 +684,7 @@ impl App {
     /// Color de la letra sobre el dock y la barra. Si casi no tienen color, manda lo que hay detrás.
     fn letters(&self) -> u32 {
         let bg = self.background();
-        ink(if self.cfg.bar() < 0.5 { mixed(self.wall_tones().1, bg, self.cfg.bar()) } else { bg })
+        ink(if self.cfg.bar(bg) < 0.5 { mixed(self.wall_tones().1, bg, self.cfg.bar(bg)) } else { bg })
     }
 
     /// El estilo de iconos con ese nombre, con los colores de ahora.
@@ -951,7 +951,7 @@ impl App {
         c.rrect(map(start, len, slide, edge), 0.0, 0, 0.005, 0.0);
         let bar = map(start, len, margin, thick);
         let radius = self.cfg.radius * dpi;
-        c.rrect(bar, radius, bg, self.cfg.bar(), 0.0);
+        c.rrect(bar, radius, bg, self.cfg.bar(bg), 0.0);
         match self.cfg.glass[4] {
             0.0 => c.rrect(bar, radius, if fg < 0x808080 { 0xffffff } else { 0xb0b0b8 }, 0.35, dpi.max(1.0)),
             line => c.rim(bar, radius, line * dpi),
