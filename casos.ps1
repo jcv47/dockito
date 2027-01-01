@@ -241,9 +241,9 @@ if ([int]$env:PARTE -eq 0) {
   $r_ = Get-Process dockito | ? Id -eq $p.Id; $c_ = $r_.TotalProcessorTime.TotalMilliseconds; W8 4000; $r_.Refresh(); & $log "isla reposo con musica $([int]($r_.TotalProcessorTime.TotalMilliseconds - $c_)) ms en 4 s, $([int]($r_.PrivateMemorySize64/1MB)) MB"
   [T]::Move(960, 0); foreach ($i_ in 1..6) { W8 60; [T]::Save("is-abre-$i_") }; W8 900; [T]::Save('is-borde')
   & $esp_; foreach ($i_ in 1..6) { [T]::Move(960, 12); W8 110; [T]::Move(400, 600); W8 90 }; W8 900; [T]::Save('is-rapido')
-  foreach ($i_ in 0..8) { & $esp_; Isla $i_; W8 700; [T]::Save("is-tab-$i_") }
-  & $esp_; Isla 4; Go 1058 84; Cl 500; & $esp_; W8 600; [T]::Save('is-dos')
-  [T]::Move(1060, 12); W8 1200; [T]::Save('is-burbuja-abre'); & $esp_
+  [T]::Move(960, 12); W8 1000; foreach ($i_ in 1..7) { $f_ = 0; foreach ($y_ in 212, 228, 244, 258, 270) { Go (799 + 46 * $i_) $y_ 60; W8 90; Cl 150 }; W8 800; [T]::Save("is-tab-$i_") }
+  & $conf 'isla = si'; & $esp_; [T]::Move(960, 12); W8 1000; foreach ($y_ in 212, 228, 244, 258, 270) { Go 1029 $y_ 60; W8 90; Cl 150 }; W8 600; Go 1058 84; Cl 500; & $esp_; W8 600; [T]::Save('is-dos')
+  [T]::Move(1060, 12); foreach ($i_ in 1..8) { W8 70; [T]::Save("is-bur-$i_") }; W8 900; [T]::Save('is-burbuja-abre'); & $esp_
   & $conf 'isla = no'; & $esp_; [T]::Save('is-notch')
   & $conf; & $esp_; [T]::Move(960, 0); W8 1300; [T]::Save('is-notch-abre'); & $esp_
 }
@@ -266,7 +266,7 @@ $prueba = { param($m)
   & $conf "isla = si`nbarra_superior = notch"; & $esp_; Isla 4; Go 1058 84; Cl 500; & $esp_
   & $abreC; & $prueba 'isla'
   foreach ($x in 1010, 1040, 1070) { [T]::Move(400, 600); W8 900; Go $x 14 250; W8 260; [T]::Save("no-isla-b-$x"); Cl 500; & $log "notch isla burbuja en $x -> '$(& $tit)'" }
-  & $esp_; [T]::Move(1060, 0); W8 1400; & $num 'isla-3-burbuja-borde'; & $esp_
+  & $esp_; [T]::Move(960, 0); W8 1400; & $num 'isla-3-centro-borde'; & $esp_; [T]::Move(1060, 0); W8 1400; & $num 'isla-3-burbuja-borde'; & $esp_; Get-Process chrome -ea 0 | Stop-Process; W8 1200; [T]::Move(1060, 0); W8 1200; & $num 'isla-4-burbuja-escritorio'; & $esp_
   Get-Process chrome -ea 0 | Stop-Process
 }
 
