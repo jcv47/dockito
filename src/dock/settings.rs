@@ -830,9 +830,9 @@ impl Ui<'_> {
         if part == 1 {
             self.card(4);
             self.flag(tr("Cámara y micrófono", "Camera and microphone"), tr("Un punto verde o naranja mientras una app los usa. Con el mouse encima, dice cuál.", "A green or orange dot while an app uses them. Hover it to see which one."), "isla_camara");
-            self.flag(tr("Llamadas", "Calls"), tr("Discord, Teams o WhatsApp: el tiempo, y se ilumina al hablar. Ábrelo para silenciarte.", "Discord, Teams or WhatsApp: the time, lit while you talk. Open it to mute yourself."), "isla_llamadas");
-            self.flag(tr("Carga", "Charging"), tr("Al conectar el cargador se estira un momento con el rayo y el porcentaje.", "When the charger connects, it stretches for a moment with the bolt and the percentage."), "isla_carga");
-            self.flag(tr("Avisos en la isla", "Notifications on the island"), tr("Un aviso, una descarga lista o el temporizador saltan en la isla, no en una tarjeta aparte.", "A notification, a finished download or the timer pop out of the island, not on a separate card."), "isla_avisos");
+            self.flag(tr("Llamadas", "Calls"), tr("Discord, Teams o WhatsApp: el tiempo, y un botón para silenciarte.", "Discord, Teams or WhatsApp: the time, and a button to mute yourself."), "isla_llamadas");
+            self.flag(tr("Carga", "Charging"), tr("Al conectar el cargador se estira un momento con el rayo y el porcentaje.", "When the charger connects, it stretches to show the percentage."), "isla_carga");
+            self.flag(tr("Avisos en la isla", "Notifications on the island"), tr("Los avisos, las descargas listas y el temporizador saltan en ella.", "Notifications, finished downloads and the timer pop out of it."), "isla_avisos");
         } else if part == 3 {
             self.card(9);
             self.flag("Finder", tr("Las carpetas se abren en una ventana estilo macOS.", "Folders open in a macOS-style window."), "finder");
@@ -857,7 +857,7 @@ impl Ui<'_> {
             self.card(11);
             self.top_bar();
             self.segments(tr("Forma del notch", "Notch shape"), "isla", &[("Notch", "no"), (tr("Isla", "Island"), "si")]);
-            self.flag(tr("Esconder la barra superior", "Hide the top bar"), tr("Sale al llevar el mouse arriba. El notch se queda, y las ventanas empiezan debajo.", "It shows when the mouse goes to the top. The notch stays, and windows start below it."), "barra_oculta");
+            self.flag(tr("Esconder la barra superior", "Hide the top bar"), tr("Sale al llevar el mouse arriba. El notch se queda, y las ventanas empiezan debajo.", "It shows when the mouse goes to the top. The notch stays."), "barra_oculta");
             self.flag(tr("Botón de inicio", "Start button"), tr("Abre el menú Inicio.", "Opens the Start menu."), "inicio");
             self.flag(tr("Papelera", "Recycle Bin"), tr("Clic derecho para vaciarla.", "Right-click to empty it."), "papelera");
             self.flag(tr("Reloj", "Clock"), tr("Hora y fecha. Al hacer clic abre las notificaciones.", "Time and date. Click it to open your notifications."), "reloj");
