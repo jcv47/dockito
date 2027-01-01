@@ -255,6 +255,7 @@ public static string Icons(){
 '@
 
 # ---------- la isla ----------
+Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int t, uint f); [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, int[] r, uint f);'
 $celdas = { $x_ = ([B.W]::Icons() -split ':')[1].Trim() -split ' '; $ys = @($x_ | % { [int]($_ -split ',')[1] } | sort -Unique); ($x_ | % { $q_ = $_ -split ','; "$($q_[0])/$([array]::IndexOf($ys, [int]$q_[1]))" }) -join ' ' }
 $chr = 'C:\Program Files\Google\Chrome\Application\chrome.exe'; $pag = "$env:TEMP\pags"; [void](New-Item $pag -ItemType Directory -Force)
 $nom = (L 'Inicio Correo Notas Recetas Viajes Musica Fotos Agenda' 'Home Mail Notes Recipes Travel Music Photos Planner').Split(' ')
@@ -286,7 +287,7 @@ if ([int]$env:PARTE -eq 0) {
   & $conf; & $esp_; [T]::Move(960, 0); W8 1300; [T]::Save('is-notch-abre'); & $esp_
 }
 if ([int]$env:PARTE -eq 1) { & $conf 'isla = si'; PonAj 10; W8 900; [T]::Save('is-ajustes'); & $cierraV 'DockitoAjustes'; W8 500 }
-$area_ = { param($n_) & $log "franja $n_`: $([Windows.Forms.Screen]::PrimaryScreen.WorkingArea) | iconos iguales: $($pos_ -eq (& $celdas))" }
+$area_ = { param($n_) & $log "franja $n_`: $($r_ = New-Object int[] 4; [void][X.V]::SystemParametersInfo(0x30, 0, $r_, 0); $r_ -join ' ') | iconos iguales: $($pos_ -eq (& $celdas))" }
 if ([int]$env:PARTE -eq 2) {
   & $conf 'barra_superior = no'; W8 2500; $pos_ = & $celdas; & $area_ 'sin barra'
   & $conf 'barra_superior = notch'; W8 2500; & $area_ 'solo notch'
@@ -296,6 +297,10 @@ if ([int]$env:PARTE -eq 2) {
     $n_ = $m_ -replace '\W+', '-'; & $conf $m_; W8 1500; & $abreC; [T]::Move(400, 600); W8 900; & $num "$n_-0"
     foreach ($x in 860, 960, 1060) { Go $x 44 250; W8 200; [T]::Save("no-$n_-1-$x"); Cl 500; & $log "notch $n_ clic en $x -> '$(& $tit)'" }
     [T]::Move(400, 600); W8 800; [T]::Move(960, 0); W8 1400; [T]::Save("no-$n_-2-borde"); [T]::Move(400, 600); W8 900
+    [T]::Move(960, 12); W8 1400; [T]::Save("no-$n_-3-encima"); [T]::Move(400, 600); W8 900
+    $w_ = (Get-Process chrome -ea 0 | ? { $_.MainWindowHandle -ne 0 } | select -First 1).MainWindowHandle
+    [void][X.V]::ShowWindow($w_, 9); W8 700; [void][X.V]::SetWindowPos($w_, $z, 200, 0, 1400, 700, 0x14); W8 700
+    Go 960 16 250; W8 300; [T]::Save("no-$n_-4-subida"); $a_ = & $tit; Cl 500; & $log "notch $n_ ventana subida: clic en 960 '$a_' -> '$(& $tit)'"; [T]::Move(400, 600); W8 900
     Get-Process chrome -ea 0 | Stop-Process; W8 1000
   }
 }
