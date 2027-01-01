@@ -1,6 +1,6 @@
 # Dockito: lo que hay y lo que viene
 
-Estado a la versión **0.54.1** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
+Estado a la versión **0.55.0** (31 de diciembre de 2026). Para aprender a usarlo está el manual dentro de la app;
 este documento cuenta qué existe, cómo está hecho, qué se descartó y qué sigue.
 
 1. [Qué es](#1-qué-es)
@@ -400,6 +400,7 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 | 0.53.2 | Otro pedido: que la tecla Windows y Ctrl + Esc saquen el dock escondido |
 | 0.54 | Otros pedidos: una foto de fondo en Finder, el notch que no estorba y un solo cuadro de brillo |
 | 0.54.1 | Otro pedido: el analizador de espacio usa el motor de búsqueda de Finder, con varios hilos |
+| 0.55 | Otro pedido: la barra con la ruta completa en Finder |
 | Después | Arreglos de lo que aparezca al usarlo, y detalles pequeños |
 | **1.0** | Cuando se cumpla la lista de abajo |
 
