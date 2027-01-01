@@ -26,6 +26,7 @@ mod calendar;
 mod cinema;
 pub use cinema::TYPES as VIDEOS;
 mod beat;
+mod float;
 mod gadget;
 mod glance;
 pub mod wall;
@@ -201,6 +202,8 @@ struct Item {
 
 enum Act {
     Focus(HWND),
+    /// Sacar esa ventana en una flotante.
+    Float(HWND),
     Launch(String),
     Close(Vec<HWND>),
     Pin(String),
@@ -1455,6 +1458,7 @@ impl App {
     fn act(&mut self, act: Act) {
         match act {
             Act::Focus(h) => self.focus(h),
+            Act::Float(h) => float::open(h, self.dpi),
             Act::Launch(path) => {
                 if !(self.cfg.finder && is_explorer(&shell::target(&path)) && finder::spawn(&[])) {
                     shell::open(&path, "");
@@ -1574,6 +1578,9 @@ impl App {
             let it = &self.items[i];
             for &h in &it.wins {
                 m.add(root, &shell::title(h), h == self.active, Act::Focus(h));
+            }
+            if let Some(&h) = it.wins.iter().find(|h| **h == self.active).or(it.wins.first()).filter(|_| self.cfg.float) {
+                m.add(root, tr("Ventana flotante", "Floating Window"), false, Act::Float(h));
             }
             if !it.wins.is_empty() {
                 m.sep(root);
@@ -1912,6 +1919,9 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             }
             push(if toast { Ev::Toast(msg, lp) } else if glance { Ev::Glance(msg, lp) } else if buds { Ev::Buds(msg, lp) } else if change { Ev::Change(msg, lp) } else { Ev::Bulletin(msg, lp) });
             return LRESULT(0);
+        }
+        if class[..n] == *w!("DockitoFlotante").as_wide() {
+            return float::event(h, msg, wp).unwrap_or_else(|| DefWindowProcW(h, msg, wp, lp));
         }
         if class[..n] == *w!("DockitoLatido").as_wide() {
             if msg == WM_TIMER {

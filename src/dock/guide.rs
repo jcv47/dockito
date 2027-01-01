@@ -46,6 +46,7 @@ const TOPICS: [Topic; 15] = [
             (["Papelera", "Recycle Bin"], ["Clic para abrirla. Clic derecho para vaciarla.", "Click to open it. Right-click to empty it."], Do::Nothing),
             (["Mascotas", "Pets"], ["Doce para elegir: un búho con gafas, una capibara, un gato… Pasean por el dock.", "Twelve to choose from: an owl with glasses, a capybara, a cat… They stroll along the dock."], Do::Tab(super::settings::PETS)),
             (["Ver las ventanas de una app", "See the windows of an app"], ["Deja el mouse sobre su icono si tiene varias. Toca una para entrar, o ciérrala con la X.", "Rest the mouse on its icon when it has several. Click one to open it, or close it with the X."], Do::Nothing),
+            (["Ventana flotante", "Floating window"], ["Clic derecho en una app abierta y “Ventana flotante”: su ventana en pequeño, viva y siempre encima. Arrástrala, la rueda la agranda, doble clic te lleva a ella y clic derecho la cierra.", "Right-click an open app and “Floating Window”: its window, small, live and always on top. Drag it, scroll to resize, double-click to go to it and right-click to close it."], Do::Nothing),
         ],
     },
     Topic {
