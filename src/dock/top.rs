@@ -538,11 +538,13 @@ impl Ui<'_> {
         // La carátula y el ecualizador son los mismos en los dos estados: viajan.
         // En la píldora, la carátula es algo más chica para no tocar sus bordes.
         let (a0, a1, a2) = if isle { (8.0, 5.0, 18.0) } else { (10.0, 4.0, 20.0) };
+        // Mientras algo salta, se van con lo demás.
+        let here = (1.0 - k * 2.0).max(e).clamp(0.0, 1.0);
         let (ax, ay, an) = (x + mix(a0, 24.0), mix(a1, 22.0), mix(a2, 68.0));
         let r = self.exact(ax, ay, an, an);
         for (i, (s, _)) in both().enumerate() {
             // La nueva aparece encima de la anterior, que no se transparenta.
-            let k = if i == 0 && old.is_some() { 1.0 } else { t.fresh };
+            let k = here * if i == 0 && old.is_some() { 1.0 } else { t.fresh };
             match &s.art {
                 Some(a) => self.c.image(if an < 40.0 { &a.small } else { &a.big }, r, k),
                 None => {
@@ -561,7 +563,7 @@ impl Ui<'_> {
             let tall = [0.65, 0.9, 1.0, 0.85, 0.6][i];
             let bh = (3.0 + (2.0 + 9.0 * tall * (0.5 + 0.5 * wave as f32)) * t.level) * k;
             let r = self.exact(bx + i as f32 * 4.5 * k, by - bh / 2.0, 3.0 * k, bh);
-            self.c.rrect(r, r.w, tint, 0.55 + 0.45 * t.level, 0.0);
+            self.c.rrect(r, r.w, tint, here * (0.55 + 0.45 * t.level), 0.0);
         }
 
         if small > 0.0 {
@@ -1211,8 +1213,8 @@ impl App {
         let isle = self.cfg.isle;
         let apart = if isle && song.is_some() && tray::peek(&self.tray, false, 0.0).is_some() { 1.0 } else { 0.0 };
         let moving = |v: f32, goal: f32| (v - goal).abs() > 0.001;
-        // Mientras el mouse está encima, no se va.
-        if let Some(p) = t.pop.as_mut().filter(|_| matches!(t.island.hit(), Some((_, Do::Isle(POP))))) {
+        // Mientras el mouse está encima, no se va, salvo que ya se le haya dado clic.
+        if let Some(p) = t.pop.as_mut().filter(|p| p.until > Instant::now() && matches!(t.island.hit(), Some((_, Do::Isle(POP))))) {
             p.until = p.until.max(Instant::now() + Duration::from_millis(1500));
         }
         let popping = t.pop.as_ref().is_some_and(|p| p.until > Instant::now());
