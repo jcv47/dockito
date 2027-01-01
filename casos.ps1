@@ -232,75 +232,20 @@ $g.StartInfo.Arguments = '-hide_banner -loglevel error -f gdigrab -framerate 30 
 # La marca que une el video con los pasos.
 $m = New-Object Windows.Forms.Form; $m.FormBorderStyle = 'None'; $m.StartPosition = 'Manual'; $m.BackColor = 'Magenta'; $m.TopMost = $true; $m.SetBounds(900, 500, 120, 120); $m.Show(); [Windows.Forms.Application]::DoEvents(); [G]::Log('marca'); W8 500; $m.Close(); [Windows.Forms.Application]::DoEvents(); W8 500
 
-
-Add-Type -Namespace B -Name W -MemberDefinition @'
-delegate bool E(IntPtr h, IntPtr l);
-[DllImport("user32.dll")] static extern bool EnumWindows(E e, IntPtr l);
-[DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-[DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
-[DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
-[DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t);
-[DllImport("user32.dll")] static extern int SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);
-[DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint a, bool i, uint p);
-[DllImport("kernel32.dll")] static extern IntPtr VirtualAllocEx(IntPtr h, IntPtr a, IntPtr n, uint t, uint p);
-[DllImport("kernel32.dll")] static extern bool ReadProcessMemory(IntPtr h, IntPtr a, int[] b, IntPtr n, out IntPtr r);
-[DllImport("user32.dll")] static extern bool GetLayeredWindowAttributes(IntPtr h, IntPtr k, out byte a, IntPtr f);
-[DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
-public static string Seen(uint pid){ string o=""; EnumWindows((h,l)=>{ uint p; GetWindowThreadProcessId(h,out p); if(p==pid && IsWindowVisible(h)){ var s=new System.Text.StringBuilder(80); GetClassName(h,s,80); o+=s+" "; } return true; },IntPtr.Zero); return o; }
-public static string Bar(){ var h=FindWindowEx(IntPtr.Zero,IntPtr.Zero,"Shell_TrayWnd",null); byte a=255; bool l=(GetWindowLong(h,-20)&0x80000)!=0; if(l) GetLayeredWindowAttributes(h,IntPtr.Zero,out a,IntPtr.Zero); return IsWindowVisible(h)+" alfa "+a+" fantasma "+((GetWindowLong(h,-20)&0x20)!=0); }
-public static string Icons(){
-  IntPtr v=IntPtr.Zero; EnumWindows((h,l)=>{ var d=FindWindowEx(h,IntPtr.Zero,"SHELLDLL_DefView",null); if(d!=IntPtr.Zero) v=FindWindowEx(d,IntPtr.Zero,"SysListView32",null); return true; },IntPtr.Zero);
-  int n=SendMessage(v,0x1004,IntPtr.Zero,IntPtr.Zero); uint p; GetWindowThreadProcessId(v,out p); var pr=OpenProcess(0x38,false,p); var m=VirtualAllocEx(pr,IntPtr.Zero,(IntPtr)8,0x3000,4); string o=n+":";
-  for(int i=0;i<n;i++){ SendMessage(v,0x1010,(IntPtr)i,m); var b=new int[2]; IntPtr r; ReadProcessMemory(pr,m,b,(IntPtr)8,out r); o+=b[0]+","+b[1]+" "; } return o; }
-'@
-
-# ---------- la isla ----------
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n); [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int t, uint f); [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, int[] r, uint f);'
-$celdas = { $x_ = ([B.W]::Icons() -split ':')[1].Trim() -split ' '; $ys = @($x_ | % { [int]($_ -split ',')[1] } | sort -Unique); ($x_ | % { $q_ = $_ -split ','; "$($q_[0])/$([array]::IndexOf($ys, [int]$q_[1]))" }) -join ' ' }
 $chr = 'C:\Program Files\Google\Chrome\Application\chrome.exe'; $pag = "$env:TEMP\pags"; [void](New-Item $pag -ItemType Directory -Force)
 $nom = (L 'Inicio Correo Notas Recetas Viajes Musica Fotos Agenda' 'Home Mail Notes Recipes Travel Music Photos Planner').Split(' ')
 $nom | % { Set-Content "$pag\$_.html" "<title>$_</title><body style='font:600 64px Segoe UI;color:#334;background:linear-gradient(135deg,#fde8d7,#d7e3fd);margin:0;display:grid;place-items:start center;padding-top:150px;height:100vh'>$_</body>" -Encoding utf8 }
 $abreC = { Start-Process $chr (@('--no-first-run', '--no-default-browser-check', '--disable-sync', "--user-data-dir=$env:TEMP\chr", '--start-maximized') + ($nom | % { "file:///$($pag -replace '\\','/')/$_.html" })); for ($q_ = 0; $q_ -lt 60 -and -not (Get-Process chrome -ea 0 | ? { $_.MainWindowTitle -match "Chrome" }); $q_++) { W8 500 }; W8 4000 }
 $tit = { (Get-Process chrome -ea 0 | ? MainWindowTitle | select -First 1).MainWindowTitle -replace ' - Google Chrome.*' }
 $num = { param($n) [T]::Save("no-$n"); & $log "notch $n | '$(& $tit)' | pestanas $((Get-Process chrome -ea 0).Count)" }
-$prueba = { param($m)
-  & $num "$m-0-inicio"
-  foreach ($x in 900, 960, 1020) { [T]::Move(400, 600); W8 900; Go $x 14 250; W8 260; [T]::Save("no-$m-1-$x"); Cl 500; & $log "notch $m clic en $x -> '$(& $tit)'" }
-  # Llegar y hacer clic enseguida, sin esperar a que se aparte.
-  [T]::Move(400, 600); W8 900; [T]::Move(840, 14); W8 30; Cl 700; & $log "notch $m rapido 840 -> '$(& $tit)'"
-  [T]::Move(400, 600); W8 1000; & $num "$m-2-vuelve"
-  $r_ = Get-Process dockito | ? Id -eq $p.Id; $c_ = $r_.TotalProcessorTime.TotalMilliseconds; W8 4000; $r_.Refresh(); & $log "notch $m reposo $([int]($r_.TotalProcessorTime.TotalMilliseconds - $c_)) ms en 4 s"
-}
-Clip '2.9' { Cam 960 0 760; W8 900; Go 960 12 700; W8 1700; Mini i0; Go 960 430 700; W8 1300; Isla 4; Go 1058 84; W8 300; Cl 900; Go 960 430 700; W8 2600; Mini i1 } 'isla = si'
-Clip '2.1' { Cam 960 220 900; W8 800; Go 985 44 900; Cl 1300; Mini f0; Go 1180 44 700; Cl 1300; Mini f1; Cam 1340 300 1160; Go 1400 0 900; W8 1500; Mini f2; Go 1250 460 700; W8 1500 } 'barra_oculta = si' { & $abreC }
-if ([int]$env:PARTE -eq 2) { Get-Process chrome -ea 0 | Stop-Process }
-$esp_ = { [T]::Move(400, 600); W8 1100 }
-if ([int]$env:PARTE -eq 0) {
-  & $conf 'isla = si'; & $esp_; [T]::Save('is-cerrada')
-  $r_ = Get-Process dockito | ? Id -eq $p.Id; $c_ = $r_.TotalProcessorTime.TotalMilliseconds; W8 4000; $r_.Refresh(); & $log "isla reposo con musica $([int]($r_.TotalProcessorTime.TotalMilliseconds - $c_)) ms en 4 s, $([int]($r_.PrivateMemorySize64/1MB)) MB"
-  [T]::Move(960, 0); foreach ($i_ in 1..6) { W8 60; [T]::Save("is-abre-$i_") }; W8 900; [T]::Save('is-borde')
-  & $esp_; foreach ($i_ in 1..6) { [T]::Move(960, 12); W8 110; [T]::Move(400, 600); W8 90 }; W8 900; [T]::Save('is-rapido')
-  [T]::Move(960, 12); W8 1000; foreach ($i_ in 1..7) { $f_ = 0; foreach ($y_ in 212, 228, 244, 258, 270) { Go (799 + 46 * $i_) $y_ 60; W8 90; Cl 150 }; W8 800; [T]::Save("is-tab-$i_") }
-  & $conf 'isla = si'; & $esp_; [T]::Move(960, 12); W8 1000; foreach ($y_ in 212, 228, 244, 258, 270) { Go 1029 $y_ 60; W8 90; Cl 150 }; W8 600; Go 1058 84; Cl 500; & $esp_; W8 600; [T]::Save('is-dos')
-  [T]::Move(1060, 12); foreach ($i_ in 1..8) { W8 70; [T]::Save("is-bur-$i_") }; W8 900; [T]::Save('is-burbuja-abre'); & $esp_
-  & $conf 'isla = no'; & $esp_; [T]::Save('is-notch')
-  & $conf; & $esp_; [T]::Move(960, 0); W8 1300; [T]::Save('is-notch-abre'); & $esp_
-}
-if ([int]$env:PARTE -eq 1) { & $conf 'isla = si'; PonAj 10; W8 900; [T]::Save('is-ajustes'); & $cierraV 'DockitoAjustes'; W8 500 }
-$area_ = { param($n_) & $log "franja $n_`: $($r_ = New-Object int[] 4; [void][X.V]::SystemParametersInfo(0x30, 0, $r_, 0); $r_ -join ' ') | iconos iguales: $($pos_ -eq (& $celdas))" }
 if ([int]$env:PARTE -eq 2) {
-  & $conf 'barra_superior = no'; W8 2500; $pos_ = & $celdas; & $area_ 'sin barra'
-  & $conf 'barra_superior = notch'; W8 2500; & $area_ 'solo notch'
-  & $conf 'barra_oculta = si'; W8 2500; & $area_ 'oculta'
-  & $conf; W8 2500; & $area_ 'completa'; & $conf 'barra_superior = no'; W8 2500; & $area_ 'sin barra otra vez'
   foreach ($m_ in 'barra_superior = notch', "isla = si`nbarra_superior = notch", 'barra_oculta = si') {
-    $n_ = $m_ -replace '\W+', '-'; & $conf $m_; W8 1500; & $abreC; [T]::Move(400, 600); W8 900; & $num "$n_-0"
-    foreach ($x in 860, 960, 1060) { Go $x 44 250; W8 200; [T]::Save("no-$n_-1-$x"); Cl 500; & $log "notch $n_ clic en $x -> '$(& $tit)'" }
-    [T]::Move(400, 600); W8 800; [T]::Move(960, 0); W8 1400; [T]::Save("no-$n_-2-borde"); [T]::Move(400, 600); W8 900
-    [T]::Move(960, 12); W8 1400; [T]::Save("no-$n_-3-encima"); [T]::Move(400, 600); W8 900
-    $w_ = (Get-Process chrome -ea 0 | ? { $_.MainWindowHandle -ne 0 } | select -First 1).MainWindowHandle
-    [void][X.V]::ShowWindow($w_, 9); W8 700; [void][X.V]::SetWindowPos($w_, $z, 200, 0, 1400, 700, 0x14); W8 700
-    Go 960 16 250; W8 300; [T]::Save("no-$n_-4-subida"); $a_ = & $tit; Cl 500; & $log "notch $n_ ventana subida: clic en 960 '$a_' -> '$(& $tit)'"; [T]::Move(400, 600); W8 900
+    $n_ = $m_ -replace '\W+', '-'; & $conf $m_; W8 1500; & $abreC; [T]::Move(400, 600)
+    $w_ = (Get-Process chrome -ea 0 | ? MainWindowTitle | select -First 1).MainWindowHandle
+    [void][X.V]::ShowWindow($w_, 9); W8 900; [void][X.V]::SetWindowPos($w_, [IntPtr]::Zero, 200, 0, 1500, 800, 0x14); W8 900; [T]::Save("su-$n_-0")
+    foreach ($x in 900, 960, 1010) { [T]::Move(400, 600); W8 600; Go $x 14 250; W8 300; $a_ = & $tit; Cl 500; & $log "subida $n_ clic en $x '$a_' -> '$(& $tit)'" }
+    [T]::Save("su-$n_-1"); [T]::Move(400, 600); W8 900; [T]::Save("su-$n_-2")
     Get-Process chrome -ea 0 | Stop-Process; W8 1000
   }
 }
