@@ -38,6 +38,9 @@ const CHANGE: usize = 999;
 /// Lo nuevo de cada versión, primero la última. Publicar una versión sin sus novedades no pasa las pruebas.
 /// Las viejas se quitan cuando ya no caben: solo se muestran las `MOST` primeras.
 const NEWS: [(&str, &[Item]); 4] = [
+    ("0.56.0", &[
+        Item { sort: New, glyph: "\u{e91b}", rgb: 0x5e5ce6, title: ["El notch, como una isla", "The notch, as an island"], text: ["Una píldora que flota y crece con rebote. En Elementos.", "A floating pill that grows with a bounce. In Items."], tab: super::settings::ITEMS, clip: "Island" },
+    ]),
     ("0.55.0", &[
         Item { sort: New, glyph: "\u{e8b7}", rgb: 0x32ade6, title: ["La ruta, a la vista", "The path, in plain sight"], text: ["Arriba en Finder. Clic en una carpeta para ir, o cópiala.", "At the top of Finder. Click a folder to go, or copy it."], tab: super::settings::ITEMS, clip: "See and copy the path" },
     ]),
@@ -48,9 +51,6 @@ const NEWS: [(&str, &[Item]); 4] = [
         Item { sort: New, glyph: "\u{e91b}", rgb: 0x32ade6, title: ["Tu foto en Finder", "Your photo in Finder"], text: ["Ponle un fondo a tus carpetas y elige cuánto se ve.", "Give your folders a background and choose how much it shows."], tab: ITEMS, clip: "Put a photo behind Finder" },
         Item { sort: Better, glyph: "\u{e8a7}", rgb: 0x5e5ce6, title: ["El notch ya no estorba", "The notch steps aside"], text: ["Si tapa las pestañas de una ventana, se aparta al acercar el mouse.", "If it covers a window's tabs, it moves away when the mouse gets there."], tab: ITEMS, clip: "Bar that hides" },
         Item { sort: Better, glyph: "\u{e706}", rgb: 0xff9f0a, title: ["Un solo cuadro de brillo", "Only one brightness box"], text: ["El de Windows ya no sale debajo del de Dockito.", "The Windows one no longer shows below the Dockito one."], tab: super::control::STYLE, clip: "Brightness and Caps Lock" },
-    ]),
-    ("0.53.2", &[
-        Item { sort: New, glyph: "\u{e765}", rgb: 0x0a84ff, title: ["El dock, con una tecla", "The dock, with a key"], text: ["Si está escondido, sale con la tecla Windows o Ctrl + Esc.", "When hidden, it shows up with the Windows key or Ctrl + Esc."], tab: START, clip: "Bring up the hidden dock" },
     ]),
 ];
 

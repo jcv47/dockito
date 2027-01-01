@@ -1,8 +1,10 @@
 //! Barra superior: menú Inicio y app activa a la izquierda, sistema a la
 //! derecha, y en el centro un notch que crece para controlar la música.
+//! Con «Isla», el notch flota como una píldora: sus medidas están en `crate::isle`.
 
 use crate::quick::{Cmd as Loud, Quick};
 use super::{settings::*, *};
+use crate::isle;
 use crate::media::{Cmd, Media, Song};
 use std::sync::{Arc, atomic::{AtomicUsize, Ordering::Relaxed}};
 
@@ -190,6 +192,8 @@ pub struct Top {
     old: Option<Arc<Song>>,
     /// 0 al cambiar de canción, 1 cuando la nueva ya se ve entera.
     fresh: f32,
+    /// En la isla, 0 junta y 1 partida en dos burbujas: la música y lo otro.
+    apart: f32,
     born: Instant,
     drawn: Instant,
     said: String,
@@ -207,6 +211,7 @@ struct Look {
     secs: f64,
     volume: Option<(f32, bool)>,
     tall: f32,
+    apart: f32,
 }
 
 /// El dibujo del altavoz para ese volumen.
@@ -323,14 +328,54 @@ impl Ui<'_> {
         let e = t.open;
         let mix = |a: f32, b: f32| a + (b - a) * e;
         let (w, h) = (mix(t.width, OPEN.0), mix(BAR, t.tall));
-        let mid = AREA.0 / 2.0;
-        let x = mid - w / 2.0;
-        let shape = self.exact(x, 0.0, w, h);
-        self.c.notch(shape, mix(11.0, 30.0) * self.s, mix(6.0, 12.0) * self.s, BLACK);
-        // Primero, así cualquier botón queda por encima.
-        self.zone(x, 0.0, w, h, Do::Nothing);
         // Lo recogido se va al principio del movimiento y lo abierto llega al final.
         let (small, large) = ((1.0 - e * 3.0).clamp(0.0, 1.0), ((e - 0.45) / 0.55).clamp(0.0, 1.0));
+        let isle = self.cfg.isle;
+        // En la isla la canción se queda en la píldora y lo otro va en su burbuja, sin turnarse.
+        let peek = tray::peek(tray, song.is_some() && !isle, tray.since.map_or(0.0, |s| s.elapsed().as_secs_f64()));
+        let two = peek.as_ref().filter(|_| isle && song.is_some() && small > 0.0);
+        // Lo corto, como el tiempo que le queda al temporizador, va junto al icono.
+        let label = two.and_then(|p| [&p.text, &p.side].into_iter().find(|s| !s.is_empty() && s.chars().count() <= 6).cloned());
+        let extra = label.as_ref().map_or(0.0, |l| self.mask(l, 11.0, 600).w as f32 / self.s + 6.0);
+        let (shift, bubble) = isle::split(w, if isle { t.apart * small } else { 0.0 }, BAR, extra);
+        let mid = AREA.0 / 2.0 - shift;
+        let x = mid - w / 2.0;
+        let shape = if isle {
+            let s = isle::shape(x, w, h.min(AREA.1 - 1.0), e, BAR);
+            // Una franja que no se ve, hasta el borde: el mouse arriba del todo sigue llegando a la isla.
+            for (sx, sw) in [(s.x, s.w), (mid + bubble.x, bubble.w)].into_iter().filter(|p| p.1 > 0.0) {
+                let strip = self.exact(sx, 0.0, sw, s.y + 1.0);
+                self.c.rrect(strip, 0.0, BLACK, isle::HIT, 0.0);
+            }
+            if bubble.h > 0.0 {
+                let b = self.exact(mid + bubble.x, bubble.y, bubble.w, bubble.h);
+                self.c.rrect(b, bubble.r * self.s, BLACK, 1.0, 0.0);
+                self.zone(mid + bubble.x, 0.0, bubble.w, BAR, Do::Nothing);
+            }
+            let r = self.exact(s.x, s.y, s.w, s.h);
+            self.c.rrect(r, s.r * self.s, BLACK, 1.0, 0.0);
+            r
+        } else {
+            let r = self.exact(x, 0.0, w, h);
+            self.c.notch(r, mix(11.0, 30.0) * self.s, mix(6.0, 12.0) * self.s, BLACK);
+            r
+        };
+        // Primero, así cualquier botón queda por encima.
+        self.zone(x, 0.0, w, h, Do::Nothing);
+        if let (Some(p), true) = (two, bubble.h > 0.0) {
+            // La burbuja: su icono y, si cabe, lo corto. Crece junto con lo que lleva.
+            let (k, cx) = (bubble.h / (BAR - 2.0 * isle::GAP), mid + bubble.x + bubble.h / 2.0);
+            self.a = small * k * k;
+            self.text(p.glyph, cx, BAR / 2.0, 0.5, 11.0, 400, p.rgb);
+            // Lo corto, solo cuando ya cabe: a medio crecer se saldría.
+            if let Some(l) = label.as_ref().filter(|_| k > 0.95) {
+                self.text(l, cx + bubble.h / 2.0 + 1.0, BAR / 2.0, 0.0, 11.0, 600, WHITE);
+            }
+            if let Some(v) = p.part.filter(|v| *v < 1.0) {
+                let r = self.exact(mid + bubble.x + 7.0, BAR - isle::GAP - 4.0, ((bubble.w - 14.0) * v).max(2.0), 2.0);
+                self.c.rrect(r, r.h, p.rgb, self.a, 0.0);
+            }
+        }
         let ready = e > 0.8;
         // Lo que aún no cabe, que no asome por fuera mientras se abre.
         let crop = |ui: &mut Self| {
@@ -347,10 +392,10 @@ impl Ui<'_> {
             self.a = large;
             self.tray_tabs(mid, h - tray::TABS / 2.0 - 4.0, tray, ready);
         }
-        let peek = tray::peek(tray, song.is_some(), tray.since.map_or(0.0, |s| s.elapsed().as_secs_f64()));
-        if let Some(p) = peek.as_ref().and_then(|p| p.part.filter(|v| small > 0.0 && *v < 1.0).map(|v| (v, p.rgb))) {
-            // Un hilo de luz abajo, con lo que lleva.
-            let r = self.exact(x + 14.0, BAR - 3.5, ((w - 28.0) * p.0).max(2.0), 2.0);
+        if let Some(p) = peek.as_ref().filter(|_| two.is_none()).and_then(|p| p.part.filter(|v| small > 0.0 && *v < 1.0).map(|v| (v, p.rgb))) {
+            // Un hilo de luz abajo, con lo que lleva. En la isla, dentro de la píldora.
+            let low = if isle { BAR - isle::GAP - 4.0 } else { BAR - 3.5 };
+            let r = self.exact(x + 14.0, low, ((w - 28.0) * p.0).max(2.0), 2.0);
             self.c.rrect(r, r.h, p.1, small, 0.0);
         }
         if tray.page != tray::MUSIC {
@@ -387,7 +432,9 @@ impl Ui<'_> {
         };
         let tint = song.art.as_ref().map_or(WHITE, |a| a.tint);
         // La carátula y el ecualizador son los mismos en los dos estados: viajan.
-        let (ax, ay, an) = (x + mix(10.0, 24.0), mix(4.0, 22.0), mix(20.0, 68.0));
+        // En la píldora, la carátula es algo más chica para no tocar sus bordes.
+        let (a0, a1, a2) = if isle { (8.0, 5.0, 18.0) } else { (10.0, 4.0, 20.0) };
+        let (ax, ay, an) = (x + mix(a0, 24.0), mix(a1, 22.0), mix(a2, 68.0));
         let r = self.exact(ax, ay, an, an);
         for (i, (s, _)) in both().enumerate() {
             // La nueva aparece encima de la anterior, que no se transparenta.
@@ -416,7 +463,7 @@ impl Ui<'_> {
         if small > 0.0 {
             for (s, k) in both() {
                 self.a = small * k;
-                let said = peek.as_ref().map(|p| if p.side.is_empty() { p.text.clone() } else { format!("{}  {}", p.side, p.text) });
+                let said = peek.as_ref().filter(|_| !isle).map(|p| if p.side.is_empty() { p.text.clone() } else { format!("{}  {}", p.side, p.text) });
                 self.fit(said.as_deref().unwrap_or(&s.title), mid + 1.0, BAR / 2.0, 0.5, 12.0, 600, WHITE, t.width - 78.0);
             }
         }
@@ -568,8 +615,8 @@ impl App {
         let mode = if self.game.is_some() { "no".into() } else { self.cfg.top.clone() };
         let made = Some((mode.clone(), self.cfg.blur, self.cfg.top_hide, s, scr));
         if self.top_made == made {
-            // Pudo cambiar el color o la opacidad.
-            return self.top.iter_mut().filter_map(|t| t.bar.as_mut()).for_each(|b| b.dirty = true);
+            // Pudo cambiar el color, la opacidad o la forma del notch.
+            return self.touch_top();
         }
         self.top_made = made;
         self.tray.edit = None;
@@ -594,7 +641,7 @@ impl App {
         let glass = if bar.is_some() && self.cfg.blur { Glass::new().ok() } else { None };
         // Múltiplo de 4: la versión pequeña es un cuarto.
         let media = Media::new(island.hwnd, WM_MEDIA, (24.0 * s).ceil() as u32 * 4);
-        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), quick: None, drag: None, held: None, beating: false, hover: false, low: 0.0, left: Instant::now(), near: None, aside: 0.0, away: None, edge: None, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, tall: 0.0, shown: None, old: None, fresh: 1.0, born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
+        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), quick: None, drag: None, held: None, beating: false, hover: false, low: 0.0, left: Instant::now(), near: None, aside: 0.0, away: None, edge: None, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, tall: 0.0, shown: None, old: None, fresh: 1.0, apart: 0.0, born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
         if let Some(t) = &self.top {
             unsafe { DragAcceptFiles(t.island.hwnd, true) };
         }
@@ -779,10 +826,12 @@ impl App {
         let mut p = POINT::default();
         let _ = unsafe { GetCursorPos(&mut p) };
         let (x, y) = ((p.x - (scr.left + scr.right) / 2).abs() as f32 / d, (p.y - scr.top) as f32 / d);
-        if x < t.width / 2.0 + 60.0 && (0.0..REST + 14.0).contains(&y) {
+        // La mitad de lo que se ve, con su burbuja si la tiene.
+        let half = t.width / 2.0 + 38.0 * t.apart;
+        if x < half + 60.0 && (0.0..REST + 14.0).contains(&y) {
             t.away = Some(Instant::now());
         }
-        if t.bar.is_some() || x > t.width / 2.0 || p.y - scr.top > 1 {
+        if t.bar.is_some() || x > half || p.y - scr.top > 1 {
             t.edge = None;
         } else if unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) } != 0 {
             // Vino a hacer clic en la ventana: hasta que salga del borde, no.
@@ -853,20 +902,20 @@ impl App {
             t.quick = None;
             self.tray.voices = None;
         }
+        // En la isla, con música y otra cosa a la vez, se parte en dos.
+        let isle = self.cfg.isle;
+        let apart = if isle && song.is_some() && tray::peek(&self.tray, false, 0.0).is_some() { 1.0 } else { 0.0 };
         let moving = |v: f32, goal: f32| (v - goal).abs() > 0.001;
-        let busy = moving(t.open, goal) || t.speed.abs() > 0.01 || moving(t.width / 300.0, wide / 300.0) || moving(t.tall / 300.0, tall / 300.0) || t.fresh < 1.0 || (!playing && t.level > 0.0);
+        let busy = moving(t.open, goal) || t.speed.abs() > 0.01 || moving(t.width / 300.0, wide / 300.0) || moving(t.tall / 300.0, tall / 300.0) || t.fresh < 1.0 || (!playing && t.level > 0.0) || moving(t.apart, apart);
         if busy {
-            // Resorte: si el mouse entra y sale a mitad de camino, no hay tirones.
-            for _ in 0..4 {
-                let dt = dt / 4.0;
-                t.speed += ((goal - t.open) * 260.0 - t.speed * 27.0) * dt;
-                t.open += t.speed * dt;
-            }
+            // La isla se pasa un poco al abrirse y vuelve, como en el iPhone.
+            (t.open, t.speed) = isle::spring(t.open, t.speed, goal, dt, if isle && goal == 1.0 { isle::BOUNCE } else { isle::NOTCH });
             t.width += (wide - t.width) * (1.0 - (-dt * 14.0).exp());
             t.tall += (tall - t.tall) * (1.0 - (-dt * 18.0).exp());
             t.fresh = (t.fresh + dt / 0.35).min(1.0);
+            t.apart += (apart - t.apart) * (1.0 - (-dt * 12.0).exp());
         } else {
-            (t.open, t.speed, t.width, t.tall) = (goal, 0.0, wide, tall);
+            (t.open, t.speed, t.width, t.tall, t.apart) = (goal, 0.0, wide, tall, apart);
         }
         t.level = if playing { (t.level + dt / 0.5).min(1.0) } else { (t.level - dt / 0.35).max(0.0) };
         // Abierto va al ritmo del monitor. Cerrado, el ecualizador mide 11 px: con 30 cuadros sobra,
@@ -908,7 +957,7 @@ impl App {
                     self.tray.fit();
                 }
                 let at = POINT { x: (scr.left + scr.right - t.island.size.cx) / 2, y: scr.top };
-                let look = Look { open: t.open, width: t.width, level: t.level, fresh: t.fresh, secs: t.born.elapsed().as_secs_f64(), volume: t.quick.as_ref().and_then(|q| q.state().volume), tall: t.tall };
+                let look = Look { open: t.open, width: t.width, level: t.level, fresh: t.fresh, secs: t.born.elapsed().as_secs_f64(), volume: t.quick.as_ref().and_then(|q| q.state().volume), tall: t.tall, apart: t.apart };
                 let rows = if t.open == 0.0 { REST } else { AREA.1 };
                 t.island.paint(&self.cfg, self.dpi, &mut t.texts, WHITE, at, (rows * self.dpi) as i32, |ui| ui.notch(t.shown.as_deref(), t.old.as_deref(), &look, &self.tray));
             }
