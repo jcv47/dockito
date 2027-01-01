@@ -78,8 +78,8 @@ pub struct Feed {
     pub url: String,
 }
 
-/// Estilos de cristal: desenfoque, color, refracción y brillo.
-const STYLES: [(&str, [f32; 4]); 3] = [("liquido", [10.0, 0.2, 36.0, 0.8]), ("esmerilado", [40.0, 0.5, 14.0, 0.5]), ("solido", [0.0, 1.0, 0.0, 0.3])];
+/// Estilos de cristal: desenfoque, color, refracción, brillo y borde. El primero es el de fábrica.
+const STYLES: [(&str, [f32; 5]); 4] = [("nitido", [2.0, 0.15, 16.0, 1.0, 1.5]), ("liquido", [10.0, 0.2, 36.0, 0.8, 0.0]), ("esmerilado", [40.0, 0.5, 14.0, 0.5, 0.0]), ("solido", [0.0, 1.0, 0.0, 0.3, 0.0])];
 
 /// Lo que cambia la cara de Windows, y cómo queda con el "Windows base". Lo que solo ayuda (potenciador,
 /// búsqueda, vista previa, celular, limpieza) no está: sigue igual.
@@ -287,8 +287,8 @@ pub struct Config {
     pub live_force: f32,
     /// Quieto mientras el portátil use la batería.
     pub live_battery: bool,
-    /// El cristal de los paneles: desenfoque, color, refracción y brillo.
-    pub glass: [f32; 4],
+    /// El cristal de los paneles: desenfoque, color, refracción, brillo y borde.
+    pub glass: [f32; 5],
     pub glass_radius: f32,
     /// También en la ventana de ajustes.
     pub glass_settings: bool,
@@ -504,6 +504,13 @@ impl Config {
                 c.set(k.trim(), v.trim());
             }
         }
+        // De antes de que hubiera borde: el cristal de fábrica pasa al nuevo, y el que se retocó queda igual.
+        if text.contains("cristal_desenfoque") && !text.contains("cristal_borde") {
+            c.glass[4] = 0.0;
+            if c.glass == STYLES[1].1 {
+                c.glass = STYLES[0].1;
+            }
+        }
         c
     }
 
@@ -700,6 +707,7 @@ impl Config {
             "cristal_color" => num(&mut self.glass[1], v, 0.0, 1.0),
             "cristal_refraccion" => num(&mut self.glass[2], v, 0.0, 60.0),
             "cristal_brillo" => num(&mut self.glass[3], v, 0.0, 1.0),
+            "cristal_borde" => num(&mut self.glass[4], v, 0.0, 3.0),
             "cristal_redondeo" => num(&mut self.glass_radius, v, 0.0, 40.0),
             "cristal_ajustes" => flag(&mut self.glass_settings, v),
             "menu" => flag(&mut self.menu, v),
@@ -785,6 +793,11 @@ impl Config {
         }
     }
 
+    /// Cuánto tapan el dock y la barra de arriba: con borde de luz dejan ver más, como los paneles.
+    pub fn bar(&self) -> f32 {
+        self.opacity * (1.0 - 0.4 * self.glass[4].min(1.0))
+    }
+
     /// Valor actual de una clave, tal como se escribe en el archivo.
     pub fn get(&self, key: &str) -> String {
         if key == "cristal" {
@@ -851,6 +864,7 @@ impl Config {
              # Cristal de los paneles: desenfoque (0-60), color (0-1), refracción del borde (0-60),\n\
              # brillo (0-1) y esquinas (0-40)\n\
              cristal_desenfoque = {}\ncristal_color = {}\ncristal_refraccion = {}\ncristal_brillo = {}\n\
+             # La línea de luz del borde, en píxeles (0-3)\ncristal_borde = {}\n\
              cristal_redondeo = {}\ncristal_ajustes = {}\n\n\
              # Menú Inicio propio. menu_diseno: panel | tarjetas | apps. menu_lugar: dock | centro | esquina\n\
              menu = {}\nmenu_tecla = {}\n# Con el dock escondido, la tecla Windows saca: menu (con el dock) | dock (solo)\ntecla_saca = {}\nmenu_diseno = {}\nmenu_lugar = {}\nmenu_columnas = {}\nmenu_filas = {}\n\
@@ -873,7 +887,7 @@ impl Config {
             self.cut.0.iter().map(|t| format!("{:.3} {:.3} {}", t.0, t.1, t.2 as u8)).collect::<Vec<_>>().join(", "), self.cut.1, self.remind,
             self.wall, self.wall_blur, self.wall_light, self.wall_color, self.wall_tint, self.wall_fit, self.wall_dir, self.wall_every,
             self.live, self.live_speed, self.live_force, self.live_fps, b(self.live_battery),
-            self.glass[0], self.glass[1], self.glass[2], self.glass[3], self.glass_radius, b(self.glass_settings),
+            self.glass[0], self.glass[1], self.glass[2], self.glass[3], self.glass[4], self.glass_radius, b(self.glass_settings),
             b(self.menu), b(self.menu_key), self.win_key, self.menu_design, self.menu_place, self.menu_cols, self.menu_rows, self.menu_icon, b(self.menu_plates), b(self.menu_recent),
             self.start_shape, self.start_color, self.start_tune[0], self.start_tune[1], self.start_tune[2], self.start_tune[3], self.start_tune[4],
             b(self.panel), self.panel_cols, b(self.panel_music), b(self.panel_quick), b(self.panel_notes), b(self.panel_calendar), self.tiles.join(","),
@@ -952,6 +966,12 @@ mod tests {
         assert_eq!(c.boards, [("reloj".to_string(), 40.0, 60.5), ("disco".into(), 8.0, 9.0)]);
         assert_eq!((c.skin.as_str(), c.skin_tint.as_str(), c.widgets.join(","), c.weather_place.as_str()), ("tenido", "#00ff00", "clima,calendario".into(), "4.61,-74.08 Bogotá D.C."));
         assert_eq!(c.feeds, [Feed { rgb: 0xff0000, name: "Trabajo".into(), url: "https://x.com/a|b.ics".into() }]);
+        // Una configuración de antes: la de fábrica estrena cristal, la retocada no cambia.
+        let old = "cristal_desenfoque = 10\ncristal_color = 0.2\ncristal_refraccion = 36\ncristal_brillo = 0.8";
+        assert_eq!(Config::parse(old).get("cristal"), "nitido");
+        let kept = Config::parse(&old.replace("0.2", "0.35"));
+        assert_eq!(kept.glass, [10.0, 0.35, 36.0, 0.8, 0.0]);
+        assert_eq!(Config::parse(&format!("{old}\ncristal_borde = 0")).get("cristal"), "liquido");
         c.set("cristal_color", "0.3");
         assert_eq!(c.get("cristal"), "");
         assert_eq!(c.pins[0].icon.as_deref(), Some(r"C:\i.png"));

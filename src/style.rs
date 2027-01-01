@@ -8,10 +8,10 @@ const HEAD: &str = "dockito:1;";
 
 /// Lo que es apariencia. Fuera queda lo que mueve ventanas o iconos del escritorio (posición,
 /// espacio reservado, barra) y lo que cambia Windows (punteros, sonidos, bordes).
-const LOOKS: [&str; 41] = [
+const LOOKS: [&str; 42] = [
     "tema", "color", "opacidad", "redondeo", "margen", "espaciado", "tamano", "zoom", "desenfoque", "animacion", "acento", "iconos", "iconos_tinte", "iconos_placa",
     "widgets_compactos", "escritorio_color", "reloj_estilo", "escritorio_tamano",
-    "cristal_desenfoque", "cristal_color", "cristal_refraccion", "cristal_brillo", "cristal_redondeo", "cristal_ajustes",
+    "cristal_desenfoque", "cristal_color", "cristal_refraccion", "cristal_brillo", "cristal_borde", "cristal_redondeo", "cristal_ajustes",
     "menu_diseno", "menu_lugar", "menu_columnas", "menu_filas", "menu_iconos", "menu_fichas", "menu_recientes",
     "inicio_dibujo", "inicio_color", "inicio_tono", "inicio_saturacion", "inicio_brillo", "inicio_opacidad", "inicio_tamano",
     "panel_columnas", "panel_musica", "panel_calendario",
@@ -22,7 +22,7 @@ const WALL: [&str; 8] = ["fondo", "fondo_desenfoque", "fondo_luz", "fondo_color"
 pub const READY: [(&str, &str, &str); 12] = [
     ("Original", "Original", ""),
     ("Medianoche", "Midnight", "tema=oscuro;color=#0d1330;opacidad=0.55;acento=#6e7bff;iconos=oscuro;redondeo=22;cristal_color=0.3;cristal_redondeo=30;fondo=#0b1026-#3b1d6e-#0f4c81-#e0457b"),
-    ("Hielo", "Ice", "tema=claro;color=#ffffff;opacidad=0.25;acento=#1f8fe0;iconos=transparente;redondeo=26;cristal_color=0.3;cristal_refraccion=44;cristal_brillo=1;reloj_estilo=plantilla;fondo=#7fa6c9-#4f7fae-#a9c4dc-#6b93bd"),
+    ("Hielo", "Ice", "tema=claro;color=#ffffff;opacidad=0.25;acento=#1f8fe0;iconos=transparente;redondeo=26;cristal_color=0.3;cristal_refraccion=44;reloj_estilo=plantilla;fondo=#7fa6c9-#4f7fae-#a9c4dc-#6b93bd"),
     ("Atardecer", "Sunset", "tema=oscuro;color=#4a1d3c;opacidad=0.5;acento=#ff7043;redondeo=24;inicio_color=#f07a10;cristal_color=0.25;fondo=#ff9a5a-#7b2ff7-#ff4d8d-#ffd36e-#ff6f61"),
     ("Bosque", "Forest", "tema=oscuro;color=#12372a;opacidad=0.6;acento=#28a745;redondeo=16;inicio_color=#18d828;cristal_color=0.35;menu_diseno=tarjetas;fondo=#0f2027-#2c7744-#1a5f7a-#a8e063"),
     ("Papel", "Paper", "tema=claro;color=#f5e6d3;opacidad=0.9;acento=#c8651b;redondeo=12;cristal_desenfoque=40;cristal_color=0.7;cristal_refraccion=10;cristal_brillo=0.4;cristal_redondeo=16;fondo=#f6d5c3-#c9d6ff-#ffc3d8-#fff1d6-#e2c8f5"),
@@ -30,7 +30,7 @@ pub const READY: [(&str, &str, &str); 12] = [
     ("Rubí", "Ruby", "tema=oscuro;color=#3a0f1c;opacidad=0.6;acento=#ff375f;iconos=tenido;redondeo=20;reloj_estilo=rieles;fondo=#2b0a3d-#ff5f6d-#5b1a5e-#ffc371"),
     ("Caramelo", "Candy", "tema=claro;color=#ffe3f0;opacidad=0.6;acento=#e0408f;tamano=52;redondeo=30;iconos_placa=si;cristal_redondeo=36;cristal_color=0.4;menu_iconos=52;menu_columnas=5;fondo=#ffd1e8-#b8c6ff-#ffe6b8-#c8f0e0-#f7b8d8"),
     ("Minimalista", "Minimal", "opacidad=0.05;tamano=40;zoom=1.3;espaciado=12;redondeo=0;margen=2;acento=#8e8e93;cristal_desenfoque=24;cristal_color=0.45;cristal_refraccion=0;cristal_brillo=0.2;cristal_redondeo=10;menu_diseno=apps"),
-    ("Neón", "Neon", "tema=oscuro;color=#08060f;opacidad=0.7;acento=#ff2d92;iconos=tenido;iconos_tinte=#2de2ff;redondeo=10;inicio_color=#f0209a;cristal_color=0.4;cristal_brillo=1;cristal_redondeo=14;fondo=#08060f-#160a2a-#ff2d92-#2de2ff;vivo=neon #08060f-#160a2a-#ff2d92-#2de2ff"),
+    ("Neón", "Neon", "tema=oscuro;color=#08060f;opacidad=0.7;acento=#ff2d92;iconos=tenido;iconos_tinte=#2de2ff;redondeo=10;inicio_color=#f0209a;cristal_color=0.4;cristal_redondeo=14;fondo=#08060f-#160a2a-#ff2d92-#2de2ff;vivo=neon #08060f-#160a2a-#ff2d92-#2de2ff"),
     ("Océano", "Ocean", "tema=oscuro;color=#0a2f5c;opacidad=0.4;acento=#0a9ec9;redondeo=28;inicio_color=#18d8d0;cristal_refraccion=50;fondo=#7cc6f2-#1f6fb8-#2a8fd0-#0a2f5c;vivo=olas #7cc6f2-#1f6fb8-#2a8fd0-#0a2f5c"),
 ];
 

@@ -452,7 +452,7 @@ impl App {
         let slots: Vec<Rect> = f.cards.iter().map(|c| { let r = Rect { x: AIR, y, w: W, h: c.0.height(c.1.len()) }; y += r.h + GAP; r }).collect();
         let l = self.crystal();
         // ponytail: la foto de atrás es la del momento en que sale; más opaca, no se nota si cambia.
-        let lens = Lens { opacity: l.opacity.max(0.7), ..l };
+        let lens = l.firm(0.7);
         let glass = slots.iter().map(|r| Rect { x: (r.x * d).round(), y: (r.y * d).round(), w: (r.w * d).round(), h: (r.h * d).round() }).collect();
         let (blur, at, cards, liquid) = (self.cfg.glass[0] * d, f.at, &f.cards, &mut f.liquid);
         f.pane.alpha = f.shown;

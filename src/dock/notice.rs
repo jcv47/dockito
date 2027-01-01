@@ -62,7 +62,7 @@ fn show(owner: Option<HWND>, text: &str, style: MESSAGEBOX_STYLE) -> Option<MESS
     let logo = std::env::current_exe().ok().and_then(|me| shell::exe_icon(&me.to_string_lossy(), (52.0 * d) as i32));
     let l = crystal(&s.cfg, s.tint, d);
     // Sobre cualquier cosa y siempre legible.
-    let lens = Lens { opacity: l.opacity.max(0.82), ..l };
+    let lens = l.firm(0.82);
     let card = Rect { x: (AIR * d).round(), y: (AIR * d).round(), w: (W * d).round(), h: (tall * d).round() };
     let before = unsafe { GetForegroundWindow() };
     unsafe {

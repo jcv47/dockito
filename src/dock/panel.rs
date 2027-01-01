@@ -633,6 +633,7 @@ impl Ui<'_> {
             let (px, pw) = (x + 6.0, w - 12.0);
             let hot = self.zone(px, y, pw, 46.0, Do::Tile(i));
             self.fill(px, y, pw, 46.0, 23.0, self.fg, if hot { 0.2 } else { 0.11 });
+            self.outline(px, y, pw, 46.0, 23.0);
             let mid = if more.is_some() { 23.0 } else { pw / 2.0 };
             if on {
                 let wide = if more.is_some() { 46.0 } else { pw };
@@ -851,6 +852,7 @@ impl Ui<'_> {
             let (x, y, w) = (r.x + 10.0, r.y + 48.0 + (i - first) as f32 * NOTE, r.w - 20.0);
             let hot = self.zone(x, y, w, NOTE - 4.0, Do::Note(i));
             self.fill(x, y, w, NOTE - 4.0, 14.0, self.fg, if hot { 0.17 } else { 0.09 });
+            self.outline(x, y, w, NOTE - 4.0, 14.0);
             let place = self.px(x + 10.0, y + 18.0, 30.0, 30.0);
             match &n.icon {
                 Some(i) => self.c.image(i, place, 1.0),

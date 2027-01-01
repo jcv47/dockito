@@ -392,6 +392,14 @@ impl Ui<'_> {
         self.c.rrect(self.px(x, y, w, h), r * self.s, rgb, a * self.a, t * self.s);
     }
 
+    /// El contorno fino de los botones y campos, si el cristal lleva borde.
+    pub fn outline(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32) {
+        let a = 0.3 * self.cfg.glass[4].min(1.0);
+        if a > 0.0 {
+            self.ring(x, y, w, h, r, self.fg, a, 1.0);
+        }
+    }
+
     /// Texto centrado en vertical sobre `cy`. `align`: 0 izquierda, 0.5 centro, 1 derecha.
     pub fn text(&mut self, t: &str, x: f32, cy: f32, align: f32, size: f32, weight: i32, rgb: u32) {
         let m = self.mask(t, size, weight);
@@ -659,44 +667,45 @@ impl Ui<'_> {
     pub fn view(&mut self, raw: &Photo, lens: Lens, x: f32, y: f32, w: f32, h: f32) -> Photo {
         let r = self.px(x, y, w, h);
         let photo = raw.fit(r);
-        self.c.glass(r, &photo, (0.0, 0.0), &Lens { opacity: 0.0, bend: 0.0, shine: 0.0, radius: 14.0 * self.s, air: 0.0, ..lens });
+        self.c.glass(r, &photo, (0.0, 0.0), &Lens { opacity: 0.0, bend: 0.0, shine: 0.0, line: 0.0, radius: 14.0 * self.s, air: 0.0, ..lens });
         photo
     }
 
     /// El cristal elegido, sobre el fondo de escritorio y en tamaño real.
     fn sample(&mut self, raw: &Photo, lens: Lens) {
-        let (x, y, w, h) = (SIDE + 24.0, self.y, W - SIDE - 48.0, 124.0);
+        let (x, y, w, h) = (SIDE + 24.0, self.y, W - SIDE - 48.0, 92.0);
         let s = self.s;
         let soft = self.view(raw, lens, x, y, w, h).blurred(self.cfg.glass[0] * s);
         let (fg, dim) = (self.fg, ink(lens.tint));
         self.fg = dim;
         for (i, (x, w)) in [(x + 60.0, 250.0), (x + 330.0, 122.0)].into_iter().enumerate() {
-            let r = self.px(x, y + 22.0, w, 80.0);
+            let r = self.px(x, y + 8.0, w, 76.0);
             let l = Lens { air: 16.0 * s, radius: self.cfg.glass_radius * s, ..lens };
             self.c.glass(r, &soft, (0.0, 0.0), &Lens { opacity: soft.enough(r, &l), ..l });
             if i == 0 {
-                self.text(tr("Así se ven tus paneles", "This is how your panels look"), x + w / 2.0, y + 52.0, 0.5, 14.0, 600, self.fg);
-                self.text(tr("Menú Inicio, búsqueda y avisos", "Start menu, search and notifications"), x + w / 2.0, y + 73.0, 0.5, 12.0, 400, self.dim());
+                self.text(tr("Así se ven tus paneles", "This is how your panels look"), x + w / 2.0, y + 36.0, 0.5, 14.0, 600, self.fg);
+                self.text(tr("Menú Inicio, búsqueda y avisos", "Start menu, search and notifications"), x + w / 2.0, y + 57.0, 0.5, 12.0, 400, self.dim());
             } else {
-                self.fill(x + 20.0, y + 44.0, 36.0, 36.0, 18.0, accent(), 1.0);
-                self.text("\u{e701}", x + 38.0, y + 62.0, 0.5, 16.0, 400, 0xffffff);
-                self.fill(x + 66.0, y + 44.0, 36.0, 36.0, 18.0, self.fg, 0.14);
-                self.text("\u{e702}", x + 84.0, y + 62.0, 0.5, 16.0, 400, self.fg);
+                self.fill(x + 20.0, y + 28.0, 36.0, 36.0, 18.0, accent(), 1.0);
+                self.text("\u{e701}", x + 38.0, y + 46.0, 0.5, 16.0, 400, 0xffffff);
+                self.fill(x + 66.0, y + 28.0, 36.0, 36.0, 18.0, self.fg, 0.14);
+                self.text("\u{e702}", x + 84.0, y + 46.0, 0.5, 16.0, 400, self.fg);
             }
         }
         self.fg = fg;
-        self.y += h + 12.0;
+        self.y += h + 8.0;
     }
 
     fn glass(&mut self, raw: &Photo, lens: Lens) {
         self.title("Liquid glass");
         self.sample(raw, lens);
-        self.card(8);
-        self.segments(tr("Estilo", "Style"), "cristal", &[(tr("Líquido", "Liquid"), "liquido"), (tr("Esmerilado", "Frosted"), "esmerilado"), (tr("Sólido", "Solid"), "solido")]);
+        self.card(9);
+        self.segments(tr("Estilo", "Style"), "cristal", &[(tr("Nítido", "Clear"), "nitido"), (tr("Líquido", "Liquid"), "liquido"), (tr("Esmerilado", "Frosted"), "esmerilado"), (tr("Sólido", "Solid"), "solido")]);
         self.slider(tr("Desenfoque", "Blur"), "cristal_desenfoque", (0.0, 60.0, 1.0), |v| format!("{v:.0} px"));
         self.slider(tr("Color del cristal", "Glass color"), "cristal_color", (0.0, 1.0, 0.05), percent);
         self.slider(tr("Refracción del borde", "Edge refraction"), "cristal_refraccion", (0.0, 60.0, 1.0), |v| format!("{v:.0} px"));
         self.slider(tr("Brillo", "Shine"), "cristal_brillo", (0.0, 1.0, 0.05), percent);
+        self.slider(tr("Línea del borde", "Edge line"), "cristal_borde", (0.0, 3.0, 0.5), |v| if v == 0.0 { tr("No", "Off").into() } else { format!("{v:.1} px") });
         self.slider(tr("Esquinas redondeadas", "Rounded corners"), "cristal_redondeo", (0.0, 40.0, 1.0), |v| format!("{v:.0} px"));
         self.colors(tr("Color de acento", "Accent color"), "acento", ACCENTS, Some(self.cfg.accent), false);
         self.flag(tr("Cristal en esta ventana", "Glass in this window"), tr("Los ajustes también dejan ver tu fondo de escritorio.", "Settings also let your wallpaper show through."), "cristal_ajustes");
@@ -1137,7 +1146,7 @@ impl App {
             let mut r = RECT::default();
             let _ = unsafe { GetWindowRect(s.hwnd, &mut r) };
             // El mismo redondeo que Windows 11 le da a la ventana.
-            let edge = Lens { radius: 0.0, air: 0.0, ..lens };
+            let edge = Lens { radius: 0.0, air: 0.0, line: 0.0, ..lens };
             s.liquid.draw(&mut ui.c, POINT { x: r.left, y: r.top }, vec![Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 }], self.cfg.glass[0].max(12.0) * s.s, edge);
         }
         ui.sidebar(s.tab, &s.text);
