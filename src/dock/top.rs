@@ -631,18 +631,16 @@ impl App {
             return;
         }
         let mut bar = if mode == "completa" { Pane::new(w!("DockitoBarra"), (scr.right - scr.left) as f32, BAR * s) } else { None };
-        // Si se esconde, las ventanas usan toda la pantalla.
-        if let Some(b) = bar.as_ref().filter(|_| !self.cfg.top_hide) {
-            let rc = RECT { bottom: scr.top + b.size.cy, ..scr };
-            let mut d = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: b.hwnd, uEdge: ABE_TOP, rc, ..Default::default() };
-            unsafe {
-                SHAppBarMessage(ABM_NEW, &mut d);
-                SHAppBarMessage(ABM_SETPOS, &mut d);
-            }
-        }
         // Después de la franja: entre ventanas siempre visibles, la última queda encima.
         let Some(mut island) = Pane::new(w!("DockitoBarra"), AREA.0 * s, AREA.1 * s) else { return };
         bar.iter_mut().chain([&mut island]).for_each(|p| p.fades = true);
+        // También escondida, o con el notch solo: las ventanas empiezan debajo y él no les tapa nada.
+        let rc = RECT { bottom: scr.top + (BAR * s) as i32, ..scr };
+        let mut d = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: bar.as_ref().unwrap_or(&island).hwnd, uEdge: ABE_TOP, rc, ..Default::default() };
+        unsafe {
+            SHAppBarMessage(ABM_NEW, &mut d);
+            SHAppBarMessage(ABM_SETPOS, &mut d);
+        }
         let glass = if bar.is_some() && self.cfg.blur { Glass::new().ok() } else { None };
         // Múltiplo de 4: la versión pequeña es un cuarto.
         let media = Media::new(island.hwnd, WM_MEDIA, (24.0 * s).ceil() as u32 * 4);
@@ -797,7 +795,7 @@ impl App {
         self.step_strip(dt) | self.step_aside(dt) | self.step_notch(dt)
     }
 
-    /// Al tocarlo con una ventana debajo, el notch se aparta y los clics son de ella: ahí tiene sus pestañas.
+    /// Las ventanas empiezan debajo del notch. Si alguna se sube igual a su franja, al tocarlo se aparta y los clics son de ella.
     fn dodge(&mut self) -> bool {
         let floats = self.cfg.top_hide || self.cfg.top == "notch";
         let (scr, d, pinned) = (Self::screen(), self.dpi, self.tray.pinned());
@@ -809,8 +807,8 @@ impl App {
         let mut p = POINT::default();
         let covered = unsafe {
             let _ = GetCursorPos(&mut p);
-            // En su última fila: arriba está la orilla de la barra escondida.
-            let h = GetAncestor(WindowFromPoint(POINT { x: p.x, y: scr.top + (REST * d) as i32 - 1 }), GA_ROOT);
+            // En las últimas filas de su franja: arriba está la orilla de la barra escondida, y abajo empiezan las demás ventanas.
+            let h = GetAncestor(WindowFromPoint(POINT { x: p.x, y: scr.top + (BAR * d) as i32 - 2 }), GA_ROOT);
             let mut pid = 0;
             GetWindowThreadProcessId(h, Some(&mut pid));
             pid != 0 && pid != std::process::id() && !shell::class_is(h, w!("Progman")) && !shell::class_is(h, w!("WorkerW"))

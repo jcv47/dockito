@@ -54,6 +54,7 @@ El número es la versión en la que llegó.
 | El portapapeles se une con el de Windows + V | 0.27 |
 | La barra se esconde sola y sale con el mouse; el notch se queda | 0.50 |
 | El notch se aparta con el mouse cuando tapa una ventana, y los clics son de ella | 0.54 |
+| El notch tiene su franja: las ventanas empiezan debajo, también con la barra escondida o con el notch solo | 0.56 |
 | Isla: el notch como una píldora que flota, crece con rebote y se parte en dos burbujas (música y otra cosa) | 0.56 |
 | Dockito Drop: archivos entre el PC y el celular con un QR | 0.30 |
 | Actividades en vivo: copias, descargas e instalaciones | 0.31 |

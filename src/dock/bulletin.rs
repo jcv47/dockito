@@ -40,6 +40,7 @@ const CHANGE: usize = 999;
 const NEWS: [(&str, &[Item]); 4] = [
     ("0.56.0", &[
         Item { sort: New, glyph: "\u{e91b}", rgb: 0x5e5ce6, title: ["El notch, como una isla", "The notch, as an island"], text: ["Una píldora que flota y crece con rebote. En Elementos.", "A floating pill that grows with a bounce. In Items."], tab: super::settings::ITEMS, clip: "Island" },
+        Item { sort: Better, glyph: "\u{e8a7}", rgb: 0x32ade6, title: ["El notch no tapa nada", "The notch covers nothing"], text: ["Las ventanas empiezan justo debajo, con sus pestañas libres.", "Windows start right below it, with their tabs free."], tab: super::settings::ITEMS, clip: "Bar that hides" },
     ]),
     ("0.55.0", &[
         Item { sort: New, glyph: "\u{e8b7}", rgb: 0x32ade6, title: ["La ruta, a la vista", "The path, in plain sight"], text: ["Arriba en Finder. Clic en una carpeta para ir, o cópiala.", "At the top of Finder. Click a folder to go, or copy it."], tab: super::settings::ITEMS, clip: "See and copy the path" },

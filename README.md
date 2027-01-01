@@ -26,7 +26,7 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   El notch también puede ser una **isla**: una píldora que flota, crece con rebote y se parte en dos burbujas
   cuando hay música y otra cosa a la vez (Ajustes > Elementos > Forma del notch).
   También puede esconderse siempre y salir al llevar el mouse arriba; el notch se queda (Ajustes > Elementos)
-  y se aparta al acercar el mouse si tapa una ventana, para no estorbar en sus pestañas.
+  y las ventanas empiezan justo debajo: no les tapa nada.
 - **Menú Inicio** propio, de cristal: se abre con la tecla Windows, Ctrl + Esc o desde el dock,
   y si el dock está escondido sale con él (o solo el dock, si lo prefieres). Apps
   fijadas o todas, archivos recientes, búsqueda al escribir y apagado. Tres diseños.

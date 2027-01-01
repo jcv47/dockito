@@ -849,7 +849,7 @@ impl Ui<'_> {
             self.card(11);
             self.top_bar();
             self.segments(tr("Forma del notch", "Notch shape"), "isla", &[("Notch", "no"), (tr("Isla", "Island"), "si")]);
-            self.flag(tr("Esconder la barra superior", "Hide the top bar"), tr("Sale al llevar el mouse arriba. El notch se queda, y se aparta si tapa una ventana.", "It shows when the mouse goes to the top. The notch stays, and steps aside over windows."), "barra_oculta");
+            self.flag(tr("Esconder la barra superior", "Hide the top bar"), tr("Sale al llevar el mouse arriba. El notch se queda, y las ventanas empiezan debajo.", "It shows when the mouse goes to the top. The notch stays, and windows start below it."), "barra_oculta");
             self.flag(tr("Botón de inicio", "Start button"), tr("Abre el menú Inicio.", "Opens the Start menu."), "inicio");
             self.flag(tr("Papelera", "Recycle Bin"), tr("Clic derecho para vaciarla.", "Right-click to empty it."), "papelera");
             self.flag(tr("Reloj", "Clock"), tr("Hora y fecha. Al hacer clic abre las notificaciones.", "Time and date. Click it to open your notifications."), "reloj");
