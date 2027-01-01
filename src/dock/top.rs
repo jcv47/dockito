@@ -17,6 +17,72 @@ const REST: f32 = BAR + 1.0;
 const BLACK: u32 = 0x000000;
 const WHITE: u32 = 0xf5f5f7;
 const GRAY: u32 = 0x98989f;
+/// Lo que se toca de la isla (`Do::Isle`): el punto de la cámara y el micrófono, y en una llamada, silenciarse e ir a ella.
+const POP: u8 = 0;
+const DOT: u8 = 1;
+const MUTE: u8 = 2;
+const GO: u8 = 3;
+/// Alto de lo que salta con dos renglones, como un aviso.
+const NOTE: f32 = 62.0;
+/// La fila de la llamada, con el notch abierto.
+const CALL: f32 = 52.0;
+const GREEN: u32 = 0x30d158;
+const RED: u32 = 0xff453a;
+
+/// Lo que salta en el notch un momento, como el cargador que se conecta. En la isla, con un saltito.
+/// Con `text`, es un aviso: más alto, con dos renglones.
+pub struct Pop {
+    glyph: &'static str,
+    rgb: u32,
+    title: String,
+    /// Lo corto a la derecha, como el porcentaje.
+    side: String,
+    text: String,
+    icon: Option<Arc<Img>>,
+    /// Es un aviso de Windows: dura lo que él, y el clic lo abre.
+    toast: bool,
+    from: Instant,
+    until: Instant,
+}
+
+impl Pop {
+    pub fn new(glyph: &'static str, rgb: u32, title: &str, side: String, secs: f32) -> Self {
+        let from = Instant::now();
+        Pop { glyph, rgb, title: title.into(), side, text: String::new(), icon: None, toast: false, from, until: from + Duration::from_secs_f32(secs) }
+    }
+
+    /// Un aviso: qué es y lo que dice.
+    pub fn note(glyph: &'static str, rgb: u32, title: &str, text: &str, icon: Option<Arc<Img>>, toast: bool) -> Self {
+        // El de Windows se va cuando él lo quite, y si algo falla, al minuto; los demás, a los seis segundos.
+        Pop { text: text.into(), icon, toast, ..Self::new(glyph, rgb, title, String::new(), if toast { 60.0 } else { 6.0 }) }
+    }
+
+    /// Cuánto se estira desde el ancho `w` de siempre.
+    fn wide(&self, w: f32) -> f32 {
+        if self.text.is_empty() { (w + 40.0).max(240.0) } else { 340.0 }
+    }
+
+    /// El saltito del principio, hacia abajo y de vuelta.
+    fn hop(&self) -> f32 {
+        let k = self.from.elapsed().as_secs_f32() / 0.3;
+        if k < 1.0 { 4.0 * (k * std::f32::consts::PI).sin() } else { 0.0 }
+    }
+}
+
+/// Una llamada: la app tiene el micrófono abierto. Nada de meterse en ella: se calla el micrófono de Windows,
+/// y colgar se hace en su ventana.
+pub struct Call {
+    pub app: &'static str,
+    /// Cómo la anota Windows, para encontrar su ventana.
+    key: String,
+    pub since: Instant,
+    mic: Option<shell::Mic>,
+    /// Cuánto suena el micrófono, de 0 a 1, y si está callado.
+    pub level: f32,
+    pub quiet: bool,
+    /// El micrófono que se calló desde aquí: al acabar la llamada vuelve, o quedaría callado para todo Windows.
+    hushed: Option<shell::Mic>,
+}
 
 pub struct Pane {
     pub hwnd: HWND,
@@ -169,6 +235,8 @@ pub struct Top {
     /// El reloj del ecualizador, con el notch cerrado.
     beating: bool,
     hover: bool,
+    /// Se le dio clic a un aviso: no se abre hasta que el mouse salga y vuelva.
+    hold: bool,
     /// La barra que se esconde sola: 0 a la vista, 1 escondida, y desde cuándo nadie la usa.
     low: f32,
     left: Instant,
@@ -194,6 +262,14 @@ pub struct Top {
     fresh: f32,
     /// En la isla, 0 junta y 1 partida en dos burbujas: la música y lo otro.
     apart: f32,
+    /// Quién usa ahora la cámara y quién el micrófono.
+    eyes: [Vec<String>; 2],
+    /// Lo que salta, y cuánto se ve: 0 nada, 1 afuera; lo mueve un resorte.
+    pop: Option<Pop>,
+    pops: f32,
+    pop_speed: f32,
+    /// La batería la última vez que se miró, para saber cuándo se conecta el cargador.
+    power: Option<(u8, bool)>,
     born: Instant,
     drawn: Instant,
     said: String,
@@ -212,6 +288,8 @@ struct Look {
     volume: Option<(f32, bool)>,
     tall: f32,
     apart: f32,
+    eyes: [Vec<String>; 2],
+    pops: f32,
 }
 
 /// El dibujo del altavoz para ese volumen.
@@ -324,24 +402,33 @@ impl Ui<'_> {
         Rect { x: x * self.s, y: y * self.s, w: w * self.s, h: h * self.s }
     }
 
-    fn notch(&mut self, song: Option<&Song>, old: Option<&Song>, t: &Look, tray: &tray::Tray) {
+    fn notch(&mut self, song: Option<&Song>, old: Option<&Song>, t: &Look, tray: &tray::Tray, pop: Option<&Pop>) {
         let e = t.open;
         let mix = |a: f32, b: f32| a + (b - a) * e;
-        let (w, h) = (mix(t.width, OPEN.0), mix(BAR, t.tall));
+        // Lo que salta estira lo recogido, y lo de siempre se va mientras tanto.
+        let k = if pop.is_some() { t.pops.max(0.0) } else { 0.0 };
+        let cw = t.width + (pop.map_or(t.width, |p| p.wide(t.width)) - t.width) * k;
+        // Un aviso además crece hacia abajo, y se redondea más.
+        let note = pop.filter(|p| !p.text.is_empty()).map_or(0.0, |_| k);
+        let round = e.max(0.4 * note.min(1.0));
+        let (w, h) = (mix(cw, OPEN.0), mix(BAR + (NOTE - BAR) * note, t.tall));
         // Lo recogido se va al principio del movimiento y lo abierto llega al final.
-        let (small, large) = ((1.0 - e * 3.0).clamp(0.0, 1.0), ((e - 0.45) / 0.55).clamp(0.0, 1.0));
+        let (small, large) = ((1.0 - e * 3.0).clamp(0.0, 1.0) * (1.0 - k * 2.0).clamp(0.0, 1.0), ((e - 0.45) / 0.55).clamp(0.0, 1.0));
         let isle = self.cfg.isle;
         // En la isla la canción se queda en la píldora y lo otro va en su burbuja, sin turnarse.
         let peek = tray::peek(tray, song.is_some() && !isle, tray.since.map_or(0.0, |s| s.elapsed().as_secs_f64()));
         let two = peek.as_ref().filter(|_| isle && song.is_some() && small > 0.0);
         // Lo corto, como el tiempo que le queda al temporizador, va junto al icono.
-        let label = two.and_then(|p| [&p.text, &p.side].into_iter().find(|s| !s.is_empty() && s.chars().count() <= 6).cloned());
+        let label = two.and_then(|p| [&p.text, &p.side].into_iter().find(|s| !s.is_empty() && s.chars().count() <= 7).cloned());
         let extra = label.as_ref().map_or(0.0, |l| self.mask(l, 11.0, 600).w as f32 / self.s + 6.0);
         let (shift, bubble) = isle::split(w, if isle { t.apart * small } else { 0.0 }, BAR, extra);
         let mid = AREA.0 / 2.0 - shift;
         let x = mid - w / 2.0;
-        let shape = if isle {
-            let s = isle::shape(x, w, h.min(AREA.1 - 1.0), e, BAR);
+        // En una llamada, lo que la lleva se ilumina mientras se habla.
+        let glow = tray.call.as_ref().filter(|c| !c.quiet).map_or(0.0, |c| c.level) * small;
+        let (shape, edge) = if isle {
+            let mut s = isle::shape(x, w, h.min(AREA.1 - 1.0), round, BAR);
+            s.y += pop.map_or(0.0, Pop::hop);
             // Un fondo que no se ve, hasta el borde: el mouse arriba del todo sigue llegando a la isla. Con burbuja llega
             // hasta donde ella estaba: al abrirse se encoge, y sin esto el mouse quedaría fuera y la isla se cerraría.
             let (far, tall) = if two.is_some() {
@@ -354,19 +441,32 @@ impl Ui<'_> {
             self.c.rrect(under, 0.0, BLACK, isle::HIT, 0.0);
             if bubble.h > 0.0 {
                 let b = self.exact(mid + bubble.x, bubble.y, bubble.w, bubble.h);
+                self.halo(b, bubble.r, glow);
                 self.c.rrect(b, bubble.r * self.s, BLACK, 1.0, 0.0);
                 self.zone(mid + bubble.x, 0.0, bubble.w, BAR, Do::Nothing);
             }
             let r = self.exact(s.x, s.y, s.w, s.h);
+            self.halo(r, s.r, if bubble.h > 0.0 { 0.0 } else { glow });
             self.c.rrect(r, s.r * self.s, BLACK, 1.0, 0.0);
-            r
+            (r, (s.x + s.w).max(if bubble.h > 0.0 { mid + bubble.x + bubble.w } else { 0.0 }))
         } else {
             let r = self.exact(x, 0.0, w, h);
-            self.c.notch(r, mix(11.0, 30.0) * self.s, mix(6.0, 12.0) * self.s, BLACK);
-            r
+            let radius = 11.0 + 19.0 * round;
+            self.halo(self.exact(x, -8.0, w, h + 8.0), radius, glow);
+            self.c.notch(r, radius * self.s, (6.0 + 6.0 * round) * self.s, BLACK);
+            (r, x + w)
         };
+        self.eyes(edge, &t.eyes);
         // Primero, así cualquier botón queda por encima.
         self.zone(x, 0.0, w, h, Do::Nothing);
+        if let Some(p) = pop {
+            let a = ((k - 0.5) / 0.5).clamp(0.0, 1.0) * (1.0 - e * 3.0).clamp(0.0, 1.0);
+            self.pop(p, x, w, if isle { p.hop() } else { 0.0 }, a);
+            // Encima no la abre: un clic abre el aviso, o la deja abrirse.
+            if k > 0.5 && e == 0.0 {
+                self.zone(x, 0.0, w, BAR + (NOTE - BAR) * note, Do::Isle(POP));
+            }
+        }
         if let (Some(p), true) = (two, bubble.h > 0.0) {
             // La burbuja: su icono y, si cabe, lo corto. Crece junto con lo que lleva.
             let (k, cx) = (bubble.h / (BAR - 2.0 * isle::GAP), mid + bubble.x + bubble.h / 2.0);
@@ -433,17 +533,20 @@ impl Ui<'_> {
             }
             self.a = large;
             self.text(tr("No hay nada reproduciéndose", "Nothing is playing"), mid, 42.0, 0.5, 13.0, 400, GRAY);
+            self.call_row(x + 24.0, x + w - 24.0, h - tray::TABS - CALL / 2.0 + 2.0, tray, e > 0.8);
             return self.loudness(x + 24.0, x + w - 24.0, 72.0, t.volume, e > 0.8);
         };
         let tint = song.art.as_ref().map_or(WHITE, |a| a.tint);
         // La carátula y el ecualizador son los mismos en los dos estados: viajan.
         // En la píldora, la carátula es algo más chica para no tocar sus bordes.
         let (a0, a1, a2) = if isle { (8.0, 5.0, 18.0) } else { (10.0, 4.0, 20.0) };
+        // Mientras algo salta, se van con lo demás.
+        let here = (1.0 - k * 2.0).max(e).clamp(0.0, 1.0);
         let (ax, ay, an) = (x + mix(a0, 24.0), mix(a1, 22.0), mix(a2, 68.0));
         let r = self.exact(ax, ay, an, an);
         for (i, (s, _)) in both().enumerate() {
             // La nueva aparece encima de la anterior, que no se transparenta.
-            let k = if i == 0 && old.is_some() { 1.0 } else { t.fresh };
+            let k = here * if i == 0 && old.is_some() { 1.0 } else { t.fresh };
             match &s.art {
                 Some(a) => self.c.image(if an < 40.0 { &a.small } else { &a.big }, r, k),
                 None => {
@@ -462,7 +565,7 @@ impl Ui<'_> {
             let tall = [0.65, 0.9, 1.0, 0.85, 0.6][i];
             let bh = (3.0 + (2.0 + 9.0 * tall * (0.5 + 0.5 * wave as f32)) * t.level) * k;
             let r = self.exact(bx + i as f32 * 4.5 * k, by - bh / 2.0, 3.0 * k, bh);
-            self.c.rrect(r, r.w, tint, 0.55 + 0.45 * t.level, 0.0);
+            self.c.rrect(r, r.w, tint, here * (0.55 + 0.45 * t.level), 0.0);
         }
 
         if small > 0.0 {
@@ -503,7 +606,90 @@ impl Ui<'_> {
         cy += dy;
         self.controls(mid, cy, song.playing, ready);
         self.loudness(left, right, 180.0 + dy, t.volume, ready);
+        self.call_row(left, right, h - tray::TABS - CALL / 2.0 + 2.0, tray, ready);
         crop(self);
+    }
+
+    /// El punto de la cámara (verde) o del micrófono (naranja), a la derecha de `edge`. Con el mouse encima, quién los usa.
+    fn eyes(&mut self, edge: f32, eyes: &[Vec<String>; 2]) {
+        let Some(rgb) = [isle::CAMERA, isle::MIC].into_iter().zip(eyes).find(|e| !e.1.is_empty()).map(|e| e.0) else { return };
+        let (cx, a) = (edge + 9.0, std::mem::replace(&mut self.a, 1.0));
+        // Un fondo que no se ve: así el mouse lo alcanza sin atinarle a 6 píxeles.
+        let r = self.exact(cx - 8.0, 0.0, 16.0, BAR);
+        self.c.rrect(r, 0.0, BLACK, isle::HIT, 0.0);
+        let hot = self.zone(cx - 8.0, 0.0, 16.0, BAR, Do::Isle(DOT));
+        let r = self.exact(cx - 3.0, BAR / 2.0 - 3.0, 6.0, 6.0);
+        self.c.rrect(r, r.h, rgb, 1.0, 0.0);
+        if hot {
+            let said: Vec<(String, u32)> = [(tr("Cámara", "Camera"), isle::CAMERA), (tr("Micrófono", "Microphone"), isle::MIC)].into_iter().zip(eyes).filter(|e| !e.1.is_empty()).map(|((k, c), n)| (format!("{k}: {}", n.join(", ")), c)).collect();
+            let most = AREA.0 - 8.0;
+            let lw = said.iter().map(|l| self.mask(&l.0, 11.5, 400).w as f32 / self.s + 34.0).fold(0.0, f32::max).min(most);
+            let (lx, ly, lh) = ((cx - lw / 2.0).clamp(4.0, AREA.0 - 4.0 - lw), BAR + 4.0, 10.0 + 18.0 * said.len() as f32);
+            let r = self.exact(lx, ly, lw, lh);
+            self.c.rrect(r, 11.0 * self.s, BLACK, 0.94, 0.0);
+            for (i, (l, c)) in said.iter().enumerate() {
+                let cy = ly + 14.0 + 18.0 * i as f32;
+                let d = self.exact(lx + 12.0, cy - 3.0, 6.0, 6.0);
+                self.c.rrect(d, d.h, *c, 1.0, 0.0);
+                self.fit(l, lx + 24.0, cy, 0.0, 11.5, 400, WHITE, lw - 34.0);
+            }
+        }
+        self.a = a;
+    }
+
+    /// Lo de dentro de lo que salta: su dibujo, qué es y, a la derecha, lo corto.
+    fn pop(&mut self, p: &Pop, x: f32, w: f32, hop: f32, a: f32) {
+        if a == 0.0 {
+            return;
+        }
+        let was = std::mem::replace(&mut self.a, a);
+        if !p.text.is_empty() {
+            let cy = NOTE / 2.0 + hop;
+            match &p.icon {
+                Some(icon) => {
+                    let r = self.exact(x + 12.0, cy - 18.0, 36.0, 36.0);
+                    self.c.image(icon, r, a);
+                }
+                None => {
+                    self.fill(x + 12.0, cy - 18.0, 36.0, 36.0, 18.0, p.rgb, 1.0);
+                    self.text(p.glyph, x + 30.0, cy, 0.5, 15.0, 400, WHITE);
+                }
+            }
+            self.fit(&p.title, x + 58.0, cy - 9.0, 0.0, 13.0, 600, WHITE, w - 76.0);
+            self.fit(&p.text, x + 58.0, cy + 9.0, 0.0, 12.0, 400, 0xc8c8ce, w - 76.0);
+            self.a = was;
+            return;
+        }
+        let cy = BAR / 2.0 + hop;
+        self.text(p.glyph, x + 22.0, cy, 0.5, 13.0, 400, p.rgb);
+        let side = self.mask(&p.side, 12.5, 600).w as f32 / self.s;
+        self.fit(&p.title, x + 38.0, cy, 0.0, 12.5, 600, WHITE, w - 60.0 - side);
+        self.text(&p.side, x + w - 16.0, cy, 1.0, 12.5, 600, p.rgb);
+        self.a = was;
+    }
+
+    /// Un borde verde que se enciende con la voz, detrás de la forma `r`.
+    fn halo(&mut self, r: Rect, radius: f32, glow: f32) {
+        if glow > 0.02 {
+            let g = 2.5 * self.s;
+            self.c.rrect(Rect { x: r.x - g, y: r.y - g, w: r.w + 2.0 * g, h: r.h + 2.0 * g }, radius * self.s + g, GREEN, 0.9 * glow, 0.0);
+        }
+    }
+
+    /// Con el notch abierto en una llamada: quién, cuánto lleva, y silenciarse o ir a ella. Colgar no: eso es de la app.
+    fn call_row(&mut self, left: f32, right: f32, cy: f32, tray: &tray::Tray, ready: bool) {
+        let Some(c) = &tray.call else { return };
+        let lit = if c.quiet { 0.0 } else { c.level };
+        self.fill(left, cy - 16.0, 32.0, 32.0, 16.0, if c.quiet { RED } else { GREEN }, 0.35 + 0.65 * lit);
+        self.text("\u{e717}", left + 16.0, cy, 0.5, 14.0, 400, WHITE);
+        self.text(c.app, left + 44.0, cy - 8.0, 0.0, 13.0, 600, WHITE);
+        let (said, rgb) = if c.quiet { (tr("Micrófono callado", "Microphone muted").to_string(), RED) } else { (tray::minutes(c.since.elapsed()), 0xc8c8ce) };
+        self.text(&said, left + 44.0, cy + 9.0, 0.0, 11.5, 400, rgb);
+        for (cx, act, glyph, on) in [(right - 62.0, MUTE, "\u{e720}", c.quiet), (right - 18.0, GO, "\u{e8a7}", false)] {
+            let hot = ready && self.zone(cx - 19.0, cy - 19.0, 38.0, 38.0, Do::Isle(act));
+            self.fill(cx - 17.0, cy - 17.0, 34.0, 34.0, 17.0, if on { RED } else { 0xffffff }, if on { 1.0 } else if hot { 0.26 } else { 0.14 });
+            self.text(glyph, cx, cy, 0.5, 14.0, 400, WHITE);
+        }
     }
 
     /// La barrita del volumen del notch; el altavoz silencia.
@@ -644,7 +830,7 @@ impl App {
         let glass = if bar.is_some() && self.cfg.blur { Glass::new().ok() } else { None };
         // Múltiplo de 4: la versión pequeña es un cuarto.
         let media = Media::new(island.hwnd, WM_MEDIA, (24.0 * s).ceil() as u32 * 4);
-        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), quick: None, drag: None, held: None, beating: false, hover: false, low: 0.0, left: Instant::now(), near: None, aside: 0.0, away: None, edge: None, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, tall: 0.0, shown: None, old: None, fresh: 1.0, apart: 0.0, born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
+        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), quick: None, drag: None, held: None, beating: false, hover: false, hold: false, low: 0.0, left: Instant::now(), near: None, aside: 0.0, away: None, edge: None, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, tall: 0.0, shown: None, old: None, fresh: 1.0, apart: 0.0, eyes: Default::default(), pop: None, pops: 0.0, pop_speed: 0.0, power: shell::battery(), born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
         if let Some(t) = &self.top {
             unsafe { DragAcceptFiles(t.island.hwnd, true) };
         }
@@ -688,6 +874,126 @@ impl App {
         if t.hover && t.away.is_none() && t.drag.is_none() && !self.tray.pinned() && !shell::under_mouse(t.island.hwnd) {
             t.hover = false;
         }
+    }
+
+    /// Una vez por segundo: quién usa la cámara y el micrófono. Apagado, ni se mira.
+    /// También, si el micrófono lo tiene una app de llamadas.
+    pub fn isle_tick(&mut self) {
+        if self.fullscreen {
+            // No se mira nada. La llamada se guarda: quitarla devolvería el micrófono que se calló.
+            if let Some(t) = &mut self.top {
+                t.power = None;
+            }
+            return;
+        }
+        let live = self.top.is_some();
+        let (eyes, calls) = (self.cfg.isle_eyes && live, self.cfg.isle_calls && live);
+        let mic = if eyes || calls { shell::in_use("microphone") } else { vec![] };
+        let cam = if eyes { shell::in_use("webcam") } else { vec![] };
+        let names = |all: &[(String, i64)]| {
+            let mut n: Vec<String> = all.iter().map(|(k, _)| isle::app_name(k)).collect();
+            n.sort();
+            n.dedup();
+            n
+        };
+        let seen = if eyes { [names(&cam), names(&mic)] } else { Default::default() };
+        let found = mic.iter().filter(|_| calls).find_map(|(k, from)| Some((isle::caller(k)?, k, *from)));
+        let was = self.tray.call.as_ref().map(|c| c.key.clone());
+        match found {
+            None => {
+                if let Some(m) = self.tray.call.take().filter(|_| calls).and_then(|c| c.hushed) {
+                    m.mute(false);
+                }
+            }
+            Some((_, key, _)) if was.as_ref() == Some(key) => {}
+            Some((app, key, from)) => {
+                // Pudo empezar antes de abrir Dockito: cuenta desde que Windows la vio abrir el micrófono.
+                let ago = Duration::from_secs(isle::secs(from, shell::now()));
+                let since = Instant::now().checked_sub(ago).unwrap_or_else(Instant::now);
+                self.tray.call = Some(Call { app, key: key.clone(), since, mic: None, level: 0.0, quiet: false, hushed: self.tray.call.take().and_then(|c| c.hushed) });
+            }
+        }
+        if let Some(c) = &mut self.tray.call {
+            // Cada vez el de ahora: a mitad de la llamada se pueden conectar unos audífonos.
+            c.mic = shell::Mic::new();
+            c.quiet = c.mic.as_ref().is_some_and(shell::Mic::muted);
+        }
+        // Se conectó el cargador.
+        let power = if self.cfg.isle_charge { shell::battery() } else { None };
+        if let (Some((level, true)), Some((_, false))) = (power, self.top.as_ref().and_then(|t| t.power)) {
+            self.isle_pop(Pop::new("\u{e945}", GREEN, tr("Cargando", "Charging"), say!("{level} %", "{level}%"), 2.5));
+        }
+        let Some(t) = &mut self.top else { return };
+        t.power = power;
+        // Con la llamada, el tiempo cambia cada segundo.
+        if seen != t.eyes || self.tray.call.is_some() || was.is_some() {
+            (t.eyes, t.island.dirty) = (seen, true);
+        }
+    }
+
+    /// Que salte algo en el notch. No, si está abierto: se vería encima de lo que se está usando.
+    pub fn isle_pop(&mut self, mut p: Pop) -> bool {
+        if self.top_open() || self.fullscreen {
+            return false;
+        }
+        let Some(t) = &mut self.top else { return false };
+        // El mismo aviso otra vez, ahora con su icono: sin volver a saltar.
+        if let Some(old) = t.pop.as_ref().filter(|o| o.title == p.title && o.until > Instant::now()) {
+            p.from = old.from;
+        }
+        (t.pop, t.island.dirty) = (Some(p), true);
+        true
+    }
+
+    /// Con la isla, un aviso propio salta en ella, con el sonido de los avisos si `chime`. Si no, lo dice Windows.
+    pub fn isle_says(&mut self, glyph: &'static str, rgb: u32, title: &str, text: &str, chime: bool) -> bool {
+        if !(self.cfg.isle && self.cfg.isle_pops) || !self.isle_pop(Pop::note(glyph, rgb, title, text, None, false)) {
+            return false;
+        }
+        if chime && !self.calm() {
+            shell::chime();
+        }
+        true
+    }
+
+    /// Windows quitó su aviso: el de la isla se va con él.
+    pub fn isle_unpop(&mut self) {
+        if let Some(p) = self.top.as_mut().and_then(|t| t.pop.as_mut()).filter(|p| p.toast) {
+            p.until = Instant::now();
+        }
+    }
+
+    /// Un clic en lo propio de la isla.
+    fn isle_click(&mut self, k: u8) {
+        if k == POP {
+            if self.top.as_ref().and_then(|t| t.pop.as_ref()).is_some_and(|p| p.toast) {
+                self.toast_open();
+            }
+            if let Some(t) = self.top.as_mut() {
+                t.hold = true;
+                if let Some(p) = &mut t.pop {
+                    p.until = Instant::now();
+                }
+            }
+            return self.touch_top();
+        }
+        let Some(c) = &mut self.tray.call else { return };
+        match k {
+            MUTE => {
+                if let Some(m) = &c.mic {
+                    m.mute(!m.muted());
+                    c.quiet = m.muted();
+                    c.hushed = c.quiet.then(|| m.clone());
+                }
+            }
+            GO => {
+                if let Some(h) = shell::windows().into_iter().find(|h| shell::exe_of(*h).is_some_and(|e| isle::owns(&c.key, &e))) {
+                    shell::focus(h);
+                }
+            }
+            _ => {}
+        }
+        self.touch_top();
     }
 
     /// Los fundidos de todo lo que esté a la vista.
@@ -888,6 +1194,10 @@ impl App {
             None if !self.tray.jobs.is_empty() => 250.0,
             None => 150.0,
         };
+        // En una llamada se abre donde está el botón de silenciar.
+        if t.hover && t.quick.is_none() && t.open == 0.0 && self.tray.call.is_some() && !self.tray.pinned() {
+            self.tray.page = tray::MUSIC;
+        }
         // Sin música, lo primero que se ve al abrirlo es lo que está en curso.
         if t.hover && t.quick.is_none() && song.is_none() && !self.tray.jobs.is_empty() && t.open == 0.0 && !self.tray.pinned() {
             self.tray.page = tray::LIVE;
@@ -895,7 +1205,8 @@ impl App {
             self.tray.page = tray::MUSIC;
         }
         let goal = if t.hover || self.tray.pinned() { 1.0 } else { 0.0 };
-        let tall = match self.tray.page { tray::MUSIC => tray::TABS + if song.is_some() { OPEN.1 } else { 96.0 }, _ => tray::deep(&self.tray) };
+        let calling = self.tray.call.is_some();
+        let tall = match self.tray.page { tray::MUSIC => tray::TABS + if song.is_some() { OPEN.1 } else { 96.0 } + if calling { CALL } else { 0.0 }, _ => tray::deep(&self.tray) };
         if t.open == 0.0 {
             t.tall = tall;
         }
@@ -911,22 +1222,37 @@ impl App {
         let isle = self.cfg.isle;
         let apart = if isle && song.is_some() && tray::peek(&self.tray, false, 0.0).is_some() { 1.0 } else { 0.0 };
         let moving = |v: f32, goal: f32| (v - goal).abs() > 0.001;
-        let busy = moving(t.open, goal) || t.speed.abs() > 0.01 || moving(t.width / 300.0, wide / 300.0) || moving(t.tall / 300.0, tall / 300.0) || t.fresh < 1.0 || (!playing && t.level > 0.0) || moving(t.apart, apart);
+        // Mientras el mouse está encima, no se va, salvo que ya se le haya dado clic.
+        if let Some(p) = t.pop.as_mut().filter(|p| p.until > Instant::now() && matches!(t.island.hit(), Some((_, Do::Isle(POP))))) {
+            p.until = p.until.max(Instant::now() + Duration::from_millis(1500));
+        }
+        let popping = t.pop.as_ref().is_some_and(|p| p.until > Instant::now());
+        let out = if popping { 1.0 } else { 0.0 };
+        let busy = moving(t.pops, out) || t.pop_speed.abs() > 0.01 || moving(t.open, goal) || t.speed.abs() > 0.01 || moving(t.width / 300.0, wide / 300.0) || moving(t.tall / 300.0, tall / 300.0) || t.fresh < 1.0 || (!playing && t.level > 0.0) || moving(t.apart, apart);
         if busy {
             // La isla se pasa un poco al abrirse y vuelve, como en el iPhone.
             (t.open, t.speed) = isle::spring(t.open, t.speed, goal, dt, if isle && goal == 1.0 { isle::BOUNCE } else { isle::NOTCH });
+            (t.pops, t.pop_speed) = isle::spring(t.pops, t.pop_speed, out, dt, if isle && popping { isle::BOUNCE } else { isle::NOTCH });
             t.width += (wide - t.width) * (1.0 - (-dt * 14.0).exp());
             t.tall += (tall - t.tall) * (1.0 - (-dt * 18.0).exp());
             t.fresh = (t.fresh + dt / 0.35).min(1.0);
             t.apart += (apart - t.apart) * (1.0 - (-dt * 12.0).exp());
         } else {
-            (t.open, t.speed, t.width, t.tall, t.apart) = (goal, 0.0, wide, tall, apart);
+            (t.open, t.speed, t.width, t.tall, t.apart, t.pops, t.pop_speed) = (goal, 0.0, wide, tall, apart, out, 0.0);
+            if !popping {
+                t.pop = None;
+            }
         }
         t.level = if playing { (t.level + dt / 0.5).min(1.0) } else { (t.level - dt / 0.35).max(0.0) };
         // Abierto va al ritmo del monitor. Cerrado, el ecualizador mide 11 px: con 30 cuadros sobra,
         // y entre uno y otro el programa duerme.
         let wide = t.open > 0.0 || t.level < 1.0;
-        t.beat(playing && !busy && !wide);
+        // En una llamada se mira cuánto suena el micrófono, a 30 cuadros.
+        if let Some(c) = &mut self.tray.call {
+            let now = c.mic.as_ref().map_or(0.0, |m| (m.level() * 4.0).min(1.0));
+            c.level = now.max(c.level - dt * 4.0);
+        }
+        t.beat(!busy && (playing && !wide || calling));
         // En un monitor de 144 Hz o más, tiene con uno de cada dos cuadros.
         if busy || playing && wide && t.drawn.elapsed() > Duration::from_millis(12) {
             t.island.dirty = true;
@@ -962,9 +1288,11 @@ impl App {
                     self.tray.fit();
                 }
                 let at = POINT { x: (scr.left + scr.right - t.island.size.cx) / 2, y: scr.top };
-                let look = Look { open: t.open, width: t.width, level: t.level, fresh: t.fresh, secs: t.born.elapsed().as_secs_f64(), volume: t.quick.as_ref().and_then(|q| q.state().volume), tall: t.tall, apart: t.apart };
-                let rows = if t.open == 0.0 { REST } else { AREA.1 };
-                t.island.paint(&self.cfg, self.dpi, &mut t.texts, WHITE, at, (rows * self.dpi) as i32, |ui| ui.notch(t.shown.as_deref(), t.old.as_deref(), &look, &self.tray));
+                let look = Look { open: t.open, width: t.width, level: t.level, fresh: t.fresh, secs: t.born.elapsed().as_secs_f64(), volume: t.quick.as_ref().and_then(|q| q.state().volume), tall: t.tall, apart: t.apart, eyes: t.eyes.clone(), pops: t.pops };
+                // Con el mouse en el punto de la cámara, su nombre va debajo.
+                let peep = matches!(t.island.hit(), Some((_, Do::Isle(DOT))));
+                let rows = if t.open == 0.0 && !peep && t.pop.as_ref().is_none_or(|p| p.text.is_empty()) { REST } else { AREA.1 };
+                t.island.paint(&self.cfg, self.dpi, &mut t.texts, WHITE, at, (rows * self.dpi) as i32, |ui| ui.notch(t.shown.as_deref(), t.old.as_deref(), &look, &self.tray, t.pop.as_ref()));
             }
         }
         self.top = Some(t);
@@ -1009,7 +1337,8 @@ impl App {
             }
             WM_MOUSEMOVE => {
                 p.mouse = ((lp.0 as i16) as f32, ((lp.0 >> 16) as i16) as f32 + from);
-                t.hover |= island;
+                // Lo propio de la isla, como el punto de la cámara, se mira sin abrirla.
+                t.hover |= island && !t.hold && !matches!(p.hit(), Some((_, Do::Isle(_))));
                 if let (true, Some(r), Some(q)) = (island, t.drag, &t.quick) {
                     let v = ((p.mouse.0 - r.x) / r.w).clamp(0.0, 1.0);
                     q.send(match &t.held { Some(exe) => Loud::Voice(exe.clone(), v), None => Loud::Volume(v) });
@@ -1018,6 +1347,7 @@ impl App {
             WM_MOUSELEAVE => {
                 p.mouse = (-1.0, -1.0);
                 t.hover &= !island || t.drag.is_some();
+                t.hold &= !island;
             }
             WM_LBUTTONDOWN if island => {
                 if let (Some((r, act @ (Do::Slide(..) | Do::Voice(_)))), Some(q)) = (p.hit(), &t.quick) {
@@ -1050,6 +1380,7 @@ impl App {
                         q.send(Loud::Mute(!quiet));
                     }
                 }
+                Some((_, Do::Isle(k))) => self.isle_click(k),
                 Some((_, Do::Media(cmd))) => t.media.send(cmd),
                 Some((r, Do::Seek)) => t.media.send(Cmd::Seek(((p.mouse.0 - r.x) / r.w).clamp(0.0, 1.0))),
                 Some((_, Do::Start)) => self.toggle_start(true),

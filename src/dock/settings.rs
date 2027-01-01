@@ -57,6 +57,8 @@ const VISIBLE: usize = 8;
 #[derive(Clone)]
 pub enum Do {
     Nothing,
+    /// Lo propio de la isla (ver `top`): el aviso que salta, el punto de la cámara, y silenciarse o ir a la llamada.
+    Isle(u8),
     /// Botones de la barra superior (ver `top`).
     Media(crate::media::Cmd),
     Seek,
@@ -824,8 +826,14 @@ impl Ui<'_> {
 
     fn elements(&mut self, part: usize) {
         self.title(tr("Elementos", "Items"));
-        self.parts(&[tr("Dock y notch", "Dock & Notch"), "Windows", "Finder"], part);
-        if part == 2 {
+        self.pills(&[(tr("Dock y notch", "Dock & Notch"), 106.0), (tr("Notch e isla", "Notch & Island"), 112.0), ("Windows", 84.0), ("Finder", 76.0)], part);
+        if part == 1 {
+            self.card(4);
+            self.flag(tr("Cámara y micrófono", "Camera and microphone"), tr("Un punto verde o naranja mientras una app los usa. Con el mouse encima, dice cuál.", "A green or orange dot while an app uses them. Hover it to see which one."), "isla_camara");
+            self.flag(tr("Llamadas", "Calls"), tr("Discord, Teams o WhatsApp: el tiempo, y un botón para silenciarte.", "Discord, Teams or WhatsApp: the time, and a button to mute yourself."), "isla_llamadas");
+            self.flag(tr("Carga", "Charging"), tr("Al conectar el cargador se estira un momento con el rayo y el porcentaje.", "When the charger connects, it stretches to show the percentage."), "isla_carga");
+            self.flag(tr("Avisos en la isla", "Notifications on the island"), tr("Los avisos, las descargas listas y el temporizador saltan en ella.", "Notifications, finished downloads and the timer pop out of it."), "isla_avisos");
+        } else if part == 3 {
             self.card(9);
             self.flag("Finder", tr("Las carpetas se abren en una ventana estilo macOS.", "Folders open in a macOS-style window."), "finder");
             self.flag(tr("Siempre listo", "Always ready"), tr("Una ventana espera de fondo. Usa unos 17 MB de RAM.", "A window waits in the background. It uses about 17 MB of RAM."), "finder_listo");
@@ -839,7 +847,7 @@ impl Ui<'_> {
             self.button(tr("Elegir foto…", "Choose Photo…"), W - 40.0 - 176.0 - 122.0, self.y - ROW / 2.0, 112.0, if own { accent() } else { self.fg }, Do::FinderWall);
             self.slider(tr("Cuánto se ve", "Visibility"), "finder_fondo_fuerza", (0.1, 0.8, 0.05), percent);
             self.slider(tr("Desenfoque del fondo", "Background blur"), "finder_fondo_desenfoque", (0.0, 60.0, 1.0), |v| if v < 1.0 { tr("No", "Off").into() } else { format!("{v:.0} px") });
-        } else if part == 1 {
+        } else if part == 2 {
             self.card(4);
             self.flag(tr("Capturar con Windows + Mayús + S", "Capture with Windows + Shift + S"), tr("Abre la captura de Dockito. Apagado, la de Windows.", "Opens the Dockito capture. When off, the Windows one."), "captura");
             self.flag(tr("Buscar con Alt + Espacio", "Search with Alt + Space"), tr("Abre la búsqueda desde cualquier app, sin usar la lupa.", "Opens the search from any app, without the magnifying glass."), "atajo_buscar");
@@ -849,7 +857,7 @@ impl Ui<'_> {
             self.card(11);
             self.top_bar();
             self.segments(tr("Forma del notch", "Notch shape"), "isla", &[("Notch", "no"), (tr("Isla", "Island"), "si")]);
-            self.flag(tr("Esconder la barra superior", "Hide the top bar"), tr("Sale al llevar el mouse arriba. El notch se queda, y las ventanas empiezan debajo.", "It shows when the mouse goes to the top. The notch stays, and windows start below it."), "barra_oculta");
+            self.flag(tr("Esconder la barra superior", "Hide the top bar"), tr("Sale al llevar el mouse arriba. El notch se queda, y las ventanas empiezan debajo.", "It shows when the mouse goes to the top. The notch stays."), "barra_oculta");
             self.flag(tr("Botón de inicio", "Start button"), tr("Abre el menú Inicio.", "Opens the Start menu."), "inicio");
             self.flag(tr("Papelera", "Recycle Bin"), tr("Clic derecho para vaciarla.", "Right-click to empty it."), "papelera");
             self.flag(tr("Reloj", "Clock"), tr("Hora y fecha. Al hacer clic abre las notificaciones.", "Time and date. Click it to open your notifications."), "reloj");

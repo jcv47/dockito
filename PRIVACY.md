@@ -8,7 +8,11 @@ Ajustes, notas, recordatorios, eventos, la lista de la bandeja y los enlaces iCa
 carpeta de usuario (`%APPDATA%\Dockito`). El historial del portapapeles solo vive en la memoria: se
 pierde al cerrar Dockito y omite lo que un gestor marca como contraseña. Los avisos de otras apps se
 leen para mostrarlos con otro diseño; no se guardan ni se envían. Las capturas y grabaciones se guardan
-solo en tus carpetas de Imágenes y Videos, y el micrófono se usa únicamente si lo enciendes para grabar.
+solo en tus carpetas de Imágenes y Videos, y el micrófono solo se graba si lo enciendes para grabar.
+
+**El punto de cámara y micrófono** y **las llamadas en el notch** leen qué app los está usando, de lo que Windows ya anota para su
+icono de privacidad. Durante una llamada de Discord, Teams o WhatsApp miran cuánto suena tu micrófono, nunca lo que dice. Nada de eso
+se guarda ni se envía, y se apaga en Ajustes > Elementos > Notch e isla.
 
 **La transformación** toma dos fotos de tu escritorio, antes y después. Viven en la memoria y se borran al cerrarla. Solo si tocas
 «Compartir imagen» se guardan juntas en tus Capturas de pantalla y en el portapapeles; Dockito no las envía a nadie.
@@ -63,6 +67,10 @@ Dockito has no accounts, ads, telemetry or server of its own. Nobody receives us
 folder (`%APPDATA%\Dockito`). Clipboard history lives in memory only: it is lost when Dockito closes and
 skips anything a password manager marks as a password. Notifications from other apps are read to show them
 with another design; they are not stored or sent.
+
+**The camera and microphone dot** and **calls on the notch** read which app is using them, from what Windows already notes for its own
+privacy icon. During a Discord, Teams or WhatsApp call they check how loud your microphone is, never what it says. None of that is
+stored or sent, and it can be turned off in Settings > Items > Notch & Island.
 
 **Connections:** GitHub (updates every 6 hours if turned on, and the manual videos when you open them),
 open-meteo.com (weather widget, and the screen saver if you typed a city; it receives the city you typed and its coordinates), the address of
