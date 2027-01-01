@@ -251,8 +251,9 @@ pub struct Top {
     speed: f32,
     /// Cuánto se mueve el ecualizador: baja a 0 en pausa.
     level: f32,
-    /// Ancho recogido, que depende del título.
+    /// Ancho recogido, que depende del título. En la isla lo mueve un resorte: crece y se encoge con rebote.
     width: f32,
+    width_speed: f32,
     /// Alto abierto, que depende de la pestaña.
     tall: f32,
     /// La canción a la vista y, mientras se funden, la anterior.
@@ -415,6 +416,8 @@ impl Ui<'_> {
         // Lo recogido se va al principio del movimiento y lo abierto llega al final.
         let (small, large) = ((1.0 - e * 3.0).clamp(0.0, 1.0) * (1.0 - k * 2.0).clamp(0.0, 1.0), ((e - 0.45) / 0.55).clamp(0.0, 1.0));
         let isle = self.cfg.isle;
+        // Una canción en pausa no se ve en la isla en reposo: aparece a medida que la píldora crece.
+        let show = if isle { ((t.width - isle::IDLE) / (150.0 - isle::IDLE)).clamp(0.0, 1.0) } else { 1.0 };
         // En la isla la canción se queda en la píldora y lo otro va en su burbuja, sin turnarse.
         let peek = tray::peek(tray, song.is_some() && !isle, tray.since.map_or(0.0, |s| s.elapsed().as_secs_f64()));
         let two = peek.as_ref().filter(|_| isle && song.is_some() && small > 0.0);
@@ -541,7 +544,7 @@ impl Ui<'_> {
         // En la píldora, la carátula es algo más chica para no tocar sus bordes.
         let (a0, a1, a2) = if isle { (8.0, 5.0, 18.0) } else { (10.0, 4.0, 20.0) };
         // Mientras algo salta, se van con lo demás.
-        let here = (1.0 - k * 2.0).max(e).clamp(0.0, 1.0);
+        let here = (1.0 - k * 2.0).max(e).clamp(0.0, 1.0) * mix(show, 1.0);
         let (ax, ay, an) = (x + mix(a0, 24.0), mix(a1, 22.0), mix(a2, 68.0));
         let r = self.exact(ax, ay, an, an);
         for (i, (s, _)) in both().enumerate() {
@@ -568,9 +571,9 @@ impl Ui<'_> {
             self.c.rrect(r, r.w, tint, here * (0.55 + 0.45 * t.level), 0.0);
         }
 
-        if small > 0.0 {
+        if small * show > 0.0 {
             for (s, k) in both() {
-                self.a = small * k;
+                self.a = small * k * show;
                 let said = peek.as_ref().filter(|_| !isle).map(|p| if p.side.is_empty() { p.text.clone() } else { format!("{}  {}", p.side, p.text) });
                 self.fit(said.as_deref().unwrap_or(&s.title), mid + 1.0, BAR / 2.0, 0.5, 12.0, 600, WHITE, t.width - 78.0);
             }
@@ -830,7 +833,7 @@ impl App {
         let glass = if bar.is_some() && self.cfg.blur { Glass::new().ok() } else { None };
         // Múltiplo de 4: la versión pequeña es un cuarto.
         let media = Media::new(island.hwnd, WM_MEDIA, (24.0 * s).ceil() as u32 * 4);
-        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), quick: None, drag: None, held: None, beating: false, hover: false, hold: false, low: 0.0, left: Instant::now(), near: None, aside: 0.0, away: None, edge: None, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, tall: 0.0, shown: None, old: None, fresh: 1.0, apart: 0.0, eyes: Default::default(), pop: None, pops: 0.0, pop_speed: 0.0, power: shell::battery(), born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
+        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), quick: None, drag: None, held: None, beating: false, hover: false, hold: false, low: 0.0, left: Instant::now(), near: None, aside: 0.0, away: None, edge: None, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, width_speed: 0.0, tall: 0.0, shown: None, old: None, fresh: 1.0, apart: 0.0, eyes: Default::default(), pop: None, pops: 0.0, pop_speed: 0.0, power: shell::battery(), born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
         if let Some(t) = &self.top {
             unsafe { DragAcceptFiles(t.island.hwnd, true) };
         }
@@ -1194,6 +1197,10 @@ impl App {
             None if !self.tray.jobs.is_empty() => 250.0,
             None => 150.0,
         };
+        // La isla en reposo, sin nada que contar, es una píldora chica; lo que llegue la hace crecer.
+        let isle = self.cfg.isle;
+        let rest = isle && tray::peek(&self.tray, false, 0.0).is_none() && !playing && (song.is_none() || t.level == 0.0);
+        let wide = if rest { isle::IDLE } else { wide };
         // En una llamada se abre donde está el botón de silenciar.
         if t.hover && t.quick.is_none() && t.open == 0.0 && self.tray.call.is_some() && !self.tray.pinned() {
             self.tray.page = tray::MUSIC;
@@ -1219,7 +1226,6 @@ impl App {
             self.tray.voices = None;
         }
         // En la isla, con música y otra cosa a la vez, se parte en dos.
-        let isle = self.cfg.isle;
         let apart = if isle && song.is_some() && tray::peek(&self.tray, false, 0.0).is_some() { 1.0 } else { 0.0 };
         let moving = |v: f32, goal: f32| (v - goal).abs() > 0.001;
         // Mientras el mouse está encima, no se va, salvo que ya se le haya dado clic.
@@ -1228,17 +1234,21 @@ impl App {
         }
         let popping = t.pop.as_ref().is_some_and(|p| p.until > Instant::now());
         let out = if popping { 1.0 } else { 0.0 };
-        let busy = moving(t.pops, out) || t.pop_speed.abs() > 0.01 || moving(t.open, goal) || t.speed.abs() > 0.01 || moving(t.width / 300.0, wide / 300.0) || moving(t.tall / 300.0, tall / 300.0) || t.fresh < 1.0 || (!playing && t.level > 0.0) || moving(t.apart, apart);
+        let busy = moving(t.pops, out) || t.pop_speed.abs() > 0.01 || moving(t.open, goal) || t.speed.abs() > 0.01 || moving(t.width / 300.0, wide / 300.0) || t.width_speed.abs() > 1.0 || moving(t.tall / 300.0, tall / 300.0) || t.fresh < 1.0 || (!playing && t.level > 0.0) || moving(t.apart, apart);
         if busy {
             // La isla se pasa un poco al abrirse y vuelve, como en el iPhone.
             (t.open, t.speed) = isle::spring(t.open, t.speed, goal, dt, if isle && goal == 1.0 { isle::BOUNCE } else { isle::NOTCH });
             (t.pops, t.pop_speed) = isle::spring(t.pops, t.pop_speed, out, dt, if isle && popping { isle::BOUNCE } else { isle::NOTCH });
-            t.width += (wide - t.width) * (1.0 - (-dt * 14.0).exp());
+            if isle {
+                (t.width, t.width_speed) = isle::spring(t.width, t.width_speed, wide, dt, isle::BOUNCE);
+            } else {
+                t.width += (wide - t.width) * (1.0 - (-dt * 14.0).exp());
+            }
             t.tall += (tall - t.tall) * (1.0 - (-dt * 18.0).exp());
             t.fresh = (t.fresh + dt / 0.35).min(1.0);
             t.apart += (apart - t.apart) * (1.0 - (-dt * 12.0).exp());
         } else {
-            (t.open, t.speed, t.width, t.tall, t.apart, t.pops, t.pop_speed) = (goal, 0.0, wide, tall, apart, out, 0.0);
+            (t.open, t.speed, t.width, t.width_speed, t.tall, t.apart, t.pops, t.pop_speed) = (goal, 0.0, wide, 0.0, tall, apart, out, 0.0);
             if !popping {
                 t.pop = None;
             }

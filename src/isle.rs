@@ -11,6 +11,9 @@ pub const PAD: f32 = 4.0;
 pub const SPLIT: f32 = 6.0;
 /// Redondeo de la tarjeta abierta.
 const CARD: f32 = 28.0;
+/// Ancho de lo que lleva la píldora en reposo, sin música ni nada en curso: con sus puntas queda de 80 × 22,
+/// tan chica como la del iPhone. Al llegar algo crece hasta lo que eso necesite, con el resorte que rebota.
+pub const IDLE: f32 = 72.0;
 /// Opacidad de la franja invisible que queda sobre la isla: lo transparente deja pasar el mouse,
 /// y esto no, así que llevarlo al borde de arriba la sigue abriendo.
 pub const HIT: f32 = 0.005;
@@ -144,6 +147,9 @@ mod tests {
         // El notch de siempre no cambia: casi no se pasa, ni al abrir ni al cerrar.
         assert!(run(0.0, 1.0, NOTCH).0 < 1.01);
         assert!(run(1.0, 0.0, NOTCH).1 > -0.01);
+        // El mismo rebote sirve para el ancho: de la píldora en reposo a la de la música se pasa unos píxeles y vuelve.
+        let top = run(IDLE, 250.0, BOUNCE).0;
+        assert!((255.0..265.0).contains(&top), "se pasa a {top}");
     }
 
     #[test]
@@ -159,6 +165,9 @@ mod tests {
         // Con el rebote se pasa un poco, sin romperse.
         let over = shape(25.0, 410.0, 256.0, 1.05, bar);
         assert!(over.w > card.w && over.r == CARD && over.h > card.h);
+        // En reposo, chica y con la proporción de la del iPhone.
+        let idle = shape(100.0, IDLE, bar, 0.0, bar);
+        assert!((3.4..3.8).contains(&(idle.w / idle.h)) && idle.r == idle.h / 2.0, "{idle:?}");
         // Cerrando, si se pasa hacia dentro, no queda más fina que la píldora.
         assert!(shape(100.0, 148.0, 27.0, -0.01, bar).h >= 22.0);
     }
