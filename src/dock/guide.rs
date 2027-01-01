@@ -52,7 +52,7 @@ const TOPICS: [Topic; 15] = [
         name: ["Barra superior y notch", "Top bar and notch"], hint: ["Música, volumen, Wi-Fi y notificaciones.", "Music, volume, Wi-Fi and notifications."], glyph: "\u{e8d6}", rgb: 0xff375f, try_it: None,
         rows: &[
             (["Botón de la izquierda", "Button on the left"], ["Abre el menú Inicio.", "Opens the Start menu."], Do::Nothing),
-            (["Barra que se esconde", "Bar that hides"], ["En Elementos: se va sola y sale al llevar el mouse arriba. El notch se queda, y si tapa algo de una ventana, como sus pestañas, se aparta al acercar el mouse.", "In Items: it leaves by itself and shows when the mouse goes to the top. The notch stays, and if it covers part of a window, such as its tabs, it steps aside when the mouse gets there."], Do::Tab(super::settings::ITEMS)),
+            (["Barra que se esconde", "Bar that hides"], ["En Elementos: se va sola y sale al llevar el mouse arriba. El notch se queda, y las ventanas empiezan justo debajo: no les tapa nada.", "In Items: it leaves by itself and shows when the mouse goes to the top. The notch stays, and windows start right below it, so it covers nothing."], Do::Tab(super::settings::ITEMS)),
             (["Pulso", "Pulse"], ["Muestra las apps en segundo plano y permite cerrarlas.", "Shows the apps running in the background and lets you close them."], Do::Tab(BACK)),
             (["Lupa", "Magnifying glass"], ["Busca apps y archivos.", "Finds apps and files."], Do::Guide(Some(4))),
             (["Wi-Fi", "Wi-Fi"], ["Elige una red, escribe la contraseña y listo. También desconecta.", "Choose a network, type its password and that's it. It disconnects too."], Do::Nothing),
