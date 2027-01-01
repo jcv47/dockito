@@ -297,6 +297,8 @@ struct Look {
     pops: f32,
     /// El verso que suena, y cuánto se ve mientras entra.
     verse: Option<(String, f32)>,
+    /// Cuánto late con la música, y de qué color.
+    beat: (f32, u32),
 }
 
 /// El dibujo del altavoz para ese volumen.
@@ -435,6 +437,8 @@ impl Ui<'_> {
         let x = mid - w / 2.0;
         // En una llamada, lo que la lleva se ilumina mientras se habla.
         let glow = tray.call.as_ref().filter(|c| !c.quiet).map_or(0.0, |c| c.level) * small;
+        // Sin llamada, late con la música, del color de la carátula.
+        let (glow, lit) = if tray.call.is_some() { (glow, GREEN) } else { (t.beat.0 * small, t.beat.1) };
         let (shape, edge) = if isle {
             let mut s = isle::shape(x, w, h.min(AREA.1 - 1.0), round, BAR);
             s.y += pop.map_or(0.0, Pop::hop);
@@ -450,18 +454,18 @@ impl Ui<'_> {
             self.c.rrect(under, 0.0, BLACK, isle::HIT, 0.0);
             if bubble.h > 0.0 {
                 let b = self.exact(mid + bubble.x, bubble.y, bubble.w, bubble.h);
-                self.halo(b, bubble.r, glow);
+                self.halo(b, bubble.r, glow, lit);
                 self.c.rrect(b, bubble.r * self.s, BLACK, 1.0, 0.0);
                 self.zone(mid + bubble.x, 0.0, bubble.w, BAR, Do::Nothing);
             }
             let r = self.exact(s.x, s.y, s.w, s.h);
-            self.halo(r, s.r, if bubble.h > 0.0 { 0.0 } else { glow });
+            self.halo(r, s.r, if bubble.h > 0.0 { 0.0 } else { glow }, lit);
             self.c.rrect(r, s.r * self.s, BLACK, 1.0, 0.0);
             (r, (s.x + s.w).max(if bubble.h > 0.0 { mid + bubble.x + bubble.w } else { 0.0 }))
         } else {
             let r = self.exact(x, 0.0, w, h);
             let radius = 11.0 + 19.0 * round;
-            self.halo(self.exact(x, -8.0, w, h + 8.0), radius, glow);
+            self.halo(self.exact(x, -8.0, w, h + 8.0), radius, glow, lit);
             self.c.notch(r, radius * self.s, (6.0 + 6.0 * round) * self.s, BLACK);
             (r, x + w)
         };
@@ -685,10 +689,10 @@ impl Ui<'_> {
     }
 
     /// Un borde verde que se enciende con la voz, detrás de la forma `r`.
-    fn halo(&mut self, r: Rect, radius: f32, glow: f32) {
+    fn halo(&mut self, r: Rect, radius: f32, glow: f32, rgb: u32) {
         if glow > 0.02 {
             let g = 2.5 * self.s;
-            self.c.rrect(Rect { x: r.x - g, y: r.y - g, w: r.w + 2.0 * g, h: r.h + 2.0 * g }, radius * self.s + g, GREEN, 0.9 * glow, 0.0);
+            self.c.rrect(Rect { x: r.x - g, y: r.y - g, w: r.w + 2.0 * g, h: r.h + 2.0 * g }, radius * self.s + g, rgb, 0.9 * glow, 0.0);
         }
     }
 
@@ -1104,6 +1108,13 @@ impl App {
         t.low != goal || t.near.is_some() || goal == 0.0 && !t.hover && !used && (!over || b.mouse.1 < 0.0)
     }
 
+    /// Solo el notch se vuelve a dibujar: la barra de lado a lado no cambia.
+    pub fn touch_island(&mut self) {
+        if let Some(t) = &mut self.top {
+            t.island.dirty = true;
+        }
+    }
+
     /// Todo se vuelve a dibujar en el próximo cuadro.
     pub fn touch_top(&mut self) {
         if let Some(t) = &mut self.top {
@@ -1320,7 +1331,7 @@ impl App {
                     self.tray.fit();
                 }
                 let at = POINT { x: (scr.left + scr.right - t.island.size.cx) / 2, y: scr.top };
-                let look = Look { open: t.open, width: t.width, level: t.level, fresh: t.fresh, secs: t.born.elapsed().as_secs_f64(), volume: t.quick.as_ref().and_then(|q| q.state().volume), tall: t.tall, apart: t.apart, eyes: t.eyes.clone(), pops: t.pops, verse: t.verse.as_ref().map(|v| (v.0.clone(), (v.1.elapsed().as_secs_f32() / 0.25).min(1.0))) };
+                let look = Look { open: t.open, width: t.width, level: t.level, fresh: t.fresh, secs: t.born.elapsed().as_secs_f64(), volume: t.quick.as_ref().and_then(|q| q.state().volume), tall: t.tall, apart: t.apart, eyes: t.eyes.clone(), pops: t.pops, beat: self.beat_look(), verse: t.verse.as_ref().map(|v| (v.0.clone(), (v.1.elapsed().as_secs_f32() / 0.25).min(1.0))) };
                 // Con el mouse en el punto de la cámara, su nombre va debajo.
                 let peep = matches!(t.island.hit(), Some((_, Do::Isle(DOT))));
                 let rows = if t.open == 0.0 && !peep && t.pop.as_ref().is_none_or(|p| p.text.is_empty()) { REST } else { AREA.1 };

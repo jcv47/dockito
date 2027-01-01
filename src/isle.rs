@@ -68,6 +68,15 @@ pub fn spring(mut at: f32, mut speed: f32, goal: f32, dt: f32, (k, d): (f32, f32
     (at, speed)
 }
 
+/// El latido con la música: cuánto brilla con lo que suena ahora (`peak`, de 0 a 1), y el promedio nuevo. Cada golpe
+/// se mide contra lo que venía sonando, así una canción fuerte no brilla todo el rato: sube al momento y se apaga en
+/// un tercio de segundo.
+pub fn pulse(glow: f32, avg: f32, peak: f32, dt: f32) -> (f32, f32) {
+    let avg = avg + (peak - avg) * (1.0 - (-dt / 0.6).exp());
+    let hit = ((peak - avg) * 5.0 + peak * 0.2).clamp(0.0, 1.0);
+    (hit.max(glow - dt * 3.0).max(0.0), avg)
+}
+
 /// Verde de la cámara y naranja del micrófono, como en el iPhone.
 pub const CAMERA: u32 = 0x30d158;
 pub const MIC: u32 = 0xff9f0a;
@@ -185,6 +194,23 @@ mod tests {
         // A medio salir es redonda, nunca más angosta que alta.
         let (_, b) = split(150.0, 0.3, 28.0, 30.0);
         assert!(b.w >= b.h && b.h > 0.0 && b.h < 22.0);
+    }
+
+    #[test]
+    fn beats() {
+        let dt = 1.0 / 30.0;
+        let play = |(mut glow, mut avg): (f32, f32), peak: f32, secs: f32| {
+            for _ in 0..(secs / dt) as usize {
+                (glow, avg) = pulse(glow, avg, peak, dt);
+            }
+            (glow, avg)
+        };
+        let steady = play((0.0, 0.0), 0.5, 4.0);
+        assert!(steady.0 < 0.15, "un sonido parejo casi no brilla: {steady:?}");
+        let hit = play(steady, 0.9, dt);
+        assert!(hit.0 > 0.9, "un golpe brilla entero: {hit:?}");
+        assert!(play(hit, 0.5, 0.35).0 < 0.2, "y se apaga rápido");
+        assert_eq!(play(hit, 0.0, 1.0).0, 0.0, "en silencio, nada");
     }
 
     #[test]

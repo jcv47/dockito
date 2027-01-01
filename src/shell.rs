@@ -1138,6 +1138,17 @@ impl Mic {
         }
     }
 
+    /// Los altavoces (o audífonos) por donde suena todo: solo para saber cuánto suena, como el latido del dock.
+    /// Callarlos con `mute` callaría todo el PC.
+    pub fn speakers() -> Option<Self> {
+        use windows::Win32::Media::Audio::{IMMDeviceEnumerator, MMDeviceEnumerator, eConsole, eRender};
+        unsafe {
+            let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+            let d = all.GetDefaultAudioEndpoint(eRender, eConsole).ok()?;
+            Some(Self { meter: d.Activate(CLSCTX_ALL, None).ok()?, volume: d.Activate(CLSCTX_ALL, None).ok()? })
+        }
+    }
+
     /// De 0 a 1: lo más fuerte que sonó hace un momento.
     pub fn level(&self) -> f32 {
         unsafe { self.meter.GetPeakValue() }.unwrap_or(0.0)

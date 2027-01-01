@@ -25,6 +25,7 @@ mod piles;
 mod calendar;
 mod cinema;
 pub use cinema::TYPES as VIDEOS;
+mod beat;
 mod gadget;
 mod glance;
 pub mod wall;
@@ -156,6 +157,8 @@ enum Ev {
     ToastNews,
     /// La píldora del volumen ya sabe cuánto hay.
     Volume,
+    /// Un cuadro del latido con la música.
+    Beat,
     /// Cambió el brillo de la pantalla.
     Light(u32),
     /// Un paso de las mascotas.
@@ -350,6 +353,9 @@ struct App {
     tray: tray::Tray,
     /// Último minuto en que se miró la agenda.
     minute: i64,
+    /// El latido con la música, mientras suena, y dónde está el dock en la pantalla, con su redondeo.
+    beat: Option<beat::Beat>,
+    plate: (Rect, f32),
     /// Los modos automáticos, y cuándo se miró por última vez.
     auto: (crate::config::Auto, Option<Instant>),
     switch: Option<switch::Switch>,
@@ -1025,6 +1031,7 @@ impl App {
         }
 
         self.gadgets.texts = texts;
+        self.plate = (Rect { x: bar.x + self.pos.x as f32, y: bar.y + self.pos.y as f32, ..bar }, radius);
         update_layered(self.hwnd, self.pos, self.size, dc, 1.0);
         if let Some(g) = &self.glass {
             g.place(self.hwnd, Rect { x: bar.x + self.pos.x as f32, y: bar.y + self.pos.y as f32, ..bar }, radius);
@@ -1139,6 +1146,7 @@ impl App {
                 self.tick_tips();
                 self.hands_tick();
                 self.auto_mode();
+                self.beat_tick();
                 self.phone_tick();
                 self.toast_tick();
                 self.settings.iter_mut().filter(|s| s.watching()).for_each(|s| s.dirty = true);
@@ -1260,6 +1268,7 @@ impl App {
             Ev::Swipe(i) => self.swiped(i),
             Ev::Pile(msg, wp, lp) => self.pile_event(msg, wp, lp),
             Ev::Volume => self.volume_news(),
+            Ev::Beat => self.beat_step(),
             Ev::Light(v) => self.light_news(v),
             Ev::Calendar(msg, wp, lp) => self.calendar_event(msg, wp, lp),
             Ev::News(true) => {
@@ -1904,6 +1913,13 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             push(if toast { Ev::Toast(msg, lp) } else if glance { Ev::Glance(msg, lp) } else if buds { Ev::Buds(msg, lp) } else if change { Ev::Change(msg, lp) } else { Ev::Bulletin(msg, lp) });
             return LRESULT(0);
         }
+        if class[..n] == *w!("DockitoLatido").as_wide() {
+            if msg == WM_TIMER {
+                push(Ev::Beat);
+                return LRESULT(0);
+            }
+            return DefWindowProcW(h, msg, wp, lp);
+        }
         if class[..n] == *w!("DockitoVolumen").as_wide() {
             if msg == WM_QUICK {
                 push(Ev::Volume);
@@ -2114,7 +2130,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, buds: None, hands: Default::default(), phones: Default::default(), ears: None, met: None, tips: [None; 4], tipped: None, desktop_piles: Default::default(), fan: None, touch: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, auto: Default::default(), switch: None, stage: None, mission: None, lights: Default::default(), welcome: None, change: None, light_texts: Default::default(), keys: Default::default(), folders: Default::default(), finder: None,
+            hwnd, buds: None, hands: Default::default(), phones: Default::default(), ears: None, met: None, tips: [None; 4], tipped: None, desktop_piles: Default::default(), fan: None, touch: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, auto: Default::default(), beat: None, plate: (Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, 0.0), switch: None, stage: None, mission: None, lights: Default::default(), welcome: None, change: None, light_texts: Default::default(), keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
