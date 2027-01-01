@@ -846,8 +846,9 @@ impl Ui<'_> {
             self.flag(tr("Cambiar de app como en Mac", "Switch apps like on a Mac"), tr("Alt + Tab muestra una fila con el icono de cada app.", "Alt + Tab shows a row with the icon of each app."), "cambiar_apps");
             self.flag(tr("Configuración propia", "Own Settings"), tr("Mi PC, en esta ventana, se abre en vez de la de Windows.", "My PC, in this window, opens instead of the Windows one."), "configuracion");
         } else {
-            self.card(10);
+            self.card(11);
             self.top_bar();
+            self.segments(tr("Forma del notch", "Notch shape"), "isla", &[("Notch", "no"), (tr("Isla", "Island"), "si")]);
             self.flag(tr("Esconder la barra superior", "Hide the top bar"), tr("Sale al llevar el mouse arriba. El notch se queda, y se aparta si tapa una ventana.", "It shows when the mouse goes to the top. The notch stays, and steps aside over windows."), "barra_oculta");
             self.flag(tr("Botón de inicio", "Start button"), tr("Abre el menú Inicio.", "Opens the Start menu."), "inicio");
             self.flag(tr("Papelera", "Recycle Bin"), tr("Clic derecho para vaciarla.", "Right-click to empty it."), "papelera");
