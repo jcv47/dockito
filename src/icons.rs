@@ -26,6 +26,36 @@ pub const SIZES: [usize; 8] = [16, 20, 24, 32, 48, 64, 128, 256];
 /// Los que hay: carpetas primero, con su dibujo, y después lo demás.
 pub const NAMES: [&str; 14] = ["carpeta", "escritorio", "documentos", "descargas", "imagenes", "musica", "videos", "usuario", "equipo", "red", "papelera", "papelera-llena", "disco", "panel"];
 
+/// Las hojas de cada tipo de archivo: su nombre, su color y con qué terminaciones van.
+pub const SHEETS: [(&str, u32, &[&str]); 9] = [
+    ("hoja-pdf", 0xe5484d, &["pdf"]),
+    ("hoja-word", 0x2f6fe4, &["docx", "doc", "docm", "dotx", "rtf", "odt"]),
+    ("hoja-excel", 0x1f9d5b, &["xlsx", "xls", "xlsm", "xlsb", "csv", "ods"]),
+    ("hoja-ppt", 0xe8722c, &["pptx", "ppt", "pptm", "ppsx", "odp"]),
+    ("hoja-zip", 0xd9a21b, &["zip", "rar", "7z", "tar", "gz", "tgz"]),
+    ("hoja-texto", 0x7d8490, &["txt", "log", "md"]),
+    ("hoja-musica", 0xe0457b, &["mp3", "wav", "flac", "m4a", "ogg", "wma", "aac"]),
+    ("hoja-video", 0x8a56e2, &["mp4", "mkv", "mov", "avi", "webm", "wmv"]),
+    ("hoja-imagen", 0x1aa5b8, &["png", "jpg", "jpeg", "gif", "bmp", "webp", "heic"]),
+];
+/// En el byte de arriba del color: el papel es oscuro.
+pub const DARK: u32 = 1 << 24;
+
+/// Qué se puede vestir, de cada hoja y el tipo con el que Windows conoce esos archivos. Se deja como estaba el
+/// que sirve para algo más: el de una app entera, el de las páginas web, o el que comparten dos hojas.
+pub fn wearable(found: &[(usize, String)]) -> Vec<(usize, String)> {
+    let mut out: Vec<(usize, String)> = vec![];
+    for (i, id) in found {
+        let low = id.to_lowercase();
+        let wide = low.is_empty() || ["html", "htm", "url", "http"].iter().any(|t| low.contains(t)) || low.starts_with("applications\\") || low == "unknown" || low.contains(['\t', '\n', '\r']);
+        let shared = found.iter().any(|(k, o)| k != i && o.eq_ignore_ascii_case(id));
+        if !wide && !shared && !out.iter().any(|(_, o)| o.eq_ignore_ascii_case(id)) {
+            out.push((*i, id.clone()));
+        }
+    }
+    out
+}
+
 pub fn mix(a: u32, b: u32, t: f32) -> u32 {
     [16, 8, 0].iter().map(|s| { let (x, y) = ((a >> s & 255) as f32, (b >> s & 255) as f32); ((x + (y - x) * t).round() as u32) << s }).sum()
 }
@@ -65,6 +95,34 @@ fn glyph(name: &str) -> Vec<Shape> {
         "videos" => vec![Shape::Area(vec![(28.5, 32.5), (39.0, 38.5), (28.5, 44.5)], 1.8)],
         "usuario" => vec![Shape::Line(32.0, 34.0, 32.0, 34.1, 4.2), Shape::Area(vec![(25.5, 46.0), (27.0, 43.2), (32.0, 42.0), (37.0, 43.2), (38.5, 46.0)], 1.5)],
         _ => vec![],
+    }
+}
+
+/// Una letra de trazos, desde su esquina y con su ancho y su alto.
+fn letter(ch: char, x: f32, y: f32, w: f32, h: f32, thick: f32) -> Vec<Shape> {
+    let line = |dots: &[Dot]| path(&dots.iter().map(|d| (x + d.0 * w, y + d.1 * h)).collect::<Vec<_>>(), thick);
+    match ch {
+        'P' => line(&[(0.0, 1.0), (0.0, 0.0), (0.65, 0.0), (1.0, 0.15), (1.0, 0.42), (0.65, 0.57), (0.0, 0.57)]),
+        'D' => line(&[(0.0, 0.0), (0.5, 0.0), (1.0, 0.3), (1.0, 0.7), (0.5, 1.0), (0.0, 1.0), (0.0, 0.0)]),
+        'F' => [line(&[(1.0, 0.0), (0.0, 0.0), (0.0, 1.0)]), line(&[(0.0, 0.5), (0.8, 0.5)])].into_iter().flatten().collect(),
+        'W' => line(&[(0.0, 0.0), (0.25, 1.0), (0.5, 0.25), (0.75, 1.0), (1.0, 0.0)]),
+        _ => [line(&[(0.0, 0.0), (1.0, 1.0)]), line(&[(1.0, 0.0), (0.0, 1.0)])].into_iter().flatten().collect(),
+    }
+}
+
+/// Lo que va en el cuadro de color de una hoja.
+fn mark(name: &str) -> Vec<Shape> {
+    match name {
+        "hoja-pdf" => "PDF".chars().enumerate().flat_map(|(i, c)| letter(c, 21.2 + i as f32 * 8.3, 34.0, 5.6, 9.0, 1.05)).collect(),
+        "hoja-word" => letter('W', 24.0, 32.5, 16.5, 12.0, 1.5),
+        "hoja-excel" => letter('X', 26.5, 32.0, 11.5, 13.0, 1.6),
+        "hoja-ppt" => letter('P', 27.5, 32.0, 10.0, 13.5, 1.6),
+        // Una cremallera.
+        "hoja-zip" => (0..5).map(|i| rect(if i % 2 == 0 { 28.5 } else { 32.4 }, 28.5 + i as f32 * 2.7, 3.9, 2.1, 0.5)).chain([rect(29.6, 42.8, 5.4, 6.0, 1.5)]).collect(),
+        "hoja-texto" => glyph("documentos"),
+        "hoja-musica" => glyph("musica"),
+        "hoja-video" => glyph("videos"),
+        _ => glyph("imagenes"),
     }
 }
 
@@ -115,6 +173,16 @@ fn layers(name: &str, c: u32) -> Vec<Layer> {
                 Shape::Line(32.0 + 13.0 * c, 32.0 + 13.0 * s, 32.0 + 16.2 * c, 32.0 + 16.2 * s, 2.3)
             }).collect(), vec![Shape::Line(32.0, 32.0, 32.0, 32.1, 3.2)]].into_iter().flatten().collect(), 0xf4f5f8, 1.0),
         ],
+        _ if name.starts_with("hoja-") => {
+            let (top, low, fold) = if c & DARK != 0 { (0x4a4d55, 0x2c2e34, 0x6a6e78) } else { (0xffffff, 0xe3e6eb, 0xc3c8d0) };
+            vec![
+                shadow(vec![Shape::Area(vec![(16.0, 10.0), (38.0, 10.0), (48.0, 20.0), (48.0, 58.0), (16.0, 58.0)], 3.5)]),
+                fade(vec![Shape::Area(vec![(16.0, 7.5), (38.0, 7.5), (48.5, 18.0), (48.5, 56.5), (16.0, 56.5)], 3.5)], top, low),
+                flat(vec![Shape::Area(vec![(40.0, 9.0), (47.0, 16.0), (40.0, 16.0)], 2.0)], fold, 1.0),
+                fade(vec![rect(18.0, 26.0, 28.5, 25.0, 6.0)], light(0.22), dark(0.06)),
+                flat(mark(name), 0xffffff, 1.0),
+            ]
+        }
         // Para tapar la flecha de los accesos directos.
         "vacio" => vec![],
         _ => vec![
@@ -163,7 +231,7 @@ mod tests {
 
     #[test]
     fn they_are_real_icon_files() {
-        for name in NAMES {
+        for name in NAMES.into_iter().chain(SHEETS.map(|s| s.0)) {
             let b = file(name, 0x3b9cf5);
             let last = 6 + 16 * (SIZES.len() - 1);
             let at = |i: usize| u32::from_le_bytes(b[i..i + 4].try_into().unwrap()) as usize;
@@ -174,5 +242,12 @@ mod tests {
                 assert!(px[0] >> 24 == 0 && px[n * n / 2 + n / 2] >> 24 > 200, "{name} {n}");
             }
         }
+    }
+
+    #[test]
+    fn only_types_that_are_just_that() {
+        let found = [(0, "AcroExch.Document.DC"), (0, "ChromeHTML"), (1, "Word.Document.12"), (1, "word.document.12"), (4, "WinRAR"), (4, "WinRAR"), (5, r"Applications\Code.exe"), (6, "VLC"), (7, "VLC"), (8, "")];
+        let found: Vec<(usize, String)> = found.iter().map(|f| (f.0, f.1.to_string())).collect();
+        assert_eq!(wearable(&found), [(0, "AcroExch.Document.DC".into()), (1, "Word.Document.12".into()), (4, "WinRAR".into())]);
     }
 }

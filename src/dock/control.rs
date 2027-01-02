@@ -655,7 +655,8 @@ impl Ui<'_> {
         match page {
             0 => note = self.colors_of_windows(c, note),
             1 => {
-                self.card(3);
+                self.card(4);
+                self.flag(tr("Iconos por tipo de archivo", "Icons by file type"), tr("PDF, Word, ZIP y demás, a juego con tus carpetas. Al apagarlo, los de antes.", "PDF, Word, ZIP and more, matching your folders. Turn off for the old ones."), "iconos_archivos");
                 self.flag(tr("Nombres completos", "Full names"), tr("En el Explorador, con su terminación: foto.jpg en vez de foto.", "In File Explorer, with their extension: photo.jpg instead of photo."), "terminaciones");
                 self.flag(tr("Explorador compacto", "Compact File Explorer"), tr("Listas y carpetas más juntas. Solo en Windows 11.", "Lists and folders closer together. Windows 11 only."), "explorador_compacto");
                 let bare = crate::theme::arrowless();

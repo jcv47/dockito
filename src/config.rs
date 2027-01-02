@@ -83,7 +83,8 @@ const STYLES: [(&str, [f32; 5]); 4] = [("nitido", [2.0, 0.15, 16.0, 1.0, 1.5]), 
 
 /// Lo que cambia la cara de Windows, y cómo queda con el "Windows base". Lo que solo ayuda (potenciador,
 /// búsqueda, vista previa, celular, limpieza) no está: sigue igual.
-const FACE: [(&str, &str); 38] = [
+const FACE: [(&str, &str); 39] = [
+    ("iconos_archivos", "no"),
     ("portapapeles_tecla", "no"),
     ("memorias", "no"),
     ("acomodar", "no"),
@@ -207,6 +208,8 @@ pub struct Config {
     pub usb: bool,
     /// Windows + V abre lo copiado en el notch.
     pub clips_key: bool,
+    /// Los archivos llevan un icono según su tipo, al estilo de Dockito (ver `icons`).
+    pub file_icons: bool,
     pub reserve: bool,
     pub hide_taskbar: bool,
     pub labels: bool,
@@ -423,6 +426,7 @@ impl Default for Config {
             arrange: true,
             usb: true,
             clips_key: true,
+            file_icons: false,
             reserve: true,
             hide_taskbar: true,
             labels: true,
@@ -654,6 +658,7 @@ impl Config {
             "acomodar" => flag(&mut self.arrange, v),
             "memorias" => flag(&mut self.usb, v),
             "portapapeles_tecla" => flag(&mut self.clips_key, v),
+            "iconos_archivos" => flag(&mut self.file_icons, v),
             "reservar_espacio" => flag(&mut self.reserve, v),
             "ocultar_barra_windows" => flag(&mut self.hide_taskbar, v),
             "etiquetas" => flag(&mut self.labels, v),
@@ -1008,6 +1013,7 @@ impl Config {
         s += &format!("# Windows + Z: mitades, cuartos y demás para la ventana de delante\nacomodar = {}\n", b(self.arrange));
         s += &format!("# tarjeta al conectar una memoria USB, con su boton para expulsarla\nmemorias = {}\n", b(self.usb));
         s += &format!("# Windows + V abre el notch en lo copiado\nportapapeles_tecla = {}\n", b(self.clips_key));
+        s += &format!("# iconos propios para PDF, Word, ZIP y demas; al apagarlo vuelven los de antes\niconos_archivos = {}\n", b(self.file_icons));
         for (m, app) in &self.shut {
             s += &format!("modo_cierra = {m} | {app}\n");
         }
@@ -1066,7 +1072,7 @@ mod tests {
         for (k, v) in [("posicion", "izquierda"), ("color", "#00ff10"), ("desenfoque", "si"), ("tamano", "48"), ("nada", "")] {
             assert_eq!(c.get(k), v);
         }
-        for (k, v) in [("cristal", "esmerilado"), ("panel_botones", "zona,wifi,nada"), ("menu_app", r"C:\x.lnk"), ("acento", "#ff0000"), ("acento", "rojo"), ("iconos", "tenido"), ("iconos_tinte", "#00ff00"), ("iconos_tinte", "azul"), ("widgets", "clima, nada,calendario,clima"), ("clima_lugar", "4.61,-74.08 Bogotá D.C."), ("clima_lugar", "x"), ("recorte", r"0.5 0.25 1, 2 1 1, 0.1 0.2 0 | C:\a.jpg"), ("escritorio_widgets", "reloj 40 60.5, nada 1 2, musica 3, reloj 1 1, disco 8 9"), ("calendario", "#ff0000 | Trabajo | https://x.com/a|b.ics"), ("calendario", "#ff0000 | Malo | file:///c:/x"), ("inicio_color", "rojo"), ("inicio_dibujo", "windows"), ("inicio_tono", "-40"), ("reloj_estilo", "alto"), ("isla", "si"), ("isla_camara", "no"), ("isla_llamadas", "no"), ("isla_carga", "no"), ("isla_avisos", "no"), ("isla_letras", "si"), ("modos_auto", "si"), ("latido", "si"), ("ventana_flotante", "no"), ("resumen_semanal", "no"), ("atencion", "no"), ("monitores", "windows"), ("monitores", "otro"), ("proyectar", "no"), ("acomodar", "no"), ("memorias", "no"), ("portapapeles_tecla", "no"), ("resumen_visto", "20821")] {
+        for (k, v) in [("cristal", "esmerilado"), ("panel_botones", "zona,wifi,nada"), ("menu_app", r"C:\x.lnk"), ("acento", "#ff0000"), ("acento", "rojo"), ("iconos", "tenido"), ("iconos_tinte", "#00ff00"), ("iconos_tinte", "azul"), ("widgets", "clima, nada,calendario,clima"), ("clima_lugar", "4.61,-74.08 Bogotá D.C."), ("clima_lugar", "x"), ("recorte", r"0.5 0.25 1, 2 1 1, 0.1 0.2 0 | C:\a.jpg"), ("escritorio_widgets", "reloj 40 60.5, nada 1 2, musica 3, reloj 1 1, disco 8 9"), ("calendario", "#ff0000 | Trabajo | https://x.com/a|b.ics"), ("calendario", "#ff0000 | Malo | file:///c:/x"), ("inicio_color", "rojo"), ("inicio_dibujo", "windows"), ("inicio_tono", "-40"), ("reloj_estilo", "alto"), ("isla", "si"), ("isla_camara", "no"), ("isla_llamadas", "no"), ("isla_carga", "no"), ("isla_avisos", "no"), ("isla_letras", "si"), ("modos_auto", "si"), ("latido", "si"), ("ventana_flotante", "no"), ("resumen_semanal", "no"), ("atencion", "no"), ("monitores", "windows"), ("monitores", "otro"), ("proyectar", "no"), ("acomodar", "no"), ("memorias", "no"), ("portapapeles_tecla", "no"), ("iconos_archivos", "si"), ("resumen_visto", "20821")] {
             c.set(k, v);
         }
         assert_eq!((c.get("cristal").as_str(), c.get("cristal_desenfoque").as_str(), c.get("panel_botones").as_str(), c.accent), ("esmerilado", "40", "wifi,zona", 0xff0000));

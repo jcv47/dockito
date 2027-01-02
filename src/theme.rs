@@ -334,6 +334,7 @@ fn wear(c: &Config, dir: &Path) {
 
     dress_font(&mut o, if c.font == "windows" { "" } else { &c.font });
     dress_icons(&mut o, c, dir);
+    dress_files(&mut o, c, dir);
     dress_details(&mut o, c);
 
     o.wear("sonidos", if c.sounds == "windows" { "" } else { &c.sounds }, |o| {
@@ -618,6 +619,47 @@ fn dress_icons(o: &mut Old, c: &Config, dir: &Path) {
     }
     // Los de otros colores ya no hacen falta.
     for old in fs::read_dir(&own).into_iter().flatten().flatten().filter(|f| !on || f.file_name().to_string_lossy() != format!("{rgb:06x}")) {
+        let _ = fs::remove_dir_all(old.path());
+    }
+    refresh();
+}
+
+/// Con qué tipo abre Windows esa terminación, contando lo que haya elegido el usuario.
+fn type_of(ext: &str) -> Option<String> {
+    let (ext, mut b) = (wide(&format!(".{ext}")), [0u16; 260]);
+    let mut n = b.len() as u32;
+    unsafe { AssocQueryStringW(ASSOCF_INIT_IGNOREUNKNOWN, ASSOCSTR_PROGID, PCWSTR(ext.as_ptr()), None, Some(PWSTR(b.as_mut_ptr())), &mut n) }.ok().ok()?;
+    Some(shell::text_of(&b))
+}
+
+/// PDF, Word, ZIP y demás. Solo se cambia el icono de cada tipo, y solo para este usuario: con qué se abren, no.
+fn dress_files(o: &mut Old, c: &Config, dir: &Path) {
+    let own = dir.join("iconos-archivos");
+    let dark = if c.win_icons == "oscuro" { icons::DARK } else { 0 };
+    // Con las carpetas del color de acento, las hojas también; si no, cada tipo con el suyo.
+    let one = (c.win_icons == "acento").then_some(c.accent);
+    let tag = one.map_or(format!("tipos-{}", dark >> 24), |a| format!("{a:06x}"));
+    let types = if c.file_icons {
+        let found: Vec<(usize, String)> = icons::SHEETS.iter().enumerate().flat_map(|(i, s)| s.2.iter().filter_map(move |e| Some((i, type_of(e)?)))).collect();
+        icons::wearable(&found)
+    } else {
+        vec![]
+    };
+    // Si otra app pasa a abrir un tipo, en el próximo arranque se cambia el que toca.
+    let want = if c.file_icons { types.iter().fold(tag.clone(), |t, (_, id)| t + " " + id) } else { String::new() };
+    if !o.wear("archivos", &want, |o| {
+        let to = own.join(&tag);
+        let _ = fs::create_dir_all(&to);
+        for (name, rgb, _) in icons::SHEETS {
+            let _ = fs::write(to.join(format!("{name}.ico")), icons::file(name, one.unwrap_or(rgb) | dark));
+        }
+        for (i, id) in &types {
+            o.text("archivos", &format!(r"{CLASSES}\{id}\DefaultIcon"), "", &format!("{},0", to.join(format!("{}.ico", icons::SHEETS[*i].0)).display()));
+        }
+    }) {
+        return;
+    }
+    for old in fs::read_dir(&own).into_iter().flatten().flatten().filter(|f| !c.file_icons || f.file_name().to_string_lossy() != tag) {
         let _ = fs::remove_dir_all(old.path());
     }
     refresh();
