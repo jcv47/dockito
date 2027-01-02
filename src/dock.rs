@@ -35,6 +35,7 @@ pub use gadget::Idle;
 mod bulletin;
 mod toast;
 mod pets;
+mod pick;
 pub mod desktop;
 mod settings;
 mod notice;
@@ -146,6 +147,8 @@ enum Ev {
     Glance(u32, LPARAM),
     /// Mensaje de la tarjeta de los audífonos, tal cual, y lo que se sabe de ellos.
     Buds(u32, LPARAM),
+    /// Mensaje de la tarjeta para elegir pantalla o lugar, tal cual (ver `pick`).
+    Pick(u32, WPARAM, LPARAM),
     Pods(usize, isize),
     /// Lo que pasa con el otro PC, y archivos soltados en el borde.
     Hands(usize, isize),
@@ -343,6 +346,9 @@ struct App {
     bulletin: Option<bulletin::Bulletin>,
     glance: Option<glance::Glance>,
     buds: Option<buds::Card>,
+    pick: Option<pick::Pick>,
+    /// Dónde estaba cada ventana antes de acomodarla, si maximizada, y dónde quedó.
+    placed: HashMap<isize, (RECT, bool, RECT)>,
     hands: hands::Hands,
     phones: phone::Phones,
     /// Avisa cuando cambia la salida de sonido.
@@ -1301,6 +1307,7 @@ impl App {
             Ev::Change(msg, lp) => self.change_event(msg, lp),
             Ev::Glance(msg, lp) => self.glance_event(msg, lp),
             Ev::Buds(msg, lp) => self.buds_event(msg, lp),
+            Ev::Pick(msg, wp, lp) => self.pick_event(msg, wp, lp),
             Ev::Pods(what, more) => self.buds_news(what, more),
             Ev::Hands(what, more) => self.hands_news(what, more),
             Ev::Phone => self.phone_news(),
@@ -1372,6 +1379,7 @@ impl App {
         let on = self.told_full.is_some() || shell::covers(fg, Self::screen());
         if on != self.fullscreen {
             self.fullscreen = on;
+            self.pick = None;
             self.toast = None;
             self.buds = None;
             self.bulletin = None;
@@ -2011,6 +2019,15 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             push(Ev::Desktop(h, msg, lp));
             return LRESULT(0);
         }
+        if class[..n] == *w!("DockitoElegir").as_wide() {
+            match msg {
+                WM_MOUSEMOVE => track_leave(h),
+                WM_MOUSELEAVE | WM_LBUTTONUP | WM_KEYDOWN | WM_ACTIVATE => {}
+                _ => return DefWindowProcW(h, msg, wp, lp),
+            }
+            push(Ev::Pick(msg, wp, lp));
+            return LRESULT(0);
+        }
         if class[..n] == *w!("DockitoPanel").as_wide() {
             match msg {
                 WM_MOUSEMOVE => track_leave(h),
@@ -2198,7 +2215,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, buds: None, hands: Default::default(), phones: Default::default(), ears: None, met: None, tips: [None; 4], tipped: None, desktop_piles: Default::default(), fan: None, touch: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, week_card: None, auto: Default::default(), beat: None, plate: (Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, 0.0), switch: None, stage: None, mission: None, lights: Default::default(), welcome: None, change: None, light_texts: Default::default(), keys: Default::default(), folders: Default::default(), finder: None,
+            hwnd, buds: None, pick: None, placed: HashMap::new(), hands: Default::default(), phones: Default::default(), ears: None, met: None, tips: [None; 4], tipped: None, desktop_piles: Default::default(), fan: None, touch: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, week_card: None, auto: Default::default(), beat: None, plate: (Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, 0.0), switch: None, stage: None, mission: None, lights: Default::default(), welcome: None, change: None, light_texts: Default::default(), keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
@@ -2261,7 +2278,7 @@ pub fn run() {
             }
             let dt = last.elapsed().as_secs_f32().min(0.05);
             last = Instant::now();
-            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_glance(dt) | app.step_toast(dt) | app.step_volume(dt) | app.step_buds(dt) | app.step_hands(dt) | app.step_pile(dt) | app.step_switch(dt) | app.step_slide() | app.step_stage(dt) | app.step_mission(dt) | app.step_lights() | app.step_welcome() | app.step_change(dt);
+            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_glance(dt) | app.step_toast(dt) | app.step_volume(dt) | app.step_buds(dt) | app.step_hands(dt) | app.step_pile(dt) | app.step_switch(dt) | app.step_slide() | app.step_stage(dt) | app.step_mission(dt) | app.step_lights() | app.step_welcome() | app.step_change(dt) | app.step_pick(dt);
             app.draw_top();
             app.draw_spot();
             app.draw_panel();
@@ -2278,6 +2295,7 @@ pub fn run() {
             app.draw_stage();
             app.draw_mission();
             app.draw_change();
+            app.draw_pick();
             if app.dirty {
                 app.render();
             }

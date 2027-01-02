@@ -83,7 +83,8 @@ const STYLES: [(&str, [f32; 5]); 4] = [("nitido", [2.0, 0.15, 16.0, 1.0, 1.5]), 
 
 /// Lo que cambia la cara de Windows, y cómo queda con el "Windows base". Lo que solo ayuda (potenciador,
 /// búsqueda, vista previa, celular, limpieza) no está: sigue igual.
-const FACE: [(&str, &str); 34] = [
+const FACE: [(&str, &str); 35] = [
+    ("proyectar", "no"),
     ("ocultar_barra_windows", "no"), ("barra_superior", "no"), ("escritorio", "no"), ("cambiar_apps", "no"), ("deslizar_apps", "no"), ("organizador", "no"),
     ("finder", "no"), ("finder_directo", "no"), ("configuracion", "no"), ("menu", "no"), ("menu_tecla", "no"), ("panel", "no"), ("avisos", "windows"),
     ("volumen", "no"), ("indicadores", "no"), ("ventanas", "no"), ("vistas", "no"), ("semaforo", "no"), ("bienvenida", "no"), ("clic_escritorio", "no"), ("captura", "no"), ("audifonos", "no"),
@@ -195,6 +196,8 @@ pub struct Config {
     pub attention: bool,
     /// En los demás monitores: `seguir` (el dock va a donde lo llames), `windows` (su barra) o `no`.
     pub monitors: String,
+    /// Windows + P abre el panel propio.
+    pub project: bool,
     pub reserve: bool,
     pub hide_taskbar: bool,
     pub labels: bool,
@@ -407,6 +410,7 @@ impl Default for Config {
             week_seen: 0,
             attention: true,
             monitors: "seguir".into(),
+            project: true,
             reserve: true,
             hide_taskbar: true,
             labels: true,
@@ -634,6 +638,7 @@ impl Config {
             "resumen_visto" => self.week_seen = v.parse().unwrap_or(0),
             "atencion" => flag(&mut self.attention, v),
             "monitores" if ["seguir", "windows", "no"].contains(&v) => self.monitors = v.into(),
+            "proyectar" => flag(&mut self.project, v),
             "reservar_espacio" => flag(&mut self.reserve, v),
             "ocultar_barra_windows" => flag(&mut self.hide_taskbar, v),
             "etiquetas" => flag(&mut self.labels, v),
@@ -984,6 +989,7 @@ impl Config {
         s += &format!("# Windows con su propia cara, y lo útil de Dockito. Al abrir un juego, dejarle libre la memoria\nwindows_base = {}\nram_juegos = {}\n", b(self.base), b(self.ram_games));
         s += &format!("# El icono de una app que te llama salta en el dock, y su punto queda rojo hasta que vayas\natencion = {}\n", b(self.attention));
         s += &format!("# En los demás monitores: seguir (el dock va al llevar el mouse a su borde) | windows (la barra de Windows) | no\nmonitores = {}\n", self.monitors);
+        s += &format!("# Windows + P: elegir la pantalla en un panel de cristal\nproyectar = {}\n", b(self.project));
         for (m, app) in &self.shut {
             s += &format!("modo_cierra = {m} | {app}\n");
         }
@@ -1042,7 +1048,7 @@ mod tests {
         for (k, v) in [("posicion", "izquierda"), ("color", "#00ff10"), ("desenfoque", "si"), ("tamano", "48"), ("nada", "")] {
             assert_eq!(c.get(k), v);
         }
-        for (k, v) in [("cristal", "esmerilado"), ("panel_botones", "zona,wifi,nada"), ("menu_app", r"C:\x.lnk"), ("acento", "#ff0000"), ("acento", "rojo"), ("iconos", "tenido"), ("iconos_tinte", "#00ff00"), ("iconos_tinte", "azul"), ("widgets", "clima, nada,calendario,clima"), ("clima_lugar", "4.61,-74.08 Bogotá D.C."), ("clima_lugar", "x"), ("recorte", r"0.5 0.25 1, 2 1 1, 0.1 0.2 0 | C:\a.jpg"), ("escritorio_widgets", "reloj 40 60.5, nada 1 2, musica 3, reloj 1 1, disco 8 9"), ("calendario", "#ff0000 | Trabajo | https://x.com/a|b.ics"), ("calendario", "#ff0000 | Malo | file:///c:/x"), ("inicio_color", "rojo"), ("inicio_dibujo", "windows"), ("inicio_tono", "-40"), ("reloj_estilo", "alto"), ("isla", "si"), ("isla_camara", "no"), ("isla_llamadas", "no"), ("isla_carga", "no"), ("isla_avisos", "no"), ("isla_letras", "si"), ("modos_auto", "si"), ("latido", "si"), ("ventana_flotante", "no"), ("resumen_semanal", "no"), ("atencion", "no"), ("monitores", "windows"), ("monitores", "otro"), ("resumen_visto", "20821")] {
+        for (k, v) in [("cristal", "esmerilado"), ("panel_botones", "zona,wifi,nada"), ("menu_app", r"C:\x.lnk"), ("acento", "#ff0000"), ("acento", "rojo"), ("iconos", "tenido"), ("iconos_tinte", "#00ff00"), ("iconos_tinte", "azul"), ("widgets", "clima, nada,calendario,clima"), ("clima_lugar", "4.61,-74.08 Bogotá D.C."), ("clima_lugar", "x"), ("recorte", r"0.5 0.25 1, 2 1 1, 0.1 0.2 0 | C:\a.jpg"), ("escritorio_widgets", "reloj 40 60.5, nada 1 2, musica 3, reloj 1 1, disco 8 9"), ("calendario", "#ff0000 | Trabajo | https://x.com/a|b.ics"), ("calendario", "#ff0000 | Malo | file:///c:/x"), ("inicio_color", "rojo"), ("inicio_dibujo", "windows"), ("inicio_tono", "-40"), ("reloj_estilo", "alto"), ("isla", "si"), ("isla_camara", "no"), ("isla_llamadas", "no"), ("isla_carga", "no"), ("isla_avisos", "no"), ("isla_letras", "si"), ("modos_auto", "si"), ("latido", "si"), ("ventana_flotante", "no"), ("resumen_semanal", "no"), ("atencion", "no"), ("monitores", "windows"), ("monitores", "otro"), ("proyectar", "no"), ("resumen_visto", "20821")] {
             c.set(k, v);
         }
         assert_eq!((c.get("cristal").as_str(), c.get("cristal_desenfoque").as_str(), c.get("panel_botones").as_str(), c.accent), ("esmerilado", "40", "wifi,zona", 0xff0000));

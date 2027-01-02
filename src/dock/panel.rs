@@ -519,6 +519,9 @@ impl App {
                 // Que el panel no salga en la captura.
                 top::vanish();
                 let _ = unsafe { DwmFlush() };
+                if other == "proyectar" && self.cfg.project {
+                    return self.toggle_pick(true);
+                }
                 return shell::keys(match other {
                     "proyectar" => &[VK_LWIN, VK_P],
                     "transmitir" => &[VK_LWIN, VK_K],

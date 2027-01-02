@@ -187,6 +187,7 @@ const TOPICS: [Topic; 15] = [
             (["El Explorador a tu gusto", "File Explorer your way"], ["Nombres completos, más compacto y accesos directos sin flecha.", "Full names, more compact and shortcuts without the arrow."], Do::Tab(super::control::STYLE)),
             (["Mensajes de Dockito", "Dockito messages"], ["Las preguntas y los avisos salen de cristal. Intro acepta y Esc cancela.", "Questions and warnings show in glass. Enter accepts and Esc cancels."], Do::Tab(GLASS)),
             (["Windows base", "Plain Windows"], ["En Apariencia: sin dock ni estilo Mac, con lo útil de Dockito en un icono junto al reloj.", "In Appearance: no dock or Mac look, with the useful parts in an icon next to the clock."], Do::Tab(0)),
+            (["Elegir la pantalla", "Choose the display"], ["Windows + P: solo esta, duplicar, extender o solo la otra. Con el mouse, o con las flechas e Intro.", "Windows + P: this one only, duplicate, extend or the other one only. With the mouse, or the arrows and Enter."], Do::Tab(ITEMS)),
         ],
     },
     Topic {

@@ -78,6 +78,8 @@ mod theme;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod tidy;
 #[cfg_attr(not(windows), allow(dead_code))]
+mod tile;
+#[cfg_attr(not(windows), allow(dead_code))]
 mod touch;
 #[cfg(windows)]
 mod tune;
