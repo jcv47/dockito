@@ -22,6 +22,8 @@ mod icons;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod isle;
 #[cfg_attr(not(windows), allow(dead_code))]
+mod lyrics;
+#[cfg_attr(not(windows), allow(dead_code))]
 mod desk;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod draw;

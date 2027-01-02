@@ -4,9 +4,9 @@
 
 use crate::quick::{Cmd as Loud, Quick};
 use super::{settings::*, *};
-use crate::isle;
+use crate::{isle, lyrics};
 use crate::media::{Cmd, Media, Song};
-use std::sync::{Arc, atomic::{AtomicUsize, Ordering::Relaxed}};
+use std::sync::{Arc, Mutex, atomic::{AtomicUsize, Ordering::Relaxed}};
 
 pub const BAR: f32 = 28.0;
 /// Lienzo del notch: lo transparente deja pasar los clics.
@@ -251,8 +251,9 @@ pub struct Top {
     speed: f32,
     /// Cuánto se mueve el ecualizador: baja a 0 en pausa.
     level: f32,
-    /// Ancho recogido, que depende del título.
+    /// Ancho recogido, que depende del título. En la isla lo mueve un resorte: crece y se encoge con rebote.
     width: f32,
+    width_speed: f32,
     /// Alto abierto, que depende de la pestaña.
     tall: f32,
     /// La canción a la vista y, mientras se funden, la anterior.
@@ -260,6 +261,10 @@ pub struct Top {
     old: Option<Arc<Song>>,
     /// 0 al cambiar de canción, 1 cuando la nueva ya se ve entera.
     fresh: f32,
+    /// Las letras pedidas: de qué canción (artista y título) y lo que llegó, que queda en nada si no hay.
+    words: Option<(String, Arc<Mutex<Option<lyrics::Verses>>>)>,
+    /// El verso a la vista y desde cuándo, para que entre fundiéndose.
+    verse: Option<(String, Instant)>,
     /// En la isla, 0 junta y 1 partida en dos burbujas: la música y lo otro.
     apart: f32,
     /// Quién usa ahora la cámara y quién el micrófono.
@@ -290,6 +295,10 @@ struct Look {
     apart: f32,
     eyes: [Vec<String>; 2],
     pops: f32,
+    /// El verso que suena, y cuánto se ve mientras entra.
+    verse: Option<(String, f32)>,
+    /// Cuánto late con la música, y de qué color.
+    beat: (f32, u32),
 }
 
 /// El dibujo del altavoz para ese volumen.
@@ -415,6 +424,8 @@ impl Ui<'_> {
         // Lo recogido se va al principio del movimiento y lo abierto llega al final.
         let (small, large) = ((1.0 - e * 3.0).clamp(0.0, 1.0) * (1.0 - k * 2.0).clamp(0.0, 1.0), ((e - 0.45) / 0.55).clamp(0.0, 1.0));
         let isle = self.cfg.isle;
+        // Una canción en pausa no se ve en la isla en reposo: aparece a medida que la píldora crece.
+        let show = if isle { ((t.width - isle::IDLE) / (150.0 - isle::IDLE)).clamp(0.0, 1.0) } else { 1.0 };
         // En la isla la canción se queda en la píldora y lo otro va en su burbuja, sin turnarse.
         let peek = tray::peek(tray, song.is_some() && !isle, tray.since.map_or(0.0, |s| s.elapsed().as_secs_f64()));
         let two = peek.as_ref().filter(|_| isle && song.is_some() && small > 0.0);
@@ -426,6 +437,8 @@ impl Ui<'_> {
         let x = mid - w / 2.0;
         // En una llamada, lo que la lleva se ilumina mientras se habla.
         let glow = tray.call.as_ref().filter(|c| !c.quiet).map_or(0.0, |c| c.level) * small;
+        // Sin llamada, late con la música, del color de la carátula.
+        let (glow, lit) = if tray.call.is_some() { (glow, GREEN) } else { (t.beat.0 * small, t.beat.1) };
         let (shape, edge) = if isle {
             let mut s = isle::shape(x, w, h.min(AREA.1 - 1.0), round, BAR);
             s.y += pop.map_or(0.0, Pop::hop);
@@ -441,18 +454,18 @@ impl Ui<'_> {
             self.c.rrect(under, 0.0, BLACK, isle::HIT, 0.0);
             if bubble.h > 0.0 {
                 let b = self.exact(mid + bubble.x, bubble.y, bubble.w, bubble.h);
-                self.halo(b, bubble.r, glow);
+                self.halo(b, bubble.r, glow, lit);
                 self.c.rrect(b, bubble.r * self.s, BLACK, 1.0, 0.0);
                 self.zone(mid + bubble.x, 0.0, bubble.w, BAR, Do::Nothing);
             }
             let r = self.exact(s.x, s.y, s.w, s.h);
-            self.halo(r, s.r, if bubble.h > 0.0 { 0.0 } else { glow });
+            self.halo(r, s.r, if bubble.h > 0.0 { 0.0 } else { glow }, lit);
             self.c.rrect(r, s.r * self.s, BLACK, 1.0, 0.0);
             (r, (s.x + s.w).max(if bubble.h > 0.0 { mid + bubble.x + bubble.w } else { 0.0 }))
         } else {
             let r = self.exact(x, 0.0, w, h);
             let radius = 11.0 + 19.0 * round;
-            self.halo(self.exact(x, -8.0, w, h + 8.0), radius, glow);
+            self.halo(self.exact(x, -8.0, w, h + 8.0), radius, glow, lit);
             self.c.notch(r, radius * self.s, (6.0 + 6.0 * round) * self.s, BLACK);
             (r, x + w)
         };
@@ -541,7 +554,7 @@ impl Ui<'_> {
         // En la píldora, la carátula es algo más chica para no tocar sus bordes.
         let (a0, a1, a2) = if isle { (8.0, 5.0, 18.0) } else { (10.0, 4.0, 20.0) };
         // Mientras algo salta, se van con lo demás.
-        let here = (1.0 - k * 2.0).max(e).clamp(0.0, 1.0);
+        let here = (1.0 - k * 2.0).max(e).clamp(0.0, 1.0) * mix(show, 1.0);
         let (ax, ay, an) = (x + mix(a0, 24.0), mix(a1, 22.0), mix(a2, 68.0));
         let r = self.exact(ax, ay, an, an);
         for (i, (s, _)) in both().enumerate() {
@@ -568,11 +581,18 @@ impl Ui<'_> {
             self.c.rrect(r, r.w, tint, here * (0.55 + 0.45 * t.level), 0.0);
         }
 
-        if small > 0.0 {
-            for (s, k) in both() {
-                self.a = small * k;
-                let said = peek.as_ref().filter(|_| !isle).map(|p| if p.side.is_empty() { p.text.clone() } else { format!("{}  {}", p.side, p.text) });
-                self.fit(said.as_deref().unwrap_or(&s.title), mid + 1.0, BAR / 2.0, 0.5, 12.0, 600, WHITE, t.width - 78.0);
+        if small * show > 0.0 {
+            let said = peek.as_ref().filter(|_| !isle).map(|p| if p.side.is_empty() { p.text.clone() } else { format!("{}  {}", p.side, p.text) });
+            match (&said, &t.verse) {
+                // Con letra, el verso que suena en vez del título; cada uno entra fundiéndose.
+                (None, Some((v, fade))) => {
+                    self.a = small * show * fade;
+                    self.fit(v, mid + 1.0, BAR / 2.0, 0.5, 12.0, 600, WHITE, t.width - 78.0);
+                }
+                _ => for (s, k) in both() {
+                    self.a = small * k * show;
+                    self.fit(said.as_deref().unwrap_or(&s.title), mid + 1.0, BAR / 2.0, 0.5, 12.0, 600, WHITE, t.width - 78.0);
+                },
             }
         }
         if large == 0.0 {
@@ -669,10 +689,10 @@ impl Ui<'_> {
     }
 
     /// Un borde verde que se enciende con la voz, detrás de la forma `r`.
-    fn halo(&mut self, r: Rect, radius: f32, glow: f32) {
+    fn halo(&mut self, r: Rect, radius: f32, glow: f32, rgb: u32) {
         if glow > 0.02 {
             let g = 2.5 * self.s;
-            self.c.rrect(Rect { x: r.x - g, y: r.y - g, w: r.w + 2.0 * g, h: r.h + 2.0 * g }, radius * self.s + g, GREEN, 0.9 * glow, 0.0);
+            self.c.rrect(Rect { x: r.x - g, y: r.y - g, w: r.w + 2.0 * g, h: r.h + 2.0 * g }, radius * self.s + g, rgb, 0.9 * glow, 0.0);
         }
     }
 
@@ -830,7 +850,7 @@ impl App {
         let glass = if bar.is_some() && self.cfg.blur { Glass::new().ok() } else { None };
         // Múltiplo de 4: la versión pequeña es un cuarto.
         let media = Media::new(island.hwnd, WM_MEDIA, (24.0 * s).ceil() as u32 * 4);
-        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), quick: None, drag: None, held: None, beating: false, hover: false, hold: false, low: 0.0, left: Instant::now(), near: None, aside: 0.0, away: None, edge: None, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, tall: 0.0, shown: None, old: None, fresh: 1.0, apart: 0.0, eyes: Default::default(), pop: None, pops: 0.0, pop_speed: 0.0, power: shell::battery(), born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
+        self.top = Some(Top { bar, island, glass, media, texts: Texts::new(), quick: None, drag: None, held: None, beating: false, hover: false, hold: false, low: 0.0, left: Instant::now(), near: None, aside: 0.0, away: None, edge: None, open: 0.0, speed: 0.0, level: 0.0, width: 150.0, width_speed: 0.0, tall: 0.0, shown: None, old: None, fresh: 1.0, words: None, verse: None, apart: 0.0, eyes: Default::default(), pop: None, pops: 0.0, pop_speed: 0.0, power: shell::battery(), born: Instant::now(), drawn: Instant::now(), said: String::new(), net: ("\u{e701}", false), net_at: Instant::now() });
         if let Some(t) = &self.top {
             unsafe { DragAcceptFiles(t.island.hwnd, true) };
         }
@@ -968,6 +988,8 @@ impl App {
         if k == POP {
             if self.top.as_ref().and_then(|t| t.pop.as_ref()).is_some_and(|p| p.toast) {
                 self.toast_open();
+            } else if self.top.as_ref().and_then(|t| t.pop.as_ref()).is_some_and(|p| p.title == tr("Tu semana en Dockito", "Your week in Dockito")) {
+                self.open_week();
             }
             if let Some(t) = self.top.as_mut() {
                 t.hold = true;
@@ -1088,6 +1110,13 @@ impl App {
         t.low != goal || t.near.is_some() || goal == 0.0 && !t.hover && !used && (!over || b.mouse.1 < 0.0)
     }
 
+    /// Solo el notch se vuelve a dibujar: la barra de lado a lado no cambia.
+    pub fn touch_island(&mut self) {
+        if let Some(t) = &mut self.top {
+            t.island.dirty = true;
+        }
+    }
+
     /// Todo se vuelve a dibujar en el próximo cuadro.
     pub fn touch_top(&mut self) {
         if let Some(t) = &mut self.top {
@@ -1187,13 +1216,26 @@ impl App {
         if t.fresh == 1.0 {
             t.old = None;
         }
+        // Las letras se piden una vez por canción, y solo con título, artista y duración: sin ella no hay sincronía.
+        let key = song.as_ref().filter(|s| self.cfg.isle_lyrics && s.length > 0.0 && !s.artist.is_empty()).map(|s| (format!("{}\n{}", s.artist, s.title), s.length));
+        if key.as_ref().map(|k| &k.0) != t.words.as_ref().map(|w| &w.0) {
+            t.words = key.map(|(k, length)| (k.clone(), words(k, length)));
+        }
+        let verse = song.as_ref().zip(t.words.as_ref()).and_then(|(s, w)| w.1.lock().ok()?.as_ref().and_then(|v| lyrics::at(v, s.position()).map(String::from)));
+        if verse.as_ref() != t.verse.as_ref().map(|v| &v.0) {
+            t.verse = verse.map(|v| (v, Instant::now()));
+        }
         let wide = match &song {
-            // La carátula, el ecualizador y, entre medias, lo que quepa del título.
-            Some(s) => (shell_width(&mut t.texts, &s.title, dpi) + 82.0).clamp(150.0, 300.0),
+            // La carátula, el ecualizador y, entre medias, lo que quepa del título, o del verso que suena.
+            Some(s) => (shell_width(&mut t.texts, t.verse.as_ref().map_or(&s.title, |v| &v.0), dpi) + 82.0).clamp(150.0, if t.verse.is_some() { 340.0 } else { 300.0 }),
             None if self.tray.news.is_some() && self.tray.rec.is_none() => 200.0,
             None if !self.tray.jobs.is_empty() => 250.0,
             None => 150.0,
         };
+        // La isla en reposo, sin nada que contar, es una píldora chica; lo que llegue la hace crecer.
+        let isle = self.cfg.isle;
+        let rest = isle && tray::peek(&self.tray, false, 0.0).is_none() && !playing && (song.is_none() || t.level == 0.0);
+        let wide = if rest { isle::IDLE } else { wide };
         // En una llamada se abre donde está el botón de silenciar.
         if t.hover && t.quick.is_none() && t.open == 0.0 && self.tray.call.is_some() && !self.tray.pinned() {
             self.tray.page = tray::MUSIC;
@@ -1219,7 +1261,6 @@ impl App {
             self.tray.voices = None;
         }
         // En la isla, con música y otra cosa a la vez, se parte en dos.
-        let isle = self.cfg.isle;
         let apart = if isle && song.is_some() && tray::peek(&self.tray, false, 0.0).is_some() { 1.0 } else { 0.0 };
         let moving = |v: f32, goal: f32| (v - goal).abs() > 0.001;
         // Mientras el mouse está encima, no se va, salvo que ya se le haya dado clic.
@@ -1228,17 +1269,21 @@ impl App {
         }
         let popping = t.pop.as_ref().is_some_and(|p| p.until > Instant::now());
         let out = if popping { 1.0 } else { 0.0 };
-        let busy = moving(t.pops, out) || t.pop_speed.abs() > 0.01 || moving(t.open, goal) || t.speed.abs() > 0.01 || moving(t.width / 300.0, wide / 300.0) || moving(t.tall / 300.0, tall / 300.0) || t.fresh < 1.0 || (!playing && t.level > 0.0) || moving(t.apart, apart);
+        let busy = moving(t.pops, out) || t.pop_speed.abs() > 0.01 || moving(t.open, goal) || t.speed.abs() > 0.01 || moving(t.width / 300.0, wide / 300.0) || t.width_speed.abs() > 1.0 || moving(t.tall / 300.0, tall / 300.0) || t.fresh < 1.0 || (!playing && t.level > 0.0) || moving(t.apart, apart);
         if busy {
             // La isla se pasa un poco al abrirse y vuelve, como en el iPhone.
             (t.open, t.speed) = isle::spring(t.open, t.speed, goal, dt, if isle && goal == 1.0 { isle::BOUNCE } else { isle::NOTCH });
             (t.pops, t.pop_speed) = isle::spring(t.pops, t.pop_speed, out, dt, if isle && popping { isle::BOUNCE } else { isle::NOTCH });
-            t.width += (wide - t.width) * (1.0 - (-dt * 14.0).exp());
+            if isle {
+                (t.width, t.width_speed) = isle::spring(t.width, t.width_speed, wide, dt, isle::BOUNCE);
+            } else {
+                t.width += (wide - t.width) * (1.0 - (-dt * 14.0).exp());
+            }
             t.tall += (tall - t.tall) * (1.0 - (-dt * 18.0).exp());
             t.fresh = (t.fresh + dt / 0.35).min(1.0);
             t.apart += (apart - t.apart) * (1.0 - (-dt * 12.0).exp());
         } else {
-            (t.open, t.speed, t.width, t.tall, t.apart, t.pops, t.pop_speed) = (goal, 0.0, wide, tall, apart, out, 0.0);
+            (t.open, t.speed, t.width, t.width_speed, t.tall, t.apart, t.pops, t.pop_speed) = (goal, 0.0, wide, 0.0, tall, apart, out, 0.0);
             if !popping {
                 t.pop = None;
             }
@@ -1289,7 +1334,7 @@ impl App {
                     self.tray.fit();
                 }
                 let at = POINT { x: (scr.left + scr.right - t.island.size.cx) / 2, y: scr.top };
-                let look = Look { open: t.open, width: t.width, level: t.level, fresh: t.fresh, secs: t.born.elapsed().as_secs_f64(), volume: t.quick.as_ref().and_then(|q| q.state().volume), tall: t.tall, apart: t.apart, eyes: t.eyes.clone(), pops: t.pops };
+                let look = Look { open: t.open, width: t.width, level: t.level, fresh: t.fresh, secs: t.born.elapsed().as_secs_f64(), volume: t.quick.as_ref().and_then(|q| q.state().volume), tall: t.tall, apart: t.apart, eyes: t.eyes.clone(), pops: t.pops, beat: self.beat_look(), verse: t.verse.as_ref().map(|v| (v.0.clone(), (v.1.elapsed().as_secs_f32() / 0.25).min(1.0))) };
                 // Con el mouse en el punto de la cámara, su nombre va debajo.
                 let peep = matches!(t.island.hit(), Some((_, Do::Isle(DOT))));
                 let rows = if t.open == 0.0 && !peep && t.pop.as_ref().is_none_or(|p| p.text.is_empty()) { REST } else { AREA.1 };
@@ -1401,6 +1446,21 @@ impl App {
             _ => {}
         }
     }
+}
+
+/// Pide a LRCLIB la letra de esa canción (`artista\ntítulo`), en su propio hilo. Lo que llegue queda en lo devuelto.
+fn words(key: String, length: f32) -> Arc<Mutex<Option<lyrics::Verses>>> {
+    static ASKED: AtomicUsize = AtomicUsize::new(0);
+    let (got, n) = (Arc::new(Mutex::new(None)), ASKED.fetch_add(1, Relaxed));
+    let out = got.clone();
+    std::thread::spawn(move || {
+        let (artist, title) = key.split_once('\n').unwrap_or_default();
+        let found = super::gadget::fetch(&lyrics::url(title, artist, super::gadget::encode), &format!("letras-{n}.tmp")).and_then(|j| lyrics::pick(&j, length));
+        if let Ok(mut o) = out.lock() {
+            *o = found;
+        }
+    });
+    got
 }
 
 /// Ancho del título recogido, sin la escala de pantalla.

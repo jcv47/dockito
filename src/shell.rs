@@ -1126,10 +1126,39 @@ pub fn in_use(what: &str) -> Vec<(String, i64)> {
 pub struct Mic;
 static HUSH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 impl Mic {
-    pub fn new() -> Option<Self> { Some(Self) }
-    pub fn level(&self) -> f32 { std::fs::read_to_string(dir().join("mic.txt")).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0.0) }
-    pub fn muted(&self) -> bool { HUSH.load(std::sync::atomic::Ordering::Relaxed) }
-    pub fn mute(&self, on: bool) { use std::io::Write; HUSH.store(on, std::sync::atomic::Ordering::Relaxed); if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir().join("depura.txt")) { let _ = writeln!(f, "mic callado {on}"); } }
+    /// El que Windows usa para las comunicaciones.
+    pub fn new() -> Option<Self> {
+        use windows::Win32::Media::Audio::{IMMDeviceEnumerator, MMDeviceEnumerator, eCapture, eCommunications};
+        unsafe {
+            let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+            let d = all.GetDefaultAudioEndpoint(eCapture, eCommunications).ok()?;
+            Some(Self { meter: d.Activate(CLSCTX_ALL, None).ok()?, volume: d.Activate(CLSCTX_ALL, None).ok()? })
+        }
+    }
+
+    /// Los altavoces (o audífonos) por donde suena todo: solo para saber cuánto suena, como el latido del dock.
+    /// Callarlos con `mute` callaría todo el PC.
+    pub fn speakers() -> Option<Self> {
+        use windows::Win32::Media::Audio::{IMMDeviceEnumerator, MMDeviceEnumerator, eConsole, eRender};
+        unsafe {
+            let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+            let d = all.GetDefaultAudioEndpoint(eRender, eConsole).ok()?;
+            Some(Self { meter: d.Activate(CLSCTX_ALL, None).ok()?, volume: d.Activate(CLSCTX_ALL, None).ok()? })
+        }
+    }
+
+    /// De 0 a 1: lo más fuerte que sonó hace un momento.
+    pub fn level(&self) -> f32 {
+        unsafe { self.meter.GetPeakValue() }.unwrap_or(0.0)
+    }
+
+    pub fn muted(&self) -> bool {
+        unsafe { self.volume.GetMute() }.is_ok_and(|m| m.as_bool())
+    }
+
+    pub fn mute(&self, on: bool) {
+        let _ = unsafe { self.volume.SetMute(on, std::ptr::null()) };
+    }
 }
 
 pub fn dword(key: PCWSTR, name: PCWSTR) -> Option<u32> {
