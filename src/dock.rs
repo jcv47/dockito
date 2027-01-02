@@ -1993,7 +1993,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
         if class[..n] == *w!("DockitoBarra").as_wide() {
             match msg {
                 WM_MOUSEMOVE => track_leave(h),
-                WM_MOUSELEAVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_CAPTURECHANGED | WM_MOUSEWHEEL | WM_MEDIA | WM_QUICK | WM_ACTIVATE | WM_TIMER | WM_COMMAND => {}
+                WM_MOUSELEAVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_CAPTURECHANGED | WM_MOUSEWHEEL | WM_MEDIA | WM_QUICK | WM_ACTIVATE | WM_TIMER | WM_COMMAND | WM_KEYDOWN => {}
                 WM_DROPFILES => {
                     push(Ev::Shelf(dropped(wp)));
                     return LRESULT(0);
