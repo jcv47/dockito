@@ -5,7 +5,7 @@
 //! al cerrarla se va toda su memoria y el dock no carga con nada.
 
 use super::{settings::*, *};
-use crate::{query, shell::Pick, swift};
+use crate::{query, shell::Pick, swift, unpack};
 use std::{cell::{Cell, OnceCell}, path::Path, sync::{Arc, Mutex, atomic::{AtomicBool, AtomicU32, Ordering::Relaxed}, mpsc::{Receiver, TryRecvError, sync_channel}}};
 use windows::Win32::{
     Graphics::Dwm::*,
@@ -273,7 +273,7 @@ fn settings() -> Vec<u8> {
 
 /// Abre una ventana: la que ya espera, o una nueva. Devuelve si se pudo.
 pub fn spawn(args: &[&str]) -> bool {
-    !matches!(args.first(), Some(&("--vista" | "--propiedades" | "--quien"))) && hand(args) || start(args)
+    !matches!(args.first(), Some(&("--vista" | "--propiedades" | "--quien" | "--abre"))) && hand(args) || start(args)
 }
 
 /// Se lo pasa a la que espera.
@@ -553,6 +553,9 @@ impl ICommDlgBrowser_Impl for Site_Impl {
         // Con S_FALSE sigue Windows: abre el archivo con su programa.
         if let Some(f) = this().filter(|f| f.picking.is_some_and(|p| !p.0.folder())) {
             f.decide();
+            return Ok(());
+        }
+        if this().is_some_and(|f| f.unpack(false)) {
             return Ok(());
         }
         let folder = this().and_then(|f| f.chosen_folder().map(|i| (f, i)));
@@ -868,9 +871,13 @@ impl Finder {
                 let app = chosen(&v).map(|i| called(&i, SIGDN_FILESYSPATH)).unwrap_or_default();
                 let extra = if folder.is_some() { Some(tr("Abrir en una pestaña nueva", "Open in new tab")) } else { pin_word(&app) };
                 let mut extras = shell::extras(extra);
+                if self.packed().is_some() {
+                    extras.push(("extraer", tr("Extraer aquí", "Extract here")));
+                }
                 extras.extend(held::word(&self.cfg, &app));
                 shell::context_menu(&menu, self.hwnd, self.hwnd, if some { CMF_CANRENAME } else { CMF_NORMAL }, spot, &extras, |verb| match verb {
                     held::VERB => held::open(&app),
+                    "extraer" => self.unpack(true),
                     "rename" => v.DoRename().is_ok(),
                     "paste" => self.paste(),
                     "properties" => self.props(),
@@ -882,7 +889,7 @@ impl Finder {
                     // Una carpeta se abre aquí mismo, no en otra ventana.
                     "open" => {
                         folder.iter().for_each(|i| self.go(i));
-                        folder.is_some() || self.decide()
+                        folder.is_some() || self.decide() || self.unpack(false)
                     }
                     _ => false,
                 });
@@ -896,6 +903,22 @@ impl Finder {
     fn chosen_folder(&self) -> Option<IShellItem> {
         // Un .zip también dice ser carpeta, y se abre igual.
         chosen(&self.view()?).filter(|one| unsafe { one.GetAttributes(SFGAO_FOLDER) }.is_ok_and(|a| a.0 != 0))
+    }
+
+    /// Lo elegido, si es un comprimido que Windows no abre como carpeta.
+    fn packed(&self) -> Option<String> {
+        if !self.cfg.finder_packed || self.picking.is_some() || self.chosen_folder().is_some() {
+            return None;
+        }
+        Some(called(&chosen(&self.view()?)?, SIGDN_FILESYSPATH)).filter(|p| unpack::suits(p))
+    }
+
+    /// Lo abre como si fuera una carpeta o, con `here`, lo saca al lado. Lo hace otro proceso, que avisa al terminar.
+    fn unpack(&self, here: bool) -> bool {
+        let Some(path) = self.packed() else { return false };
+        let back = (self.hwnd.0 as isize).to_string();
+        let args = ["--abre", &path, &back, "aqui"];
+        spawn(&args[..if here { 4 } else { 3 }])
     }
 
     fn open_tab(&self, item: &IShellItem) {
@@ -1003,9 +1026,13 @@ impl Finder {
             }
             // Windows cuelga Documentos y las demás del escritorio o de Este equipo: se arma la ruta de verdad.
             let path = called(&item, SIGDN_FILESYSPATH);
+            // Lo que se abrió de un comprimido se ve donde está el comprimido, no en la carpeta donde se sacó.
+            let origin = origin(Path::new(&path));
             if path.get(1..3) == Some(":\\") {
                 crumbs.drain(..crumbs.len() - 1);
-                let up = Path::new(&path).ancestors().skip(1).filter_map(|p| parse(&p.to_string_lossy()));
+                let inside = origin.as_ref().map_or(vec![], |(top, _)| Path::new(&path).ancestors().skip(1).take_while(|p| p.starts_with(top)).collect());
+                let real = origin.as_ref().map_or(Path::new(&path), |o| &o.1);
+                let up = inside.into_iter().chain(real.ancestors().skip(1)).filter_map(|p| parse(&p.to_string_lossy()));
                 let pc = parse("::{20D04FE0-3AEA-1069-A2D8-08002B30309D}");
                 up.chain(pc).for_each(|i| crumbs.insert(0, (called(&i, SIGDN_NORMALDISPLAY), i)));
             }
@@ -1015,7 +1042,9 @@ impl Finder {
             let place = self.m.borrow().places.iter().position(|p| p.item.as_ref().is_some_and(|p| same(p, &item)));
             let mut m = self.m.borrow_mut();
             m.crumbs = crumbs;
-            m.free = if ok { say!("{} disponibles", "{} available", crate::query::bytes(free)) } else { String::new() };
+            m.free = if let Some((_, from)) = &origin {
+                say!("copia de {}: los cambios no vuelven a él", "a copy of {}: changes do not go back to it", from.file_name().unwrap_or_default().to_string_lossy())
+            } else if ok { say!("{} disponibles", "{} available", crate::query::bytes(free)) } else { String::new() };
             m.place = place;
             // Una carpeta que se recarga no es un paso más.
             let again = m.trail.get(m.at).is_some_and(|t| same(t, &item));
@@ -1610,6 +1639,7 @@ impl Finder {
                     }
                     match self.chosen_folder() {
                         Some(i) => self.go(&i),
+                        None if self.unpack(false) => {}
                         None => _ = self.view().map(|v| unsafe { v.InvokeVerbOnSelection(None) }),
                     }
                     return true;
@@ -1739,6 +1769,13 @@ impl Finder {
                 }
                 WM_COPYDATA => {
                     let d = &*(lp.0 as *const COPYDATASTRUCT);
+                    // El comprimido ya está abierto. Solo se va a una carpeta que exista.
+                    if d.dwData == unzip::GO && !d.lpData.is_null() && d.cbData < 1 << 16 {
+                        let path = shell::text_of(std::slice::from_raw_parts(d.lpData.cast::<u16>(), d.cbData as usize / 2));
+                        let item = parse(&path).filter(|_| Path::new(&path).is_dir());
+                        item.iter().for_each(|i| self.go(i));
+                        return Some(LRESULT(item.is_some() as isize));
+                    }
                     // Con otros ajustes ya no sirve: que se abra una nueva, y esta se va.
                     let mine = self.m.borrow().waiting.as_ref().is_some_and(|w| *w == settings()) && is_light(&self.cfg) == self.light;
                     if d.dwData != 1 || !mine || !self.m.borrow().asked.is_empty() {
@@ -1964,6 +2001,15 @@ fn place_file() -> PathBuf {
     shell::dir().join("finder-elegir.txt")
 }
 
+/// Si esa carpeta es de un comprimido abierto: dónde empieza, y el archivo de donde salió.
+fn origin(path: &Path) -> Option<(PathBuf, PathBuf)> {
+    let house = unpack::house();
+    let mut inside = path.strip_prefix(&house).ok()?.components();
+    let (id, name) = (inside.next()?, inside.next()?);
+    let from = fs::read_to_string(house.join(id).join("origen")).ok()?;
+    Some((house.join(id).join(name), from.into()))
+}
+
 fn is_folder(i: &IShellItem) -> bool {
     unsafe { i.GetAttributes(SFGAO_FOLDER) }.is_ok_and(|a| a == SFGAO_FOLDER)
 }
@@ -2082,7 +2128,7 @@ fn choose(kind: &str, over: &str) {
     listen();
 }
 
-/// `--finder [carpeta | --ver archivo | --de ventana | --vista ventana | --propiedades ruta | --quien ruta]`
+/// `--finder [carpeta | --ver archivo | --de ventana | --vista ventana | --propiedades ruta | --quien ruta | --abre ruta ventana [aqui]]`
 pub fn run() {
     let args: Vec<String> = std::env::args().skip(2).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -2096,6 +2142,9 @@ pub fn run() {
     if let ["--quien", path] = args[..] {
         return held::run(path);
     }
+    if let ["--abre", path, back, ref more @ ..] = args[..] {
+        return unzip::run(path, back, more == ["aqui"]);
+    }
     if let ["--elegir", kind, over] = args[..] {
         return choose(kind, over);
     }
@@ -2108,6 +2157,7 @@ pub fn run() {
     if open_window(start, pick, from, wait, None).is_err() {
         return from.into_iter().for_each(give_back);
     }
+    std::thread::spawn(|| unpack::tidy(Duration::from_secs(86_400)));
     listen();
 }
 

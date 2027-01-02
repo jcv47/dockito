@@ -41,6 +41,7 @@ mod props;
 mod own;
 mod held;
 mod tasks;
+mod unzip;
 pub mod desktop;
 mod settings;
 mod notice;

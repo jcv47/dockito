@@ -94,6 +94,7 @@ El número es la versión en la que llegó.
 | Acomodar ventanas en mitades y cuartos, o dos y cuatro a la vez, con Windows + Z | 0.61 |
 | Finder: ventana de Propiedades propia, y copias pequeñas con su avance y deshacer | 0.61 |
 | Finder partido en dos carpetas (Ctrl + Mayús + D), para arrastrar de un lado al otro | 0.62 |
+| RAR, 7z y TAR se abren en Finder como una carpeta, con lo que trae Windows y sin otro programa; «Extraer aquí» en el clic derecho | 0.62 |
 | «¿Qué app lo está usando?» en el clic derecho de un archivo o carpeta, con un botón para cerrarla | 0.62 |
 | Pilas en el escritorio, esquinas activas y gestos con tres dedos | 0.37 |
 | Clic derecho del escritorio, de cristal | 0.44 |
@@ -219,6 +220,7 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 | `--letras` | La letra de la canción como fondo | Desde que suena una canción hasta 30 s después de la última; se cierra en los juegos |
 | `--tareas` | Administrador de tareas | Hasta cerrarlo; minimizado no mide |
 | `--finder` | Ventanas del Finder y el selector de archivos | Hasta cerrarlas. Con «Siempre listo» queda una esperando |
+| `--finder --abre` | Saca lo de un RAR, 7z o TAR, con un tope de 2 GB de memoria | Hasta que termina |
 | `--video` | Reproductor | Mientras se ve el video |
 | `--captura` | Captura y grabación | Mientras se usa |
 | `--sonido` | Potenciador de sonido | Mientras esté encendido |
@@ -238,6 +240,7 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 | Búsqueda | `dock/spot.rs`, `dock/orders.rs`, `src/find.rs`, `src/query.rs`, `src/units.rs` |
 | Finder y vista previa | `dock/finder.rs`, `src/swift.rs`, `dock/look.rs`; las Propiedades, en `dock/props.rs` |
 | Qué app usa un archivo | `dock/held.rs` |
+| Comprimidos: leerlos con la biblioteca de Windows, y su ventana de avance | `src/unpack.rs`, `dock/unzip.rs` |
 | Historial del PC: lo que se anota y cómo se lee | `src/history.rs` |
 | Administrador de tareas: la ventana; lo que gasta cada app, en `src/load.rs`, y la salud, en `src/health.rs` | `dock/tasks.rs`, `src/load.rs`, `src/pdh.rs`, `src/health.rs`, `src/back.rs` |
 | La ventana que comparten las que viven en su propio proceso | `dock/own.rs` |
@@ -276,6 +279,8 @@ cifrado de Drop, del control universal y del celular).
 
 Todo queda en `%APPDATA%\Dockito`: los ajustes en `config.ini`, y aparte las notas, los eventos y los estilos.
 El historial del PC, si se enciende, va en `historial`: un archivo de texto por día, que se borra a los 30.
+Lo que se abre de un RAR, 7z o TAR se saca a `%LOCALAPPDATA%\Dockito\abiertos`. Pasado un día, el
+Finder lo borra la próxima vez que se abre, salvo lo que se haya cambiado.
 
 ## 5. Consumo y velocidad medidos
 
@@ -303,6 +308,8 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
   azar, que Windows guarda para el usuario. Quien esté unido maneja el PC: es para PC propios.
 - El control desde el celular viene apagado. Cada código QR sirve una vez, cada celular tiene su clave y se puede
   quitar, y solo hay órdenes fijas: nada de escribir ni abrir programas. Un enlace enviado espera un clic.
+- Un comprimido nunca escribe fuera de su carpeta ni encima de otro archivo, y sus enlaces no se sacan. Si trae mucho más de lo que
+  pesa, o más de 2 GB, pregunta antes, y se detiene si sale más de lo que decía. Lo que vino de internet conserva la marca de Windows.
 - Sin cuentas ni telemetría. Con quién se conecta y cuándo está en [PRIVACY.md](../PRIVACY.md).
 - Cómo comprobar una descarga o avisar de un problema está en [SECURITY.md](../SECURITY.md).
 
@@ -395,6 +402,8 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
   batería, el registro de eventos de 30 días y la última prueba de memoria. La temperatura del procesador, los ventiladores y la fuente no.
 - El historial guarda promedios de un minuto: un pico de dos segundos se ve más bajo. En un juego o con batería anota cada cinco minutos, y en
   los juegos sin la gráfica, para no estorbar. Una app que abrió y cerró entre dos anotaciones no sale.
+- Un RAR, 7z o TAR abierto en Finder es una copia: lo que se cambie adentro no vuelve al archivo. Los que tienen contraseña no se abren, y los
+  tipos dependen de Windows: uno sin actualizar puede no conocer algunos. Si Windows ya lo muestra como carpeta (11 al día), se deja el suyo.
 - Con Finder en dos, las pestañas son de toda la ventana: cambiar de pestaña cambia la mitad que se está usando.
 - Qué app usa un archivo lo dice Windows (el Administrador de reinicio). De una carpeta se miran los primeros 2.000 archivos, y no sale la
   terminal que solo está parada en ella. A una app abierta como administrador Dockito no la puede cerrar.

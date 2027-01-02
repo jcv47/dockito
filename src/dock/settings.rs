@@ -872,8 +872,9 @@ impl Ui<'_> {
             let cy = self.row(tr("Más de Finder", "More about Finder"));
             self.button(tr("Ver…", "See…"), W - 40.0 - 80.0, cy, 80.0, self.fg, Do::Guide(Some(5)));
         } else if part == 5 {
-            self.card(5);
+            self.card(6);
             self.flag(tr("Dos carpetas a la vez", "Two folders at once"), tr("Un botón arriba, o Ctrl + Mayús + D, parte la ventana. F6 cambia de lado.", "A button at the top, or Ctrl + Shift + D, splits the window. F6 switches sides."), "finder_doble");
+            self.flag(tr("RAR y 7z como carpetas", "RAR and 7z as folders"), tr("Se abren con doble clic, sin otro programa. Con lo que trae Windows.", "They open with a double click, no other program. With what Windows has."), "finder_comprimidos");
             self.flag(tr("Copias pequeñas aquí", "Small copies here"), tr("Con su avance en la ventana y un botón para deshacer, en vez de Ctrl + Z.", "With their progress in the window and an undo button, instead of Ctrl + Z."), "finder_copia_chica");
             self.flag(tr("Propiedades propias", "Own Properties window"), tr("Clic derecho o Alt + Enter. Las de Windows quedan a un botón.", "Right-click or Alt + Enter. The Windows ones are one button away."), "finder_propiedades");
             self.flag(tr("Quién usa un archivo", "What is using a file"), tr("En el clic derecho. Cuando no te deja borrarlo ni moverlo.", "On right-click. For when it cannot be deleted or moved."), "finder_quien");

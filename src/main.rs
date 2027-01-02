@@ -69,6 +69,8 @@ mod media;
 mod query;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod units;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod unpack;
 #[cfg(windows)]
 mod pc;
 #[cfg(windows)]
