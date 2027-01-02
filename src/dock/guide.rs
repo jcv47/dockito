@@ -106,6 +106,7 @@ const TOPICS: [Topic; 15] = [
             (["Medidas y monedas", "Units and currencies"], ["“5 km a millas”, “72 f a c”, “100 usd a cop”. Las monedas necesitan internet.", "“5 km to miles”, “72 f to c”, “100 usd to eur”. Currencies need internet."], Do::Nothing),
             (["Hacer cosas", "Do things"], ["“apagar”, “captura”, “volumen 40”, “temporizador 10”, “nota…”, “modo juego”.", "“shut down”, “screenshot”, “volume 40”, “timer 10”, “note…”, “gaming mode”."], Do::Nothing),
             (["Ajustes de Windows", "Windows settings"], ["Escribe “bluetooth”, “impresoras” o “duplicados” y Enter te lleva.", "Type “bluetooth”, “printers” or “duplicate” and Enter takes you there."], Do::Nothing),
+            (["Emojis", "Emoji"], ["Windows + punto: búscalos por su nombre y elige con las flechas e Intro, o con un clic. Se escribe donde estabas, y los que más usas quedan en la primera pestaña.", "Windows + period: search by name and pick with the arrows and Enter, or with a click. It is typed where you were, and your recent ones stay on the first tab."], Do::Tab(ITEMS)),
         ],
     },
     Topic {

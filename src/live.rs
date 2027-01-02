@@ -156,7 +156,7 @@ type Compile = unsafe extern "system" fn(*const c_void, usize, PCSTR, *const c_v
 type Create = unsafe extern "system" fn(*mut c_void, D3D_DRIVER_TYPE, HMODULE, u32, *const D3D_FEATURE_LEVEL, u32, u32, *const DXGI_SWAP_CHAIN_DESC, *mut Option<IDXGISwapChain>, *mut Option<ID3D11Device>, *mut D3D_FEATURE_LEVEL, *mut Option<ID3D11DeviceContext>) -> HRESULT;
 
 /// Las bibliotecas de video se piden aquí y no al enlazar: así el dock no las carga.
-fn api<T: Copy>(dll: PCWSTR, name: PCSTR) -> Result<T> {
+pub fn api<T: Copy>(dll: PCWSTR, name: PCSTR) -> Result<T> {
     let f = shell::function(dll, name).ok_or_else(|| Error::from(E_NOINTERFACE))?;
     // `T` es siempre un puntero a función, del mismo tamaño.
     Ok(unsafe { std::mem::transmute_copy(&f) })

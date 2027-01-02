@@ -5,6 +5,7 @@ use crate::{config::{Config, Edge, Pin}, desk, draw::*, glass::Glass, install, l
 mod change;
 mod community;
 mod control;
+mod emojis;
 pub mod deskmenu;
 pub mod finder;
 mod guide;
@@ -156,6 +157,8 @@ enum Ev {
     UsbCard(u32, LPARAM),
     /// Mensaje de la tarjeta para elegir pantalla o lugar, tal cual (ver `pick`).
     Pick(u32, WPARAM, LPARAM),
+    /// Mensaje del panel de emojis, tal cual.
+    Emojis(u32, WPARAM, LPARAM),
     Pods(usize, isize),
     /// Lo que pasa con el otro PC, y archivos soltados en el borde.
     Hands(usize, isize),
@@ -362,6 +365,7 @@ struct App {
     usbs: Vec<usb::Drive>,
     usb_on: bool,
     pick: Option<pick::Pick>,
+    emojis: Option<emojis::Emojis>,
     /// Dónde estaba cada ventana antes de acomodarla, si maximizada, y dónde quedó.
     placed: HashMap<isize, (RECT, bool, RECT)>,
     hands: hands::Hands,
@@ -1327,6 +1331,7 @@ impl App {
             Ev::Usb => self.usb_news(),
             Ev::UsbCard(msg, lp) => self.usb_event(msg, lp),
             Ev::Pick(msg, wp, lp) => self.pick_event(msg, wp, lp),
+            Ev::Emojis(msg, wp, lp) => self.emojis_event(msg, wp, lp),
             Ev::Pods(what, more) => self.buds_news(what, more),
             Ev::Hands(what, more) => self.hands_news(what, more),
             Ev::Phone => self.phone_news(),
@@ -1399,6 +1404,7 @@ impl App {
         if on != self.fullscreen {
             self.fullscreen = on;
             self.pick = None;
+            self.emojis = None;
             self.toast = None;
             self.buds = None;
             self.usb = None;
@@ -1428,11 +1434,12 @@ impl App {
         let spot = self.spot.as_ref().is_some_and(|s| s.edit == msg.hwnd);
         let cal = self.cal.as_ref().is_some_and(|c| c.edit == msg.hwnd);
         let tray = self.tray.edit == Some(msg.hwnd);
+        let emojis = self.emojis.as_ref().is_some_and(|e| e.edit == msg.hwnd);
         if tray && msg.message == WM_KEYDOWN && let Ok(h) = unsafe { GetParent(msg.hwnd) } {
             QUEUE.with_borrow_mut(|q| q.push(Ev::Top(h, msg.message, msg.wParam, msg.lParam)));
         }
-        if msg.message == WM_KEYDOWN && (spot || cal || tray || self.panel.as_ref().is_some_and(|p| p.typing(msg.hwnd))) {
-            let ev = if spot { Ev::Spot } else if cal { Ev::Calendar } else { Ev::Panel };
+        if msg.message == WM_KEYDOWN && (spot || cal || tray || emojis || self.panel.as_ref().is_some_and(|p| p.typing(msg.hwnd))) {
+            let ev = if spot { Ev::Spot } else if cal { Ev::Calendar } else if emojis { Ev::Emojis } else { Ev::Panel };
             if !tray {
                 QUEUE.with_borrow_mut(|q| q.push(ev(msg.message, msg.wParam, msg.lParam)));
             }
@@ -1444,8 +1451,8 @@ impl App {
             if [VK_UP, VK_DOWN, VK_TAB, VK_RETURN, VK_ESCAPE].contains(&VIRTUAL_KEY(msg.wParam.0 as u16)) {
                 return;
             }
-            // En la cuadrícula del menú Inicio, con nada escrito, eligen la app de al lado.
-            if [VK_LEFT, VK_RIGHT].contains(&VIRTUAL_KEY(msg.wParam.0 as u16)) && self.spot.as_ref().is_some_and(|s| s.home.is_some() && s.text().is_empty()) {
+            // En la cuadrícula del menú Inicio, con nada escrito, eligen la app de al lado; en los emojis, siempre.
+            if [VK_LEFT, VK_RIGHT].contains(&VIRTUAL_KEY(msg.wParam.0 as u16)) && (emojis || self.spot.as_ref().is_some_and(|s| s.home.is_some() && s.text().is_empty())) {
                 return;
             }
         }
@@ -2073,8 +2080,10 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             push(Ev::Panel(msg, wp, lp));
             return LRESULT(0);
         }
-        if class[..n] == *w!("DockitoBuscar").as_wide() {
+        let emojis = class[..n] == *w!("DockitoEmojis").as_wide();
+        if emojis || class[..n] == *w!("DockitoBuscar").as_wide() {
             match msg {
+                WM_MOUSELEAVE if emojis => {}
                 WM_MOUSEMOVE => track_leave(h),
                 WM_LBUTTONUP | WM_RBUTTONUP | WM_MOUSEWHEEL | WM_TIMER | WM_COMMAND | WM_ACTIVATE => {}
                 WM_INITMENUPOPUP | WM_DRAWITEM | WM_MEASUREITEM if shell::menu_message(msg, wp, lp) => return LRESULT(0),
@@ -2084,7 +2093,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
                 }
                 _ => return DefWindowProcW(h, msg, wp, lp),
             }
-            push(Ev::Spot(msg, wp, lp));
+            push(if emojis { Ev::Emojis(msg, wp, lp) } else { Ev::Spot(msg, wp, lp) });
             return LRESULT(0);
         }
         if class[..n] != *w!("Dockito").as_wide() {
@@ -2258,7 +2267,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, usb: None, usbs: vec![], usb_on: false, buds: None, pick: None, placed: HashMap::new(), hands: Default::default(), phones: Default::default(), ears: None, met: None, tips: [None; 4], tipped: None, desktop_piles: Default::default(), fan: None, touch: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, week_card: None, auto: Default::default(), beat: None, plate: (Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, 0.0), switch: None, stage: None, mission: None, lights: Default::default(), welcome: None, change: None, light_texts: Default::default(), keys: Default::default(), folders: Default::default(), finder: None,
+            hwnd, usb: None, usbs: vec![], usb_on: false, buds: None, pick: None, emojis: None, placed: HashMap::new(), hands: Default::default(), phones: Default::default(), ears: None, met: None, tips: [None; 4], tipped: None, desktop_piles: Default::default(), fan: None, touch: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, week_card: None, auto: Default::default(), beat: None, plate: (Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, 0.0), switch: None, stage: None, mission: None, lights: Default::default(), welcome: None, change: None, light_texts: Default::default(), keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
@@ -2321,7 +2330,7 @@ pub fn run() {
             }
             let dt = last.elapsed().as_secs_f32().min(0.05);
             last = Instant::now();
-            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_glance(dt) | app.step_toast(dt) | app.step_volume(dt) | app.step_buds(dt) | app.step_hands(dt) | app.step_pile(dt) | app.step_switch(dt) | app.step_slide() | app.step_stage(dt) | app.step_mission(dt) | app.step_lights() | app.step_welcome() | app.step_change(dt) | app.step_pick(dt) | app.step_usb(dt);
+            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_glance(dt) | app.step_toast(dt) | app.step_volume(dt) | app.step_buds(dt) | app.step_hands(dt) | app.step_pile(dt) | app.step_switch(dt) | app.step_slide() | app.step_stage(dt) | app.step_mission(dt) | app.step_lights() | app.step_welcome() | app.step_change(dt) | app.step_pick(dt) | app.step_usb(dt) | app.step_emojis(dt);
             app.draw_top();
             app.draw_spot();
             app.draw_panel();
@@ -2340,6 +2349,7 @@ pub fn run() {
             app.draw_change();
             app.draw_pick();
             app.draw_usb();
+            app.draw_emojis();
             if app.dirty {
                 app.render();
             }

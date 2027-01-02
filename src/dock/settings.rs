@@ -868,13 +868,14 @@ impl Ui<'_> {
             self.segments(tr("En los demás monitores", "On the other monitors"), "monitores", &[("Dock", "seguir"), ("Windows", "windows"), (tr("Nada", "Nothing"), "no")]);
             self.flag(tr("Memorias USB", "USB drives"), tr("Al conectar una, lo que le queda y el botón para expulsarla.", "When you plug one in, its free space and a button to eject it."), "memorias");
         } else if part == 4 {
-            self.card(6);
+            self.card(7);
             self.flag(tr("Capturar con Windows + Mayús + S", "Capture with Windows + Shift + S"), tr("Abre la captura de Dockito. Apagado, la de Windows.", "Opens the Dockito capture. When off, the Windows one."), "captura");
             self.flag(tr("Buscar con Alt + Espacio", "Search with Alt + Space"), tr("Abre la búsqueda desde cualquier app, sin usar la lupa.", "Opens the search from any app, without the magnifying glass."), "atajo_buscar");
             self.flag(tr("Cambiar de app como en Mac", "Switch apps like on a Mac"), tr("Alt + Tab muestra una fila con el icono de cada app.", "Alt + Tab shows a row with the icon of each app."), "cambiar_apps");
             self.flag(tr("Pantallas con Windows + P", "Displays with Windows + P"), tr("Duplicar, extender o usar solo una, en un panel de cristal.", "Duplicate, extend or use only one, on a glass panel."), "proyectar");
             self.flag(tr("Acomodar con Windows + Z", "Arrange with Windows + Z"), tr("La ventana de delante en mitades o cuartos, o dos y cuatro a la vez.", "The front window in halves or quarters, or two and four at once."), "acomodar");
             self.flag(tr("Lo copiado con Windows + V", "Clipboard with Windows + V"), tr("Abre el notch en lo que has copiado, también imágenes. Elige y se pega.", "Opens the notch on what you have copied, images too. Pick one to paste it."), "portapapeles_tecla");
+            self.flag(tr("Emojis con Windows + punto", "Emoji with Windows + period"), tr("Búscalos por su nombre, en español o en inglés. Apagado, los de Windows.", "Search them by name, in Spanish or English. Off, the Windows ones."), "emojis");
         } else {
             self.card(11);
             self.top_bar();

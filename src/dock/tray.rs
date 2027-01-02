@@ -233,16 +233,21 @@ fn thumb(s: &crate::draw::Shot, n: i32) -> Img {
     Img { n, px }
 }
 
-/// Espera a que esa ventana esté delante y a que se suelte la tecla Windows, y pega. Va en un hilo.
-pub fn paste_into(to: isize) {
+/// Espera, en un hilo, a que esa ventana esté delante y a que se suelte la tecla Windows: entonces lo que se
+/// teclee es para ella. Falso si no llegó a estarlo.
+pub fn settled(to: isize) -> bool {
     let held = |k: VIRTUAL_KEY| unsafe { GetAsyncKeyState(k.0 as i32) } < 0;
-    for _ in 0..40 {
+    (0..40).any(|_| {
         std::thread::sleep(Duration::from_millis(25));
-        if unsafe { GetForegroundWindow() }.0 as isize == to && ![VK_LWIN, VK_RWIN, VK_SHIFT, VK_MENU].into_iter().any(held) {
-            return shell::keys(&[VK_CONTROL, VK_V]);
-        }
+        unsafe { GetForegroundWindow() }.0 as isize == to && ![VK_LWIN, VK_RWIN, VK_SHIFT, VK_MENU].into_iter().any(held)
+    })
+}
+
+/// Si la ventana no llegó a estar delante, queda copiado: se puede pegar a mano.
+fn paste_into(to: isize) {
+    if settled(to) {
+        shell::keys(&[VK_CONTROL, VK_V]);
     }
-    // No llegó a estar delante: queda copiado, que se puede pegar a mano.
 }
 
 /// El historial de Windows + V. Responde con `WM_CLIPS`; si Windows no lo deja leer, no responde.

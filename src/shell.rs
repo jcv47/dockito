@@ -467,6 +467,17 @@ pub fn keys(combo: &[VIRTUAL_KEY]) {
     unsafe { SendInput(&seq, size_of::<INPUT>() as i32) };
 }
 
+/// Escribe eso donde esté el cursor, sin pasar por el portapapeles.
+pub fn write(text: &str) {
+    let key = |u: u16, up| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 { ki: KEYBDINPUT { wScan: u, dwFlags: KEYEVENTF_UNICODE | up, dwExtraInfo: OURS, ..Default::default() } },
+    };
+    // De una vez: si otra tecla se metiera por medio, un emoji quedaría partido en dos.
+    let all: Vec<INPUT> = text.encode_utf16().flat_map(|u| [key(u, KEYBD_EVENT_FLAGS(0)), key(u, KEYEVENTF_KEYUP)]).collect();
+    unsafe { SendInput(&all, size_of::<INPUT>() as i32) };
+}
+
 // ---------------------------------------------------------------- accesos directos
 
 /// Destino y argumentos de un .lnk que abre un .exe.

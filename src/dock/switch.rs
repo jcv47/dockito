@@ -33,6 +33,8 @@ const SCREENS: usize = 30;
 const PLACES: usize = 31;
 /// Windows + V: lo copiado.
 const CLIPS: usize = 32;
+/// Windows + punto: los emojis.
+const EMOJIS: usize = 33;
 
 /// Windows no cede Alt + Tab como atajo normal: hay que tomar la tecla antes de
 /// que le llegue. Va en su propio hilo, que duerme: así escribir nunca espera
@@ -61,6 +63,7 @@ static WIN_TAB: AtomicBool = AtomicBool::new(false);
 static WIN_P: AtomicBool = AtomicBool::new(false);
 static WIN_Z: AtomicBool = AtomicBool::new(false);
 static WIN_V: AtomicBool = AtomicBool::new(false);
+static WIN_DOT: AtomicBool = AtomicBool::new(false);
 /// Cuándo se escribió la última letra.
 static WROTE: AtomicU32 = AtomicU32::new(0);
 /// Espacio sigue pulsado: repetirse no cuenta.
@@ -191,6 +194,7 @@ unsafe extern "system" fn pressed(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT 
             VK_P if WIN_P.load(Relaxed) => SCREENS,
             VK_Z if WIN_Z.load(Relaxed) => PLACES,
             VK_V if WIN_V.load(Relaxed) => CLIPS,
+            VK_OEM_PERIOD if WIN_DOT.load(Relaxed) => EMOJIS,
             _ => 0,
         };
         if code >= 0 && down && own != 0 && k.dwExtraInfo != shell::OURS {
@@ -279,6 +283,8 @@ impl App {
         // Sin notch no hay dónde abrirlo: queda el de Windows.
         let clips = free && self.cfg.clips && self.cfg.clips_key && self.cfg.top != "no";
         WIN_V.store(clips, Relaxed);
+        let emojis = free && self.cfg.emojis;
+        WIN_DOT.store(emojis, Relaxed);
         WIN_N.store(notices, Relaxed);
         VOLUME.store(volume, Relaxed);
         let hints = free && self.cfg.hints;
@@ -288,7 +294,7 @@ impl App {
         LOOKS.store(look, Relaxed);
         TABS.store(tabs, Relaxed);
         WIN.store(win, Relaxed);
-        self.keys.set(self.hwnd, tabs || win || look || control || volume || notices || snap || files || hints || mission || project || arrange || clips);
+        self.keys.set(self.hwnd, tabs || win || look || control || volume || notices || snap || files || hints || mission || project || arrange || clips || emojis);
     }
 
     pub fn hotkey(&mut self, id: usize) {
@@ -314,6 +320,7 @@ impl App {
             SCREENS => self.toggle_pick(true),
             PLACES => self.toggle_pick(false),
             CLIPS => self.toggle_clips(),
+            EMOJIS => self.toggle_emojis(),
             _ => self.leave_switch(false),
         }
     }

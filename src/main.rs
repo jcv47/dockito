@@ -33,6 +33,8 @@ mod dock;
 mod jobs;
 #[cfg(windows)]
 mod find;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod emoji;
 #[cfg(windows)]
 mod film;
 #[cfg(windows)]

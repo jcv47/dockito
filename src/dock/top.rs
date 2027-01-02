@@ -1029,6 +1029,8 @@ impl App {
         panes.extend(self.glance.iter_mut().map(|p| &mut p.pane));
         panes.extend(self.change.iter_mut().map(|c| &mut c.card));
         panes.extend(self.pick.iter_mut().map(|p| p.pane()));
+        panes.extend(self.usb.iter_mut().map(|p| &mut p.pane));
+        panes.extend(self.emojis.iter_mut().map(|p| &mut p.pane));
         let busy = panes.into_iter().fold(false, |b, p| p.ease() | b);
         busy | self.settings.as_mut().is_some_and(|s| s.ease())
     }

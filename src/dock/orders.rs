@@ -129,6 +129,7 @@ impl App {
             "captura" => self.shot_click(Key::Take(Reel::Photo, false)),
             "grabar" => self.shot_click(Key::Take(Reel::Film, false)),
             "escritorio" => shell::keys(&[VK_LWIN, VK_D]),
+            "emojis" if self.cfg.emojis => self.toggle_emojis(),
             "emojis" => shell::keys(&[VK_LWIN, VK_OEM_PERIOD]),
             "pausa" => shell::keys(&[VK_MEDIA_PLAY_PAUSE]),
             "siguiente" => shell::keys(&[VK_MEDIA_NEXT_TRACK]),
