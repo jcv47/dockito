@@ -72,8 +72,8 @@ impl Drop for Brush {
 
 impl Brush {
     fn new(n: i32, fg: u32) -> Result<Self> {
-        type Make = unsafe extern "system" fn(D2D1_FACTORY_TYPE, *const GUID, *const D2D1_FACTORY_OPTIONS, *mut *mut c_void) -> HRESULT;
-        type Write = unsafe extern "system" fn(DWRITE_FACTORY_TYPE, *const GUID, *mut *mut c_void) -> HRESULT;
+        type Make = unsafe extern "system" fn(D2D1_FACTORY_TYPE, *const GUID, *const D2D1_FACTORY_OPTIONS, *mut *mut std::ffi::c_void) -> HRESULT;
+        type Write = unsafe extern "system" fn(DWRITE_FACTORY_TYPE, *const GUID, *mut *mut std::ffi::c_void) -> HRESULT;
         unsafe {
             let (mut a, mut b) = (std::ptr::null_mut(), std::ptr::null_mut());
             api::<Make>(w!("d2d1.dll"), s!("D2D1CreateFactory"))?(D2D1_FACTORY_TYPE_SINGLE_THREADED, &ID2D1Factory::IID, std::ptr::null(), &mut a).ok()?;
@@ -274,7 +274,7 @@ impl App {
                 }
                 let (mx, my) = (x + step / 2.0, y + (TABS - 8.0) / 2.0);
                 match i.checked_sub(1).map(|i| groups[i].face) {
-                    Some(face) => ui.face(faces.get(face), face, mx, my, SMALL),
+                    Some(face) => ui.emoji(faces.get(face), face, mx, my, SMALL),
                     None => ui.text("\u{e823}", mx, my, 0.5, 16.0, 400, ui.fg),
                 }
             }
@@ -285,7 +285,7 @@ impl App {
                 if i == *sel {
                     ui.fill(x + 1.0, y + 1.0, CELL - 2.0, CELL - 2.0, 10.0, accent(), 1.0);
                 }
-                ui.face(faces.get(face), face, x + CELL / 2.0, y + CELL / 2.0, FACE);
+                ui.emoji(faces.get(face), face, x + CELL / 2.0, y + CELL / 2.0, FACE);
             }
             if list.is_empty() {
                 let none = if text.trim().is_empty() { tr("Los que uses aparecerán aquí", "The ones you use will show up here") } else { tr("Ninguno se llama así", "None by that name") };
@@ -357,7 +357,7 @@ impl App {
 
 impl Ui<'_> {
     /// Un emoji centrado ahí. Si no se pudo pintar con colores, sale en uno solo.
-    fn face(&mut self, img: Option<&Rc<Img>>, e: &str, x: f32, y: f32, n: f32) {
+    fn emoji(&mut self, img: Option<&Rc<Img>>, e: &str, x: f32, y: f32, n: f32) {
         match img {
             Some(img) => {
                 let r = self.px(x - n / 2.0, y - n / 2.0, n, n);

@@ -9,7 +9,7 @@ use windows::{
     Foundation::TypedEventHandler,
     Graphics::Imaging::*,
     Media::Control::{GlobalSystemMediaTransportControlsSession as Session, GlobalSystemMediaTransportControlsSessionManager as Manager, GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status},
-    Storage::Streams::{IRandomAccessStream, IRandomAccessStreamReference, InMemoryRandomAccessStream},
+    Storage::Streams::{IRandomAccessStream, IRandomAccessStreamReference, RandomAccessStreamReference, InMemoryRandomAccessStream},
     Win32::{Foundation::*, System::{Com::*, WinRT::{BSOS_DEFAULT, CreateRandomAccessStreamOnFile, CreateRandomAccessStreamOverStream}}, UI::{Shell::SHCreateMemStream, WindowsAndMessaging::PostMessageW}},
     core::*,
 };
@@ -219,7 +219,7 @@ pub fn page(path: &str, i: u32, max: (u32, u32)) -> Result<(Shot, u32)> {
 }
 
 /// Una foto que da Windows, reducida hasta caber en `max`, y lo que mide de verdad.
-pub fn thumb(from: &IRandomAccessStreamReference, max: (u32, u32)) -> Result<(Shot, (i32, i32))> {
+pub fn thumb(from: &RandomAccessStreamReference, max: (u32, u32)) -> Result<(Shot, (i32, i32))> {
     small(max, || from.OpenReadAsync()?.join()?.cast())
 }
 

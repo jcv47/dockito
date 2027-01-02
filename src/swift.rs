@@ -110,7 +110,7 @@ fn homely(to: &Path) -> bool {
     let (Some(r), 3) = (root(to), drive(to)) else { return false };
     let mut can = 0;
     unsafe {
-        if GetVolumeInformationW(PCWSTR(r.as_ptr()), None, None, None, Some(&mut can), None).is_err() || can & FILE_NAMED_STREAMS.0 == 0 {
+        if GetVolumeInformationW(PCWSTR(r.as_ptr()), None, None, None, Some(&mut can), None).is_err() || can & windows::Win32::System::SystemServices::FILE_NAMED_STREAMS == 0 {
             return false;
         }
         // Se crea uno y Windows lo borra al soltarlo. Solo si no existía.

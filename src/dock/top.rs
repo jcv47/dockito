@@ -234,7 +234,7 @@ pub struct Top {
     held: Option<String>,
     /// El reloj del ecualizador, con el notch cerrado.
     beating: bool,
-    hover: bool,
+    pub hover: bool,
     /// Se le dio clic a un aviso: no se abre hasta que el mouse salga y vuelva.
     hold: bool,
     /// La barra que se esconde sola: 0 a la vista, 1 escondida, y desde cuándo nadie la usa.
