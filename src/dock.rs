@@ -212,6 +212,8 @@ enum Act {
     Focus(HWND),
     /// Sacar esa ventana en una flotante.
     Float(HWND),
+    /// Poner esa ventana en una parte de la pantalla (ver `tile::PLACES`).
+    Place(HWND, usize),
     Launch(String),
     Close(Vec<HWND>),
     Pin(String),
@@ -1520,6 +1522,7 @@ impl App {
         match act {
             Act::Focus(h) => self.focus(h),
             Act::Float(h) => float::open(h, self.dpi),
+            Act::Place(h, i) => self.place_window(h, i),
             Act::Launch(path) => {
                 if !(self.cfg.finder && is_explorer(&shell::target(&path)) && finder::spawn(&[])) {
                     shell::open(&path, "");
@@ -1642,6 +1645,13 @@ impl App {
             }
             if let Some(&h) = it.wins.iter().find(|h| **h == self.active).or(it.wins.first()).filter(|_| self.cfg.float) {
                 m.add(root, tr("Ventana flotante", "Floating Window"), false, Act::Float(h));
+            }
+            if let Some(&h) = it.wins.iter().find(|h| **h == self.active).or(it.wins.first()).filter(|_| self.cfg.arrange) {
+                let places = m.new();
+                for (i, name) in pick::places().into_iter().enumerate() {
+                    m.add(places, name, false, Act::Place(h, i));
+                }
+                m.sub(root, tr("Acomodar", "Arrange"), places);
             }
             if !it.wins.is_empty() {
                 m.sep(root);

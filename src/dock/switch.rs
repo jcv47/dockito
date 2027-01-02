@@ -29,6 +29,8 @@ const CAPS: usize = 15;
 // Del 16 al 26 son de `deskmenu` y `mission`.
 /// Windows + P: qué pantalla usar.
 const SCREENS: usize = 30;
+/// Windows + Z: dónde poner la ventana de delante.
+const PLACES: usize = 31;
 
 /// Windows no cede Alt + Tab como atajo normal: hay que tomar la tecla antes de
 /// que le llegue. Va en su propio hilo, que duerme: así escribir nunca espera
@@ -55,6 +57,7 @@ static WIN_E: AtomicBool = AtomicBool::new(false);
 /// Windows + Tab: todas las ventanas a la vez.
 static WIN_TAB: AtomicBool = AtomicBool::new(false);
 static WIN_P: AtomicBool = AtomicBool::new(false);
+static WIN_Z: AtomicBool = AtomicBool::new(false);
 /// Cuándo se escribió la última letra.
 static WROTE: AtomicU32 = AtomicU32::new(0);
 /// Espacio sigue pulsado: repetirse no cuenta.
@@ -183,6 +186,7 @@ unsafe extern "system" fn pressed(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT 
             VK_E if WIN_E.load(Relaxed) => FILES,
             VK_TAB if WIN_TAB.load(Relaxed) => mission::MISSION,
             VK_P if WIN_P.load(Relaxed) => SCREENS,
+            VK_Z if WIN_Z.load(Relaxed) => PLACES,
             _ => 0,
         };
         if code >= 0 && down && own != 0 && k.dwExtraInfo != shell::OURS {
@@ -266,6 +270,8 @@ impl App {
         WIN_TAB.store(mission, Relaxed);
         let project = free && self.cfg.project;
         WIN_P.store(project, Relaxed);
+        let arrange = free && self.cfg.arrange;
+        WIN_Z.store(arrange, Relaxed);
         WIN_N.store(notices, Relaxed);
         VOLUME.store(volume, Relaxed);
         let hints = free && self.cfg.hints;
@@ -275,7 +281,7 @@ impl App {
         LOOKS.store(look, Relaxed);
         TABS.store(tabs, Relaxed);
         WIN.store(win, Relaxed);
-        self.keys.set(self.hwnd, tabs || win || look || control || volume || notices || snap || files || hints || mission || project);
+        self.keys.set(self.hwnd, tabs || win || look || control || volume || notices || snap || files || hints || mission || project || arrange);
     }
 
     pub fn hotkey(&mut self, id: usize) {
@@ -299,6 +305,7 @@ impl App {
             CONTROL => self.open_control(),
             NOTICES => self.act(Act::Notices),
             SCREENS => self.toggle_pick(true),
+            PLACES => self.toggle_pick(false),
             _ => self.leave_switch(false),
         }
     }

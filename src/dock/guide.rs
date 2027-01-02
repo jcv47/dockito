@@ -141,6 +141,7 @@ const TOPICS: [Topic; 15] = [
             (["En juegos y a pantalla completa", "In games and full screen"], ["Queda el Alt + Tab normal de Windows.", "You get the regular Windows Alt + Tab."], Do::Nothing),
             (["Esquinas activas", "Hot corners"], ["Lleva el mouse a una esquina: buscar, escritorio, bloquear… Se eligen en Comportamiento > Esquinas.", "Move the mouse to a corner: search, desktop, lock… Choose them in Behavior > Corners."], Do::Tab(BEHAVIOR)),
             (["Gestos con tres dedos", "Three-finger gestures"], ["En el panel táctil de un portátil: arriba, abajo, a los lados o un toque.", "On a laptop touchpad: up, down, sideways or a tap."], Do::Tab(BEHAVIOR)),
+            (["Acomodar ventanas", "Arrange windows"], ["Windows + Z: la de delante a una mitad, un cuarto o toda la pantalla; también dos o cuatro a la vez, y volver a como estaba. También con clic derecho en la app, en el dock.", "Windows + Z: puts the front one on a half, a quarter or the whole screen; two or four at once too, and back to how it was. Also by right-clicking the app in the dock."], Do::Tab(ITEMS)),
         ],
     },
     Topic {

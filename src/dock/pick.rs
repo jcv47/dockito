@@ -46,6 +46,10 @@ fn names(what: What) -> Vec<&'static str> {
     }
 }
 
+pub fn places() -> Vec<&'static str> {
+    names(What::Place(HWND::default()))
+}
+
 /// Cómo están las pantallas ahora, en el orden de `SCREENS`.
 fn screens_now() -> Option<usize> {
     unsafe {
