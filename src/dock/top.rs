@@ -1456,6 +1456,7 @@ fn words(key: String, length: f32) -> Arc<Mutex<Option<lyrics::Verses>>> {
     std::thread::spawn(move || {
         let (artist, title) = key.split_once('\n').unwrap_or_default();
         let found = super::gadget::fetch(&lyrics::url(title, artist, super::gadget::encode), &format!("letras-{n}.tmp")).and_then(|j| lyrics::pick(&j, length));
+        { use std::io::Write; if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(shell::dir().join("depura.txt")) { let _ = writeln!(f, "letras {title}: {:?} versos", found.as_ref().map(|v| v.len())); } }
         if let Ok(mut o) = out.lock() {
             *o = found;
         }

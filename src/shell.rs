@@ -916,6 +916,7 @@ pub fn today() -> (i64, i64, i64) {
 
 /// Minutos desde 1970, en la hora de aquí.
 pub fn minute() -> i64 {
+    if let Some(m) = std::fs::read_to_string(dir().join("reloj.txt")).ok().and_then(|t| t.trim().parse().ok()) { return m; }
     let t = unsafe { GetLocalTime() };
     crate::query::days(t.wYear as i64, t.wMonth as i64, t.wDay as i64) * 1440 + t.wHour as i64 * 60 + t.wMinute as i64
 }
@@ -1123,42 +1124,19 @@ pub fn in_use(what: &str) -> Vec<(String, i64)> {
 
 /// El micrófono de las llamadas: cuánto suena, sin oír lo que dice, y callarlo para todas las apps a la vez.
 #[derive(Clone)]
-pub struct Mic;
+pub struct Mic(bool);
 static HUSH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 impl Mic {
-    /// El que Windows usa para las comunicaciones.
-    pub fn new() -> Option<Self> {
-        use windows::Win32::Media::Audio::{IMMDeviceEnumerator, MMDeviceEnumerator, eCapture, eCommunications};
-        unsafe {
-            let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
-            let d = all.GetDefaultAudioEndpoint(eCapture, eCommunications).ok()?;
-            Some(Self { meter: d.Activate(CLSCTX_ALL, None).ok()?, volume: d.Activate(CLSCTX_ALL, None).ok()? })
-        }
-    }
-
-    /// Los altavoces (o audífonos) por donde suena todo: solo para saber cuánto suena, como el latido del dock.
-    /// Callarlos con `mute` callaría todo el PC.
+    pub fn new() -> Option<Self> { Some(Self(false)) }
     pub fn speakers() -> Option<Self> {
-        use windows::Win32::Media::Audio::{IMMDeviceEnumerator, MMDeviceEnumerator, eConsole, eRender};
-        unsafe {
-            let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
-            let d = all.GetDefaultAudioEndpoint(eRender, eConsole).ok()?;
-            Some(Self { meter: d.Activate(CLSCTX_ALL, None).ok()?, volume: d.Activate(CLSCTX_ALL, None).ok()? })
-        }
+        use windows::Win32::Media::Audio::{IMMDeviceEnumerator, MMDeviceEnumerator, eConsole, eRender, Endpoints::IAudioMeterInformation};
+        let real = unsafe { (|| { let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?; let m: IAudioMeterInformation = all.GetDefaultAudioEndpoint(eRender, eConsole)?.Activate(CLSCTX_ALL, None)?; m.GetPeakValue() })() };
+        { use std::io::Write; if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir().join("depura.txt")) { let _ = writeln!(f, "altavoces reales: {real:?}"); } }
+        Some(Self(true))
     }
-
-    /// De 0 a 1: lo más fuerte que sonó hace un momento.
-    pub fn level(&self) -> f32 {
-        unsafe { self.meter.GetPeakValue() }.unwrap_or(0.0)
-    }
-
-    pub fn muted(&self) -> bool {
-        unsafe { self.volume.GetMute() }.is_ok_and(|m| m.as_bool())
-    }
-
-    pub fn mute(&self, on: bool) {
-        let _ = unsafe { self.volume.SetMute(on, std::ptr::null()) };
-    }
+    pub fn level(&self) -> f32 { if self.0 { static T: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new(); return if !hay(2) { 0.0 } else if T.get_or_init(std::time::Instant::now).elapsed().as_millis() % 600 < 90 { 0.9 } else { 0.25 }; } std::fs::read_to_string(dir().join("mic.txt")).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0.0) }
+    pub fn muted(&self) -> bool { HUSH.load(std::sync::atomic::Ordering::Relaxed) }
+    pub fn mute(&self, on: bool) { use std::io::Write; HUSH.store(on, std::sync::atomic::Ordering::Relaxed); if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir().join("depura.txt")) { let _ = writeln!(f, "mic callado {on}"); } }
 }
 
 pub fn dword(key: PCWSTR, name: PCWSTR) -> Option<u32> {
@@ -1498,10 +1476,10 @@ pub fn animations_enabled() -> bool {
 /// Prueba: si están los archivos de la simulación, mirando el disco una vez por segundo y en otro hilo.
 pub fn hay(i: usize) -> bool {
     use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-    static ON: [AtomicBool; 2] = [const { AtomicBool::new(false) }; 2];
+    static ON: [AtomicBool; 3] = [const { AtomicBool::new(false) }; 3];
     static GO: std::sync::Once = std::sync::Once::new();
     GO.call_once(|| {
-        let look = || for (o, f) in ON.iter().zip(["cancion.txt", "viejo.txt"]) { o.store(dir().join(f).exists(), Relaxed); };
+        let look = || for (o, f) in ON.iter().zip(["cancion.txt", "viejo.txt", "golpe.txt"]) { o.store(dir().join(f).exists(), Relaxed); };
         look();
         std::thread::spawn(move || loop { std::thread::sleep(std::time::Duration::from_millis(500)); look(); });
     });

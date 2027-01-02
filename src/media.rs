@@ -276,5 +276,11 @@ fn fake_song() -> Option<Arc<Song>> {
     let n = 96; let mut px = vec![0u32; n * n];
     for (i, p) in px.iter_mut().enumerate() { let (x, y) = ((i % n) as u32, (i / n) as u32); *p = 0xff000000 | (200 - x) << 16 | (40 + y) << 8 | (90 + x); }
     let img = || Img { n: n as i32, px: px.clone() };
+    let letra = crate::shell::dir().join("letra.txt");
+    if let Ok(t) = std::fs::read_to_string(&letra) {
+        let v: Vec<&str> = t.trim().split('|').collect();
+        let run = std::fs::metadata(&letra).and_then(|m| m.modified()).ok().and_then(|m| m.elapsed().ok()).map_or(0.0, |e| e.as_secs_f32());
+        if v.len() == 4 { return Some(Arc::new(Song { title: v[0].into(), artist: v[1].into(), playing: true, art: Some(Art { big: img(), small: img(), blur: img(), tint: 0xff5577 }), length: v[2].parse().unwrap_or(0.0), position: v[3].parse().unwrap_or(0.0) + run, at: Instant::now() })); }
+    }
     Some(Arc::new(Song { title: crate::lang::tr("Atardecer en el mar", "Sunset by the Sea").into(), artist: crate::lang::tr("Las Olas", "The Waves").into(), playing: !crate::shell::dir().join("pausa.txt").exists(), art: Some(Art { big: img(), small: img(), blur: img(), tint: 0xff5577 }), length: 200.0, position: 60.0, at: Instant::now() }))
 }
