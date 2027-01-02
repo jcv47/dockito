@@ -16,6 +16,8 @@ pub struct Beat {
     drawn: Option<(Rect, u32)>,
     /// Cuánto brilla ahora (0 a 1), y el promedio del sonido con el que se compara cada golpe.
     pub glow: f32,
+    /// El color de la carátula. Se guarda aquí: mientras la barra se dibuja no se puede preguntar por la canción.
+    rgb: u32,
     avg: f32,
     last: Instant,
 }
@@ -25,7 +27,7 @@ impl Beat {
         let meter = shell::Mic::speakers()?;
         let ring = create_window(w!("DockitoLatido"), WS_EX_LAYERED | WS_EX_TRANSPARENT).ok()?;
         unsafe { SetTimer(Some(ring), 1, 33, None) };
-        Some(Self { meter, ring, canvas: None, drawn: None, glow: 0.0, avg: 0.0, last: Instant::now() })
+        Some(Self { meter, ring, canvas: None, drawn: None, glow: 0.0, rgb: 0, avg: 0.0, last: Instant::now() })
     }
 
     /// El borde de luz alrededor de `plate` (en la pantalla), con su redondeo.
@@ -90,6 +92,7 @@ impl App {
         (b.glow, b.avg) = crate::isle::pulse(b.glow, b.avg, b.meter.level(), dt);
         let rgb = self.media().and_then(|m| m.song()).and_then(|s| s.art.as_ref().map(|a| a.tint)).unwrap_or(self.cfg.accent);
         let Some(b) = &mut self.beat else { return };
+        b.rgb = rgb;
         let (plate, radius) = self.plate;
         let seen = if self.cfg.base || self.fullscreen { 0.0 } else { 1.0 - self.hide };
         if plate.w > 0.0 && seen > 0.0 {
@@ -107,7 +110,6 @@ impl App {
 
     /// Lo que late el notch: cuánto y de qué color, o nada.
     pub fn beat_look(&self) -> (f32, u32) {
-        let rgb = self.media().and_then(|m| m.song()).and_then(|s| s.art.as_ref().map(|a| a.tint)).unwrap_or(self.cfg.accent);
-        (self.beat.as_ref().map_or(0.0, |b| b.glow), rgb)
+        self.beat.as_ref().map_or((0.0, 0), |b| (b.glow, b.rgb))
     }
 }

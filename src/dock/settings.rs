@@ -839,8 +839,8 @@ impl Ui<'_> {
         self.pills(&[(tr("Dock y notch", "Dock & Notch"), 106.0), (tr("Notch e isla", "Notch & Island"), 112.0), ("Windows", 84.0), ("Finder", 76.0)], part);
         if part == 1 {
             self.card(6);
-            self.flag(tr("Late con la música", "Pulse with the music"), tr("El borde del dock y del notch brilla con cada golpe, del color de la carátula. Se apaga en los juegos.", "The dock and notch edges glow with every beat, in the cover's color. Off in games."), "latido");
-            self.flag(tr("Letras de la canción", "Song lyrics"), tr("El verso del momento, al ritmo de la música. Las da LRCLIB, que solo recibe el título y el artista.", "The current line, in time with the music. From LRCLIB, which only gets the title and artist."), "isla_letras");
+            self.flag(tr("Late con la música", "Pulse with the music"), tr("El borde del dock y del notch brilla con cada golpe. En los juegos, no.", "The dock and notch edges glow with every beat, in the cover's color. Off in games."), "latido");
+            self.flag(tr("Letras de la canción", "Song lyrics"), tr("El verso del momento. Las da LRCLIB, que solo recibe título y artista.", "The current line. From LRCLIB, which only gets the title and artist."), "isla_letras");
             self.flag(tr("Cámara y micrófono", "Camera and microphone"), tr("Un punto verde o naranja mientras una app los usa. Con el mouse encima, dice cuál.", "A green or orange dot while an app uses them. Hover it to see which one."), "isla_camara");
             self.flag(tr("Llamadas", "Calls"), tr("Discord, Teams o WhatsApp: el tiempo, y un botón para silenciarte.", "Discord, Teams or WhatsApp: the time, and a button to mute yourself."), "isla_llamadas");
             self.flag(tr("Carga", "Charging"), tr("Al conectar el cargador se estira un momento con el rayo y el porcentaje.", "When the charger connects, it stretches to show the percentage."), "isla_carga");
@@ -866,7 +866,7 @@ impl Ui<'_> {
             self.flag(tr("Cambiar de app como en Mac", "Switch apps like on a Mac"), tr("Alt + Tab muestra una fila con el icono de cada app.", "Alt + Tab shows a row with the icon of each app."), "cambiar_apps");
             self.flag(tr("Configuración propia", "Own Settings"), tr("Mi PC, en esta ventana, se abre en vez de la de Windows.", "My PC, in this window, opens instead of the Windows one."), "configuracion");
             self.flag(tr("Ventana flotante", "Floating window"), tr("Clic derecho en una app del dock: su ventana en pequeño, viva y siempre encima.", "Right-click an app in the dock: its window, small, live and always on top."), "ventana_flotante");
-            self.flag(tr("Tu semana en Dockito", "Your week in Dockito"), tr("Los domingos, una tarjeta para compartir con tu tiempo en pantalla y tus apps. Se queda en el PC.", "On Sundays, a card to share with your screen time and apps. It stays on this PC."), "resumen_semanal");
+            self.flag(tr("Tu semana en Dockito", "Your week in Dockito"), tr("Los domingos, una tarjeta con tu tiempo en pantalla y tus apps. No sale del PC.", "On Sundays, a card to share with your screen time and apps. It stays on this PC."), "resumen_semanal");
         } else {
             self.card(11);
             self.top_bar();

@@ -37,17 +37,16 @@ const CHANGE: usize = 999;
 
 /// Lo nuevo de cada versión, primero la última. Publicar una versión sin sus novedades no pasa las pruebas.
 /// Las viejas se quitan cuando ya no caben: solo se muestran las `MOST` primeras.
-const NEWS: [(&str, &[Item]); 3] = [
+const NEWS: [(&str, &[Item]); 2] = [
+    ("0.60.0", &[
+        Item { sort: New, glyph: "\u{e8d6}", rgb: 0xff375f, title: ["Letras en el notch", "Lyrics on the notch"], text: ["El verso que suena. Enciéndelas en Elementos > Notch e isla.", "The line being sung. Turn them on in Items > Notch & Island."], tab: ITEMS, clip: "Lyrics on the notch" },
+        Item { sort: New, glyph: "\u{e95e}", rgb: 0xbf5af2, title: ["El dock late con la música", "The dock pulses with the music"], text: ["Su borde brilla con cada golpe. En Elementos > Notch e isla.", "Its edge glows with every beat. In Items > Notch & Island."], tab: ITEMS, clip: "The dock pulses with the music" },
+        Item { sort: New, glyph: "\u{e8a7}", rgb: 0x0a84ff, title: ["Ventana flotante", "Floating window"], text: ["Clic derecho en una app del dock: su ventana en pequeño.", "Right-click an app in the dock: its window, small."], tab: ITEMS, clip: "Floating window" },
+        Item { sort: New, glyph: "\u{e708}", rgb: 0x5e5ce6, title: ["Modos que cambian solos", "Modes that switch by themselves"], text: ["Juego con Steam, Estudio con Word. Enciéndelo en Modos.", "Gaming with Steam, Study with Word. Turn it on in Modes."], tab: super::settings::MODE, clip: "Modes that switch by themselves" },
+        Item { sort: New, glyph: "\u{e9d2}", rgb: 0x30d158, title: ["Tu semana en Dockito", "Your week in Dockito"], text: ["Los domingos, una tarjeta con tu tiempo en pantalla.", "On Sundays, a card with your screen time."], tab: ITEMS, clip: "Your week in Dockito" },
+    ]),
     ("0.59.0", &[
         Item { sort: Better, glyph: "\u{f0e2}", rgb: 0x0a84ff, title: ["Menú Inicio en mosaico", "Start menu as a mosaic"], text: ["Cada app en su ficha de cristal. Cambia de diseño en Menú Inicio.", "Every app on its own glass tile. Change layout in Start Menu."], tab: super::settings::START, clip: "Change the menu layout" },
-    ]),
-    ("0.58.0", &[
-        Item { sort: New, glyph: "\u{eb42}", rgb: 0x64d2ff, title: ["Un cristal más nítido", "A clearer glass"], text: ["Se ve tu fondo casi entero, con una línea de luz. En Liquid glass.", "Your wallpaper shows through, with a line of light. In Liquid Glass."], tab: super::settings::GLASS, clip: "Change the glass" },
-    ]),
-    ("0.57.0", &[
-        Item { sort: New, glyph: "\u{e722}", rgb: 0x30d158, title: ["Cámara y micrófono, a la vista", "Camera and mic, in plain sight"], text: ["Un punto junto al notch. Con el mouse encima, dice cuál app.", "A dot next to the notch. Hover it to see which app."], tab: ITEMS, clip: "Camera and microphone in use" },
-        Item { sort: New, glyph: "\u{e717}", rgb: 0x0a84ff, title: ["Tus llamadas en el notch", "Your calls on the notch"], text: ["Cuánto llevan, verde al hablar, y silénciate desde ahí.", "How long they are, green as you talk, and mute from there."], tab: ITEMS, clip: "Calls on the notch" },
-        Item { sort: New, glyph: "\u{ea8f}", rgb: 0xff9f0a, title: ["La isla salta con tus avisos", "The island pops with your alerts"], text: ["Avisos, descargas y temporizador. También al cargar.", "Notifications, downloads and timer. Charging too."], tab: ITEMS, clip: "Notifications on the island" },
     ]),
 ];
 

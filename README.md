@@ -27,8 +27,13 @@ embebido ni GPU. En reposo duerme; solo dibuja cuando algo se mueve.
   cuando hay música y otra cosa a la vez (Ajustes > Elementos > Forma del notch).
   Muestra un punto cuando una app usa la cámara o el micrófono, tus llamadas de Discord, Teams o WhatsApp con un botón
   para silenciarte, y salta al conectar el cargador o, con la isla, al llegar un aviso.
+  En reposo, la isla es una píldora chica. Si quieres, muestra la **letra de la canción** y late con la música junto al dock
+  (las dos apagadas de fábrica, en Ajustes > Elementos > Notch e isla).
   También puede esconderse siempre y salir al llevar el mouse arriba; el notch se queda (Ajustes > Elementos)
   y las ventanas empiezan justo debajo: no les tapa nada.
+- **Ventana flotante**: clic derecho en una app abierta del dock y queda en pequeño, viva y siempre encima.
+- **Modos que cambian solos**, si los enciendes: Juego con Steam o un juego, Estudio con Word y Normal a las 10 p. m.
+- **Tu semana en Dockito**: los domingos, una tarjeta con tu tiempo en pantalla. No sale del PC.
 - **Menú Inicio** propio, en mosaico: cada app en su ficha de cristal (o en panel, tarjetas o apps). Se abre con la tecla Windows, Ctrl + Esc o desde el dock,
   y si el dock está escondido sale con él (o solo el dock, si lo prefieres). Apps
   fijadas o todas, archivos recientes, búsqueda al escribir y apagado. Cuatro diseños.
