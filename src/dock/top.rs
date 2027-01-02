@@ -988,6 +988,8 @@ impl App {
         if k == POP {
             if self.top.as_ref().and_then(|t| t.pop.as_ref()).is_some_and(|p| p.toast) {
                 self.toast_open();
+            } else if self.top.as_ref().and_then(|t| t.pop.as_ref()).is_some_and(|p| p.title == tr("Tu semana en Dockito", "Your week in Dockito")) {
+                self.open_week();
             }
             if let Some(t) = self.top.as_mut() {
                 t.hold = true;

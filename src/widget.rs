@@ -101,6 +101,19 @@ impl Usage {
         all
     }
 
+    /// Los siete días que terminan en `last`: el total, las más usadas y lo de cada día, del más viejo a `last`.
+    pub fn week(&self, last: i64, max: usize) -> (u32, Vec<(&str, u32)>, Vec<u32>) {
+        let mut apps: HashMap<&str, u32> = HashMap::new();
+        for (a, n) in (last - 6..=last).filter_map(|d| self.days.get(&d)).flatten() {
+            *apps.entry(a.as_str()).or_default() += n;
+        }
+        let mut top: Vec<_> = apps.into_iter().collect();
+        top.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+        let total = top.iter().map(|a| a.1).sum();
+        top.truncate(max);
+        (total, top, (last - 6..=last).map(|d| self.total(d)).collect())
+    }
+
     pub fn dump(&self) -> String {
         self.days.iter().flat_map(|(d, apps)| apps.iter().map(move |(a, n)| format!("{d} {n} {a}\n"))).collect()
     }
@@ -115,6 +128,11 @@ impl Usage {
         }
         u
     }
+}
+
+/// Si ese día (desde el 1 de enero de 1970, que fue jueves) es domingo.
+pub fn sunday(day: i64) -> bool {
+    (day + 4).rem_euclid(7) == 0
 }
 
 /// `6 h 5 min`.
@@ -150,6 +168,20 @@ mod tests {
         for bad in ["", "4.6 x", "1&a=b,2 x", "91,0 x", "NaN,0 x", "0,inf x"] {
             assert_eq!(spot(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn week() {
+        let mut u = Usage::default();
+        for (day, app, n) in [(93, "vieja", 900), (94, "a", 60), (97, "b", 7200), (100, "a", 3600), (100, "b", 60)] {
+            u.add(day, app, n);
+        }
+        let (total, top, days) = u.week(100, 5);
+        assert_eq!((total, top), (10920, vec![("b", 7260), ("a", 3660)]), "el día 93 ya no es de esta semana");
+        assert_eq!(days, [60, 0, 0, 7200, 0, 0, 3660]);
+        assert_eq!(u.week(100, 1).1, [("b", 7260)]);
+        // El 4 de enero de 1970 fue domingo, y el 3 de enero de 2027 también.
+        assert!(sunday(3) && !sunday(0) && sunday(crate::query::days(2027, 1, 3)) && !sunday(crate::query::days(2027, 1, 4)));
     }
 
     #[test]

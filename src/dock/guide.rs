@@ -47,6 +47,7 @@ const TOPICS: [Topic; 15] = [
             (["Mascotas", "Pets"], ["Doce para elegir: un búho con gafas, una capibara, un gato… Pasean por el dock.", "Twelve to choose from: an owl with glasses, a capybara, a cat… They stroll along the dock."], Do::Tab(super::settings::PETS)),
             (["Ver las ventanas de una app", "See the windows of an app"], ["Deja el mouse sobre su icono si tiene varias. Toca una para entrar, o ciérrala con la X.", "Rest the mouse on its icon when it has several. Click one to open it, or close it with the X."], Do::Nothing),
             (["Ventana flotante", "Floating window"], ["Clic derecho en una app abierta y “Ventana flotante”: su ventana en pequeño, viva y siempre encima. Arrástrala, la rueda la agranda, doble clic te lleva a ella y clic derecho la cierra.", "Right-click an open app and “Floating Window”: its window, small, live and always on top. Drag it, scroll to resize, double-click to go to it and right-click to close it."], Do::Nothing),
+            (["Tu semana en Dockito", "Your week in Dockito"], ["Los domingos en la tarde, una tarjeta con tu tiempo en pantalla, cada día y tus apps más usadas, guardada en Capturas para compartirla. Nada sale del PC.", "On Sunday evenings, a card with your screen time, each day and your most used apps, saved in Screenshots to share. Nothing leaves the PC."], Do::Tab(ITEMS)),
         ],
     },
     Topic {
