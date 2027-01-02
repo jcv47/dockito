@@ -267,27 +267,18 @@ $baja = { param($n_) $f_ = "$bajas\$n_.crdownload"; [IO.File]::WriteAllBytes($f_
 
 
 if ([int]$env:PARTE -eq 0) {
-  & $sin; & $conf 'isla = si'; & $lejos; & $baja 'informe.pdf'; foreach ($i in 1..4) { W8 400; [T]::Save("q-1baja$i") }; W8 8000; & $log "ri tras bajar $(& $ancho)"
-  [IO.File]::WriteAllBytes("$bajas\otro.zip.crdownload", (New-Object byte[] 200000)); W8 1500; [IO.File]::WriteAllBytes("$bajas\otro.zip.crdownload", (New-Object byte[] 900000)); W8 1300; & $log "ri bajando $(& $ancho)"; [T]::Save('q-2bajando'); Remove-Item "$bajas\otro.zip.crdownload"; W8 5000; & $log "ri tras cancelar $(& $ancho)"
-  Set-Content "$cfg\sin-enchufe.txt" x; W8 2200; Remove-Item "$cfg\sin-enchufe.txt"; foreach ($i in 1..5) { W8 400; [T]::Save("q-3carga$i") }; W8 5000; & $log "ri tras cargador $(& $ancho)"
-  Start-Process "$dd\Discord.exe"; W8 1500; & $usa 'microphone' $disc $true; W8 2500; & $lejos; & $log "ri en llamada $(& $ancho)"; [T]::Save('q-4llamada'); & $voz 0.25; W8 500; [T]::Save('q-4habla'); & $nada; W8 2500; & $log "ri tras llamada $(& $ancho)"; Get-Process Discord -ea 0 | Stop-Process
-  [T]::Move(960, 12); W8 1400; [T]::Move(973, 111); W8 300; [T]::Click(); W8 900; [T]::Save('q-5panel'); [T]::Move(1023, 84); W8 300; [T]::Click(); W8 800; [T]::Save('q-5puesto'); & $lejos; W8 1500; & $log "ri temporizador $(& $ancho)"; [T]::Save('q-6cuenta'); foreach ($i in 1..70) { W8 1000; if ((& $ancho) -gt 250) { break } }; [T]::Save('q-7suena'); W8 9000; & $log "ri tras temporizador $(& $ancho)"; [T]::Save('q-8vuelve')
+  & $sin; & $conf 'isla = si'; & $lejos; [T]::Move(960, 12); W8 1400; [T]::Move(1029, 111); W8 300; [T]::Click(); W8 900; [T]::Save('q-5panel'); [T]::Move(1023, 84); W8 300; [T]::Click(); W8 800; [T]::Save('q-5puesto'); & $lejos; W8 1500; & $log "ri temporizador $(& $ancho)"; [T]::Save('q-6cuenta'); foreach ($i in 1..75) { W8 1000; if ((& $ancho) -gt 250) { break } }; W8 600; [T]::Save('q-7suena'); W8 9000; & $log "ri tras temporizador $(& $ancho)"; [T]::Save('q-8vuelve')
+  & $con; W8 2500; Set-Content "$cfg\sin-enchufe.txt" x; W8 2500; Remove-Item "$cfg\sin-enchufe.txt"; foreach ($i in 1..8) { W8 250; [T]::Save("q-9carga$i") }; W8 5000; & $log "ri tras cargador $(& $ancho)"
 }
 if ([int]$env:PARTE -eq 1) {
   & $sin; $caps = "$([Environment]::GetFolderPath('MyPictures'))\Screenshots"; $ch = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
-  $pone = { param($c_) Remove-Item "$cfg\reloj.txt" -ea 0; & $conf "$c_`nresumen_semanal = no"; W8 2500; Set-Content "$cfg\uso.txt" ((20815..20821 | % { "$_ 4000 $ch" }) -join "`n") -Encoding ascii; & $conf $c_; W8 2500 }
-  & $pone 'isla = si'; & $lejos; Set-Content "$cfg\reloj.txt" (20821 * 1440 + 1080); foreach ($i in 1..30) { W8 200; if ((& $ancho) -gt 250) { break } }; W8 600; [T]::Move(960, 30); W8 600; [T]::Save('w-1encima'); [T]::Click(); W8 6000; [T]::Save('w-2abre'); & $log "ri tocar: $([X.K]::Fg())"; Get-Process mspaint, chrome -ea 0 | Stop-Process -Force
-  Remove-Item "$caps\*Dockito*" -ea 0; & $pone 'isla = no'; & $lejos; Set-Content "$cfg\reloj.txt" (20821 * 1440 + 1080); foreach ($i in 1..12) { W8 600; [T]::Save("w-3sinisla$('{0:d2}' -f $i)") }; & $log "ri sin isla: $(@(Get-ChildItem $caps -Filter '*Dockito*' -ea 0).Count), aviso propio $(& $hay 'DockitoAviso')"; Remove-Item "$caps\*Dockito*", "$cfg\reloj.txt" -ea 0
-  # A pantalla completa no sale ni pide letras
+  $vent = { (Get-Process | ? { $_.MainWindowHandle -ne 0 } | % { "$($_.Name)=$($_.MainWindowTitle)" }) -join '; ' }
+  & $conf "isla = si`nresumen_semanal = no"; W8 2500; Set-Content "$cfg\uso.txt" ((20815..20821 | % { "$_ 4000 $ch" }) -join "`n") -Encoding ascii; & $conf 'isla = si'; W8 2500; & $lejos; & $log "ri ventanas antes: $(& $vent)"
+  Set-Content "$cfg\reloj.txt" (20821 * 1440 + 1080); foreach ($i in 1..30) { W8 200; if ((& $ancho) -gt 250) { break } }; W8 600; [T]::Move(960, 30); W8 600; [T]::Click(); foreach ($i in 1..4) { W8 1500; [T]::Save("w-2abre$i") }; & $log "ri ventanas tras tocar: $(& $vent)"
+  $f_ = (Get-ChildItem $caps -Filter '*Dockito*')[0].FullName; & $log "ri tarjeta $f_, tipo png: $(cmd /c assoc .png 2>&1)"; try { Start-Process $f_ } catch { & $log "ri abrirla a mano falla: $_" }; W8 5000; [T]::Save('w-3amano'); & $log "ri ventanas a mano: $(& $vent)"; Remove-Item $f_, "$cfg\reloj.txt" -ea 0
+  Get-Process OpenWith, mspaint -ea 0 | Stop-Process -Force
   $j = "$env:TEMP\llena.exe"; Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -OutputType WindowsApplication -OutputAssembly $j -TypeDefinition 'using System.Windows.Forms; static class P { [System.STAThread] static void Main() { Application.Run(new Form { Text = "Llena", FormBorderStyle = FormBorderStyle.None, WindowState = FormWindowState.Maximized, TopMost = true, BackColor = System.Drawing.Color.DarkGreen }); } }'
-  & $pone 'isla = si'; $pj = Start-Process $j -PassThru; W8 3000; Set-Content "$cfg\reloj.txt" (20821 * 1440 + 1080); W8 5000; & $log "ri semana a pantalla completa: $(@(Get-ChildItem $caps -Filter '*Dockito*' -ea 0).Count)"; Stop-Process $pj; Remove-Item "$cfg\reloj.txt" -ea 0; W8 1500
-  & $conf "isla = si`nisla_letras = si"; $pj = Start-Process $j -PassThru; W8 3000; Set-Content "$cfg\letra.txt" 'Yesterday|The Beatles|125|10' -Encoding ascii; W8 7000; & $dep '^letras'; Stop-Process $pj; W8 7000; & $dep '^letras'; & $sin
-}
-if ([int]$env:PARTE -eq 2) {
-  foreach ($e in '1.5', '2') { & $sin; Set-Content "$cfg\escala.txt" $e; & $conf "isla = si`nposicion = izquierda"; W8 800; & $conf 'isla = si'; & $lejos; & $log "ri escala $e reposo $(& $ancho)"; [T]::Save("x-$e-1reposo"); & $con; W8 2500; & $log "ri escala $e musica $(& $ancho)"; [T]::Save("x-$e-2musica"); Set-Content "$cfg\golpe.txt" x; & $conf "isla = si`nlatido = si"; W8 1500; foreach ($i in 1..3) { [T]::Save("x-$e-3late$i"); W8 60 }; Remove-Item "$cfg\golpe.txt"
-    & $conf 'isla = si'; $n = Start-Process notepad -PassThru; W8 2500; [void][T]::MoveWindow($n.MainWindowHandle, 200, 120, 900, 500, $true); $x = 0; foreach ($q in 300..1500) { if ($q % 20 -eq 0) { [T]::Move($q, 1010); W8 60; [T]::Save('x-tmp') ; break } }
-    [T]::Move([int](960 + (596 + 112 - 960) * [double]::Parse($e, [Globalization.CultureInfo]::InvariantCulture)), 1020); W8 1000; [T]::Save("x-$e-4dock"); [G]::Bt(8, 16, 'r'); W8 1300; [T]::Save("x-$e-5menu"); [X.K]::Tap(0x28); W8 200; [X.K]::Tap(0x28); W8 300; [X.K]::Tap(0x0D); W8 2000; & $lejos; [T]::Save("x-$e-6flota"); $r = & $rect 'DockitoFlotante'; & $log "ri escala $e flotante $(& $hay 'DockitoFlotante') $($r.Rr - $r.L)x$($r.B - $r.T)"; Stop-Process $n; W8 2500 }
-  Remove-Item "$cfg\escala.txt"
+  & $conf "isla = si`nisla_letras = si"; $pj = Start-Process $j -PassThru; W8 3000; Set-Content "$cfg\letra.txt" 'Yesterday|The Beatles|125|10' -Encoding ascii; & $con; W8 7000; & $dep '^letras'; Stop-Process $pj; W8 7000; & $dep '^letras'; [T]::Save('w-4letra'); & $sin
 }
 
 
