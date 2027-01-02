@@ -448,6 +448,7 @@ impl App {
         self.tray_click(h, Do::Page(CLIPS));
         (self.tray.from, self.tray.sel) = (Some(before), 0);
         shell::focus(h);
+        let _ = unsafe { SetFocus(Some(h)) };
     }
 
     /// Pega ese donde se estaba.

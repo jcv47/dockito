@@ -139,6 +139,7 @@ impl App {
         self.pick = Some(Pick { pane, liquid, texts: Texts::new(), at, size, what, sel: now.unwrap_or(0), now, before, shown: 0.0 });
         self.draw_pick();
         shell::focus(hwnd);
+        let _ = unsafe { SetFocus(Some(hwnd)) };
     }
 
     pub fn step_pick(&mut self, dt: f32) -> bool {
@@ -243,7 +244,12 @@ impl App {
         let mut stuck = false;
         for (&h, &p) in all.iter().zip(parts) {
             let (left, top, right, bottom) = tile::spot((w.left, w.top, w.right, w.bottom), p, gap);
-            let (old, zoomed) = (bounds(h), unsafe { IsZoomed(h) }.as_bool());
+            let zoomed = unsafe { IsZoomed(h) }.as_bool();
+            if zoomed {
+                // Lo que se guarda es donde estaría sin maximizar: a eso se vuelve antes de maximizarla otra vez.
+                let _ = unsafe { ShowWindow(h, SW_RESTORE) };
+            }
+            let old = bounds(h);
             // Si la movió el usuario desde la última vez, lo de ahora es lo suyo.
             let (was, big) = self.placed.get(&(h.0 as isize)).filter(|o| near(&o.2, &old)).map_or((old, zoomed), |o| (o.0, o.1));
             match put(h, RECT { left, top, right, bottom }) {

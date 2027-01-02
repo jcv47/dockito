@@ -5,7 +5,7 @@ Dockito no tiene cuentas, anuncios, telemetría ni servidor propio. Nadie recibe
 ## Qué se queda en tu PC
 
 Ajustes, notas, recordatorios, eventos, la lista de la bandeja y los enlaces iCal se guardan en tu
-carpeta de usuario (`%APPDATA%\Dockito`). El historial del portapapeles solo vive en la memoria: se
+carpeta de usuario (`%APPDATA%\Dockito`), igual que los últimos emojis usados. El historial del portapapeles, con sus imágenes, solo vive en la memoria: se
 pierde al cerrar Dockito y omite lo que un gestor marca como contraseña. Los avisos de otras apps se
 leen para mostrarlos con otro diseño; no se guardan ni se envían. Las capturas y grabaciones se guardan
 solo en tus carpetas de Imágenes y Videos, y el micrófono solo se graba si lo enciendes para grabar.
@@ -68,7 +68,7 @@ Desinstala Dockito desde Configuración > Aplicaciones y borra la carpeta `%APPD
 Dockito has no accounts, ads, telemetry or server of its own. Nobody receives usage data.
 
 **On your PC:** settings, notes, reminders, events, the shelf list and iCal links are kept in your user
-folder (`%APPDATA%\Dockito`). Clipboard history lives in memory only: it is lost when Dockito closes and
+folder (`%APPDATA%\Dockito`), and so are the last emoji used. Clipboard history, images included, lives in memory only: it is lost when Dockito closes and
 skips anything a password manager marks as a password. Notifications from other apps are read to show them
 with another design; they are not stored or sent.
 

@@ -67,6 +67,8 @@ El número es la versión en la que llegó.
 | El dock y el notch laten con la música, del color de la carátula | 0.60 |
 | Dockito Drop: archivos entre el PC y el celular con un QR | 0.30 |
 | Actividades en vivo: copias, descargas e instalaciones | 0.31 |
+| Windows + V abre el notch en lo copiado, también las imágenes, y pega lo que se elija | 0.61 |
+| Los iconos junto al reloj (Steam, OneDrive…), con sus menús, desde la barra superior o el clic derecho del dock | 0.61 |
 | Modos: Estudio, Trabajo, Juego y Stream | 0.33 |
 | Modos que cambian solos: Juego con Steam o un juego, Estudio con Word, Normal a las 10 p. m. | 0.60 |
 | Captura y grabación, con flechas, texto, GIF y sonido | 0.34 |
@@ -88,6 +90,9 @@ El número es la versión en la que llegó.
 | Todas las ventanas a la vez, como Mission Control, con los escritorios de Windows arriba | 0.45 |
 | Semáforo del Mac en las ventanas de las demás apps | 0.46 |
 | Bienvenida al entrar y al desbloquear, y salvapantallas con clima, evento y batería | 0.47 |
+| Panel de emojis con Windows + punto, que se buscan en español o en inglés | 0.61 |
+| Acomodar ventanas en mitades y cuartos, o dos y cuatro a la vez, con Windows + Z | 0.61 |
+| Finder: ventana de Propiedades propia, y copias pequeñas con su avance y deshacer | 0.61 |
 | Pilas en el escritorio, esquinas activas y gestos con tres dedos | 0.37 |
 | Clic derecho del escritorio, de cristal | 0.44 |
 
@@ -107,6 +112,7 @@ El número es la versión en la que llegó.
 | Transformación en un minuto: estilo, dock y Windows a la vez, con antes y después y marcha atrás | 0.50 |
 | Todo Windows con tu estilo de un clic, y la letra de sus menús y ventanas clásicas | 0.44 |
 | Brillo y mayúsculas con el mismo aviso de cristal que el volumen | 0.44 |
+| Iconos por tipo de archivo (PDF, Word, ZIP…), a juego con las carpetas | 0.61 |
 
 ### El PC
 
@@ -130,6 +136,10 @@ El número es la versión en la que llegó.
 | Seguir en el PC: un enlace del celular espera en el dock, y el texto pasa en los dos sentidos | 0.42 |
 | Ver y tocar una pantalla o una ventana del PC en el celular o la tablet | 0.43 |
 | Dockito-Z: procesador, placa, memoria, gráfica y discos a detalle, con la velocidad de ahora | 0.48 |
+| El icono de una app que pide atención salta en el dock y su punto queda rojo | 0.61 |
+| El dock va al monitor donde esté el mouse, al llevarlo a su borde | 0.61 |
+| Memorias USB: una tarjeta al conectar, con lo que le queda y el botón para expulsarla | 0.61 |
+| Windows + P: elegir la pantalla en un panel de cristal | 0.61 |
 | Comunidad: contar un error o una idea, con el formulario de GitHub ya lleno | 0.49 |
 | Tu semana en Dockito: los domingos, una tarjeta para compartir con el tiempo en pantalla y las apps más usadas | 0.60 |
 
@@ -211,9 +221,14 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 |---|---|
 | Dock: estado, entrada, animación | `src/dock.rs`, `dock/motion.rs`, `dock/glance.rs`, `dock/pets.rs` |
 | Dibujo y cristal | `src/draw.rs`, `src/glass.rs`, `dock/liquid.rs` |
+| El dock en los demás monitores | `dock/visit.rs` |
+| Elegir pantalla y acomodar ventanas; dónde cae cada parte, en `src/tile.rs` | `dock/pick.rs`, `src/tile.rs` |
+| Emojis: el panel, y cuáles hay y cómo se llaman | `dock/emojis.rs`, `src/emoji.rs`, `src/emoji.txt` |
+| Memorias USB | `dock/usb.rs` |
+| Iconos junto al reloj | `dock/near.rs` |
 | Barra superior y notch | `dock/top.rs`, `dock/tray.rs`, `src/jobs.rs`, `src/media.rs`; la forma de la isla, su latido y cómo leer quién usa la cámara, en `src/isle.rs`; las letras, en `src/lyrics.rs`; el borde que late, en `dock/beat.rs` |
 | Búsqueda | `dock/spot.rs`, `dock/orders.rs`, `src/find.rs`, `src/query.rs`, `src/units.rs` |
-| Finder y vista previa | `dock/finder.rs`, `src/swift.rs`, `dock/look.rs` |
+| Finder y vista previa | `dock/finder.rs`, `src/swift.rs`, `dock/look.rs`; las Propiedades, en `dock/props.rs` |
 | Dockito Drop | `src/beam.rs`, `src/beam.js` |
 | Control universal: el enlace cifrado y lo que se le pide a Windows | `src/link.rs`, `dock/hands.rs` |
 | Celular: el servidor, su página y lo que hace el dock | `src/phone.rs`, `src/phone.html`, `dock/phone.rs` |
@@ -305,7 +320,20 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 - Windows puede mostrar el aviso de SmartScreen al instalar. Publicarlo en la Microsoft Store lo resolvería; el paquete
   está preparado en `store/` y el trámite está **en pausa**.
 - En tema oscuro, la barra de desplazamiento de los resultados de búsqueda del Finder sigue clara.
-- La copia rápida del Finder no se deshace con Ctrl + Z.
+- La copia rápida del Finder no se deshace con Ctrl + Z. Las pequeñas tampoco, pero traen su botón, que las manda a la
+  papelera; por eso vienen apagadas. Solo se hacen ahí en un disco fijo NTFS y sin nada que choque: lo demás, lo de siempre.
+- Con la barra superior escondida, la isla queda encima del centro de las ventanas maximizadas: se aparta al acercar el
+  mouse, pero lo que esté justo debajo no se ve hasta entonces.
+- El dock que va a otro monitor usa la escala del principal: con escalas distintas se ve más grande o más chico. El notch y
+  la barra superior se quedan en el principal.
+- Los iconos junto al reloj salen en la ventanita de Windows, no en una de cristal: no hay forma pública de leerlos ni de
+  pulsarlos. En Windows 11 los que estaban fijos en la barra pasan con los demás, y vuelven a su sitio al apagarlo; en
+  Windows 10 esos no se ven con la barra escondida.
+- Windows no deja acomodar ventanas de apps que corren como administrador. «Cuatro a la vez» toma las más recientes de ese monitor.
+- Los iconos por tipo de archivo no cambian los que abre un navegador ni los de un tipo que una app usa para todo lo suyo.
+  Si una app pasa a abrir ese tipo, el icono cambia la próxima vez que abra Dockito.
+- El panel de emojis no trae banderas de países, que la letra de Windows no tiene, ni tonos de piel.
+- En una app que corre como administrador no se puede escribir un emoji ni pegar desde el notch: lo copiado queda listo para Ctrl + V.
 - El potenciador necesita Windows 11 y añade unas centésimas de segundo de retraso.
 - El control universal une dos PC, no más. Windows no lo deja en la pantalla de bloqueo, en los avisos de permisos ni en
   ventanas de administrador, y con una tableta gráfica o una máquina virtual no se cruza por el borde. La primera vez,
@@ -441,6 +469,7 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 | 0.58 | Otro pedido: el cristal nítido, casi transparente y con una línea de luz en el borde |
 | 0.59 | Otro pedido: el menú Inicio en mosaico, con cada app en su ficha de cristal, que pasa a ser el de fábrica |
 | 0.60 | Otro pedido: la isla chica en reposo, letras en el notch, modos que cambian solos, el dock que late, ventana flotante y tu semana |
+| 0.61 | Otro pedido: diez partes de Windows que faltaban: otros monitores, atención, iconos junto al reloj, iconos por tipo, USB, Windows + P, V, Z y punto, y Finder |
 | Después | Arreglos de lo que aparezca al usarlo, y detalles pequeños |
 | **1.0** | Cuando se cumpla la lista de abajo |
 
