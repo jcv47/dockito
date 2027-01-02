@@ -836,7 +836,7 @@ impl Ui<'_> {
 
     fn elements(&mut self, part: usize) {
         self.title(tr("Elementos", "Items"));
-        self.pills(&[(tr("Dock y notch", "Dock & Notch"), 106.0), (tr("Notch e isla", "Notch & Island"), 112.0), ("Windows", 84.0), ("Finder", 76.0)], part);
+        self.pills(&[(tr("Dock y notch", "Dock & Notch"), 106.0), (tr("Notch e isla", "Notch & Island"), 112.0), ("Windows", 84.0), ("Finder", 76.0), (tr("Atajos", "Shortcuts"), 84.0)], part);
         if part == 1 {
             self.card(6);
             self.flag(tr("Late con la música", "Pulse with the music"), tr("El borde del dock y del notch brilla con cada golpe. En los juegos, no.", "The dock and notch edges glow with every beat, in the cover's color. Off in games."), "latido");
@@ -860,15 +860,18 @@ impl Ui<'_> {
             self.slider(tr("Cuánto se ve", "Visibility"), "finder_fondo_fuerza", (0.1, 0.8, 0.05), percent);
             self.slider(tr("Desenfoque del fondo", "Background blur"), "finder_fondo_desenfoque", (0.0, 60.0, 1.0), |v| if v < 1.0 { tr("No", "Off").into() } else { format!("{v:.0} px") });
         } else if part == 2 {
-            self.card(10);
-            self.flag(tr("Capturar con Windows + Mayús + S", "Capture with Windows + Shift + S"), tr("Abre la captura de Dockito. Apagado, la de Windows.", "Opens the Dockito capture. When off, the Windows one."), "captura");
-            self.flag(tr("Buscar con Alt + Espacio", "Search with Alt + Space"), tr("Abre la búsqueda desde cualquier app, sin usar la lupa.", "Opens the search from any app, without the magnifying glass."), "atajo_buscar");
-            self.flag(tr("Cambiar de app como en Mac", "Switch apps like on a Mac"), tr("Alt + Tab muestra una fila con el icono de cada app.", "Alt + Tab shows a row with the icon of each app."), "cambiar_apps");
+            self.card(6);
             self.flag(tr("Configuración propia", "Own Settings"), tr("Mi PC, en esta ventana, se abre en vez de la de Windows.", "My PC, in this window, opens instead of the Windows one."), "configuracion");
             self.flag(tr("Ventana flotante", "Floating window"), tr("Clic derecho en una app del dock: su ventana en pequeño, viva y siempre encima.", "Right-click an app in the dock: its window, small, live and always on top."), "ventana_flotante");
             self.flag(tr("Tu semana en Dockito", "Your week in Dockito"), tr("Los domingos, una tarjeta con tu tiempo en pantalla y tus apps. No sale del PC.", "On Sundays, a card to share with your screen time and apps. It stays on this PC."), "resumen_semanal");
             self.flag(tr("Apps que te llaman", "Apps that need you"), tr("Su icono salta en el dock, y el punto queda rojo hasta que vayas.", "Their icon jumps in the dock, and the dot stays red until you go."), "atencion");
             self.segments(tr("En los demás monitores", "On the other monitors"), "monitores", &[("Dock", "seguir"), ("Windows", "windows"), (tr("Nada", "Nothing"), "no")]);
+            self.flag(tr("Memorias USB", "USB drives"), tr("Al conectar una, lo que le queda y el botón para expulsarla.", "When you plug one in, its free space and a button to eject it."), "memorias");
+        } else if part == 4 {
+            self.card(5);
+            self.flag(tr("Capturar con Windows + Mayús + S", "Capture with Windows + Shift + S"), tr("Abre la captura de Dockito. Apagado, la de Windows.", "Opens the Dockito capture. When off, the Windows one."), "captura");
+            self.flag(tr("Buscar con Alt + Espacio", "Search with Alt + Space"), tr("Abre la búsqueda desde cualquier app, sin usar la lupa.", "Opens the search from any app, without the magnifying glass."), "atajo_buscar");
+            self.flag(tr("Cambiar de app como en Mac", "Switch apps like on a Mac"), tr("Alt + Tab muestra una fila con el icono de cada app.", "Alt + Tab shows a row with the icon of each app."), "cambiar_apps");
             self.flag(tr("Pantallas con Windows + P", "Displays with Windows + P"), tr("Duplicar, extender o usar solo una, en un panel de cristal.", "Duplicate, extend or use only one, on a glass panel."), "proyectar");
             self.flag(tr("Acomodar con Windows + Z", "Arrange with Windows + Z"), tr("La ventana de delante en mitades o cuartos, o dos y cuatro a la vez.", "The front window in halves or quarters, or two and four at once."), "acomodar");
         } else {

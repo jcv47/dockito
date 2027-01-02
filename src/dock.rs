@@ -50,6 +50,7 @@ mod styles;
 mod switch;
 mod top;
 mod tray;
+mod usb;
 mod visit;
 mod volume;
 
@@ -91,6 +92,8 @@ pub const WM_ICONS: u32 = WM_APP + 8;
 /// Del icono junto al reloj, en el "Windows base"; con `wParam` en `FREED`, que ya se liberó la memoria.
 const WM_TRAY: u32 = WM_APP + 15;
 const FREED: usize = 1 << 16;
+/// Noticias de una memoria USB (ver `usb`).
+const WM_USB: u32 = WM_APP + 16;
 
 enum Ev {
     Move(i32, i32),
@@ -147,6 +150,10 @@ enum Ev {
     Glance(u32, LPARAM),
     /// Mensaje de la tarjeta de los audífonos, tal cual, y lo que se sabe de ellos.
     Buds(u32, LPARAM),
+    /// Llegaron (o se fueron) discos con esas letras; lo que ya se sabe de ellos; y mensaje de su tarjeta (ver `usb`).
+    Plugged(bool, u32),
+    Usb,
+    UsbCard(u32, LPARAM),
     /// Mensaje de la tarjeta para elegir pantalla o lugar, tal cual (ver `pick`).
     Pick(u32, WPARAM, LPARAM),
     Pods(usize, isize),
@@ -212,6 +219,8 @@ enum Act {
     Focus(HWND),
     /// Sacar esa ventana en una flotante.
     Float(HWND),
+    /// Expulsar la memoria con esa letra.
+    Eject(char),
     /// Poner esa ventana en una parte de la pantalla (ver `tile::PLACES`).
     Place(HWND, usize),
     Launch(String),
@@ -348,6 +357,10 @@ struct App {
     bulletin: Option<bulletin::Bulletin>,
     glance: Option<glance::Glance>,
     buds: Option<buds::Card>,
+    usb: Option<usb::Card>,
+    /// Las memorias conectadas, y si se están mirando.
+    usbs: Vec<usb::Drive>,
+    usb_on: bool,
     pick: Option<pick::Pick>,
     /// Dónde estaba cada ventana antes de acomodarla, si maximizada, y dónde quedó.
     placed: HashMap<isize, (RECT, bool, RECT)>,
@@ -554,6 +567,7 @@ impl App {
             self.icons.clear();
         }
         self.keep_buds();
+        self.keep_usb();
         if self.docked.is_none_or(|d| d.2 != self.cfg.hide_taskbar) {
             desk::hold();
         }
@@ -1309,6 +1323,9 @@ impl App {
             Ev::Change(msg, lp) => self.change_event(msg, lp),
             Ev::Glance(msg, lp) => self.glance_event(msg, lp),
             Ev::Buds(msg, lp) => self.buds_event(msg, lp),
+            Ev::Plugged(here, mask) => self.usb_heard(here, mask),
+            Ev::Usb => self.usb_news(),
+            Ev::UsbCard(msg, lp) => self.usb_event(msg, lp),
             Ev::Pick(msg, wp, lp) => self.pick_event(msg, wp, lp),
             Ev::Pods(what, more) => self.buds_news(what, more),
             Ev::Hands(what, more) => self.hands_news(what, more),
@@ -1384,6 +1401,7 @@ impl App {
             self.pick = None;
             self.toast = None;
             self.buds = None;
+            self.usb = None;
             self.bulletin = None;
             self.dirty = true;
             self.hotkeys();
@@ -1522,6 +1540,7 @@ impl App {
         match act {
             Act::Focus(h) => self.focus(h),
             Act::Float(h) => float::open(h, self.dpi),
+            Act::Eject(l) => self.eject_usb(l),
             Act::Place(h, i) => self.place_window(h, i),
             Act::Launch(path) => {
                 if !(self.cfg.finder && is_explorer(&shell::target(&path)) && finder::spawn(&[])) {
@@ -1689,6 +1708,12 @@ impl App {
             let rest: Vec<_> = self.cfg.widgets.iter().filter(|w| *w != id).cloned().collect();
             m.add(root, tr("Quitar widget", "Remove Widget"), false, Act::Set("widgets", rest.join(",")));
             m.add(root, tr("Personalizar widgets…", "Customize Widgets…"), false, Act::Widgets);
+            m.sep(root);
+        }
+        for d in &self.usbs {
+            m.add(root, &say!("Expulsar {} ({}:)", "Eject {} ({}:)", d.name, d.letter), false, Act::Eject(d.letter));
+        }
+        if !self.usbs.is_empty() {
             m.sep(root);
         }
         let more = m.new();
@@ -1982,14 +2007,15 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
         let glance = class[..n] == *w!("DockitoVistas").as_wide();
         let buds = class[..n] == *w!("DockitoAudifonos").as_wide();
         let change = class[..n] == *w!("DockitoCambio").as_wide();
-        if toast || glance || buds || change || class[..n] == *w!("DockitoNovedades").as_wide() {
+        let usb = class[..n] == *w!("DockitoMemoria").as_wide();
+        if toast || glance || buds || change || usb || class[..n] == *w!("DockitoNovedades").as_wide() {
             match msg {
                 WM_MOUSEMOVE => track_leave(h),
                 WM_MOUSELEAVE | WM_LBUTTONUP => {}
                 WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
                 _ => return DefWindowProcW(h, msg, wp, lp),
             }
-            push(if toast { Ev::Toast(msg, lp) } else if glance { Ev::Glance(msg, lp) } else if buds { Ev::Buds(msg, lp) } else if change { Ev::Change(msg, lp) } else { Ev::Bulletin(msg, lp) });
+            push(if toast { Ev::Toast(msg, lp) } else if glance { Ev::Glance(msg, lp) } else if buds { Ev::Buds(msg, lp) } else if change { Ev::Change(msg, lp) } else if usb { Ev::UsbCard(msg, lp) } else { Ev::Bulletin(msg, lp) });
             return LRESULT(0);
         }
         if class[..n] == *w!("DockitoFlotante").as_wide() {
@@ -2106,6 +2132,13 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             WM_PODS => push(Ev::Pods(wp.0, lp.0)),
             WM_LINK => push(Ev::Hands(wp.0, lp.0)),
             WM_PHONE => push(Ev::Phone),
+            WM_USB => push(Ev::Usb),
+            WM_DEVICECHANGE => {
+                if let Some((here, mask)) = usb::heard(wp, lp) {
+                    push(Ev::Plugged(here, mask));
+                }
+                return LRESULT(1);
+            }
             WM_SWIPE => push(Ev::Swipe(wp.0)),
             WM_TRAY if wp.0 == FREED => push(Ev::Tray(0)),
             WM_TRAY if [WM_LBUTTONUP, WM_RBUTTONUP, NIN_BALLOONUSERCLICK].contains(&(lp.0 as u32 & 0xffff)) => push(Ev::Tray(lp.0 as u32 & 0xffff)),
@@ -2225,7 +2258,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, buds: None, pick: None, placed: HashMap::new(), hands: Default::default(), phones: Default::default(), ears: None, met: None, tips: [None; 4], tipped: None, desktop_piles: Default::default(), fan: None, touch: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, week_card: None, auto: Default::default(), beat: None, plate: (Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, 0.0), switch: None, stage: None, mission: None, lights: Default::default(), welcome: None, change: None, light_texts: Default::default(), keys: Default::default(), folders: Default::default(), finder: None,
+            hwnd, usb: None, usbs: vec![], usb_on: false, buds: None, pick: None, placed: HashMap::new(), hands: Default::default(), phones: Default::default(), ears: None, met: None, tips: [None; 4], tipped: None, desktop_piles: Default::default(), fan: None, touch: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, week_card: None, auto: Default::default(), beat: None, plate: (Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, 0.0), switch: None, stage: None, mission: None, lights: Default::default(), welcome: None, change: None, light_texts: Default::default(), keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
@@ -2288,7 +2321,7 @@ pub fn run() {
             }
             let dt = last.elapsed().as_secs_f32().min(0.05);
             last = Instant::now();
-            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_glance(dt) | app.step_toast(dt) | app.step_volume(dt) | app.step_buds(dt) | app.step_hands(dt) | app.step_pile(dt) | app.step_switch(dt) | app.step_slide() | app.step_stage(dt) | app.step_mission(dt) | app.step_lights() | app.step_welcome() | app.step_change(dt) | app.step_pick(dt);
+            busy = app.step(dt) | app.fly() | app.step_top(dt) | app.step_spot(dt) | app.step_panel(dt) | app.step_calendar(dt) | app.step_bulletin(dt) | app.step_glance(dt) | app.step_toast(dt) | app.step_volume(dt) | app.step_buds(dt) | app.step_hands(dt) | app.step_pile(dt) | app.step_switch(dt) | app.step_slide() | app.step_stage(dt) | app.step_mission(dt) | app.step_lights() | app.step_welcome() | app.step_change(dt) | app.step_pick(dt) | app.step_usb(dt);
             app.draw_top();
             app.draw_spot();
             app.draw_panel();
@@ -2306,6 +2339,7 @@ pub fn run() {
             app.draw_mission();
             app.draw_change();
             app.draw_pick();
+            app.draw_usb();
             if app.dirty {
                 app.render();
             }

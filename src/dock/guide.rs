@@ -50,6 +50,7 @@ const TOPICS: [Topic; 15] = [
             (["Tu semana en Dockito", "Your week in Dockito"], ["Los domingos en la tarde, una tarjeta con tu tiempo en pantalla, cada día y tus apps más usadas, guardada en Capturas para compartirla. Nada sale del PC.", "On Sunday evenings, a card with your screen time, each day and your most used apps, saved in Screenshots to share. Nothing leaves the PC."], Do::Tab(ITEMS)),
             (["Apps que te llaman", "Apps that need you"], ["Si una app pide atención, su icono salta en el dock y su punto queda rojo hasta que vayas a ella.", "When an app needs you, its icon jumps in the dock and its dot stays red until you go to it."], Do::Tab(ITEMS)),
             (["El dock en otro monitor", "The dock on another monitor"], ["Lleva el mouse al borde de abajo del otro monitor y déjalo un momento: el dock va allá, y vuelve al suyo cuando lo dejas. En Elementos > Windows puedes dejar ahí la barra de Windows.", "Move the mouse to the bottom edge of the other monitor and wait a moment: the dock goes there, and returns when you leave it. In Items > Windows you can keep the Windows taskbar there."], Do::Tab(ITEMS)),
+            (["Memorias USB", "USB drives"], ["Al conectar una sale una tarjeta con lo que le queda, para abrirla o expulsarla. Después, con clic derecho en el dock.", "Plugging one in shows a card with its free space, to open it or eject it. Later, by right-clicking the dock."], Do::Tab(ITEMS)),
         ],
     },
     Topic {
