@@ -27,6 +27,9 @@ usa el tiempo en pantalla que se cuenta en este PC; la tarjeta se guarda en tus 
 y la gráfica, y el nombre de las cinco apps que más gastaron. Ni títulos de ventanas, ni archivos, ni páginas. Queda 30 días en
 `%APPDATA%\Dockito\historial`, se borra solo, y no se envía. «Borrar todo», en el Administrador de tareas, lo borra ya.
 
+**Las descargas** se piden al sitio de cada enlace, como lo haría tu navegador pero sin tus cuentas ni sus cookies. La lista, con los
+enlaces y dónde quedó cada archivo, está en `%APPDATA%\Dockito\descargas.txt`; «Quitar terminadas», o la X de cada una, los saca de ahí.
+
 **Comunidad** no envía nada por su cuenta. Lo que escribes, la versión de Dockito y la de Windows se ponen en la dirección de un
 formulario de GitHub que se abre en tu navegador, y solo se publica si allí tocas enviar. Desde ese momento es público.
 
@@ -40,6 +43,7 @@ formulario de GitHub que se abre en tu navegador, y solo se publica si allí toc
 | cdn.jsdelivr.net o currency-api.pages.dev | La lista con el cambio del día. No reciben cuánto ni qué moneda conviertes | Si conviertes monedas en la lupa, una vez cada 12 horas |
 | google.com | Buscar en internet, en tu navegador | Si eliges esa opción en la lupa |
 | lrclib.net | La letra de la canción que suena. Recibe solo el título y el artista | Si enciendes «Letras de la canción» o «La letra de la canción, de fondo», una vez por canción en cada una |
+| El sitio de cada enlace que mandas a Descargas | Bajar ese archivo | Al tocar Descargar, y al seguir una que quedó a medias |
 
 Todas reciben tu dirección IP, como cualquier página que visitas.
 
@@ -87,12 +91,16 @@ Dockito** uses the screen time counted on this PC; the card is saved in your Scr
 open-meteo.com (weather widget, and the screen saver if you typed a city; it receives the city you typed and its coordinates), the address of
 any iCal link you add, cdn.jsdelivr.net or currency-api.pages.dev (the daily exchange rate list, at most
 every 12 hours and only if you convert currencies in the search; they do not receive what you convert), google.com in your own browser if you choose to search the web, and lrclib.net (the lyrics of the song that is playing, once per song and only if
-you turn on Song lyrics or the lyrics wallpaper; it only receives the title and artist). Each of them
+you turn on Song lyrics or the lyrics wallpaper; it only receives the title and artist), and the site of each link
+you send to Downloads. Each of them
 sees your IP address, like any page you visit.
 
 **The PC history** is off by default. If you turn it on, every minute it notes how much the processor, memory, disk, internet and
 graphics were used, and the names of the five apps that used most. No window titles, files or pages. It stays for 30 days in
 `%APPDATA%\Dockito\historial`, deletes itself, and is never sent. “Erase all”, in the Task Manager, deletes it right away.
+
+**Downloads** are asked from the site in each link, as your browser would but without your accounts or its cookies. The list, with the
+links and where each file went, is in `%APPDATA%\Dockito\descargas.txt`; “Clear finished”, or the X on each one, takes them out.
 
 **Community** sends nothing by itself. What you type, the Dockito version and the Windows version go into the address of a GitHub form
 that opens in your browser, and it is only published if you submit it there. From then on it is public.

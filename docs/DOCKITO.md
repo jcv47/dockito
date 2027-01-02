@@ -147,6 +147,7 @@ El número es la versión en la que llegó.
 | Comunidad: contar un error o una idea, con el formulario de GitHub ya lleno | 0.49 |
 | Administrador de tareas propio (Ctrl + Mayús + Esc): qué gasta cada app, gráficas y apps de inicio | 0.62 |
 | Salud del PC: procesador, memoria, gráfica, discos, batería, placa, controladores y caídas, solo con lo que Windows lee | 0.62 |
+| Descargas: un enlace pegado en la búsqueda o en su ventana baja en cuatro partes, con pausa, y sigue después de un corte o de apagar | 0.62 |
 | Historial del PC: 30 días, minuto a minuto, con las cinco apps que más gastaron. Apagado de fábrica | 0.62 |
 | Tu semana en Dockito: los domingos, una tarjeta para compartir con el tiempo en pantalla y las apps más usadas | 0.60 |
 
@@ -223,6 +224,7 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 | `--finder --abre` | Saca lo de un RAR, 7z o TAR, con un tope de 2 GB de memoria | Hasta que termina |
 | `--video` | Reproductor | Mientras se ve el video |
 | `--captura` | Captura y grabación | Mientras se usa |
+| `--descargas` | Gestor de descargas | Hasta cerrarlo; si algo está bajando, se esconde y se va al terminar. En los juegos espera |
 | `--sonido` | Potenciador de sonido | Mientras esté encendido |
 
 ### Dónde está cada cosa
@@ -241,6 +243,7 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 | Finder y vista previa | `dock/finder.rs`, `src/swift.rs`, `dock/look.rs`; las Propiedades, en `dock/props.rs` |
 | Qué app usa un archivo | `dock/held.rs` |
 | Comprimidos: leerlos con la biblioteca de Windows, y su ventana de avance | `src/unpack.rs`, `dock/unzip.rs` |
+| Descargas: bajar un archivo por partes con el `curl.exe` de Windows, y su ventana | `src/fetch.rs`, `dock/downloads.rs` |
 | Historial del PC: lo que se anota y cómo se lee | `src/history.rs` |
 | Administrador de tareas: la ventana; lo que gasta cada app, en `src/load.rs`, y la salud, en `src/health.rs` | `dock/tasks.rs`, `src/load.rs`, `src/pdh.rs`, `src/health.rs`, `src/back.rs` |
 | La ventana que comparten las que viven en su propio proceso | `dock/own.rs` |
@@ -310,6 +313,8 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
   quitar, y solo hay órdenes fijas: nada de escribir ni abrir programas. Un enlace enviado espera un clic.
 - Un comprimido nunca escribe fuera de su carpeta ni encima de otro archivo, y sus enlaces no se sacan. Si trae mucho más de lo que
   pesa, o más de 2 GB, pregunta antes, y se detiene si sale más de lo que decía. Lo que vino de internet conserva la marca de Windows.
+- Lo descargado nunca se abre solo ni pisa otro archivo. El nombre que propone el sitio se limpia, solo se aceptan enlaces http y https,
+  uno seguro no puede terminar en uno que no lo es, y el archivo queda con la marca de «bajado de internet» para que Windows avise.
 - Sin cuentas ni telemetría. Con quién se conecta y cuándo está en [PRIVACY.md](../PRIVACY.md).
 - Cómo comprobar una descarga o avisar de un problema está en [SECURITY.md](../SECURITY.md).
 
@@ -404,6 +409,10 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
   los juegos sin la gráfica, para no estorbar. Una app que abrió y cerró entre dos anotaciones no sale.
 - Un RAR, 7z o TAR abierto en Finder es una copia: lo que se cambie adentro no vuelve al archivo. Los que tienen contraseña no se abren, y los
   tipos dependen de Windows: uno sin actualizar puede no conocer algunos. Si Windows ya lo muestra como carpeta (11 al día), se deja el suyo.
+- Las descargas no llevan tus cuentas ni las cookies del navegador: lo que pide haber entrado se baja desde allá. Tampoco toman solas las
+  descargas del navegador: eso pediría una extensión publicada en sus tiendas. No bajan torrents ni videos de una página.
+- Si el sitio no deja partir el archivo, baja de corrido y una pausa lo empieza de cero. Se usa el `curl.exe` de Windows, que no lee el
+  proxy puesto en la configuración de Windows.
 - Con Finder en dos, las pestañas son de toda la ventana: cambiar de pestaña cambia la mitad que se está usando.
 - Qué app usa un archivo lo dice Windows (el Administrador de reinicio). De una carpeta se miran los primeros 2.000 archivos, y no sale la
   terminal que solo está parada en ella. A una app abierta como administrador Dockito no la puede cerrar.

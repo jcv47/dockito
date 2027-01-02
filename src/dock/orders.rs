@@ -1,11 +1,11 @@
 //! Lo que la lupa puede hacer además de encontrar: acciones, ajustes de Windows y el cambio del día.
 
 use super::{control, settings::Do, shot::Key, *};
-use crate::{agenda, find::{Hit, Kind as What}, query::{self, score}, units::Rates, reel::Kind as Reel};
+use crate::{agenda, fetch, find::{self, Hit, Kind as What}, query::{self, score}, units::Rates, reel::Kind as Reel};
 use std::time::SystemTime;
 
 /// Nombre, otras formas de pedirlo, dibujo, color y clave.
-const ALL: [([&str; 2], &[&str], &str, u32, &str); 19] = [
+const ALL: [([&str; 2], &[&str], &str, u32, &str); 20] = [
     (["Bloquear el PC", "Lock the PC"], &["bloquear", "lock"], "\u{e72e}", 0x5e5ce6, "bloquear"),
     (["Suspender", "Sleep"], &["dormir", "suspend"], "\u{e708}", 0x5e5ce6, "suspender"),
     (["Apagar el PC", "Shut Down"], &["apagar", "shutdown", "power off"], "\u{e7e8}", 0xff453a, "apagar"),
@@ -24,6 +24,7 @@ const ALL: [([&str; 2], &[&str], &str, u32, &str); 19] = [
     (["Notificaciones", "Notifications"], &["avisos"], "\u{e7ed}", 0xff453a, "avisos"),
     (["Calendario", "Calendar"], &["agenda"], "\u{e787}", 0xff453a, "calendario"),
     (["Administrador de tareas", "Task Manager"], &["tareas", "procesos", "salud del pc", "processes", "pc health"], "\u{e9d9}", 0x30b158, "tareas"),
+    (["Descargas", "Downloads"], &["descargar", "bajar", "download", "gestor de descargas"], "\u{e896}", 0x0a84ff, "descargas"),
     (["Manual de Dockito", "Dockito User Guide"], &["ayuda", "help", "guia"], "\u{e897}", 0x0a84ff, "manual"),
 ];
 
@@ -36,6 +37,9 @@ fn hit(name: String, detail: &str, glyph: &'static str, rgb: u32, key: &str) -> 
 
 /// Lo que lleva algo detrás: "volumen 40", "temporizador 10", "nota comprar pan".
 fn with_text(text: &str) -> Option<Hit> {
+    if let Some(u) = fetch::link(text) {
+        return shell::config().downloads.then(|| hit(tr("Descargar con Dockito", "Download with Dockito").into(), fetch::host(&u), "\u{e896}", 0x0a84ff, &format!("bajar:{u}")));
+    }
     let (verb, rest) = text.split_once(' ')?;
     let (verb, rest) = (query::fold(verb), rest.trim());
     let act = tr("Acción", "Action");
@@ -138,6 +142,9 @@ impl App {
             "avisos" => self.act(Act::Notices),
             "calendario" => self.act(Act::Calendar),
             "tareas" => tasks::open(&self.cfg),
+            "descargas" if self.cfg.downloads => downloads::show(None),
+            "descargas" => _ = find::known_folder(&windows::Win32::UI::Shell::FOLDERID_Downloads).map(|d| finder::spawn(&[&d.to_string_lossy()])),
+            "bajar" => downloads::show(Some(rest)),
             "manual" => self.open_guide(None),
             _ => {}
         }
@@ -157,4 +164,15 @@ pub fn ask_rates() -> bool {
     let text = ["https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json", "https://latest.currency-api.pages.dev/v1/currencies/usd.min.json"]
         .into_iter().find_map(|url| gadget::fetch(url, "monedas.tmp").filter(|t| Rates::parse(t).is_some()));
     text.is_some_and(|t| fs::write(shell::dir().join("monedas.json"), t).is_ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_link_offers_to_download() {
+        assert_eq!(find("https://www.a.co/x.zip?y=1:2")[0].1.path, "orden:bajar:https://www.a.co/x.zip?y=1:2");
+        assert!(find("www.a.co/x.zip").iter().all(|h| !h.1.path.contains("bajar")));
+    }
 }

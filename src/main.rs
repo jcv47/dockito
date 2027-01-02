@@ -71,6 +71,7 @@ mod query;
 mod units;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod unpack;
+mod fetch;
 #[cfg(windows)]
 mod pc;
 #[cfg(windows)]

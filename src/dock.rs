@@ -43,6 +43,7 @@ mod held;
 mod tasks;
 mod unzip;
 pub mod desktop;
+mod downloads;
 mod settings;
 mod notice;
 pub use notice::ask;
@@ -2249,6 +2250,7 @@ pub fn run() {
             Some("--fondo") => return crate::live::run(std::env::args().nth(2).as_deref()),
             Some("--letras") => return crate::verse::run(std::env::args().nth(2).as_deref()),
             Some("--tareas") => return tasks::run(std::env::args().nth(2).as_deref()),
+            Some("--descargas") => return downloads::run(std::env::args().nth(2).as_deref()),
             Some("--sonido") => std::process::exit(crate::boost::run()),
             Some("--restaurar") => {
                 shell::desktop_icons(true);

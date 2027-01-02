@@ -3,7 +3,7 @@
 //! un proceso aparte y con poca memoria, nada puede escribir fuera de su carpeta ni pasarse de lo que dijo que ocupaba,
 //! y lo que sale conserva la marca de «bajado de internet».
 
-use std::path::{Path, PathBuf};
+use std::{fs, path::{Path, PathBuf}};
 
 /// Lo que se abre aquí. Los ZIP, y en Windows 11 al día también estos, ya los abre Windows como carpetas.
 pub const KINDS: [&str; 12] = [".rar", ".7z", ".tar", ".tar.gz", ".tgz", ".tar.xz", ".txz", ".tar.bz2", ".tbz2", ".tar.zst", ".cab", ".cpio"];
@@ -38,6 +38,11 @@ pub fn volumes(path: &Path) -> Vec<PathBuf> {
     if all.is_empty() { vec![path.into()] } else { all }
 }
 
+/// Letras invisibles que dan vuelta al texto: con ellas «fotoexe.jpg» puede ser un programa.
+fn turns(c: char) -> bool {
+    matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
 /// Dónde cae algo del comprimido dentro de su carpeta. `None` si intenta salirse o no tiene nombre: eso no se saca.
 pub fn safe(name: &str) -> Option<PathBuf> {
     let mut out = PathBuf::new();
@@ -47,7 +52,7 @@ pub fn safe(name: &str) -> Option<PathBuf> {
             return None;
         }
         // "C:", ".", "//servidor" y los nombres que Windows no acepta o entiende de otra forma.
-        let clean: String = part.chars().map(|c| if c.is_control() || "<>:\"|?*".contains(c) { '_' } else { c }).collect();
+        let clean: String = part.chars().filter(|c| !turns(*c)).map(|c| if c.is_control() || "<>:\"|?*".contains(c) { '_' } else { c }).collect();
         let clean = clean.trim_end_matches(['.', ' ']);
         if clean.is_empty() {
             continue;
@@ -60,6 +65,31 @@ pub fn safe(name: &str) -> Option<PathBuf> {
         deep += 1;
     }
     (deep > 0 && deep < 64).then_some(out)
+}
+
+#[cfg(windows)]
+pub fn long(p: &Path) -> PathBuf {
+    let w = crate::swift::long(p);
+    PathBuf::from(String::from_utf16_lossy(&w[..w.len() - 1]))
+}
+
+#[cfg(not(windows))]
+pub fn long(p: &Path) -> PathBuf {
+    p.into()
+}
+
+/// Lo crea sin pisar nada: dos nombres que Windows ve iguales quedan los dos.
+pub fn fresh(at: &Path) -> std::io::Result<(PathBuf, fs::File)> {
+    let (stem, ext) = (at.file_stem().unwrap_or_default().to_string_lossy().into_owned(), at.extension().map_or(String::new(), |e| format!(".{}", e.to_string_lossy())));
+    for i in 1..1000 {
+        let p = if i == 1 { at.to_path_buf() } else { at.with_file_name(format!("{stem} ({i}){ext}")) };
+        match fs::OpenOptions::new().write(true).create_new(true).open(long(&p)) {
+            Ok(f) => return Ok((p, f)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Err(std::io::ErrorKind::AlreadyExists.into())
 }
 
 /// Lo que dice que trae.
@@ -87,7 +117,7 @@ pub use live::{Progress, Why, house, list, open, tidy};
 mod live {
     use super::*;
     use crate::swift;
-    use std::{ffi::{CStr, c_char, c_void}, fs, io::Write, os::windows::ffi::OsStrExt, sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed}, time::{Duration, SystemTime}};
+    use std::{ffi::{CStr, c_char, c_void}, io::Write, os::windows::ffi::OsStrExt, sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed}, time::{Duration, SystemTime}};
     use windows::core::PCWSTR;
 
     crate::from_dll! { "archiveint.dll",
@@ -298,29 +328,10 @@ mod live {
         Ok(())
     }
 
-    fn long(p: &Path) -> PathBuf {
-        let w = swift::long(p);
-        PathBuf::from(String::from_utf16_lossy(&w[..w.len() - 1]))
-    }
-
     fn stream(p: &Path) -> PathBuf {
         let mut s = long(p).into_os_string();
         s.push(":Zone.Identifier");
         s.into()
-    }
-
-    /// Lo crea sin pisar nada: dos nombres que Windows ve iguales quedan los dos.
-    fn fresh(at: &Path) -> std::io::Result<(PathBuf, fs::File)> {
-        let (stem, ext) = (at.file_stem().unwrap_or_default().to_string_lossy().into_owned(), at.extension().map_or(String::new(), |e| format!(".{}", e.to_string_lossy())));
-        for i in 1..1000 {
-            let p = if i == 1 { at.to_path_buf() } else { at.with_file_name(format!("{stem} ({i}){ext}")) };
-            match fs::OpenOptions::new().write(true).create_new(true).open(long(&p)) {
-                Ok(f) => return Ok((p, f)),
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-                Err(e) => return Err(e),
-            }
-        }
-        Err(std::io::ErrorKind::AlreadyExists.into())
     }
 
     /// Donde quedan los que se abren como carpeta. Fuera de Roaming: pueden ser pesados.

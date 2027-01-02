@@ -3,7 +3,7 @@
 
 use super::{finder, settings::*, *};
 use std::cell::Cell;
-use windows::Win32::{Graphics::Dwm::DwmExtendFrameIntoClientArea, UI::Controls::MARGINS};
+use windows::Win32::{Graphics::Dwm::DwmExtendFrameIntoClientArea, System::DataExchange::COPYDATASTRUCT, UI::Controls::MARGINS};
 
 /// La franja de arriba, con los botones de la ventana.
 pub const TOP: f32 = 44.0;
@@ -20,6 +20,8 @@ pub trait Page {
     /// Renglones, hacia abajo.
     fn wheel(&self, _n: isize, _win: &Win) {}
     fn news(&self, _win: &Win) {}
+    /// Lo que le mandó otro Dockito con `send`.
+    fn told(&self, _text: &str, _win: &Win) {}
     fn tick(&self, _win: &Win) {}
     /// Si se puede cerrar ya.
     fn leave(&self, _win: &Win) -> bool {
@@ -49,6 +51,19 @@ fn this() -> Option<Rc<Win>> {
 /// La que ya está abierta de esa clase, si hay.
 pub fn find(class: PCWSTR) -> Option<HWND> {
     unsafe { FindWindowW(class, None) }.ok().filter(|h| !h.is_invalid())
+}
+
+/// Le manda un texto a una ventana de estas, que sale al frente. Devuelve si lo recibió.
+pub fn send(h: HWND, text: &str) -> bool {
+    let t = wide(text);
+    let d = COPYDATASTRUCT { dwData: 1, cbData: t.len() as u32 * 2, lpData: t.as_ptr() as *mut _ };
+    let (mut pid, mut taken) = (0, 0);
+    unsafe {
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        let _ = AllowSetForegroundWindow(pid);
+        SendMessageTimeoutW(h, WM_COPYDATA, WPARAM(0), LPARAM(&raw const d as isize), SMTO_ABORTIFHUNG, 2000, Some(&mut taken));
+    }
+    taken == 1
 }
 
 pub struct Shape {
@@ -229,6 +244,15 @@ impl Win {
                         page.typed(c, self);
                         self.redraw();
                     }
+                }
+                WM_COPYDATA => {
+                    let d = (lp.0 as *const COPYDATASTRUCT).as_ref().filter(|d| d.dwData == 1 && !d.lpData.is_null() && d.cbData < 1 << 16)?;
+                    let text = shell::text_of(std::slice::from_raw_parts(d.lpData.cast::<u16>(), d.cbData as usize / 2));
+                    page.told(&text, self);
+                    let _ = ShowWindow(self.hwnd, if IsIconic(self.hwnd).as_bool() { SW_RESTORE } else { SW_SHOW });
+                    shell::focus(self.hwnd);
+                    self.redraw();
+                    return Some(LRESULT(1));
                 }
                 NEWS => {
                     page.news(self);
