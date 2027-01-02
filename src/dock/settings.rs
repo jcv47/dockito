@@ -841,7 +841,12 @@ impl Ui<'_> {
         self.pills(&[(tr("Dock y notch", "Dock & Notch"), 106.0), (tr("Notch e isla", "Notch & Island"), 112.0), ("Windows", 84.0), ("Finder", 76.0), (tr("Atajos", "Shortcuts"), 84.0)], part);
         if part == 1 {
             self.card(6);
-            self.flag(tr("Late con la música", "Pulse with the music"), tr("El borde del dock y del notch brilla con cada golpe. En los juegos, no.", "The dock and notch edges glow with every beat, in the cover's color. Off in games."), "latido");
+            let beat = match beat::why() {
+                1 => tr("Encendido. Ninguna app dice que esté sonando música.", "On. No app says it is playing music."),
+                2 => tr("Hay música, pero Windows no marca sonido en ninguna salida.", "There is music, but Windows shows no sound on any output."),
+                _ => tr("El borde del dock y del notch brilla con cada golpe. En los juegos, no.", "The dock and notch edges glow with every beat, in the cover's color. Off in games."),
+            };
+            self.flag(tr("Late con la música", "Pulse with the music"), beat, "latido");
             self.flag(tr("Letras de la canción", "Song lyrics"), tr("El verso del momento. Las da LRCLIB, que solo recibe título y artista.", "The current line. From LRCLIB, which only gets the title and artist."), "isla_letras");
             self.flag(tr("Cámara y micrófono", "Camera and microphone"), tr("Un punto verde o naranja mientras una app los usa. Con el mouse encima, dice cuál.", "A green or orange dot while an app uses them. Hover it to see which one."), "isla_camara");
             self.flag(tr("Llamadas", "Calls"), tr("Discord, Teams o WhatsApp: el tiempo, y un botón para silenciarte.", "Discord, Teams or WhatsApp: the time, and a button to mute yourself."), "isla_llamadas");

@@ -1,33 +1,48 @@
 //! El dock y el notch laten con la música: un borde de luz del color de la carátula que sube con cada golpe.
-//! Sin oír nada: es el medidor de Windows de lo que suena por los altavoces (como el brillo al hablar en una
+//! Sin oír nada: son los medidores de Windows de lo que suena por cada salida (como el brillo al hablar en una
 //! llamada). El borde del dock se dibuja una vez en su propia ventana, y a cada cuadro solo cambia cuánto se ve.
 //! Solo mientras suena música, y nunca en los juegos.
 
 use super::*;
+use crate::isle::Pulse;
+use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
+use windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
 
 /// Lo que sobra alrededor del dock para el brillo.
 const SPREAD: f32 = 16.0;
 
+/// Sin oír nada tanto rato con música puesta, se vuelven a buscar las salidas: se cambió de audífonos, o una se fue.
+const DEAF: Duration = Duration::from_millis(1500);
+
+/// Por qué no late, para decirlo en los ajustes: 1, ninguna app dice que suene música; 2, suena pero ninguna salida
+/// de Windows lo marca (por ejemplo, una app que toma los audífonos solo para ella); 0, nada de eso.
+static WHY: AtomicU8 = AtomicU8::new(0);
+
+pub fn why() -> u8 {
+    WHY.load(Relaxed)
+}
+
 pub struct Beat {
-    meter: shell::Mic,
+    /// ponytail: cuenta lo que suene por cualquier salida, también una llamada en otra. Medir solo la app de la
+    /// música pediría seguirle la sesión a cada una.
+    meters: Vec<IAudioMeterInformation>,
+    /// La última vez que se oyó algo.
+    heard: Instant,
     ring: HWND,
     /// El dibujo del borde y para qué dock y color se hizo.
     canvas: Option<(HDC, HBITMAP, POINT, SIZE)>,
     drawn: Option<(Rect, u32)>,
-    /// Cuánto brilla ahora (0 a 1), y el promedio del sonido con el que se compara cada golpe.
-    pub glow: f32,
+    pulse: Pulse,
     /// El color de la carátula. Se guarda aquí: mientras la barra se dibuja no se puede preguntar por la canción.
     rgb: u32,
-    avg: f32,
     last: Instant,
 }
 
 impl Beat {
     fn new() -> Option<Self> {
-        let meter = shell::Mic::speakers()?;
         let ring = create_window(w!("DockitoLatido"), WS_EX_LAYERED | WS_EX_TRANSPARENT).ok()?;
         unsafe { SetTimer(Some(ring), 1, 33, None) };
-        Some(Self { meter, ring, canvas: None, drawn: None, glow: 0.0, rgb: 0, avg: 0.0, last: Instant::now() })
+        Some(Self { meters: shell::outputs(), heard: Instant::now(), ring, canvas: None, drawn: None, pulse: Pulse::default(), rgb: 0, last: Instant::now() })
     }
 
     /// El borde de luz alrededor de `plate` (en la pantalla), con su redondeo.
@@ -81,6 +96,17 @@ impl App {
         } else if !want && self.beat.take().is_some() {
             self.touch_island();
         }
+        let deaf = self.beat.as_mut().is_some_and(|b| {
+            let deaf = b.heard.elapsed() > DEAF;
+            if deaf {
+                b.meters = shell::outputs();
+            }
+            deaf
+        });
+        let why = if !self.cfg.beat { 0 } else if !playing { 1 } else { 2 * deaf as u8 };
+        if WHY.swap(why, Relaxed) != why {
+            self.settings.iter_mut().for_each(|s| s.dirty = true);
+        }
     }
 
     /// Cada cuadro mientras late: lo que suena ahora decide cuánto brilla.
@@ -88,8 +114,12 @@ impl App {
         let Some(b) = &mut self.beat else { return };
         let dt = b.last.elapsed().as_secs_f32().min(0.1);
         b.last = Instant::now();
-        let was = b.glow;
-        (b.glow, b.avg) = crate::isle::pulse(b.glow, b.avg, b.meter.level(), dt);
+        let was = b.pulse.glow;
+        let peak = b.meters.iter().filter_map(|m| unsafe { m.GetPeakValue() }.ok()).fold(0.0, f32::max);
+        if peak > 0.0 {
+            b.heard = Instant::now();
+        }
+        b.pulse.step(peak, dt);
         let rgb = self.media().and_then(|m| m.song()).and_then(|s| s.art.as_ref().map(|a| a.tint)).unwrap_or(self.cfg.accent);
         let Some(b) = &mut self.beat else { return };
         b.rgb = rgb;
@@ -99,17 +129,17 @@ impl App {
             b.draw(plate, radius, rgb, self.dpi);
         }
         if let Some((dc, _, at, size)) = b.canvas {
-            update_layered(b.ring, at, size, dc, b.glow * seen);
+            update_layered(b.ring, at, size, dc, b.pulse.glow * seen);
             let _ = unsafe { ShowWindow(b.ring, SW_SHOWNOACTIVATE) };
         }
         // Solo el notch: la barra de lado a lado no cambia.
-        if (b.glow - was).abs() > 0.01 {
+        if (b.pulse.glow - was).abs() > 0.01 {
             self.touch_island();
         }
     }
 
     /// Lo que late el notch: cuánto y de qué color, o nada.
     pub fn beat_look(&self) -> (f32, u32) {
-        self.beat.as_ref().map_or((0.0, 0), |b| (b.glow, b.rgb))
+        self.beat.as_ref().map_or((0.0, 0), |b| (b.pulse.glow, b.rgb))
     }
 }

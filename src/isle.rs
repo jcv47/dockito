@@ -68,13 +68,31 @@ pub fn spring(mut at: f32, mut speed: f32, goal: f32, dt: f32, (k, d): (f32, f32
     (at, speed)
 }
 
-/// El latido con la música: cuánto brilla con lo que suena ahora (`peak`, de 0 a 1), y el promedio nuevo. Cada golpe
-/// se mide contra lo que venía sonando, así una canción fuerte no brilla todo el rato: sube al momento y se apaga en
-/// un tercio de segundo.
-pub fn pulse(glow: f32, avg: f32, peak: f32, dt: f32) -> (f32, f32) {
-    let avg = avg + (peak - avg) * (1.0 - (-dt / 0.6).exp());
-    let hit = ((peak - avg) * 5.0 + peak * 0.2).clamp(0.0, 1.0);
-    (hit.max(glow - dt * 3.0).max(0.0), avg)
+/// El latido con la música: cada golpe se mide contra lo que venía sonando y contra cuánto suele subir y bajar esa
+/// canción. Así late igual bajita que a todo volumen, y una muy pareja también late.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Pulse {
+    /// Cuánto brilla ahora, de 0 a 1.
+    pub glow: f32,
+    /// El promedio de lo que suena, y cuánto se aleja de él.
+    avg: f32,
+    swing: f32,
+}
+
+/// Por debajo de esto (−66 dB) no suena nada que se oiga.
+const HUSH: f32 = 0.0005;
+
+impl Pulse {
+    /// `peak` es lo que suena ahora, de 0 a 1. Sube al momento y se apaga en un tercio de segundo.
+    pub fn step(&mut self, peak: f32, dt: f32) {
+        let near = |secs: f32| 1.0 - (-dt / secs).exp();
+        self.avg += (peak - self.avg) * near(0.6);
+        self.swing += ((peak - self.avg).abs() - self.swing) * near(1.5);
+        // Un sonido parejo apenas tiembla: eso no son golpes.
+        let usual = (2.0 * self.swing).max(self.avg * 0.05);
+        let hit = if peak > HUSH { ((peak - self.avg) / usual).clamp(0.0, 1.0) } else { 0.0 };
+        self.glow = hit.max(self.glow - dt * 3.0).max(0.0);
+    }
 }
 
 /// Verde de la cámara y naranja del micrófono, como en el iPhone.
@@ -199,18 +217,35 @@ mod tests {
     #[test]
     fn beats() {
         let dt = 1.0 / 30.0;
-        let play = |(mut glow, mut avg): (f32, f32), peak: f32, secs: f32| {
-            for _ in 0..(secs / dt) as usize {
-                (glow, avg) = pulse(glow, avg, peak, dt);
-            }
-            (glow, avg)
+        let play = |mut p: Pulse, peak: f32, secs: f32| {
+            (0..(secs / dt).round() as usize).for_each(|_| p.step(peak, dt));
+            p
         };
-        let steady = play((0.0, 0.0), 0.5, 4.0);
-        assert!(steady.0 < 0.15, "un sonido parejo casi no brilla: {steady:?}");
+        let steady = play(Pulse::default(), 0.5, 6.0);
+        assert!(steady.glow < 0.15, "un sonido parejo casi no brilla: {steady:?}");
         let hit = play(steady, 0.9, dt);
-        assert!(hit.0 > 0.9, "un golpe brilla entero: {hit:?}");
-        assert!(play(hit, 0.5, 0.35).0 < 0.2, "y se apaga rápido");
-        assert_eq!(play(hit, 0.0, 1.0).0, 0.0, "en silencio, nada");
+        assert!(hit.glow > 0.9, "un golpe brilla entero: {hit:?}");
+        assert!(play(hit, 0.5, 0.35).glow < 0.2, "y se apaga rápido");
+        assert_eq!(play(hit, 0.0, 1.0).glow, 0.0, "en silencio, nada");
+
+        // Una canción de las de ahora, a 96 golpes por minuto: muy comprimida, apenas sube en cada golpe. `dips` es
+        // cuánto baja entre golpe y golpe.
+        for (volume, dips) in [(1.0, 0.4), (1.0, 0.15), (0.3, 0.15), (0.03, 0.15), (0.005, 0.4)] {
+            let (mut p, mut high, mut low) = (Pulse::default(), vec![], vec![]);
+            for beat in 0..32 {
+                let (mut top, mut floor) = (0.0f32, 1.0f32);
+                for i in 0..19 {
+                    let noise = ((beat * 19 + i) as f32 * 12.9898).sin() * 0.02;
+                    p.step(volume * (1.0 - dips * (1.0 - (-(i as f32) * dt / 0.1).exp()) + noise - 0.02), dt);
+                    (top, floor) = (top.max(p.glow), floor.min(p.glow));
+                }
+                if beat >= 8 {
+                    (high.push(top), low.push(floor));
+                }
+            }
+            let (weakest, darkest) = (high.iter().copied().fold(1.0, f32::min), low.iter().copied().fold(0.0, f32::max));
+            assert!(weakest > 0.7 && darkest < 0.3, "volumen {volume}, baja {dips}: cada golpe se ve y se apaga: {weakest} {darkest}");
+        }
     }
 
     #[test]
