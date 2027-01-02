@@ -191,6 +191,11 @@ pub struct Config {
     pub isle_pops: bool,
     /// Con una canción sonando, el verso del momento en el notch. Las letras vienen de LRCLIB.
     pub isle_lyrics: bool,
+    /// La letra de la canción como fondo de pantalla; un estilo por monitor (ver `poster::LOOKS`), separados por comas; y
+    /// qué lleva detrás: `colores` (de la carátula), `caratula` o `mio` (el fondo de siempre).
+    pub words_wall: bool,
+    pub words_looks: String,
+    pub words_back: String,
     /// Cambia solo de modo: Juego con Steam o un juego, Estudio con Word, y Normal a las diez de la noche.
     pub auto_modes: bool,
     /// El dock y el notch laten con la música: un borde de luz que sube con cada golpe.
@@ -427,6 +432,9 @@ impl Default for Config {
             isle_charge: true,
             isle_pops: true,
             isle_lyrics: false,
+            words_wall: false,
+            words_looks: "variado".into(),
+            words_back: "colores".into(),
             auto_modes: false,
             beat: false,
             float: true,
@@ -663,6 +671,9 @@ impl Config {
             "isla_carga" => flag(&mut self.isle_charge, v),
             "isla_avisos" => flag(&mut self.isle_pops, v),
             "isla_letras" => flag(&mut self.isle_lyrics, v),
+            "letra_fondo" => flag(&mut self.words_wall, v),
+            "letra_estilos" if !v.is_empty() && v.split(',').all(|l| crate::poster::LOOKS.contains(&l.trim())) => self.words_looks = v.into(),
+            "letra_detras" if ["colores", "caratula", "mio"].contains(&v) => self.words_back = v.into(),
             "modos_auto" => flag(&mut self.auto_modes, v),
             "latido" => flag(&mut self.beat, v),
             "ventana_flotante" => flag(&mut self.float, v),
@@ -1038,6 +1049,7 @@ impl Config {
         s += &format!("# boton para los iconos que Windows pone junto al reloj\niconos_reloj = {}\n", b(self.clock_icons));
         s += &format!("# Propiedades propias en Finder\nfinder_propiedades = {}\n", b(self.finder_props));
         s += &format!("# Copiar pocos archivos con el avance en Finder; Ctrl + Z no lo deshace, su boton si\nfinder_copia_chica = {}\n", b(self.finder_few));
+        s += &format!("# La letra de la cancion como fondo de pantalla, mientras suena. Un estilo por monitor: {}\n# Detras: colores (de la caratula) | caratula | mio (el fondo de siempre)\nletra_fondo = {}\nletra_estilos = {}\nletra_detras = {}\n", crate::poster::LOOKS.join(" | "), b(self.words_wall), self.words_looks, self.words_back);
         for (m, app) in &self.shut {
             s += &format!("modo_cierra = {m} | {app}\n");
         }
@@ -1101,6 +1113,10 @@ mod tests {
         }
         assert_eq!((c.get("cristal").as_str(), c.get("cristal_desenfoque").as_str(), c.get("panel_botones").as_str(), c.accent), ("esmerilado", "40", "wifi,zona", 0xff0000));
         assert!(c.isle && c.get("isla") == "si" && !c.isle_eyes && c.get("isla_camara") == "no" && !c.isle_calls && !c.isle_charge && !c.isle_pops && c.isle_lyrics && c.auto_modes && c.beat && !c.float && !c.weekly && c.week_seen == 20821);
+        for (k, v) in [("letra_fondo", "si"), ("letra_estilos", "tunel,cartel"), ("letra_estilos", "tunel,otro"), ("letra_detras", "mio"), ("letra_detras", "x")] {
+            c.set(k, v);
+        }
+        assert!(c.words_wall && c.words_looks == "tunel,cartel" && c.words_back == "mio");
         assert_eq!(Config::parse(&c.dump()), c);
         assert_eq!(c.cut, (vec![(0.5, 0.25, true), (0.1, 0.2, false)], r"C:\a.jpg".to_string()));
         assert_eq!(c.boards, [("reloj".to_string(), 40.0, 60.5), ("disco".into(), 8.0, 9.0)]);

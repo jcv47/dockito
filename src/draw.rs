@@ -490,6 +490,19 @@ impl Photo {
         out
     }
 
+    /// Lo que guardó `bmp`. Solo eso: no lee cualquier archivo.
+    pub fn from_bmp(b: &[u8]) -> Option<Self> {
+        let long = |at: usize| Some(i32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?));
+        let (w, h) = (long(18)?, long(22)?);
+        let row = (usize::try_from(w).ok()? * 3).next_multiple_of(4);
+        let px = b.get(54..)?;
+        if !b.starts_with(b"BM") || w < 1 || h < 1 || px.len() != row.checked_mul(h as usize)? {
+            return None;
+        }
+        let px: Vec<u32> = px.rchunks_exact(row).flat_map(|l| l[..w as usize * 3].as_chunks::<3>().0).map(|c| u32::from_le_bytes([c[0], c[1], c[2], 0])).collect();
+        Some(Self::new(&px, w, h, (0.0, 0.0), 1))
+    }
+
     /// Si es una página con letra: encima, la de un panel no se distingue. Una ola o un paisaje tienen
     /// pocos saltos de luz; un párrafo, muchos y juntos.
     pub fn busy(&self) -> bool {
@@ -1276,6 +1289,15 @@ pub fn fly(c: &mut Canvas, shot: &Shot, win: Rect, slot: Rect, flow: super::conf
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bmp_comes_back() {
+        let p = Photo::new(&[0x010203, 0xff0000, 0x00ff00, 0x0000ff, 0xffffff, 0x123456], 3, 2, (0.0, 0.0), 1);
+        let b = p.bmp();
+        let back = Photo::from_bmp(&b).unwrap();
+        assert!(back.pixels().iter().zip(p.pixels()).all(|(a, b)| a & 0xffffff == b & 0xffffff) && back.wide() == 3.0);
+        assert!(Photo::from_bmp(&b[..b.len() - 1]).is_none() && Photo::from_bmp(b"BM").is_none());
+    }
 
     #[test]
     fn blur_is_an_exact_mean() {

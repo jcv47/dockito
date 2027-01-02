@@ -1474,13 +1474,13 @@ impl App {
 }
 
 /// Pide a LRCLIB la letra de esa canción (`artista\ntítulo`), en su propio hilo. Lo que llegue queda en lo devuelto.
-fn words(key: String, length: f32) -> Arc<Mutex<Option<lyrics::Verses>>> {
+pub fn words(key: String, length: f32) -> Arc<Mutex<Option<lyrics::Verses>>> {
     static ASKED: AtomicUsize = AtomicUsize::new(0);
     let (got, n) = (Arc::new(Mutex::new(None)), ASKED.fetch_add(1, Relaxed));
     let out = got.clone();
     std::thread::spawn(move || {
         let (artist, title) = key.split_once('\n').unwrap_or_default();
-        let found = super::gadget::fetch(&lyrics::url(title, artist, super::gadget::encode), &format!("letras-{n}.tmp")).and_then(|j| lyrics::pick(&j, length));
+        let found = super::gadget::fetch(&lyrics::url(title, artist, super::gadget::encode), &format!("letras-{}-{n}.tmp", std::process::id())).and_then(|j| lyrics::pick(&j, length));
         if let Ok(mut o) = out.lock() {
             *o = found;
         }

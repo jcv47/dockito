@@ -32,6 +32,41 @@ pub fn at(verses: &Verses, at: f32) -> Option<&str> {
     verses.get(i.checked_sub(1)?).map(|v| v.1.as_str()).filter(|v| !v.is_empty())
 }
 
+/// Una palabra de un verso, y de cuándo a cuándo suena.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Word {
+    pub text: String,
+    pub from: f32,
+    pub to: f32,
+}
+
+/// Las palabras del verso `i`, repartidas en el tiempo que dura. LRCLIB solo dice cuándo empieza cada verso: dentro
+/// de él es un cálculo, las largas tardan más. Si el siguiente está lejos no se estiran hasta allá: nadie canta tan lento.
+pub fn words(verses: &Verses, i: usize) -> Vec<Word> {
+    let Some((start, text)) = verses.get(i) else { return vec![] };
+    let mut list: Vec<String> = vec![];
+    for w in text.split_whitespace() {
+        // El chino y el japonés van sin espacios: de a tres.
+        let dense = w.chars().any(|c| ('\u{3040}'..='\u{9fff}').contains(&c));
+        if dense && w.chars().count() > 4 {
+            let all: Vec<char> = w.chars().collect();
+            list.extend(all.chunks(3).map(|c| c.iter().collect()));
+        } else {
+            list.push(w.into());
+        }
+    }
+    let long = |w: &String| 0.14 + 0.055 * w.chars().count() as f32;
+    let all: f32 = list.iter().map(long).sum();
+    let room = verses.get(i + 1).map_or(f32::MAX, |n| (n.0 - start) * 0.94);
+    let k = room.min(all * 1.5) / all.max(0.01);
+    let mut at = *start;
+    list.into_iter().map(|w| {
+        let from = at;
+        at += long(&w) * k;
+        Word { text: w, from, to: at }
+    }).collect()
+}
+
 /// De lo que responde la búsqueda, la letra sincronizada cuya duración más se parece a `length`, con diez segundos
 /// de margen: otra versión de la canción iría a destiempo.
 pub fn pick(json: &str, length: f32) -> Option<Verses> {
@@ -123,6 +158,20 @@ mod tests {
         assert_eq!(v.iter().map(|v| v.0).collect::<Vec<_>>(), [1.5, 3.0, 4.0, 5.25, 62.0]);
         assert_eq!([0.5, 1.5, 3.9, 4.5, 6.0, 90.0].map(|t| at(&v, t)), [None, Some("Primera"), Some("Segunda"), None, Some("Coro ñandú"), Some("Coro ñandú")]);
         assert!(parse("hola\n[xx:yy] no").is_empty());
+    }
+
+    #[test]
+    fn words_share_the_verse() {
+        let v = parse("[00:10.00] Hoy extraordinariamente sí\n[00:12.00] uno dos\n[00:40.00] 夜の街を歩いて");
+        let w = words(&v, 0);
+        assert_eq!(w.iter().map(|w| &*w.text).collect::<Vec<_>>(), ["Hoy", "extraordinariamente", "sí"]);
+        // Seguidas, en orden, y todas antes del verso siguiente.
+        assert!(w[0].from == 10.0 && w.windows(2).all(|p| p[0].to == p[1].from && p[0].to > p[0].from) && w[2].to < 12.0);
+        assert!(w[1].to - w[1].from > 2.0 * (w[0].to - w[0].from));
+        // Con 28 segundos por delante no se arrastran.
+        assert!(words(&v, 1)[1].to < 14.0);
+        assert_eq!(words(&v, 2).iter().map(|w| &*w.text).collect::<Vec<_>>(), ["夜の街", "を歩い", "て"]);
+        assert!(words(&v, 9).is_empty() && words(&vec![(1.0, String::new())], 0).is_empty());
     }
 
     #[test]

@@ -45,6 +45,11 @@ pub struct Song {
 }
 
 impl Song {
+    #[cfg(test)]
+    pub fn fake(title: &str, length: f32, at: f32, playing: bool) -> Self {
+        Self { title: title.into(), artist: "Nadie".into(), playing, art: None, length, position: at, at: Instant::now() }
+    }
+
     pub fn position(&self) -> f32 {
         let run = if self.playing { self.at.elapsed().as_secs_f32() } else { 0.0 };
         (self.position + run).clamp(0.0, self.length)

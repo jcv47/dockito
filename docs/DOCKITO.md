@@ -104,6 +104,7 @@ El número es la versión en la que llegó.
 | Fondos: colores, fotos, retoques y cambio automático cada tantos minutos | 0.15 |
 | Fondos en movimiento (doce escenas o un video) | 0.16 |
 | Dar vida a una foto quieta | 0.17 |
+| La letra de la canción como fondo, palabra por palabra, en cuatro estilos y uno por monitor | 0.62 |
 | Widgets de cristal en el escritorio y reloj con profundidad | 0.19 |
 | Windows al estilo Dockito: punteros, color, sonidos, bloqueo, oscuro de noche | 0.20 |
 | Carpetas e iconos de sistema estilo Mac | 0.21 |
@@ -210,6 +211,7 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 |---|---|---|
 | Dock | Dock, barra, notch, menús, búsqueda y ajustes | Siempre |
 | `--fondo` | Fondos en movimiento | Mientras haya uno puesto; se cierra en los juegos |
+| `--letras` | La letra de la canción como fondo | Desde que suena una canción hasta 30 s después de la última; se cierra en los juegos |
 | `--finder` | Ventanas del Finder y el selector de archivos | Hasta cerrarlas. Con «Siempre listo» queda una esperando |
 | `--video` | Reproductor | Mientras se ve el video |
 | `--captura` | Captura y grabación | Mientras se usa |
@@ -235,6 +237,7 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 | La pantalla en el celular: imágenes y toques | `dock/cast.rs` |
 | Panel, avisos y calendario | `dock/panel.rs`, `src/quick.rs`, `dock/toast.rs`, `dock/calendar.rs`, `src/agenda.rs` |
 | Fondos, widgets y la tarjeta de la semana | `dock/wall.rs`, `src/live.rs`, `src/cut.rs`, `dock/desktop.rs`, `dock/gadget.rs` |
+| La letra como fondo: dónde va cada palabra y de qué color, en `src/poster.rs`; las ventanas y el dibujo, en `src/verse.rs` | `src/poster.rs`, `src/verse.rs` |
 | Estilos y modos; las reglas de los modos automáticos, en `Auto` | `src/style.rs`, `dock/styles.rs`, `dock/modes.rs`, `src/config.rs` |
 | Ventana flotante | `dock/float.rs` |
 | Windows: aspecto y limpieza | `src/theme.rs`, `src/icons.rs`, `src/cursor.rs`, `src/tune.rs`, `src/lean.rs`, `src/ram.rs`, `src/space.rs` |
@@ -369,6 +372,10 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
   foto detrás: son transparentes con la misma línea de luz, sin doblar el fondo, para no gastar CPU todo el tiempo.
 - Las letras son las que tiene LRCLIB, que las escribe su comunidad: faltan en canciones poco conocidas, y si el título trae añadidos
   («Remastered», «feat.») puede no encontrarlas. Sin duración (radios, directos, algunos navegadores) no hay sincronía, así que no salen.
+- LRCLIB dice cuándo empieza cada verso, no cada palabra: dentro del verso es un cálculo, y las largas tardan más. Una palabra puede
+  entrar un poco antes o después de cantarse; el verso sí va a tiempo.
+- La letra como fondo lleva detrás los colores o la carátula. Con «Mi fondo» y un video puesto se ve su primer cuadro, no el video.
+  El cristal de los paneles sigue mostrando el fondo quieto, no la letra.
 - El latido sigue cuánto suenan los altavoces, no el ritmo de la canción: brilla con cualquier golpe fuerte, también con un video.
   Mide todas las salidas a la vez. Una app que toma los audífonos solo para ella no deja medir: los ajustes lo dicen en vez de latir.
 - Los modos automáticos miran las apps con ventana cada dos segundos: Steam escondido junto al reloj no cuenta. Vuelven al modo de antes
@@ -471,6 +478,7 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 | 0.59 | Otro pedido: el menú Inicio en mosaico, con cada app en su ficha de cristal, que pasa a ser el de fábrica |
 | 0.60 | Otro pedido: la isla chica en reposo, letras en el notch, modos que cambian solos, el dock que late, ventana flotante y tu semana |
 | 0.61 | Otro pedido: diez partes de Windows que faltaban: otros monitores, atención, iconos junto al reloj, iconos por tipo, USB, Windows + P, V, Z y punto, y Finder |
+| 0.62 | Otro pedido, de dos videos: la letra de la canción como fondo, el Administrador de tareas rediseñado con la salud del PC y su historial, qué app usa un archivo, vista doble y comprimidos como carpetas en Finder, y descargas |
 | Después | Arreglos de lo que aparezca al usarlo, y detalles pequeños |
 | **1.0** | Cuando se cumpla la lista de abajo |
 

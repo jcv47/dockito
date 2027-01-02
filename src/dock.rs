@@ -57,6 +57,8 @@ mod usb;
 mod visit;
 mod volume;
 
+pub use top::words;
+
 use std::{cell::RefCell, collections::HashMap, fs, mem::size_of, path::PathBuf, rc::Rc, time::{Duration, Instant, SystemTime}};
 use windows::{
     Win32::{
@@ -431,6 +433,8 @@ struct App {
     docked: Option<(Edge, bool, bool, i32)>,
     /// El fondo en movimiento.
     live: wall::Live,
+    /// La letra de la canción como fondo.
+    words: wall::Live,
     booster: crate::boost::Booster,
 }
 
@@ -2232,6 +2236,7 @@ pub fn run() {
                 return;
             }
             Some("--fondo") => return crate::live::run(std::env::args().nth(2).as_deref()),
+            Some("--letras") => return crate::verse::run(std::env::args().nth(2).as_deref()),
             Some("--sonido") => std::process::exit(crate::boost::run()),
             Some("--restaurar") => {
                 shell::desktop_icons(true);
@@ -2285,7 +2290,7 @@ pub fn run() {
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
             dpi: 1.0, icon: 48.0, pad: 8.0, room: 0.0, win: App::screen(), pos: POINT::default(), size: SIZE::default(), surface: None,
             mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, called: None, fullscreen: false, filled: false, bridges: vec![], visit: None, clicks: Default::default(), lit: None, told_full: None, game: None, fed: HWND::default(), plain: false, probe: (HWND::default(), 0), bounce: vec![], calls: vec![], glide: None, push: (0, 0.0), tag: 0.0,
-            live: Default::default(), booster: Default::default(), press: None, dragging: false, dirty: true, light: false, settings: None, sliding: None, docked: None,
+            live: Default::default(), words: Default::default(), booster: Default::default(), press: None, dragging: false, dirty: true, light: false, settings: None, sliding: None, docked: None,
         };
         // Quien lo estrena empieza por el manual.
         let new = !app.cfg_file.exists();
@@ -2384,6 +2389,7 @@ pub fn run() {
         app.uncalm();
         app.gadgets.save();
         app.live = Default::default();
+        app.words = Default::default();
         shell::untoast(hwnd);
         shell::tray(hwnd, WM_TRAY, false, None);
         desk::hold();

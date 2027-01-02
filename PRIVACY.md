@@ -35,7 +35,7 @@ formulario de GitHub que se abre en tu navegador, y solo se publica si allí toc
 | La dirección de tu enlace iCal | Leer ese calendario | Si agregas un enlace |
 | cdn.jsdelivr.net o currency-api.pages.dev | La lista con el cambio del día. No reciben cuánto ni qué moneda conviertes | Si conviertes monedas en la lupa, una vez cada 12 horas |
 | google.com | Buscar en internet, en tu navegador | Si eliges esa opción en la lupa |
-| lrclib.net | La letra de la canción que suena. Recibe solo el título y el artista | Si enciendes «Letras de la canción», una vez por canción |
+| lrclib.net | La letra de la canción que suena. Recibe solo el título y el artista | Si enciendes «Letras de la canción» o «La letra de la canción, de fondo», una vez por canción en cada una |
 
 Todas reciben tu dirección IP, como cualquier página que visitas.
 
@@ -83,7 +83,7 @@ Dockito** uses the screen time counted on this PC; the card is saved in your Scr
 open-meteo.com (weather widget, and the screen saver if you typed a city; it receives the city you typed and its coordinates), the address of
 any iCal link you add, cdn.jsdelivr.net or currency-api.pages.dev (the daily exchange rate list, at most
 every 12 hours and only if you convert currencies in the search; they do not receive what you convert), google.com in your own browser if you choose to search the web, and lrclib.net (the lyrics of the song that is playing, once per song and only if
-you turn on Song lyrics; it only receives the title and artist). Each of them
+you turn on Song lyrics or the lyrics wallpaper; it only receives the title and artist). Each of them
 sees your IP address, like any page you visit.
 
 **Community** sends nothing by itself. What you type, the Dockito version and the Windows version go into the address of a GitHub form

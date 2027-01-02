@@ -149,6 +149,8 @@ pub enum Do {
     WallDir,
     /// La foto de Finder.
     FinderWall,
+    /// Para qué monitor se elige el estilo de la letra.
+    Screen(usize),
     /// Uno en movimiento, o un video por elegir.
     Live(String),
     LiveVideo,
@@ -1454,7 +1456,7 @@ impl App {
                 let quick = self.settings.as_ref().and_then(|s| Some(&s.pc.as_ref()?.quick));
                 quick.iter().for_each(|q| q.pick(i));
             }
-            Do::Wallpaper | Do::Wall(_) | Do::Live(_) | Do::LiveVideo | Do::WallColor | Do::WallDir | Do::WallPlain => self.run_wall(act, owner),
+            Do::Screen(_) | Do::Wallpaper | Do::Wall(_) | Do::Live(_) | Do::LiveVideo | Do::WallColor | Do::WallDir | Do::WallPlain => self.run_wall(act, owner),
             Do::FinderWall => {
                 if let Some(p) = shell::pick_file(owner, shell::Pick::Photo) {
                     self.act(Act::Set("finder_fondo", p));

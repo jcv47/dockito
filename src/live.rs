@@ -124,6 +124,14 @@ fn scene(name: &str) -> (&'static str, i32) {
   float2 v = cam(u, .035), p = q * float2(1.3, 2.3) + float2(t * .07, 0);
   float a = smoothstep(.28, .75, f(p + f(p * 1.7 - t * .04) * .9)) * (.3 + .7 * smoothstep(.1, 1, u.y)) * k * .85;
   o = lerp(pho(v, 0), pho(.5, 9) * .4 + float3(.48, .52, .56), a);", 1),
+        // El de la letra de la canción: la seda, pero barata, que va a toda resolución.
+        "letra" => ("
+  float2 w = float2(n(q * 1.3 + t * .07), n(q * 1.3 + 7.2 - t * .06)); float v = n(q * 1.5 + w * 1.9 + t * .05);
+  o = lerp(c[0].rgb, c[1].rgb, smoothstep(.15, .85, v)); o = lerp(o, c[2].rgb, smoothstep(.45, .95, w.x) * .85);
+  o = lerp(o, c[3].rgb, smoothstep(.5, 1, w.y) * .75);", 1),
+        // Y la carátula, enorme, desenfocada y oscura.
+        "caratula" => ("
+  o = pho(cam(u, .14), 4.5) * .42;", 1),
         _ => ("
   float2 w = float2(f(q * 1.2 + t * .05), f(q * 1.2 + 5.2 - t * .04)); float v = f(q * 1.3 + w * 2.2 + t * .03);
   o = lerp(c[0].rgb, c[1].rgb, smoothstep(.2, .7, v));
@@ -142,14 +150,16 @@ struct Push {
     colors: [[f32; 4]; 4],
 }
 
-struct Scene {
-    ctx: ID3D11DeviceContext,
+pub struct Scene {
+    pub ctx: ID3D11DeviceContext,
     swap: IDXGISwapChain,
     push: ID3D11Buffer,
-    size: (i32, i32),
+    pub size: (i32, i32),
     /// La parte de la foto que se ve.
     part: [f32; 2],
-    colors: [[f32; 4]; 4],
+    pub colors: [[f32; 4]; 4],
+    /// Con qué se dibuja: quien dibuje otra cosa encima los vuelve a poner (`rebind`).
+    how: (Option<ID3D11VertexShader>, Option<ID3D11PixelShader>, [Option<ID3D11ShaderResourceView>; 2]),
 }
 
 type Compile = unsafe extern "system" fn(*const c_void, usize, PCSTR, *const c_void, *const c_void, PCSTR, PCSTR, u32, u32, *mut Option<ID3DBlob>, *mut Option<ID3DBlob>) -> HRESULT;
@@ -163,7 +173,7 @@ pub fn api<T: Copy>(dll: PCWSTR, name: PCSTR) -> Result<T> {
 }
 
 /// Si no hay más tarjeta gráfica que la de mentira de Windows.
-fn painted_by_cpu() -> bool {
+pub fn painted_by_cpu() -> bool {
     unsafe {
         let Ok(make) = api::<unsafe extern "system" fn(*const GUID, *mut Option<IDXGIFactory1>) -> HRESULT>(w!("dxgi.dll"), s!("CreateDXGIFactory1")) else { return true };
         let mut all = None;
@@ -173,7 +183,7 @@ fn painted_by_cpu() -> bool {
     }
 }
 
-fn build(code: &str, entry: PCSTR, target: PCSTR) -> Result<ID3DBlob> {
+pub fn build(code: &str, entry: PCSTR, target: PCSTR) -> Result<ID3DBlob> {
     let compile: Compile = api(w!("d3dcompiler_47.dll"), s!("D3DCompile"))?;
     let (mut out, mut bad) = (None, None);
     unsafe { compile(code.as_ptr().cast(), code.len(), PCSTR::null(), std::ptr::null(), std::ptr::null(), entry, target, 0, 0, &mut out, &mut bad) }.ok()?;
@@ -181,7 +191,7 @@ fn build(code: &str, entry: PCSTR, target: PCSTR) -> Result<ID3DBlob> {
 }
 
 /// Una foto en la tarjeta gráfica, con sus copias cada vez más pequeñas: sirven de desenfoque.
-fn texture(dev: &ID3D11Device, ctx: &ID3D11DeviceContext, p: &Photo) -> Result<Option<ID3D11ShaderResourceView>> {
+pub fn texture(dev: &ID3D11Device, ctx: &ID3D11DeviceContext, p: &Photo) -> Result<Option<ID3D11ShaderResourceView>> {
     let (w, h) = (p.wide() as u32, p.tall() as u32);
     let desc = D3D11_TEXTURE2D_DESC {
         Width: w,
@@ -235,9 +245,15 @@ fn moves(p: &Photo) -> Photo {
     Photo::new(&px, w as i32, h as i32, (0.0, 0.0), 1)
 }
 
+/// Los cuatro colores de una escena, como los quiere la tarjeta. Si son menos, se repiten.
+pub fn paints(colors: &[u32]) -> [[f32; 4]; 4] {
+    std::array::from_fn(|i| [16, 8, 0, 24].map(|s| (colors[i % colors.len()] >> s & 255) as f32 / 255.0))
+}
+
 impl Scene {
-    /// `whole`: a toda resolución aunque dibuje el procesador; es para un solo cuadro.
-    fn new(hwnd: HWND, w: i32, h: i32, name: &str, colors: &[u32], photo: Option<Photo>, whole: bool) -> Result<Self> {
+    /// `whole`: a toda resolución aunque dibuje el procesador; es para un solo cuadro. `sharp`: también las escenas
+    /// suaves, porque encima lleva letra; sin tarjeta gráfica, a la mitad.
+    pub fn new(hwnd: HWND, w: i32, h: i32, name: &str, colors: &[u32], photo: Option<Photo>, whole: bool, sharp: bool) -> Result<Self> {
         let (body, part) = scene(name);
         let code = format!("{HEAD}{body}{TAIL}");
         let create: Create = api(w!("d3d11.dll"), s!("D3D11CreateDeviceAndSwapChain"))?;
@@ -259,7 +275,7 @@ impl Scene {
                 create(std::ptr::null_mut(), kind, HMODULE::default(), 0, std::ptr::null(), 0, D3D11_SDK_VERSION, &desc(w, h), &mut swap, &mut dev, std::ptr::null_mut(), &mut ctx).ok().map(|_| (w, h))
             };
             // Sin tarjeta gráfica (una máquina virtual) dibuja el procesador: mucho más pequeño.
-            let (small, part) = if whole { (1, 1) } else { (if photo.is_some() { 2 } else { part.max(2) * 2 }, part) };
+            let (small, part) = if whole { (1, 1) } else if sharp { (2, 1) } else { (if photo.is_some() { 2 } else { part.max(2) * 2 }, part) };
             let gpu = if painted_by_cpu() { Err(E_FAIL.into()) } else { start(D3D_DRIVER_TYPE_HARDWARE, part) };
             // O si la tarjeta no pudo.
             let (w, h) = gpu.or_else(|_| start(D3D_DRIVER_TYPE_WARP, small))?;
@@ -278,23 +294,30 @@ impl Scene {
             ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             ctx.RSSetViewports(Some(&[D3D11_VIEWPORT { Width: w as f32, Height: h as f32, MaxDepth: 1.0, ..Default::default() }]));
             ctx.OMSetRenderTargets(Some(&[view]), None);
-            let mut seen = [1.0; 2];
+            let (mut seen, mut pics) = ([1.0; 2], [None, None]);
             if let Some(p) = photo {
                 let c = crop((p.wide(), p.tall()), (w as f32, h as f32));
                 seen = [c.right - c.left, c.bottom - c.top];
-                ctx.PSSetShaderResources(0, Some(&[texture(&dev, &ctx, &p)?, texture(&dev, &ctx, &moves(&p))?]));
+                pics = [texture(&dev, &ctx, &p)?, texture(&dev, &ctx, &moves(&p))?];
+                ctx.PSSetShaderResources(0, Some(&pics));
             }
-            let mut to = [[0.0; 4]; 4];
-            for (i, c) in to.iter_mut().enumerate() {
-                let rgb = colors[i % colors.len()];
-                *c = [16, 8, 0, 24].map(|s| (rgb >> s & 255) as f32 / 255.0);
-            }
-            Ok(Self { ctx, swap, push: push.ok_or_else(|| Error::from(E_FAIL))?, size: (w, h), part: seen, colors: to })
+            Ok(Self { ctx, swap, push: push.ok_or_else(|| Error::from(E_FAIL))?, size: (w, h), part: seen, colors: paints(colors), how: (v, p, pics) })
+        }
+    }
+
+    pub fn rebind(&self) {
+        unsafe {
+            self.ctx.VSSetShader(self.how.0.as_ref(), None);
+            self.ctx.PSSetShader(self.how.1.as_ref(), None);
+            self.ctx.PSSetConstantBuffers(0, Some(&[Some(self.push.clone())]));
+            self.ctx.PSSetShaderResources(0, Some(&self.how.2));
+            self.ctx.OMSetBlendState(None, None, u32::MAX);
+            self.ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         }
     }
 
     /// Lo dibujado, para guardarlo.
-    fn copy(&self) -> Result<Photo> {
+    pub fn copy(&self) -> Result<Photo> {
         unsafe {
             let back: ID3D11Texture2D = self.swap.GetBuffer(0)?;
             let (dev, mut desc, mut tex) = (back.GetDevice()?, D3D11_TEXTURE2D_DESC::default(), None);
@@ -312,7 +335,7 @@ impl Scene {
         }
     }
 
-    fn paint(&self, t: f32, z: f32, mouse: [f32; 2]) {
+    pub fn paint(&self, t: f32, z: f32, mouse: [f32; 2]) {
         let push = Push { size: [self.size.0 as f32, self.size.1 as f32], t, z, mouse, y: self.part, colors: self.colors };
         unsafe {
             self.ctx.UpdateSubresource(&self.push, 0, None, (&raw const push).cast(), 0, 0);
@@ -322,6 +345,10 @@ impl Scene {
 
     fn draw(&self, t: f32, z: f32, mouse: [f32; 2], every: u32) -> bool {
         self.paint(t, z, mouse);
+        self.show(every)
+    }
+
+    pub fn show(&self, every: u32) -> bool {
         unsafe { self.swap.Present(every, DXGI_PRESENT(0)) }.is_ok()
     }
 }
@@ -398,7 +425,7 @@ fn crop((vw, vh): (f32, f32), (w, h): (f32, f32)) -> MFVideoNormalizedRect {
 }
 
 /// Dónde se pone la ventana: dentro de quién, y debajo de cuál.
-fn behind() -> Option<(HWND, Option<HWND>, bool)> {
+pub fn behind() -> Option<(HWND, Option<HWND>, bool)> {
     unsafe extern "system" fn look(h: HWND, out: LPARAM) -> BOOL {
         unsafe {
             if FindWindowExW(Some(h), None, w!("SHELLDLL_DefView"), None).is_ok() {
@@ -438,7 +465,7 @@ pub fn monitors() -> Vec<RECT> {
 }
 
 /// Qué monitores están tapados por una ventana a pantalla completa o maximizada.
-fn hidden(all: &[RECT]) -> Vec<bool> {
+pub fn hidden(all: &[RECT]) -> Vec<bool> {
     struct Seen<'a>(&'a [RECT], Vec<bool>);
     unsafe extern "system" fn look(h: HWND, out: LPARAM) -> BOOL {
         unsafe {
@@ -507,10 +534,13 @@ extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
 pub fn shots(args: &[String]) -> Result<()> {
     let [dir, w, h, which @ ..] = args else { return Err(E_INVALIDARG.into()) };
     let (w, h) = (w.parse().unwrap_or(1), h.parse().unwrap_or(1));
+    if which == ["letras"] {
+        return crate::verse::shots(std::path::Path::new(dir), w, h);
+    }
     let hwnd = unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), None, WS_POPUP, 0, 0, w, h, None, None, None, None)? };
     for (i, spec) in config::LIVE.iter().map(|l| l.2).enumerate().filter(|(_, s)| which.is_empty() || which[0] == *s) {
         let (name, colors) = config::live(spec).ok_or_else(|| Error::from(E_INVALIDARG))?;
-        let s = Scene::new(hwnd, w, h, name, &colors, None, true)?;
+        let s = Scene::new(hwnd, w, h, name, &colors, None, true, false)?;
         s.paint(40.0, 1.0, [0.0; 2]);
         std::fs::write(std::path::Path::new(dir).join(format!("{i}.bmp")), s.copy()?.bmp()).map_err(|_| Error::from(E_FAIL))?;
     }
@@ -556,9 +586,9 @@ fn show(dock: HWND, cfg: &Config) -> Result<i32> {
                 (Some(name), _) => {
                     // La borraron o no se puede leer: queda la quieta.
                     let Some(photo) = wall::photo(cfg, w, h) else { return Ok(UNREADABLE) };
-                    Show::Scene(Scene::new(hwnd, w, h, name, &[0], Some(photo), false)?)
+                    Show::Scene(Scene::new(hwnd, w, h, name, &[0], Some(photo), false, false)?)
                 }
-                (_, Some((name, colors))) => Show::Scene(Scene::new(hwnd, w, h, name, &colors, None, false)?),
+                (_, Some((name, colors))) => Show::Scene(Scene::new(hwnd, w, h, name, &colors, None, false, false)?),
                 _ => Show::Video(video(hwnd, &cfg.live, cfg.live_speed as f64)?),
             };
             // Justo debajo de los iconos y encima del fondo quieto.
@@ -602,7 +632,9 @@ fn show(dock: HWND, cfg: &Config) -> Result<i32> {
                     // El dock abre otro, ya medido.
                     return Ok(0);
                 }
-                let rest = cfg.live_battery && unplugged();
+                // Con la letra de la canción encima no se ve: también descansa.
+                let sung = FindWindowExW(Some(host), None, w!("DockitoLetras"), None).is_ok_and(|h| IsWindowVisible(h).as_bool());
+                let rest = cfg.live_battery && unplugged() || sung;
                 for (s, hid) in all.iter_mut().zip(hidden(&areas)) {
                     if let Show::Video(e) = &s.show {
                         s.seen |= e.GetCurrentTime() > 0.0;
@@ -686,8 +718,8 @@ mod tests {
 
     #[test]
     fn every_scene_compiles() {
-        for spec in config::LIVE.iter().chain(&config::MOTIONS).map(|l| l.2) {
-            let name = config::motion(spec).unwrap_or_else(|| config::live(spec).unwrap().0);
+        let own = config::LIVE.iter().chain(&config::MOTIONS).map(|l| config::motion(l.2).unwrap_or_else(|| config::live(l.2).unwrap().0));
+        for name in own.chain(["letra", "caratula"]) {
             build(&format!("{HEAD}{}{TAIL}", scene(name).0), s!("ps"), s!("ps_4_0")).unwrap_or_else(|e| panic!("{name}: {e}"));
         }
     }

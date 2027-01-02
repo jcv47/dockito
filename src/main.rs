@@ -24,6 +24,8 @@ mod isle;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod lyrics;
 #[cfg_attr(not(windows), allow(dead_code))]
+mod poster;
+#[cfg_attr(not(windows), allow(dead_code))]
 mod desk;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod draw;
@@ -87,6 +89,8 @@ mod touch;
 mod tune;
 #[cfg(windows)]
 mod update;
+#[cfg(windows)]
+mod verse;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod widget;
 #[cfg_attr(not(windows), allow(dead_code))]

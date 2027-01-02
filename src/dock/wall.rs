@@ -16,6 +16,8 @@ const LIVE: usize = 1;
 const WINDOWS: usize = 2;
 const MINE: usize = 3;
 const EDIT: usize = 4;
+/// La letra de la canción como fondo.
+const WORDS: usize = 5;
 /// Retoques de una foto animada, y cuántos caben a la vez.
 const EDITS: usize = 10;
 const SHOWN: usize = 6;
@@ -52,6 +54,9 @@ pub struct Wall {
     thumbs: Thumbs,
     /// Un cuadro de cada escena, grande y a la medida de la galería.
     scenes: Scenes,
+    /// Uno de cada estilo de la letra, y para qué monitor se elige.
+    looks: Thumbs,
+    screen: usize,
     stop: Arc<AtomicBool>,
 }
 
@@ -74,6 +79,30 @@ pub struct Live {
 }
 
 impl Live {
+    /// Si se abrió para otra cosa, la cierra. Y mira si se cerró sola: con qué código.
+    fn turn(&mut self, want: String) -> Option<i32> {
+        if self.of != want {
+            self.stop();
+            (self.falls, self.since, self.of) = (0, None, want);
+            self.bad.clear();
+        }
+        let end = self.child.as_mut()?.try_wait().ok()??;
+        self.child = None;
+        // Se va solo si cambia la pantalla; si no aguanta ni diez segundos, algo anda mal.
+        self.falls = if self.since.is_some_and(|s| s.elapsed().as_secs() < 10) { self.falls + 1 } else { 0 };
+        end.code()
+    }
+
+    /// Lo abre si hace falta, con ese papel.
+    fn start(&mut self, role: &str, dock: HWND) {
+        if self.child.is_some() || self.of.is_empty() || self.falls > 3 || !self.bad.is_empty() {
+            return;
+        }
+        let Ok(exe) = std::env::current_exe() else { return };
+        self.child = std::process::Command::new(exe).args([role, &(dock.0 as isize).to_string()]).spawn().ok();
+        self.since = Some(Instant::now());
+    }
+
     fn stop(&mut self) {
         if let Some(mut c) = self.child.take() {
             let _ = c.kill();
@@ -348,27 +377,30 @@ impl App {
         if !want.is_empty() && config::motion(&c.live).is_some() {
             want += &format!("|{}|{}|{}|{}|{}|{}|{}|{}", c.live_force, c.wall, c.wall_fit, c.wall_blur, c.wall_light, c.wall_color, c.wall_tint, c.accent);
         }
-        let l = &mut self.live;
-        if l.of != want {
-            l.stop();
-            (l.falls, l.since, l.of) = (0, None, want);
-            l.bad.clear();
-        }
-        if let Some(Ok(Some(end))) = l.child.as_mut().map(|c| c.try_wait()) {
-            l.child = None;
-            if end.code() == Some(crate::live::UNREADABLE) {
-                l.bad = c.live.clone();
-            }
-            // Se va solo si cambia la pantalla; si no aguanta ni diez segundos, algo anda mal.
-            l.falls = if l.since.is_some_and(|s| s.elapsed().as_secs() < 10) { l.falls + 1 } else { 0 };
-        }
         // Mientras se mueve un control, se espera a que lo suelten.
-        if l.child.is_some() || l.of.is_empty() || l.falls > 3 || !l.bad.is_empty() || self.sliding.is_some() {
-            return;
+        let wait = self.sliding.is_some();
+        if self.live.turn(want) == Some(crate::live::UNREADABLE) {
+            self.live.bad = self.cfg.live.clone();
         }
-        let Ok(exe) = std::env::current_exe() else { return };
-        l.child = std::process::Command::new(exe).args(["--fondo", &(self.hwnd.0 as isize).to_string()]).spawn().ok();
-        l.since = Some(Instant::now());
+        if !wait {
+            self.live.start("--fondo", self.hwnd);
+        }
+        self.keep_words(wait);
+    }
+
+    /// Lo mismo con la letra de la canción. Solo nace cuando suena una; quedarse quieta con la pausa e irse al rato es cosa suya.
+    fn keep_words(&mut self, wait: bool) {
+        let c = &self.cfg;
+        let on = c.words_wall && self.game.is_none() && !(c.live_battery && crate::live::unplugged());
+        let want = if on { [&c.words_looks, &c.words_back, &c.live, &c.wall, &c.wall_fit].map(String::as_str).join("|") + &format!("|{}|{}|{}|{}|{}|{}", c.live_speed, c.live_fps, c.wall_blur, c.wall_light, c.wall_color, c.wall_tint) } else { String::new() };
+        if self.words.turn(want) == Some(crate::live::UNREADABLE) {
+            self.words.bad = "letras".into();
+        }
+        // Sin duración (radios, directos) no hay con qué seguirla.
+        let sings = || self.song_now().is_some_and(|s| s.playing && s.length > 0.0 && !s.artist.is_empty());
+        if !wait && self.words.child.is_none() && !self.words.of.is_empty() && sings() {
+            self.words.start("--letras", self.hwnd);
+        }
     }
 
     /// El quieto combina con el que se mueve: es lo que se ve en el cristal de los
@@ -451,7 +483,7 @@ impl App {
     pub fn stock_wall(&mut self, s: &mut Settings) {
         if s.wall.is_none() {
             self.own_wall();
-            s.wall = Some(Wall { of: "?".into(), small: Photo::plain(self.background()), size: (1, 1), fresh: Default::default(), listed: (0, String::new()), thumbs: Default::default(), scenes: Default::default(), stop: Default::default() });
+            s.wall = Some(Wall { of: "?".into(), small: Photo::plain(self.background()), size: (1, 1), fresh: Default::default(), listed: (0, String::new()), thumbs: Default::default(), scenes: Default::default(), looks: Default::default(), screen: 0, stop: Default::default() });
         }
         let Some(w) = &mut s.wall else { return };
         let of = if self.cfg.wall.is_empty() { current_wallpaper() } else { self.cfg.wall.clone() };
@@ -462,6 +494,8 @@ impl App {
             w.size = (sw, sh);
             match config::mesh(&of) {
                 Some(m) => w.small = Photo::mesh(&m, n, n * sh / sw),
+                // Un color liso de Windows: no hay foto que leer.
+                None if of.is_empty() => {}
                 None => {
                     // Mientras se lee, la que Windows ya tiene en pantalla.
                     w.small = shell::wallpaper(scr, 4).unwrap_or_else(|| Photo::plain(self.background()));
@@ -483,6 +517,23 @@ impl App {
         }
         let page = s.page.unwrap_or(0);
         let dir = if self.cfg.wall_dir.is_empty() { find::folder(3).map_or(String::new(), |p| p.to_string_lossy().into_owned()) } else { self.cfg.wall_dir.clone() };
+        if page == WORDS && w.listed.0 != WORDS {
+            w.listed = (WORDS, String::new());
+            let (out, to, k) = (w.looks.clone(), s.hwnd.0 as isize, s.s);
+            std::thread::spawn(move || {
+                let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+                let (w, h) = ((CELL.0 * k) as i32 * 2, (CELL.1 * k) as i32 * 2);
+                // Con el idioma, que va escrito en ellas.
+                let dir = shell::dir().join(format!("letras-1-{w}-{}", lang::en() as u8));
+                if !dir.join("3.bmp").exists() {
+                    shots(&dir, (w, h), Some("letras"));
+                }
+                if let Ok(mut o) = out.lock() {
+                    *o = (0..4).map(|i| (String::new(), fs::read(dir.join(format!("{i}.bmp"))).ok().and_then(|b| Photo::from_bmp(&b)))).collect();
+                }
+                let _ = unsafe { PostMessageW(Some(HWND(to as *mut _)), WM_QUICK, WPARAM(0), LPARAM(0)) };
+            });
+        }
         if [LIVE, WINDOWS, MINE].contains(&page) && w.listed != (page, dir.clone()) {
             w.stop.store(true, Relaxed);
             (w.listed, w.thumbs, w.stop) = ((page, dir.clone()), Default::default(), Default::default());
@@ -537,6 +588,12 @@ impl App {
 
     pub fn run_wall(&mut self, act: Do, owner: Option<HWND>) {
         let pick = match act {
+            Do::Screen(i) => {
+                if let Some(w) = self.settings.as_mut().and_then(|s| { s.dirty = true; s.wall.as_mut() }) {
+                    w.screen = i;
+                }
+                return;
+            }
             Do::Wallpaper => shell::pick_file(owner, shell::Pick::Photo),
             Do::Live(v) if config::motion(&v).is_some() => return self.animate(v, owner),
             Do::Live(v) if v.is_empty() => {
@@ -586,7 +643,7 @@ pub fn rows(s: &Settings, c: &Config) -> usize {
         (WINDOWS | MINE, Some(w)) => w.thumbs.lock().map_or(0, |t| t.len()),
         (LIVE, Some(w)) => (if still_photo(c) { config::MOTIONS.len() } else { 0 }) + config::LIVE.len() + w.thumbs.lock().map_or(0, |t| t.len()),
         (EDIT, _) if config::motion(&c.live).is_some() => return EDITS - SHOWN + ROWS,
-        (EDIT, _) => 0,
+        (EDIT | WORDS, _) => 0,
         _ => config::MESHES.len(),
     };
     n.div_ceil(COLS)
@@ -639,9 +696,9 @@ impl Ui<'_> {
             MINE => Some((tr("Carpeta…", "Folder…"), Do::WallDir)),
             _ => None,
         };
-        let (cy, tw) = (self.y, 78.0);
-        self.fill(SIDE + 24.0, cy - 14.0, 5.0 * tw, 28.0, 14.0, self.fg, 0.1);
-        for (i, t) in [tr("Colores", "Colors"), tr("Animados", "Live"), "Windows", tr("Mis fotos", "My Photos"), tr("Retoques", "Edit")].into_iter().enumerate() {
+        let (cy, tw) = (self.y, 65.0);
+        self.fill(SIDE + 24.0, cy - 14.0, 6.0 * tw, 28.0, 14.0, self.fg, 0.1);
+        for (i, t) in [tr("Colores", "Colors"), tr("Animados", "Live"), "Windows", tr("Mías", "Mine"), tr("Retoques", "Edit"), tr("Letras", "Lyrics")].into_iter().enumerate() {
             let x = SIDE + 24.0 + i as f32 * tw;
             self.zone(x, cy - 14.0, tw, 28.0, Do::Guide(Some(i)));
             if i == page {
@@ -677,6 +734,7 @@ impl Ui<'_> {
                 self.text(tr("También se detiene con una ventana maximizada, y en los juegos se cierra del todo.", "It also stops behind a maximized window, and closes completely during games."), SIDE + 24.0, self.y + 22.0, 0.0, 11.5, 400, self.dim());
             }
             EDIT => self.edits(),
+            WORDS => self.songs(w),
             LIVE => {
                 let (tw, th) = ((CELL.0 * self.s) as i32, (CELL.1 * self.s) as i32);
                 let Ok(list) = w.thumbs.lock() else { return };
@@ -758,6 +816,45 @@ impl Ui<'_> {
         } else if hot {
             self.ring(x, y, CELL.0, CELL.1, 10.0, 0xffffff, 0.8, 2.0);
         }
+    }
+
+    /// La letra de la canción como fondo.
+    fn songs(&mut self, w: &Wall) {
+        let many = crate::live::monitors().len().min(3);
+        self.card(2 + (many > 1) as usize);
+        self.flag(tr("La letra de la canción, de fondo", "Song lyrics as the wallpaper"), tr("Animada mientras suena. Las da LRCLIB, que solo recibe título y artista.", "Animated while it plays. From LRCLIB, which only gets the title and artist."), "letra_fondo");
+        self.segments(tr("Detrás", "Behind it"), "letra_detras", &[(tr("Colores", "Colors"), "colores"), (tr("Carátula", "Cover"), "caratula"), (tr("Mi fondo", "Wallpaper"), "mio")]);
+        if many > 1 {
+            let cy = self.row(tr("El estilo de la pantalla", "Style for screen"));
+            let x0 = W - 40.0 - many as f32 * 60.0;
+            self.fill(x0, cy - 14.0, many as f32 * 60.0, 28.0, 14.0, self.fg, 0.1);
+            for i in 0..many {
+                let x = x0 + i as f32 * 60.0;
+                self.zone(x, cy - 14.0, 60.0, 28.0, Do::Screen(i));
+                if i == w.screen {
+                    self.fill(x + 2.0, cy - 12.0, 56.0, 24.0, 12.0, accent(), 1.0);
+                }
+                self.text(&(i + 1).to_string(), x + 30.0, cy, 0.5, 12.5, 400, if i == w.screen { 0xffffff } else { self.fg });
+            }
+        }
+        self.y += 10.0;
+        // Uno por monitor: los que no se han elegido siguen al último.
+        let mut now: Vec<String> = self.cfg.words_looks.split(',').map(|l| l.trim().to_string()).collect();
+        let last = now.last().cloned().unwrap_or_default();
+        now.resize(now.len().max(w.screen + 1), last);
+        let Ok(list) = w.looks.lock() else { return };
+        let names = [tr("Cartel", "Poster"), tr("Túnel", "Tunnel"), tr("Palabra", "One Word"), tr("Renglón", "Line"), tr("Variado", "Mixed")];
+        for (i, (name, key)) in names.into_iter().zip(crate::poster::LOOKS).enumerate() {
+            let mut next = now.clone();
+            next[w.screen] = key.into();
+            let y = self.y;
+            // El variado, en su propia fila: pasa por los cuatro.
+            self.square(i, Do::Pick("letra_estilos", next.join(",")), list.get(i % 4).and_then(|l| l.1.as_ref()), now[w.screen] == key, name);
+            self.y = y;
+        }
+        let (x, y) = (SIDE + 24.0 + CELL.0 + 22.0, self.y + STEP + CELL.1 / 2.0);
+        self.text(tr("Variado pasa por los cuatro, y cada pantalla va en uno distinto.", "Mixed goes through all four, a different one on each screen."), x, y - 9.0, 0.0, 11.5, 400, self.dim());
+        self.text(tr("Se detiene con la pausa. Sin letra, o en un juego, vuelve tu fondo.", "It stops when you pause. With no lyrics, or in a game, yours comes back."), x, y + 9.0, 0.0, 11.5, 400, self.dim());
     }
 
     fn edits(&mut self) {
