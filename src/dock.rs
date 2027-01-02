@@ -100,6 +100,8 @@ enum Ev {
     Drop(Vec<String>),
     Windows,
     Opened(HWND),
+    /// Una ventana pide atención: Windows haría brillar su botón.
+    Called(HWND),
     Tick,
     /// Alguien copió algo, o soltó archivos en el notch.
     Copied,
@@ -245,6 +247,11 @@ struct Glide {
 /// Lo que espera el dock que sacó una tecla a que llegue el mouse.
 const CALLED: Duration = Duration::from_secs(5);
 const GLIDE: f32 = 0.28;
+/// Un salto del icono, y cuánto salta el de una app que llama: cuatro saltos.
+const JUMP: f32 = 0.6;
+const CALL: f32 = 4.0 * JUMP;
+/// Si la app sigue llamando pasado este rato, salta otra vez.
+const AGAIN: Duration = Duration::from_secs(20);
 
 struct App {
     hwnd: HWND,
@@ -304,6 +311,8 @@ struct App {
     /// Ventana en la que se busca un juego, y cuántas veces se miró.
     probe: (HWND, u32),
     bounce: Vec<(String, Instant)>,
+    /// Las ventanas que piden atención, y desde cuándo saltan.
+    calls: Vec<(HWND, Instant)>,
     /// Los iconos que cambiaron de sitio van deslizándose hasta el nuevo.
     glide: Option<Glide>,
     /// Icono hundido bajo el clic y cuánto, y cuánto se ve la etiqueta.
@@ -645,6 +654,10 @@ impl App {
             let opened = items.iter().any(|i| i.path == b.0 && !i.wins.is_empty());
             !opened && b.1.elapsed() < Duration::from_secs(5)
         });
+        // Ir a la ventana es contestarle. Minimizada sigue llamando; cerrada, no.
+        let calls = self.calls.len();
+        self.calls.retain(|c| c.0 != fg && items.iter().any(|i| i.wins.contains(&c.0)));
+        self.dirty |= calls != self.calls.len();
         let moved = items.len() != self.items.len() || items.iter().zip(&self.items).any(|(a, b)| a.kind != b.kind || a.path != b.path);
         let stood = moved.then(|| self.stand());
         self.items = items;
@@ -886,8 +899,13 @@ impl App {
         self.called = if self.called() { None } else { Some(Instant::now() + CALLED) };
     }
 
+    /// Algún icono salta ahora mismo porque su app llama.
+    fn ringing(&self) -> bool {
+        self.calls.iter().any(|c| c.1.elapsed().as_secs_f32() < CALL)
+    }
+
     fn hidden_goal(&self) -> bool {
-        self.cfg.auto_hide && self.change.is_none() && !self.hover && !self.called() && !self.glancing() && self.press.is_none() && self.sliding.is_none()
+        self.cfg.auto_hide && !self.ringing() && self.change.is_none() && !self.hover && !self.called() && !self.glancing() && self.press.is_none() && self.sliding.is_none()
     }
 
     /// Avanza la animación. Devuelve si hay que seguir dibujando cuadros.
@@ -921,8 +939,9 @@ impl App {
             (self.glide, busy) = (None, true);
         }
         busy |= self.glide.is_some();
-        self.dirty |= busy || !self.bounce.is_empty();
-        busy || !self.bounce.is_empty() || (waiting && self.hide < 1.0)
+        let jumps = !self.bounce.is_empty() || self.ringing();
+        self.dirty |= busy || jumps;
+        busy || jumps || (waiting && self.hide < 1.0)
     }
 
     fn render(&mut self) {
@@ -993,9 +1012,9 @@ impl App {
                     self.draw_gadget(&mut c, &mut texts, r, &it.path, fg);
                 }
                 _ => {
-                    let jump = self.bounce.iter().find(|b| b.0 == it.path).map_or(0.0, |b| {
-                        (b.1.elapsed().as_secs_f32() / 0.6 * std::f32::consts::PI).sin().abs() * self.icon * 0.45
-                    });
+                    let call = self.calls.iter().find(|c| it.wins.contains(&c.0)).map(|c| c.1);
+                    let since = self.bounce.iter().find(|b| b.0 == it.path).map(|b| b.1).or(call.filter(|c| c.elapsed().as_secs_f32() < CALL));
+                    let jump = since.map_or(0.0, |t| (t.elapsed().as_secs_f32() / JUMP * std::f32::consts::PI).sin().abs() * self.icon * 0.45);
                     let r = map(p, l, base + jump, l);
                     let down = if i == self.push.0 { self.push.1 } else { 0.0 };
                     let in_ = l * 0.045 * down;
@@ -1019,7 +1038,8 @@ impl App {
                         if back > 0.0 {
                             c.rrect(Rect { x: r.x - dpi, y: r.y - dpi, w: r.w + 2.0 * dpi, h: r.h + 2.0 * dpi }, d, bg, back, 0.0);
                         }
-                        c.rrect(r, d, fg, 0.85, 0.0);
+                        // Queda en rojo hasta que se vaya a la ventana.
+                        c.rrect(r, d, if call.is_some() { 0xff453a } else { fg }, if call.is_some() { 1.0 } else { 0.85 }, 0.0);
                     }
                 }
             }
@@ -1142,6 +1162,7 @@ impl App {
             Ev::Shelf(files) => self.tray_drop(files),
             Ev::Opened(h) if self.cfg.finder => finder::take(h),
             Ev::Opened(_) => {}
+            Ev::Called(h) => self.called_by(h),
             // A mitad de un arrastre no se relee nada: pisaría el valor en curso.
             Ev::Tick if self.sliding.is_some() => {}
             Ev::Tick => {
@@ -1286,6 +1307,19 @@ impl App {
             Ev::Top(h, msg, wp, lp) => self.top_event(h, msg, wp, lp),
             Ev::Settings(msg, wp, lp) => self.settings_event(msg, wp, lp),
         }
+    }
+
+    /// Windows avisa en cada parpadeo de su botón: solo cuenta el primero, y otra vez si insiste mucho.
+    fn called_by(&mut self, h: HWND) {
+        if !self.cfg.attention || h == unsafe { GetForegroundWindow() } {
+            return;
+        }
+        match self.calls.iter_mut().find(|c| c.0 == h) {
+            Some(c) if c.1.elapsed() > AGAIN => c.1 = Instant::now(),
+            Some(_) => return,
+            None => self.calls.push((h, Instant::now())),
+        }
+        self.dirty = true;
     }
 
     /// Con algo a pantalla completa delante se quita todo; con un juego
@@ -2055,6 +2089,10 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
                 if wp.0 as u32 == HSHELL_WINDOWCREATED {
                     push(Ev::Opened(HWND(lp.0 as *mut _)));
                 }
+                // HSHELL_FLASH: la ventana pidió atención (`FlashWindowEx`).
+                if wp.0 as u32 == HSHELL_REDRAW | HSHELL_HIGHBIT {
+                    push(Ev::Called(HWND(lp.0 as *mut _)));
+                }
                 push(Ev::Windows);
             }
             // Explorer se reinició: hay que ocultar su barra nueva y registrarse otra vez.
@@ -2148,7 +2186,7 @@ pub fn run() {
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
             dpi: 1.0, icon: 48.0, pad: 8.0, room: 0.0, win: App::screen(), pos: POINT::default(), size: SIZE::default(), surface: None,
-            mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, called: None, fullscreen: false, filled: false, clicks: Default::default(), lit: None, told_full: None, game: None, fed: HWND::default(), plain: false, probe: (HWND::default(), 0), bounce: vec![], glide: None, push: (0, 0.0), tag: 0.0,
+            mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, called: None, fullscreen: false, filled: false, clicks: Default::default(), lit: None, told_full: None, game: None, fed: HWND::default(), plain: false, probe: (HWND::default(), 0), bounce: vec![], calls: vec![], glide: None, push: (0, 0.0), tag: 0.0,
             live: Default::default(), booster: Default::default(), press: None, dragging: false, dirty: true, light: false, settings: None, sliding: None, docked: None,
         };
         // Quien lo estrena empieza por el manual.

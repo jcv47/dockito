@@ -191,6 +191,8 @@ pub struct Config {
     /// Los domingos, la tarjeta de la semana: el tiempo en pantalla y las apps más usadas. Y el día en que salió la última.
     pub weekly: bool,
     pub week_seen: i64,
+    /// El icono de una app que pide atención salta en el dock.
+    pub attention: bool,
     pub reserve: bool,
     pub hide_taskbar: bool,
     pub labels: bool,
@@ -401,6 +403,7 @@ impl Default for Config {
             float: true,
             weekly: true,
             week_seen: 0,
+            attention: true,
             reserve: true,
             hide_taskbar: true,
             labels: true,
@@ -626,6 +629,7 @@ impl Config {
             "ventana_flotante" => flag(&mut self.float, v),
             "resumen_semanal" => flag(&mut self.weekly, v),
             "resumen_visto" => self.week_seen = v.parse().unwrap_or(0),
+            "atencion" => flag(&mut self.attention, v),
             "reservar_espacio" => flag(&mut self.reserve, v),
             "ocultar_barra_windows" => flag(&mut self.hide_taskbar, v),
             "etiquetas" => flag(&mut self.labels, v),
@@ -974,6 +978,7 @@ impl Config {
         s += &format!("# El mismo mouse y teclado para otro PC. otro_lado: derecha | izquierda\ncontrol_universal = {}\notro_lado = {}\notro_copia = {}\n# Control remoto desde el celular\ncelular = {}\ncelular_pantalla = {}\n", b(self.hands), self.hands_side, b(self.hands_copy), b(self.phone), b(self.phone_screen));
         s += &format!("# Todo Windows según el estilo puesto, y la letra de sus menús y ventanas (windows = la suya)\ntema_windows = {}\nletra_windows = {}\n# Brillo y Bloq Mayús de cristal, y el clic derecho del escritorio\nindicadores = {}\nclic_escritorio = {}\n# Todas las ventanas a la vez con Windows + Tab\nventanas = {}\n# Los botones de las ventanas como los del Mac, y las apps que se quedan con los suyos, separadas por |\nsemaforo = {}\nsemaforo_no = {}\n# Un saludo al entrar y al desbloquear; clima, evento y batería en el salvapantallas\nbienvenida = {}\nsalvapantallas_widgets = {}\n# La barra de arriba sale al llevar el mouse al borde; el notch se queda siempre\nbarra_oculta = {}\n# El notch como una isla que flota, con rebote y dos burbujas\nisla = {}\n# Junto al notch: un punto verde con la cámara en uso y naranja con el micrófono\nisla_camara = {}\n# Las llamadas de Discord, Teams y WhatsApp en el notch: su tiempo, y silenciar el micrófono\nisla_llamadas = {}\n# Al conectar el cargador, el notch se estira un momento con el rayo y la carga\nisla_carga = {}\n# Con la isla, los avisos, las descargas terminadas y el temporizador saltan en ella\nisla_avisos = {}\n# El verso de la canción en el notch, sincronizado; la letra la da LRCLIB, que solo recibe el título y el artista\nisla_letras = {}\n# Cambiar solo de modo: Juego al abrir Steam o un juego, Estudio con Word, y Normal a las diez de la noche\nmodos_auto = {}\n# El dock y el notch laten con la música que suena\nlatido = {}\n# En el clic derecho de una app del dock, «Ventana flotante»: en pequeño, viva y siempre encima\nventana_flotante = {}\n# Los domingos, la tarjeta de tu semana: tiempo en pantalla y apps más usadas; se queda en el PC\nresumen_semanal = {}\nresumen_visto = {}\n", b(self.full), self.font, b(self.hints), b(self.desk_menu), b(self.mission), b(self.lights), self.unlit.join("|"), b(self.welcome), b(self.saver_cards), b(self.top_hide), b(self.isle), b(self.isle_eyes), b(self.isle_calls), b(self.isle_charge), b(self.isle_pops), b(self.isle_lyrics), b(self.auto_modes), b(self.beat), b(self.float), b(self.weekly), self.week_seen);
         s += &format!("# Windows con su propia cara, y lo útil de Dockito. Al abrir un juego, dejarle libre la memoria\nwindows_base = {}\nram_juegos = {}\n", b(self.base), b(self.ram_games));
+        s += &format!("# El icono de una app que te llama salta en el dock, y su punto queda rojo hasta que vayas\natencion = {}\n", b(self.attention));
         for (m, app) in &self.shut {
             s += &format!("modo_cierra = {m} | {app}\n");
         }
@@ -1032,7 +1037,7 @@ mod tests {
         for (k, v) in [("posicion", "izquierda"), ("color", "#00ff10"), ("desenfoque", "si"), ("tamano", "48"), ("nada", "")] {
             assert_eq!(c.get(k), v);
         }
-        for (k, v) in [("cristal", "esmerilado"), ("panel_botones", "zona,wifi,nada"), ("menu_app", r"C:\x.lnk"), ("acento", "#ff0000"), ("acento", "rojo"), ("iconos", "tenido"), ("iconos_tinte", "#00ff00"), ("iconos_tinte", "azul"), ("widgets", "clima, nada,calendario,clima"), ("clima_lugar", "4.61,-74.08 Bogotá D.C."), ("clima_lugar", "x"), ("recorte", r"0.5 0.25 1, 2 1 1, 0.1 0.2 0 | C:\a.jpg"), ("escritorio_widgets", "reloj 40 60.5, nada 1 2, musica 3, reloj 1 1, disco 8 9"), ("calendario", "#ff0000 | Trabajo | https://x.com/a|b.ics"), ("calendario", "#ff0000 | Malo | file:///c:/x"), ("inicio_color", "rojo"), ("inicio_dibujo", "windows"), ("inicio_tono", "-40"), ("reloj_estilo", "alto"), ("isla", "si"), ("isla_camara", "no"), ("isla_llamadas", "no"), ("isla_carga", "no"), ("isla_avisos", "no"), ("isla_letras", "si"), ("modos_auto", "si"), ("latido", "si"), ("ventana_flotante", "no"), ("resumen_semanal", "no"), ("resumen_visto", "20821")] {
+        for (k, v) in [("cristal", "esmerilado"), ("panel_botones", "zona,wifi,nada"), ("menu_app", r"C:\x.lnk"), ("acento", "#ff0000"), ("acento", "rojo"), ("iconos", "tenido"), ("iconos_tinte", "#00ff00"), ("iconos_tinte", "azul"), ("widgets", "clima, nada,calendario,clima"), ("clima_lugar", "4.61,-74.08 Bogotá D.C."), ("clima_lugar", "x"), ("recorte", r"0.5 0.25 1, 2 1 1, 0.1 0.2 0 | C:\a.jpg"), ("escritorio_widgets", "reloj 40 60.5, nada 1 2, musica 3, reloj 1 1, disco 8 9"), ("calendario", "#ff0000 | Trabajo | https://x.com/a|b.ics"), ("calendario", "#ff0000 | Malo | file:///c:/x"), ("inicio_color", "rojo"), ("inicio_dibujo", "windows"), ("inicio_tono", "-40"), ("reloj_estilo", "alto"), ("isla", "si"), ("isla_camara", "no"), ("isla_llamadas", "no"), ("isla_carga", "no"), ("isla_avisos", "no"), ("isla_letras", "si"), ("modos_auto", "si"), ("latido", "si"), ("ventana_flotante", "no"), ("resumen_semanal", "no"), ("atencion", "no"), ("resumen_visto", "20821")] {
             c.set(k, v);
         }
         assert_eq!((c.get("cristal").as_str(), c.get("cristal_desenfoque").as_str(), c.get("panel_botones").as_str(), c.accent), ("esmerilado", "40", "wifi,zona", 0xff0000));
