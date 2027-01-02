@@ -245,6 +245,13 @@ pub fn ago(secs: i64, en: bool) -> String {
     if en { format!("{n} {english} ago") } else { format!("Hace {n} {es}") }
 }
 
+/// Con sus miles separados: 1.234.567 en español, 1,234,567 en inglés.
+pub fn grouped(n: u64) -> String {
+    let s = n.to_string();
+    let sep = crate::lang::tr(".", ",");
+    s.as_bytes().rchunks(3).rev().map(|c| String::from_utf8_lossy(c).into_owned()).collect::<Vec<_>>().join(sep)
+}
+
 /// Tamaño como se lee: "1,2 GB".
 pub fn bytes(n: u64) -> String {
     let (mut v, mut u) = (n as f64, 0);
@@ -528,6 +535,7 @@ mod tests {
         let a = Ask::parse("fotos playa de más de 1 mb", 0).unwrap();
         assert!(a.matches("Playa 1.JPG", 2 << 20, 0));
         assert!(!a.matches("Playa 1.JPG", 2000, 0) && !a.matches("playa.pdf", 2 << 20, 0) && !a.matches("campo.jpg", 2 << 20, 0) && !a.matches("playa", 2 << 20, 0));
+        assert_eq!([grouped(0), grouped(999), grouped(1000), grouped(1234567)], ["0", "999", "1.000", "1.234.567"]);
         assert_eq!([bytes(0), bytes(1536), bytes(120 << 30), bytes(1023 << 20)], ["0 bytes", "1,5 KB", "120 GB", "1,0 GB"]);
     }
 

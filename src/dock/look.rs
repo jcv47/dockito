@@ -218,7 +218,7 @@ fn chosen(v: &IFolderView2) -> Option<IShellItem> {
 }
 
 /// Un dato del archivo, escrito como lo escribe Windows.
-fn fact(i: &IShellItem2, key: &PROPERTYKEY) -> String {
+pub fn fact(i: &IShellItem2, key: &PROPERTYKEY) -> String {
     unsafe {
         let Ok(v) = i.GetProperty(key) else { return String::new() };
         let Ok(p) = PSFormatForDisplayAlloc(key, &v, PDFF_DEFAULT) else { return String::new() };
@@ -296,7 +296,7 @@ fn kind(path: &str, page: u32, (w, h): (u32, u32)) -> Kind {
     read(path).map_or(Kind::Info, Kind::Text)
 }
 
-fn item(path: &str) -> Option<IShellItem2> {
+pub fn item(path: &str) -> Option<IShellItem2> {
     unsafe { SHCreateItemFromParsingName(PCWSTR(wide(path).as_ptr()), None) }.ok()
 }
 

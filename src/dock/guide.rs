@@ -128,6 +128,8 @@ const TOPICS: [Topic; 15] = [
             (["Elegir una foto o un archivo", "Choosing a photo or file"], ["Cuando Dockito te pide uno, sale este mismo Finder, solo con lo que sirve.", "When Dockito asks for one, this same Finder shows only what fits."], Do::Nothing),
             (["Ponerle una foto a Finder", "Put a photo behind Finder"], ["La tuya o la del escritorio. En Elementos > Finder eliges cuánto se ve.", "Yours or the desktop one. In Items > Finder, choose how much it shows."], Do::Tab(ITEMS)),
             (["Ver y copiar la ruta", "See and copy the path"], ["Arriba en Finder. Clic en una carpeta para ir a ella. Ctrl + L para copiarla o escribir otra.", "At the top of Finder. Click a folder to go to it. Ctrl + L to copy it or type another."], Do::Tab(ITEMS)),
+            (["Propiedades", "Properties"], ["Clic derecho > Propiedades, o Alt + Enter: qué es, cuánto pesa, de cuándo es, y si es de solo lectura o está escondido. Las de Windows quedan a un botón.", "Right-click > Properties, or Alt + Enter: what it is, its size and dates, and whether it is read only or hidden. The Windows ones are one button away."], Do::Tab(ITEMS)),
+            (["Copias pequeñas", "Small copies"], ["Apagado de fábrica. El avance va abajo en la ventana, y Deshacer manda la copia a la papelera. Si ya hay algo con ese nombre, pregunta Windows.", "Off by default. Progress shows at the bottom of the window, and Undo sends the copy to the Recycle Bin. If something has that name already, Windows asks."], Do::Tab(ITEMS)),
         ],
     },
     Topic {

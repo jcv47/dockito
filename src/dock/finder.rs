@@ -5,7 +5,7 @@
 //! al cerrarla se va toda su memoria y el dock no carga con nada.
 
 use super::{settings::*, *};
-use crate::{shell::Pick, swift};
+use crate::{query, shell::Pick, swift};
 use std::{cell::{Cell, OnceCell}, path::Path, sync::{Arc, Mutex, atomic::{AtomicBool, AtomicU32, Ordering::Relaxed}, mpsc::{Receiver, TryRecvError, sync_channel}}};
 use windows::Win32::{
     Graphics::Dwm::*,
@@ -36,6 +36,7 @@ const T_HUNT: usize = 6;
 const T_COPY: usize = 7;
 const T_ALONE: usize = 8;
 const T_BACK: usize = 9;
+const T_UNDO: usize = 10;
 /// A la ventana que espera ya le dijeron qué abrir.
 const WM_TAKE: u32 = WM_APP + 1;
 /// Llegó la foto de fondo; con 1, hay que prepararla otra vez.
@@ -62,8 +63,9 @@ pub enum Cmd {
     Clear,
     /// La ruta, como texto para copiar o escribir otra.
     Route,
-    /// Parar la copia.
+    /// Parar la copia, y mandar a la papelera la que se acaba de hacer.
     Stop,
+    Undo,
     /// De la vista previa: abrir el archivo.
     Open,
     /// Quedarse con lo elegido, cuando la ventana es para eso.
@@ -125,6 +127,10 @@ struct Model {
     /// si traía algo elegido.
     from: Option<(HWND, u32)>,
     copy: Option<Arc<swift::Copy>>,
+    /// Lo que dejó la última copia, mientras se puede deshacer.
+    made: Vec<PathBuf>,
+    /// Esa copia no llegó al final.
+    half: bool,
     hunt: Option<Hunt>,
     /// Con qué ajustes se preparó, mientras espera; y lo que le mandaron abrir.
     waiting: Option<Vec<u8>>,
@@ -235,7 +241,7 @@ fn settings() -> Vec<u8> {
 
 /// Abre una ventana: la que ya espera, o una nueva. Devuelve si se pudo.
 pub fn spawn(args: &[&str]) -> bool {
-    args.first() != Some(&"--vista") && hand(args) || start(args)
+    !matches!(args.first(), Some(&("--vista" | "--propiedades"))) && hand(args) || start(args)
 }
 
 /// Se lo pasa a la que espera.
@@ -716,6 +722,7 @@ impl Finder {
                 shell::context_menu(&menu, self.hwnd, self.hwnd, if some { CMF_CANRENAME } else { CMF_NORMAL }, spot, extra, |verb| match verb {
                     "rename" => v.DoRename().is_ok(),
                     "paste" => self.paste(),
+                    "properties" => self.props(),
                     "extra" if folder.is_none() => ask_pin(&app),
                     "extra" => {
                         folder.iter().for_each(|i| self.open_tab(i));
@@ -1111,14 +1118,34 @@ impl Finder {
         let here = self.m.borrow().crumbs.last().map(|c| PathBuf::from(called(&c.1, SIGDN_FILESYSPATH)));
         let Some(here) = here.filter(|h| h.is_absolute()) else { return false };
         // Durante una búsqueda no hay una carpeta donde pegar.
-        if !self.cfg.finder_copy || self.m.borrow().copy.is_some() || self.m.borrow().base.is_some() {
+        if self.m.borrow().copy.is_some() || self.m.borrow().base.is_some() {
             return false;
         }
-        let Some(files) = copied(self.hwnd).filter(|f| swift::many(f)) else { return false };
-        self.m.borrow_mut().copy = Some(swift::paste(files, here));
+        let Some(files) = copied(self.hwnd) else { return false };
+        let copy = if swift::many(&files) {
+            self.cfg.finder_copy.then(|| swift::paste(files, here))
+        } else {
+            self.cfg.finder_few.then(|| swift::few(&files, &here)).flatten().map(swift::start)
+        };
+        let Some(copy) = copy else { return false };
+        {
+            let mut m = self.m.borrow_mut();
+            (m.copy, m.made) = (Some(copy), vec![]);
+        }
         unsafe { SetTimer(Some(self.hwnd), T_COPY, 100, None) };
         self.redraw();
         true
+    }
+
+    /// Las propiedades de lo elegido o, sin nada elegido, de la carpeta. Si no es para la de aquí, `false`: la de Windows.
+    fn props(&self) -> bool {
+        let Some(v) = self.view().filter(|_| self.cfg.finder_props) else { return false };
+        let path = match unsafe { v.ItemCount(SVGIO_SELECTION) }.unwrap_or(0) {
+            0 => self.m.borrow().crumbs.last().map(|c| called(&c.1, SIGDN_FILESYSPATH)),
+            1 => chosen(&v).map(|i| called(&i, SIGDN_FILESYSPATH)),
+            _ => None,
+        };
+        path.is_some_and(|p| props::suits(Path::new(&p)) && spawn(&["--propiedades", &p]))
     }
 
     fn copying(&self) {
@@ -1126,7 +1153,14 @@ impl Finder {
         let done = self.m.borrow().copy.clone().filter(|c| c.over.load(Relaxed));
         let Some(c) = done else { return };
         let _ = unsafe { KillTimer(Some(self.hwnd), T_COPY) };
-        self.m.borrow_mut().copy = None;
+        let made = std::mem::take(&mut *c.made.lock().unwrap());
+        if !made.is_empty() {
+            unsafe { SetTimer(Some(self.hwnd), T_UNDO, 10_000, None) };
+        }
+        {
+            let mut m = self.m.borrow_mut();
+            (m.copy, m.made, m.half) = (None, made, c.done.load(Relaxed) < c.total.load(Relaxed));
+        }
         self.count();
         let failed = std::mem::take(&mut *c.failed.lock().unwrap());
         if let Some((path, why)) = failed.first() {
@@ -1296,6 +1330,13 @@ impl Finder {
                 }
                 Cmd::Route => {}
                 Cmd::Stop => self.m.borrow().copy.iter().for_each(|c| c.cancel()),
+                Cmd::Undo => {
+                    let made = std::mem::take(&mut self.m.borrow_mut().made);
+                    if !made.is_empty() {
+                        swift::undo(made);
+                    }
+                    self.redraw();
+                }
                 Cmd::Open => {}
                 Cmd::Take => _ = self.decide(),
             }
@@ -1381,6 +1422,7 @@ impl Finder {
                     Cmd::Tab((m.tab + if shift { n - 1 } else { 1 }) % n)
                 }
                 VK_V if ctrl && !shift && !alt && !naming && self.paste() => return true,
+                VK_RETURN if alt && !ctrl && !naming && self.props() => return true,
                 VK_N if ctrl && shift => Cmd::NewFolder,
                 VK_N if ctrl && !alt && self.picking.is_none() => {
                     let here = self.m.borrow().crumbs.last().map(|c| called(&c.1, SIGDN_DESKTOPABSOLUTEPARSING));
@@ -1580,6 +1622,11 @@ impl Finder {
                         self.find();
                     }
                     T_NAME => self.name_fresh(),
+                    T_UNDO => {
+                        let _ = KillTimer(Some(self.hwnd), T_UNDO);
+                        self.m.borrow_mut().made.clear();
+                        self.redraw();
+                    }
                     T_BACK => {
                         let _ = KillTimer(Some(self.hwnd), T_BACK);
                         self.dress();
@@ -1868,13 +1915,16 @@ fn choose(kind: &str, over: &str) {
     listen();
 }
 
-/// `--finder [carpeta | --ver archivo | --de ventana | --vista ventana]`
+/// `--finder [carpeta | --ver archivo | --de ventana | --vista ventana | --propiedades ruta]`
 pub fn run() {
     let args: Vec<String> = std::env::args().skip(2).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let _ = unsafe { OleInitialize(None) };
     if let ["--vista", h] = args[..] {
         return look::run(HWND(h.parse::<isize>().unwrap_or_default() as *mut _));
+    }
+    if let ["--propiedades", path] = args[..] {
+        return props::run(path);
     }
     if let ["--elegir", kind, over] = args[..] {
         return choose(kind, over);
@@ -2194,15 +2244,32 @@ impl Ui<'_> {
             first += 1;
         }
         if let Some(c) = &m.copy {
-            let (done, all) = (c.done.load(Relaxed), c.total.load(Relaxed));
-            let text = if all == 0 { tr("Preparando la copia…", "Getting ready to copy…").into() } else { say!("Copiando {done} de {all}", "Copying {done} of {all}") };
+            let (done, all, size) = (c.done.load(Relaxed), c.total.load(Relaxed), c.size.load(Relaxed));
+            let moved = c.moved.load(Relaxed).min(size);
+            // Con pocos archivos dice más lo que pesan que cuántos van.
+            let part = if size > 0 { moved as f32 / size as f32 } else { done as f32 / all.max(1) as f32 };
+            let text = match (all, size) {
+                (0, _) => tr("Preparando la copia…", "Getting ready to copy…").into(),
+                (_, 0) => say!("Copiando {done} de {all}", "Copying {done} of {all}"),
+                _ => say!("Copiando {} de {}", "Copying {} of {}", query::bytes(moved), query::bytes(size)),
+            };
             self.text(&text, SIDE + 14.0, cy, 0.0, 11.5, 600, self.fg);
             self.fill(SIDE + 200.0, cy - 2.0, 140.0, 4.0, 2.0, self.fg, 0.14);
-            self.fill(SIDE + 200.0, cy - 2.0, 140.0 * done as f32 / all.max(1) as f32, 4.0, 2.0, accent(), 1.0);
+            self.fill(SIDE + 200.0, cy - 2.0, 140.0 * part, 4.0, 2.0, accent(), 1.0);
             if all > 0 {
                 let hot = self.zone(SIDE + 350.0, cy - 11.0, 60.0, 22.0, Do::Finder(Cmd::Stop));
                 self.text(tr("Cancelar", "Cancel"), SIDE + 354.0, cy, 0.0, 11.5, 400, if hot { self.fg } else { self.dim() });
             }
+            if !bar {
+                return;
+            }
+        } else if !m.made.is_empty() {
+            let (glyph, rgb, text) = if m.half { ("\u{e7ba}", 0xff9f0a, tr("Quedó a medias", "Left halfway")) } else { ("\u{e73e}", 0x30d158, tr("Copiado", "Copied")) };
+            self.text(glyph, SIDE + 20.0, cy, 0.5, 11.0, 400, rgb);
+            self.text(text, SIDE + 32.0, cy, 0.0, 11.5, 600, self.fg);
+            let x = SIDE + 44.0 + self.mask(text, 11.5, 600).w as f32 / self.s;
+            let hot = self.zone(x - 8.0, cy - 11.0, 70.0, 22.0, Do::Finder(Cmd::Undo));
+            self.text(tr("Deshacer", "Undo"), x, cy, 0.0, 11.5, 400, if hot { self.fg } else { self.dim() });
             if !bar {
                 return;
             }

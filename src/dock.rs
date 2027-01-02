@@ -37,6 +37,7 @@ mod bulletin;
 mod toast;
 mod pets;
 mod pick;
+mod props;
 pub mod desktop;
 mod settings;
 mod notice;

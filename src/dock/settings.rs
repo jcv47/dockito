@@ -848,14 +848,15 @@ impl Ui<'_> {
             self.flag(tr("Carga", "Charging"), tr("Al conectar el cargador se estira un momento con el rayo y el porcentaje.", "When the charger connects, it stretches to show the percentage."), "isla_carga");
             self.flag(tr("Avisos en la isla", "Notifications on the island"), tr("Los avisos, las descargas listas y el temporizador saltan en ella.", "Notifications, finished downloads and the timer pop out of it."), "isla_avisos");
         } else if part == 3 {
-            self.card(9);
+            self.card(11);
             self.flag("Finder", tr("Las carpetas se abren en una ventana estilo macOS.", "Folders open in a macOS-style window."), "finder");
             self.flag(tr("Siempre listo", "Always ready"), tr("Una ventana espera de fondo. Usa unos 17 MB de RAM.", "A window waits in the background. It uses about 17 MB of RAM."), "finder_listo");
             self.flag(tr("Sin pasar por el Explorador", "Skip File Explorer"), tr("Las carpetas del escritorio abren directo. Al apagarlo, todo como estaba.", "Desktop folders open straight away. Turn it off and it all goes back."), "finder_directo");
             self.flag(tr("Barra de ruta", "Path bar"), tr("La ruta completa, arriba. Clic en una carpeta para ir a ella.", "The full path, at the top. Click a folder to go to it."), "finder_ruta");
             self.flag(tr("Copia rápida", "Fast copy"), tr("Al pegar 100 archivos o más, copia varios a la vez.", "When pasting 100 files or more, copies several at once."), "finder_copia");
+            self.flag(tr("Copias pequeñas aquí", "Small copies here"), tr("Con su avance en la ventana y un botón para deshacer, en vez de Ctrl + Z.", "With their progress in the window and an undo button, instead of Ctrl + Z."), "finder_copia_chica");
             self.flag(tr("Búsqueda rápida", "Fast search"), tr("Recorre las carpetas al momento, sin el índice de Windows.", "Goes through the folders right away, without the Windows index."), "finder_busca");
-            self.flag(tr("Vista previa con Espacio", "Preview with Space"), tr("Muestra el archivo elegido sin abrirlo, también en el escritorio.", "Shows the selected file without opening it, on the desktop too."), "vista_previa");
+            self.flag(tr("Propiedades propias", "Own Properties window"), tr("Clic derecho o Alt + Enter. Las de Windows quedan a un botón.", "Right-click or Alt + Enter. The Windows ones are one button away."), "finder_propiedades");
             self.segments(tr("Fondo", "Background"), "finder_fondo", &[(tr("Ninguno", "None"), ""), (tr("Escritorio", "Desktop"), "escritorio")]);
             let own = !["", "escritorio"].contains(&&*self.cfg.finder_wall);
             self.button(tr("Elegir foto…", "Choose Photo…"), W - 40.0 - 176.0 - 122.0, self.y - ROW / 2.0, 112.0, if own { accent() } else { self.fg }, Do::FinderWall);
@@ -871,7 +872,7 @@ impl Ui<'_> {
             self.flag(tr("Memorias USB", "USB drives"), tr("Al conectar una, lo que le queda y el botón para expulsarla.", "When you plug one in, its free space and a button to eject it."), "memorias");
             self.flag(tr("Iconos junto al reloj", "Icons next to the clock"), tr("Los de Steam, OneDrive y demás, con sus menús, en la barra superior.", "Steam, OneDrive and the rest, with their menus, on the top bar."), "iconos_reloj");
         } else if part == 4 {
-            self.card(7);
+            self.card(8);
             self.flag(tr("Capturar con Windows + Mayús + S", "Capture with Windows + Shift + S"), tr("Abre la captura de Dockito. Apagado, la de Windows.", "Opens the Dockito capture. When off, the Windows one."), "captura");
             self.flag(tr("Buscar con Alt + Espacio", "Search with Alt + Space"), tr("Abre la búsqueda desde cualquier app, sin usar la lupa.", "Opens the search from any app, without the magnifying glass."), "atajo_buscar");
             self.flag(tr("Cambiar de app como en Mac", "Switch apps like on a Mac"), tr("Alt + Tab muestra una fila con el icono de cada app.", "Alt + Tab shows a row with the icon of each app."), "cambiar_apps");
@@ -879,6 +880,7 @@ impl Ui<'_> {
             self.flag(tr("Acomodar con Windows + Z", "Arrange with Windows + Z"), tr("La ventana de delante en mitades o cuartos, o dos y cuatro a la vez.", "The front window in halves or quarters, or two and four at once."), "acomodar");
             self.flag(tr("Lo copiado con Windows + V", "Clipboard with Windows + V"), tr("Abre el notch en lo que has copiado, también imágenes. Elige y se pega.", "Opens the notch on what you have copied, images too. Pick one to paste it."), "portapapeles_tecla");
             self.flag(tr("Emojis con Windows + punto", "Emoji with Windows + period"), tr("Búscalos por su nombre, en español o en inglés. Apagado, los de Windows.", "Search them by name, in Spanish or English. Off, the Windows ones."), "emojis");
+            self.flag(tr("Vista previa con Espacio", "Preview with Space"), tr("Muestra el archivo elegido sin abrirlo, también en el escritorio.", "Shows the selected file without opening it, on the desktop too."), "vista_previa");
         } else {
             self.card(11);
             self.top_bar();
