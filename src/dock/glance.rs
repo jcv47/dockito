@@ -72,7 +72,7 @@ impl App {
     }
 
     fn open_glance(&mut self, i: usize) {
-        let (scr, d, side) = (Self::screen(), self.dpi, self.vertical());
+        let (scr, d, side) = (self.home(), self.dpi, self.vertical());
         // Un orden fijo: si fuera el de uso, cambiarían de sitio entre una vez y otra.
         let mut wins = self.items[i].wins.clone();
         wins.sort_by_key(|h| h.0 as isize);

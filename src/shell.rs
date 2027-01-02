@@ -1269,7 +1269,9 @@ pub fn ghost(h: HWND, on: bool) {
 /// Oculta la barra de Windows. Se llama también cada segundo, porque Explorer
 /// la vuelve a mostrar. En Windows 11 SW_HIDE no aguanta: se deja en
 /// auto-ocultar (libera el espacio), transparente y sin recibir clics.
-pub fn hide_taskbar() {
+/// `others`: también en los demás monitores. Si no, ahí vuelve la suya, que se esconde sola: Windows no deja que
+/// una barra se esconda y otra no.
+pub fn hide_taskbar(others: bool) {
     let bars = taskbars();
     let file = dir().join("taskbar-original");
     if bars.is_empty() {
@@ -1282,6 +1284,12 @@ pub fn hide_taskbar() {
     }
     unsafe {
         for h in bars {
+            if !others && class_is(h, w!("Shell_SecondaryTrayWnd")) {
+                if is_ghost(h) {
+                    ghost(h, false);
+                }
+                continue;
+            }
             let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
             let mut alpha = 255u8;
             let _ = GetLayeredWindowAttributes(h, None, Some(&mut alpha), None);

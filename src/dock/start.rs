@@ -247,8 +247,9 @@ impl App {
         if !self.cfg.menu {
             return shell::keys(&[VK_LWIN]);
         }
-        let (scr, d) = (Self::screen(), self.dpi);
-        let bar = if self.cfg.top == "completa" { top::BAR } else { 0.0 };
+        let scr = if top { Self::screen() } else { self.home() };
+        let d = self.dpi;
+        let bar = if self.cfg.top == "completa" && !self.visiting() { top::BAR } else { 0.0 };
         let dock = (self.thick() + self.margin()) / d;
         let below = if self.cfg.edge == Edge::Bottom { dock } else { 0.0 };
         let (sw, sh) = ((scr.right - scr.left) as f32 / d, (scr.bottom - scr.top) as f32 / d);

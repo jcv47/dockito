@@ -67,6 +67,6 @@ impl App {
     }
 
     pub fn behind(&self, at: POINT, size: SIZE) -> Liquid {
-        behind(&self.cfg, self.background(), self.dpi, Self::screen(), at, size)
+        behind(&self.cfg, self.background(), self.dpi, Self::monitor(at, size), at, size)
     }
 }

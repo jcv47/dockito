@@ -49,6 +49,7 @@ mod styles;
 mod switch;
 mod top;
 mod tray;
+mod visit;
 mod volume;
 
 use std::{cell::RefCell, collections::HashMap, fs, mem::size_of, path::PathBuf, rc::Rc, time::{Duration, Instant, SystemTime}};
@@ -152,6 +153,8 @@ enum Ev {
     HandsDrop(Vec<String>),
     /// Mensaje de una esquina activa, y un gesto de tres dedos.
     Tip(HWND, u32),
+    /// El mouse en el borde de otro monitor (ver `visit`).
+    Bridge(HWND, u32),
     Swipe(usize),
     /// Mensaje de una pila abierta, tal cual.
     Pile(u32, WPARAM, LPARAM),
@@ -296,6 +299,9 @@ struct App {
     fullscreen: bool,
     /// Una ventana maximizada delante, en un PC de una sola pantalla.
     filled: bool,
+    /// Los bordes de los demás monitores, y en cuál está el dock de visita.
+    bridges: Vec<(HWND, RECT)>,
+    visit: Option<RECT>,
     clicks: deskmenu::Clicks,
     /// Si estaba enchufado y cuánto brillo había, la última vez que Windows lo contó.
     lit: Option<(u8, u32)>,
@@ -543,7 +549,7 @@ impl App {
         if self.docked.is_none_or(|d| d.2 != self.cfg.hide_taskbar) {
             desk::hold();
         }
-        if self.cfg.hide_taskbar { shell::hide_taskbar() } else { shell::restore_taskbar() }
+        if self.cfg.hide_taskbar { shell::hide_taskbar(self.cfg.monitors != "windows") } else { shell::restore_taskbar() }
         if self.cfg.blur != self.glass.is_some() {
             self.glass = if self.cfg.blur { Glass::new().ok() } else { None };
         }
@@ -576,13 +582,15 @@ impl App {
         self.relayout();
         self.apply_top();
         self.keep_tips();
+        self.keep_bridges();
         self.keep_hands();
         self.keep_phones();
     }
 
     /// El dock se ve o no: se quita con algo a pantalla completa, y en el "Windows base".
     fn show_dock(&self) {
-        let off = self.fullscreen || self.cfg.base;
+        // De visita en otro monitor no tapa lo que hay a pantalla completa.
+        let off = self.fullscreen && !self.visiting() || self.cfg.base;
         for h in [Some(self.hwnd), self.glass.as_ref().map(|g| g.hwnd)].into_iter().flatten() {
             let _ = unsafe { ShowWindow(h, if off { SW_HIDE } else { SW_SHOWNOACTIVATE }) };
         }
@@ -780,12 +788,13 @@ impl App {
     // ------------------------------------------------------------ ventana
 
     fn screen() -> RECT {
-        unsafe {
-            let m = MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY);
-            let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-            let _ = GetMonitorInfoW(m, &mut mi);
-            mi.rcMonitor
-        }
+        visit::area(unsafe { MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY) }).rcMonitor
+    }
+
+    /// El monitor donde cae el centro de eso.
+    fn monitor(at: POINT, size: SIZE) -> RECT {
+        let mid = POINT { x: at.x + size.cx / 2, y: at.y + size.cy / 2 };
+        visit::area(unsafe { MonitorFromPoint(mid, MONITOR_DEFAULTTOPRIMARY) }).rcMonitor
     }
 
     /// Avisa a Windows que somos una barra: respeta otras barras, reserva
@@ -834,7 +843,7 @@ impl App {
     /// Recalcula tamaños y posición. La ventana es más grande que la barra: deja
     /// sitio para el zoom y la etiqueta, y lo transparente deja pasar los clics.
     fn relayout(&mut self) {
-        let scr = Self::screen();
+        let scr = self.home();
         self.dpi = unsafe { GetDpiForSystem() } as f32 / 96.0;
         let screen_len = if self.vertical() { scr.bottom - scr.top } else { scr.right - scr.left } as f32;
         let before = self.icon;
@@ -861,7 +870,7 @@ impl App {
         let beyond = if self.vertical() { 240.0 } else { 40.0 } * self.dpi;
         let cross = (self.margin() + self.pad + self.icon * self.cfg.zoom + beyond.max(self.icon * 0.5)).ceil() as i32;
         // El borde útil lo deja `appbar`; el centro es el de la pantalla.
-        let e = self.win;
+        let e = if self.visiting() { scr } else { self.win };
         let (cx, cy) = ((scr.left + scr.right) / 2, (scr.top + scr.bottom) / 2);
         let (x, y, w, h) = match self.cfg.edge {
             Edge::Bottom => (cx - main / 2, e.bottom - cross, main, cross),
@@ -905,6 +914,9 @@ impl App {
     }
 
     fn hidden_goal(&self) -> bool {
+        if self.visiting() {
+            return self.visit_over();
+        }
         self.cfg.auto_hide && !self.ringing() && self.change.is_none() && !self.hover && !self.called() && !self.glancing() && self.press.is_none() && self.sliding.is_none()
     }
 
@@ -927,6 +939,7 @@ impl App {
             let goal = if self.hidden_goal() { 1.0 } else { 0.0 };
             busy |= toward(&mut self.hide, goal, 0.15);
         }
+        busy |= self.step_visit();
         // Se hunde enseguida y vuelve más despacio.
         let pushed = self.press.filter(|_| !self.dragging).map(|p| p.0);
         if let Some(i) = pushed {
@@ -946,7 +959,7 @@ impl App {
 
     fn render(&mut self) {
         self.dirty = false;
-        if self.fullscreen || self.cfg.base {
+        if self.fullscreen && !self.visiting() || self.cfg.base {
             return;
         }
         // Lo que habla con el shell va antes de tocar el lienzo.
@@ -1187,7 +1200,7 @@ impl App {
                     self.restart_updated(false);
                 }
                 if self.cfg.hide_taskbar {
-                    shell::hide_taskbar();
+                    shell::hide_taskbar(self.cfg.monitors != "windows");
                 }
                 self.turn_wall();
                 self.keep_live();
@@ -1220,6 +1233,8 @@ impl App {
                 self.touch_top();
             }
             Ev::Relayout => {
+                // Pudo irse el monitor donde estaba.
+                self.visit = None;
                 self.wall_tint.set(None);
                 self.docked = None;
                 self.top_made = None;
@@ -1291,6 +1306,7 @@ impl App {
             Ev::Phone => self.phone_news(),
             Ev::HandsDrop(files) => self.hands_drop(files),
             Ev::Tip(h, msg) => self.tip_event(h, msg),
+            Ev::Bridge(h, msg) => self.bridge_event(h, msg),
             Ev::Swipe(i) => self.swiped(i),
             Ev::Pile(msg, wp, lp) => self.pile_event(msg, wp, lp),
             Ev::Volume => self.volume_news(),
@@ -1901,7 +1917,8 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
             }
             return LRESULT(0);
         }
-        if class[..n] == *w!("DockitoPunta").as_wide() {
+        let bridge = class[..n] == *w!("DockitoPuente").as_wide();
+        if bridge || class[..n] == *w!("DockitoPunta").as_wide() {
             match msg {
                 WM_MOUSEMOVE => track_leave(h),
                 WM_MOUSELEAVE | WM_LBUTTONUP | WM_TIMER => {}
@@ -2186,7 +2203,7 @@ pub fn run() {
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),
             dpi: 1.0, icon: 48.0, pad: 8.0, room: 0.0, win: App::screen(), pos: POINT::default(), size: SIZE::default(), surface: None,
-            mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, called: None, fullscreen: false, filled: false, clicks: Default::default(), lit: None, told_full: None, game: None, fed: HWND::default(), plain: false, probe: (HWND::default(), 0), bounce: vec![], calls: vec![], glide: None, push: (0, 0.0), tag: 0.0,
+            mouse: 0.0, hover: false, grow: 0.0, hide: 0.0, left_at: now, called: None, fullscreen: false, filled: false, bridges: vec![], visit: None, clicks: Default::default(), lit: None, told_full: None, game: None, fed: HWND::default(), plain: false, probe: (HWND::default(), 0), bounce: vec![], calls: vec![], glide: None, push: (0, 0.0), tag: 0.0,
             live: Default::default(), booster: Default::default(), press: None, dragging: false, dirty: true, light: false, settings: None, sliding: None, docked: None,
         };
         // Quien lo estrena empieza por el manual.
