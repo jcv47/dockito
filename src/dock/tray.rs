@@ -5,8 +5,8 @@
 
 use super::{settings::*, spot::{ends, field, read, Typed}, *};
 use crate::{agenda, beam::{self, Beam}, boost::Voice, jobs::{Job, Kind, Watch}};
-use std::{path::Path, sync::Mutex};
-use windows::ApplicationModel::DataTransfer::{Clipboard, ClipboardHistoryItemsResultStatus};
+use std::{path::Path, sync::{Arc, Mutex}};
+use windows::ApplicationModel::DataTransfer::{Clipboard, ClipboardHistoryItemsResultStatus, StandardDataFormats};
 use windows::Win32::{
     Foundation::{GlobalFree, HANDLE},
     System::{DataExchange::*, Memory::*, Com::{CoInitializeEx, COINIT_APARTMENTTHREADED}, Ole::{OleInitialize, DROPEFFECT_COPY, DROPEFFECT_LINK}},
@@ -35,6 +35,11 @@ const TOP: f32 = 58.0;
 /// Lo que se guarda de cada cosa.
 const MOST: usize = 30;
 const LONGEST: usize = 100_000;
+/// La foto más pesada que se guarda, y cuánto pueden sumar todas: sin comprimir, una captura 4K son 33 MB.
+const HEAVY: usize = 64 << 20;
+const PHOTOS: usize = 96 << 20;
+/// Lo que mide una foto en la lista.
+const THUMB: (f32, f32) = (52.0, 28.0);
 const WHITE: u32 = 0xf5f5f7;
 const GRAY: u32 = 0x98989f;
 
@@ -60,10 +65,54 @@ pub fn minutes(t: Duration) -> String {
     if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
 }
 
+/// Algo copiado: un texto, o una foto.
+#[derive(Clone, Default)]
+pub struct Clip {
+    text: String,
+    photo: Option<Arc<Photo>>,
+}
+
+pub struct Photo {
+    /// Cómo la llama el historial de Windows, que entonces la guarda él; si no, va en `dib`.
+    id: String,
+    dib: Vec<u8>,
+    size: (i32, i32),
+    /// En el centro de un cuadro, con el resto transparente.
+    thumb: Img,
+}
+
+impl From<&str> for Clip {
+    fn from(t: &str) -> Self {
+        Self { text: t.into(), photo: None }
+    }
+}
+
+impl PartialEq for Clip {
+    fn eq(&self, o: &Self) -> bool {
+        match (&self.photo, &o.photo) {
+            (None, None) => self.text == o.text,
+            (Some(a), Some(b)) => a.id == b.id && a.dib == b.dib,
+            _ => false,
+        }
+    }
+}
+
+/// Que las fotos guardadas aquí no llenen la memoria: las más viejas se van.
+fn slim(list: &mut Vec<Clip>, most: usize) {
+    let mut sum = 0;
+    list.retain(|c| {
+        sum += c.photo.as_ref().map_or(0, |p| p.dib.len());
+        c.photo.is_none() || sum <= most
+    });
+}
+
 #[derive(Default)]
 pub struct Tray {
     pub page: usize,
-    clips: Vec<String>,
+    clips: Vec<Clip>,
+    /// Abierto con Windows + V: en qué ventana se pega lo que se elija, y cuál está marcado.
+    pub from: Option<HWND>,
+    sel: usize,
     /// Si Windows guarda su historial (Windows + V); entonces la lista es la suya.
     windows: Option<bool>,
     files: Vec<(String, Option<Rc<Img>>)>,
@@ -158,30 +207,68 @@ pub fn clip(owner: HWND, kinds: &[u32], most: usize) -> Option<(u32, Vec<u8>)> {
 enum Ask {
     /// Con `true`, justo después de copiar.
     Read(bool),
-    Drop(String),
+    Drop(Clip),
     Clear,
     /// Encenderlo, si el usuario lo pide.
     Join,
+    /// Lo recién copiado es una foto.
+    Photo,
+    /// Volver a copiar esa foto del historial, y pegarla ahí si se dice dónde.
+    Take(String, Option<isize>),
 }
 
-/// Lo último que dijo Windows: si guarda historial, sus textos, y si se preguntó tras copiar.
-static HISTORY: Mutex<Option<(bool, Vec<String>, bool)>> = Mutex::new(None);
+/// Lo último que dijo Windows: si guarda historial, lo que hay en él, y si se preguntó tras copiar. Si no lo guarda, la
+/// foto recién copiada, si era una.
+static HISTORY: Mutex<Option<(bool, Vec<Clip>, bool)>> = Mutex::new(None);
+
+/// Esa foto, chica y en el centro de un cuadro.
+fn thumb(s: &crate::draw::Shot, n: i32) -> Img {
+    let mut px = vec![0; (n * n) as usize];
+    let (x, y) = ((n - s.w) / 2, (n - s.h) / 2);
+    for row in 0..s.h.min(n) {
+        let (a, b) = ((row * s.w) as usize, ((y.max(0) + row) * n + x.max(0)) as usize);
+        let w = s.w.min(n) as usize;
+        px[b..b + w].copy_from_slice(&s.px[a..a + w]);
+    }
+    Img { n, px }
+}
+
+/// Espera a que esa ventana esté delante y a que se suelte la tecla Windows, y pega. Va en un hilo.
+pub fn paste_into(to: isize) {
+    let held = |k: VIRTUAL_KEY| unsafe { GetAsyncKeyState(k.0 as i32) } < 0;
+    for _ in 0..40 {
+        std::thread::sleep(Duration::from_millis(25));
+        if unsafe { GetForegroundWindow() }.0 as isize == to && ![VK_LWIN, VK_RWIN, VK_SHIFT, VK_MENU].into_iter().any(held) {
+            return shell::keys(&[VK_CONTROL, VK_V]);
+        }
+    }
+    // No llegó a estar delante: queda copiado, que se puede pegar a mano.
+}
 
 /// El historial de Windows + V. Responde con `WM_CLIPS`; si Windows no lo deja leer, no responde.
-fn history(hwnd: HWND, ask: Ask) {
+/// `known`: las fotos que ya se tienen, para no volver a abrirlas.
+fn history(hwnd: HWND, ask: Ask, known: Vec<Clip>, dpi: f32) {
     let hwnd = hwnd.0 as isize;
     std::thread::spawn(move || {
         if let Ask::Join = ask {
             shell::set_dword(w!(r"Software\Microsoft\Clipboard"), w!("EnableClipboardHistory"), 1);
         }
         let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-        if !matches!(ask, Ask::Read(false)) {
+        if !matches!(ask, Ask::Read(false) | Ask::Take(..)) {
             // Windows lo anota un momento después.
             std::thread::sleep(Duration::from_millis(300));
         }
-        let read = || -> Result<(bool, Vec<String>)> {
+        let n = (THUMB.0 * dpi) as i32;
+        let max = (n as u32, (THUMB.1 * dpi) as u32);
+        let read = || -> Result<(bool, Vec<Clip>)> {
             if !Clipboard::IsHistoryEnabled()? {
-                return Ok((false, vec![]));
+                // Windows no guarda nada: la foto se guarda aquí.
+                let new = matches!(ask, Ask::Photo).then(|| clip(HWND(hwnd as *mut _), &[IMAGE], HEAVY)).flatten();
+                let new = new.and_then(|(_, dib)| {
+                    let s = crate::media::dib(&dib, max).ok()?;
+                    Some(Clip { text: String::new(), photo: Some(Arc::new(Photo { id: String::new(), thumb: thumb(&s.0, n), size: s.1, dib })) })
+                });
+                return Ok((false, new.into_iter().collect()));
             }
             if let Ask::Clear = ask {
                 Clipboard::ClearHistory()?;
@@ -192,18 +279,41 @@ fn history(hwnd: HWND, ask: Ask) {
             }
             let mut out = vec![];
             for i in all.Items()? {
-                // Las imágenes siguen en Windows + V: aquí solo caben textos.
-                let Ok(t) = i.Content().and_then(|c| c.GetTextAsync()).and_then(|t| t.join()) else { continue };
-                let t = t.to_string();
-                if matches!(&ask, Ask::Drop(d) if *d == t) {
+                let what = i.Content()?;
+                if let Ask::Take(id, to) = &ask {
+                    if i.Id()? == *id {
+                        Clipboard::SetHistoryItemAsContent(&i)?;
+                        to.iter().for_each(|t| paste_into(*t));
+                        break;
+                    }
+                    continue;
+                }
+                let c = match what.GetTextAsync().and_then(|t| t.join()) {
+                    Ok(t) => Clip { text: t.to_string(), photo: None },
+                    Err(_) if what.Contains(&StandardDataFormats::Bitmap()?)? => {
+                        let id = i.Id()?.to_string();
+                        let had = known.iter().filter_map(|c| c.photo.clone()).find(|p| p.id == id);
+                        let new = || {
+                            let s = crate::media::thumb(&what.GetBitmapAsync()?.join()?, max)?;
+                            Ok::<_, Error>(Arc::new(Photo { id, dib: vec![], thumb: thumb(&s.0, n), size: s.1 }))
+                        };
+                        let Ok(p) = had.map_or_else(new, Ok) else { continue };
+                        Clip { text: String::new(), photo: Some(p) }
+                    }
+                    _ => continue,
+                };
+                if matches!(&ask, Ask::Drop(d) if *d == c) {
                     Clipboard::DeleteItemFromHistory(&i)?;
-                } else if !t.trim().is_empty() && t.len() <= LONGEST {
-                    out.push(t);
+                } else if c.photo.is_some() || !c.text.trim().is_empty() && c.text.len() <= LONGEST {
+                    out.push(c);
                 }
             }
             Ok((true, out))
         };
         let said = read();
+        if let Ask::Take(..) = ask {
+            return;
+        }
         if matches!((&ask, &said), (Ask::Join, Ok((false, _)))) {
             // Aquí Windows no se dio por enterado: que lo encienda el usuario.
             shell::open("ms-settings:clipboard", "");
@@ -303,7 +413,7 @@ impl Tray {
 
     /// Abierto aunque el mouse se vaya.
     pub fn pinned(&self) -> bool {
-        self.edit.is_some() || self.drop.is_some()
+        self.edit.is_some() || self.drop.is_some() || self.from.is_some()
     }
 }
 
@@ -313,7 +423,48 @@ impl App {
         if let Some(e) = self.tray.edit.take() {
             let _ = unsafe { DestroyWindow(e) };
         }
+        self.tray.from = None;
         self.touch_top();
+    }
+
+    fn history(&self, ask: Ask) {
+        history(self.hwnd, ask, self.tray.clips.iter().filter(|c| c.photo.is_some()).cloned().collect(), self.dpi);
+    }
+
+    /// Windows + V: el notch se abre en lo copiado, y lo que se elija se pega donde se estaba. Otra vez lo cierra.
+    pub fn toggle_clips(&mut self) {
+        let before = unsafe { GetForegroundWindow() };
+        if let Some(w) = self.tray.from {
+            self.tray_quiet();
+            let _ = unsafe { SetForegroundWindow(w) };
+            return;
+        }
+        let Some(h) = self.raise_notch() else { return };
+        self.tray_click(h, Do::Page(CLIPS));
+        (self.tray.from, self.tray.sel) = (Some(before), 0);
+        shell::focus(h);
+    }
+
+    /// Pega ese donde se estaba.
+    fn tray_paste(&mut self, i: usize) {
+        let (Some(c), Some(w)) = (self.tray.clips.get(i).cloned(), self.tray.from) else { return };
+        self.tray_quiet();
+        self.top.iter_mut().for_each(|t| t.hover = false);
+        let to = w.0 as isize;
+        let ready = match &c.photo {
+            Some(p) if p.dib.is_empty() => {
+                // Está en Windows: lo copia él, y pega el mismo hilo.
+                let _ = unsafe { SetForegroundWindow(w) };
+                return self.history(Ask::Take(p.id.clone(), Some(to)));
+            }
+            Some(p) => put(self.hwnd, IMAGE, &p.dib),
+            None => copy(self.hwnd, &c.text),
+        };
+        let _ = unsafe { SetForegroundWindow(w) };
+        // Si no se pudo copiar, pegar traería lo de antes.
+        if ready {
+            std::thread::spawn(move || paste_into(to));
+        }
     }
 
     fn tray_write(&mut self, h: HWND) {
@@ -331,20 +482,34 @@ impl App {
         if !self.cfg.clips {
             return self.tray.clips.clear();
         }
-        let Some(t) = copied(self.hwnd) else { return };
-        let list = &mut self.tray.clips;
-        list.retain(|c| *c != t);
-        list.insert(0, t);
-        list.truncate(MOST);
-        history(self.hwnd, Ask::Read(true));
+        let Some(t) = copied(self.hwnd) else {
+            // Sin texto, puede ser una foto: esa se abre en otro hilo.
+            if unsafe { IsClipboardFormatAvailable(TEXT).is_err() && IsClipboardFormatAvailable(IMAGE).is_ok() } {
+                self.history(Ask::Photo);
+            }
+            return;
+        };
+        self.tray_keep(Clip { text: t, photo: None });
+        self.history(Ask::Read(true));
         self.touch_top();
+    }
+
+    fn tray_keep(&mut self, c: Clip) {
+        let list = &mut self.tray.clips;
+        list.retain(|o| *o != c);
+        list.insert(0, c);
+        list.truncate(MOST);
+        slim(list, PHOTOS);
     }
 
     /// Contestó Windows: su historial manda, también en lo que se borró allá.
     pub fn tray_history(&mut self) {
         let Some((on, mut all, fresh)) = HISTORY.lock().unwrap().take() else { return };
+        self.tray.windows = Some(on);
+        if !on && self.cfg.clips {
+            all.drain(..).for_each(|c| self.tray_keep(c));
+        }
         let t = &mut self.tray;
-        t.windows = Some(on);
         if on && self.cfg.clips {
             // Lo recién copiado puede no haber llegado todavía a su lista.
             if let Some(new) = t.clips.first().filter(|c| fresh && !all.contains(c)) {
@@ -352,6 +517,7 @@ impl App {
             }
             t.clips = all;
             t.first = t.first.min(t.clips.len().saturating_sub(1));
+            t.sel = t.sel.min(t.clips.len().saturating_sub(1));
         }
         self.touch_top();
     }
@@ -516,7 +682,7 @@ impl App {
                 (t.page, t.first, t.said, t.drop) = (p, 0, None, None);
                 self.tray_quiet();
                 if p == CLIPS && self.cfg.clips {
-                    history(self.hwnd, Ask::Read(false));
+                    self.history(Ask::Read(false));
                 }
                 if p == SHELF {
                     self.tray_files();
@@ -527,7 +693,8 @@ impl App {
             Do::Beam(i) => self.drop_open(i),
             Do::BeamOff => t.drop = None,
             Do::Firewall => shell::open("control.exe", "/name Microsoft.WindowsFirewall /page pageConfigureApps"),
-            Do::Sync => history(self.hwnd, Ask::Join),
+            Do::Sync => self.history(Ask::Join),
+            Do::Hit(i) if t.page == CLIPS && t.from.is_some() => return self.tray_paste(i),
             Do::Hit(i) if t.page == LIVE => {
                 let Some(j) = t.jobs.get(i).cloned() else { return };
                 if j.window != 0 && !j.done {
@@ -538,23 +705,41 @@ impl App {
             }
             Do::Hit(i) => match t.page {
                 SHELF => t.files.get(i).into_iter().for_each(|f| shell::open(&f.0, "")),
-                NOTES | CLIPS => {
-                    let list = if t.page == NOTES { &t.notes } else { &t.clips };
-                    if let Some(text) = list.get(i).cloned() && copy(self.hwnd, &text) {
-                        t.say(tr("Copiado", "Copied"));
+                NOTES => if let Some(text) = t.notes.get(i) && copy(self.hwnd, text) {
+                    t.say(tr("Copiado", "Copied"));
+                },
+                CLIPS => if let Some(c) = t.clips.get(i).cloned() {
+                    let done = match &c.photo {
+                        Some(p) if p.dib.is_empty() => {
+                            self.history(Ask::Take(p.id.clone(), None));
+                            true
+                        }
+                        Some(p) => put(self.hwnd, IMAGE, &p.dib),
+                        None => copy(self.hwnd, &c.text),
+                    };
+                    if done {
+                        self.tray.say(tr("Copiado", "Copied"));
                     }
-                }
+                },
                 _ => {}
             },
             Do::Erase(i) => {
-                if i < t.len() {
-                    match t.page { CLIPS => history(self.hwnd, Ask::Drop(t.clips.remove(i))), SHELF => _ = t.files.remove(i), NOTES => _ = t.notes.remove(i), _ => _ = t.todo.remove(i) }
+                if t.page == CLIPS && i < t.len() {
+                    let c = t.clips.remove(i);
+                    self.history(Ask::Drop(c));
+                } else if i < t.len() {
+                    match t.page { SHELF => _ = t.files.remove(i), NOTES => _ = t.notes.remove(i), _ => _ = t.todo.remove(i) }
                 }
-                t.first = t.first.min(t.len().saturating_sub(1));
+                let t = &mut self.tray;
+                (t.first, t.sel) = (t.first.min(t.len().saturating_sub(1)), t.sel.min(t.len().saturating_sub(1)));
                 t.save();
             }
             Do::Clear => {
-                match t.page { CLIPS => { t.clips.clear(); history(self.hwnd, Ask::Clear) } SHELF => t.files.clear(), _ => {} }
+                match t.page { CLIPS => t.clips.clear(), SHELF => t.files.clear(), _ => {} }
+                if t.page == CLIPS {
+                    self.history(Ask::Clear);
+                }
+                let t = &mut self.tray;
                 t.first = 0;
                 t.save();
             }
@@ -612,6 +797,30 @@ impl App {
 
     pub fn tray_key(&mut self, h: HWND, key: VIRTUAL_KEY) {
         self.tray.caret = true;
+        let t = &mut self.tray;
+        if let (Some(w), CLIPS) = (t.from, t.page) {
+            match key {
+                VK_ESCAPE => {
+                    self.tray_quiet();
+                    let _ = unsafe { SetForegroundWindow(w) };
+                }
+                VK_RETURN => {
+                    let i = t.sel;
+                    self.tray_paste(i);
+                }
+                VK_DELETE => {
+                    let i = t.sel;
+                    self.tray_click(h, Do::Erase(i));
+                }
+                VK_UP | VK_DOWN => {
+                    t.sel = if key == VK_UP { t.sel.saturating_sub(1) } else { (t.sel + 1).min(t.len().saturating_sub(1)) };
+                    t.first = t.first.clamp((t.sel + 1).saturating_sub(ROWS), t.sel);
+                    self.touch_top();
+                }
+                _ => {}
+            }
+            return;
+        }
         match key {
             VK_ESCAPE => self.tray_quiet(),
             VK_RETURN => self.tray_click(h, Do::Enter),
@@ -773,11 +982,21 @@ impl Ui<'_> {
             let y = TOP + (k - t.first) as f32 * LINE;
             let cy = y + LINE / 2.0;
             let hot = ready && self.zone(left - 8.0, y, right - left + 16.0, LINE, if t.page == TODO { Do::Nothing } else { Do::Hit(k) });
-            if hot {
-                self.fill(left - 8.0, y + 1.0, right - left + 16.0, LINE - 2.0, 9.0, 0xffffff, 0.12);
+            let marked = t.page == CLIPS && t.from.is_some() && t.sel == k;
+            if hot || marked {
+                self.fill(left - 8.0, y + 1.0, right - left + 16.0, LINE - 2.0, 9.0, 0xffffff, if marked { 0.2 } else { 0.12 });
+            }
+            if let Some(p) = t.clips.get(k).filter(|_| t.page == CLIPS).and_then(|c| c.photo.as_ref()) {
+                let r = self.px(left, cy - THUMB.0 / 2.0, THUMB.0, THUMB.0);
+                self.c.image(&p.thumb, r, self.a);
+                self.text(&say!("Imagen, {} × {}", "Image, {} × {}", p.size.0, p.size.1), left + THUMB.0 + 12.0, cy, 0.0, 13.0, 400, WHITE);
+                if hot {
+                    self.cross(right - 4.0, cy, Do::Erase(k));
+                }
+                continue;
             }
             let (text, when) = match t.page {
-                CLIPS => (flat(&t.clips[k], 90), String::new()),
+                CLIPS => (flat(&t.clips[k].text, 90), String::new()),
                 NOTES => (t.notes[k].clone(), String::new()),
                 _ => {
                     let (at, what) = &t.todo[k];
@@ -997,5 +1216,14 @@ mod tests {
         assert_eq!(t.first, 2);
         (0..9).for_each(|_| t.scroll(true));
         assert_eq!(t.first, 0);
+        // Las fotos se guardan hasta donde quepan; los textos siempre.
+        let photo = |n| Clip { text: String::new(), photo: Some(Arc::new(Photo { id: String::new(), dib: vec![1; n], size: (1, 1), thumb: Img { n: 1, px: vec![0] } })) };
+        let mut all = vec![photo(40), "a".into(), photo(50), photo(30), "b".into()];
+        slim(&mut all, 100);
+        assert_eq!(all.iter().map(|c| c.photo.as_ref().map_or(0, |p| p.dib.len())).collect::<Vec<_>>(), [40, 0, 50, 0]);
+        assert!(photo(3) == photo(3) && photo(3) != photo(4) && photo(3) != "a".into());
+        // Una foto apaisada queda en el centro del cuadro.
+        let t = thumb(&crate::draw::Shot { w: 4, h: 2, px: vec![7; 8] }, 4);
+        assert_eq!(t.px, [0, 0, 0, 0, 7, 7, 7, 7, 7, 7, 7, 7, 0, 0, 0, 0]);
     }
 }

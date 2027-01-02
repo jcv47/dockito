@@ -10,7 +10,7 @@ use windows::{
     Graphics::Imaging::*,
     Media::Control::{GlobalSystemMediaTransportControlsSession as Session, GlobalSystemMediaTransportControlsSessionManager as Manager, GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status},
     Storage::Streams::{IRandomAccessStream, IRandomAccessStreamReference, InMemoryRandomAccessStream},
-    Win32::{Foundation::*, System::{Com::*, WinRT::CreateRandomAccessStreamOnFile}, UI::WindowsAndMessaging::PostMessageW},
+    Win32::{Foundation::*, System::{Com::*, WinRT::{BSOS_DEFAULT, CreateRandomAccessStreamOnFile, CreateRandomAccessStreamOverStream}}, UI::{Shell::SHCreateMemStream, WindowsAndMessaging::PostMessageW}},
     core::*,
 };
 
@@ -216,6 +216,49 @@ pub fn page(path: &str, i: u32, max: (u32, u32)) -> Result<(Shot, u32)> {
     let out = InMemoryRandomAccessStream::new()?;
     page.RenderWithOptionsToStreamAsync(&out, &how)?.join()?;
     Ok((decode(&out.cast()?, max, false)?, all))
+}
+
+/// Una foto que da Windows, reducida hasta caber en `max`, y lo que mide de verdad.
+pub fn thumb(from: &IRandomAccessStreamReference, max: (u32, u32)) -> Result<(Shot, (i32, i32))> {
+    small(max, || from.OpenReadAsync()?.join()?.cast())
+}
+
+/// Lo mismo, de una foto como va en el portapapeles.
+pub fn dib(b: &[u8], max: (u32, u32)) -> Result<(Shot, (i32, i32))> {
+    let whole = bmp(b).ok_or(E_INVALIDARG)?;
+    small(max, || unsafe { CreateRandomAccessStreamOverStream(&SHCreateMemStream(Some(&whole)).ok_or(E_OUTOFMEMORY)?, BSOS_DEFAULT) })
+}
+
+fn small(max: (u32, u32), open: impl FnOnce() -> Result<IRandomAccessStream> + Send) -> Result<(Shot, (i32, i32))> {
+    // En un hilo aparte, por lo mismo que `picture`.
+    let read = || {
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        let from = open()?;
+        let d = BitmapDecoder::CreateAsync(&from)?.join()?;
+        let size = (d.OrientedPixelWidth()? as i32, d.OrientedPixelHeight()? as i32);
+        Ok((decode(&from, max, false)?, size))
+    };
+    std::thread::scope(|s| s.spawn(read).join()).unwrap_or(Err(E_FAIL.into()))
+}
+
+/// Le pone delante lo que la hace un archivo BMP: el portapapeles la da sin eso.
+fn bmp(dib: &[u8]) -> Option<Vec<u8>> {
+    let long = |at: usize| Some(u32::from_le_bytes(dib.get(at..at + 4)?.try_into().ok()?));
+    let (head, bits, kind, colors) = (long(0)?, long(12)? >> 16, long(16)?, long(32)?);
+    // Detrás del encabezado más viejo van las máscaras de color, si las usa; en los otros ya van dentro.
+    let masks = match (head, kind) { (40, 3) => 12, (40, 6) => 16, _ => 0 };
+    let palette = if bits <= 8 && colors == 0 { 1 << bits } else { colors.min(256) };
+    let from = 14 + head.checked_add(masks + palette * 4)?;
+    if head < 40 || from as usize - 14 >= dib.len() {
+        return None;
+    }
+    let mut out = Vec::with_capacity(dib.len() + 14);
+    out.extend(b"BM");
+    out.extend((dib.len() as u32 + 14).to_le_bytes());
+    out.extend([0; 4]);
+    out.extend(from.to_le_bytes());
+    out.extend(dib);
+    Some(out)
 }
 
 fn decode(from: &IRandomAccessStream, max: (u32, u32), cover: bool) -> Result<Shot> {

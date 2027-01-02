@@ -211,7 +211,7 @@ const TOPICS: [Topic; 15] = [
     Topic {
         name: ["Las pestañas del notch", "The notch tabs"], hint: ["Volumen por app, portapapeles, archivos, notas y más.", "Volume per app, clipboard, files, notes and more."], glyph: "\u{e77f}", rgb: 0xffd60a, try_it: None,
         rows: &[
-            (["Portapapeles", "Clipboard"], ["Los textos que copiaste, los mismos de Windows + V. Toca uno y pégalo.", "The texts you copied, same as Windows + V. Click one and paste it."], Do::Nothing),
+            (["Portapapeles", "Clipboard"], ["Los textos e imágenes que copiaste. Con Windows + V se abre ahí: elige con las flechas e Intro, o con un clic, y se pega donde estabas.", "The texts and images you copied. Windows + V opens it: pick with the arrows and Enter, or with a click, and it is pasted where you were."], Do::Tab(ITEMS)),
             (["Tu privacidad", "Your privacy"], ["No se guarda en disco ni entra lo que tu gestor marca como contraseña. Se puede apagar.", "Never saved to disk, and what your manager marks as a password stays out. You can turn it off."], Do::Nothing),
             (["Bandeja", "Shelf"], ["Suelta archivos sobre el notch y luego arrástralos a otra app. Se copian; el original no se mueve.", "Drop files on the notch, then drag them into another app. They are copied; the original stays."], Do::Nothing),
             (["Notas", "Notes"], ["Escribe y pulsa Enter. Un toque copia la nota; la X la borra.", "Type and press Enter. Click a note to copy it; the X deletes it."], Do::Nothing),

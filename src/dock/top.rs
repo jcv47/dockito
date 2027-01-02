@@ -1037,6 +1037,15 @@ impl App {
         self.top.as_ref().is_some_and(|t| t.hover || t.open > 0.0)
     }
 
+    /// Lo deja a la vista aunque se hubiera apartado, para abrirlo desde el teclado.
+    pub fn raise_notch(&mut self) -> Option<HWND> {
+        let t = self.top.as_mut()?;
+        (t.away, t.aside, t.island.alpha) = (None, 0.0, 1.0);
+        t.island.click_through(false);
+        let _ = unsafe { KillTimer(Some(t.island.hwnd), ASIDE) };
+        Some(t.island.hwnd)
+    }
+
     /// Recoge el notch de golpe.
     pub fn fold_top(&mut self) {
         if let Some(t) = &mut self.top {
