@@ -145,6 +145,7 @@ El número es la versión en la que llegó.
 | Comunidad: contar un error o una idea, con el formulario de GitHub ya lleno | 0.49 |
 | Administrador de tareas propio (Ctrl + Mayús + Esc): qué gasta cada app, gráficas y apps de inicio | 0.62 |
 | Salud del PC: procesador, memoria, gráfica, discos, batería, placa, controladores y caídas, solo con lo que Windows lee | 0.62 |
+| Historial del PC: 30 días, minuto a minuto, con las cinco apps que más gastaron. Apagado de fábrica | 0.62 |
 | Tu semana en Dockito: los domingos, una tarjeta para compartir con el tiempo en pantalla y las apps más usadas | 0.60 |
 
 ### Lo que ya cubre ideas que se volvieron a proponer
@@ -236,6 +237,7 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 | Búsqueda | `dock/spot.rs`, `dock/orders.rs`, `src/find.rs`, `src/query.rs`, `src/units.rs` |
 | Finder y vista previa | `dock/finder.rs`, `src/swift.rs`, `dock/look.rs`; las Propiedades, en `dock/props.rs` |
 | Qué app usa un archivo | `dock/held.rs` |
+| Historial del PC: lo que se anota y cómo se lee | `src/history.rs` |
 | Administrador de tareas: la ventana; lo que gasta cada app, en `src/load.rs`, y la salud, en `src/health.rs` | `dock/tasks.rs`, `src/load.rs`, `src/pdh.rs`, `src/health.rs`, `src/back.rs` |
 | La ventana que comparten las que viven en su propio proceso | `dock/own.rs` |
 | Dockito Drop | `src/beam.rs`, `src/beam.js` |
@@ -272,6 +274,7 @@ cifrado de Drop, del control universal y del celular).
 ### Datos
 
 Todo queda en `%APPDATA%\Dockito`: los ajustes en `config.ini`, y aparte las notas, los eventos y los estilos.
+El historial del PC, si se enciende, va en `historial`: un archivo de texto por día, que se borra a los 30.
 
 ## 5. Consumo y velocidad medidos
 
@@ -389,6 +392,8 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
   Ctrl + Mayús + Esc también abre el de Windows.
 - La salud sale de lo que Windows lee sin permisos ni controladores propios: la hoja de los NVMe, el aviso SMART de los SATA, la capacidad de la
   batería, el registro de eventos de 30 días y la última prueba de memoria. La temperatura del procesador, los ventiladores y la fuente no.
+- El historial guarda promedios de un minuto: un pico de dos segundos se ve más bajo. En un juego o con batería anota cada cinco minutos, y en
+  los juegos sin la gráfica, para no estorbar. Una app que abrió y cerró entre dos anotaciones no sale.
 - Qué app usa un archivo lo dice Windows (el Administrador de reinicio). De una carpeta se miran los primeros 2.000 archivos, y no sale la
   terminal que solo está parada en ella. A una app abierta como administrador Dockito no la puede cerrar.
 - El latido sigue cuánto suenan los altavoces, no el ritmo de la canción: brilla con cualquier golpe fuerte, también con un video.

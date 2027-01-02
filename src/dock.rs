@@ -379,6 +379,8 @@ struct App {
     placed: HashMap<isize, (RECT, bool, RECT)>,
     hands: hands::Hands,
     phones: phone::Phones,
+    /// La caja negra, si está encendida.
+    recorder: Option<crate::history::Recorder>,
     /// Avisa cuando cambia la salida de sonido.
     ears: Option<crate::pods::Listener>,
     /// Los últimos audífonos que saludó, y cuándo.
@@ -583,6 +585,9 @@ impl App {
         }
         self.keep_buds();
         self.keep_usb();
+        if self.cfg.history != self.recorder.is_some() {
+            self.recorder = self.cfg.history.then(crate::history::Recorder::new);
+        }
         if self.docked.is_none_or(|d| d.2 != self.cfg.hide_taskbar) {
             desk::hold();
         }
@@ -1400,6 +1405,7 @@ impl App {
             self.hotkeys();
             self.apply_top();
             self.keep_live();
+            self.recorder.iter().for_each(|r| r.game(self.game.is_some()));
             // Una vez por juego: al volver a él tras mirar otra cosa no se repite.
             if let Some(h) = self.game.filter(|&h| self.cfg.ram_games && std::mem::replace(&mut self.fed, h) != h) {
                 crate::ram::free(self.gaming(), h, None);
@@ -2289,7 +2295,7 @@ pub fn run() {
         let hwnd = create_window(w!("Dockito"), WS_EX_LAYERED).expect("crear la ventana");
         let now = Instant::now();
         let mut app = App {
-            hwnd, usb: None, usbs: vec![], usb_on: false, buds: None, pick: None, emojis: None, placed: HashMap::new(), hands: Default::default(), phones: Default::default(), ears: None, met: None, tips: [None; 4], tipped: None, desktop_piles: Default::default(), fan: None, touch: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, week_card: None, auto: Default::default(), beat: None, plate: (Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, 0.0), switch: None, stage: None, mission: None, lights: Default::default(), welcome: None, change: None, light_texts: Default::default(), keys: Default::default(), folders: Default::default(), finder: None,
+            hwnd, usb: None, usbs: vec![], usb_on: false, buds: None, pick: None, emojis: None, placed: HashMap::new(), hands: Default::default(), phones: Default::default(), recorder: None, ears: None, met: None, tips: [None; 4], tipped: None, desktop_piles: Default::default(), fan: None, touch: None, glass: None, corner: None, corner_hot: false, flights: vec![], closing: None, stored: vec![], rects: HashMap::new(), top: None, top_made: None, spot: None, panel: None, book: calendar::Book::new(), cal: None, bulletin: None, glance: None, dwell: Default::default(), toast: None, toast_window: None, volume: None, slide: None, night: None, pets: Default::default(), desktop: Default::default(), gadgets: Default::default(), tray: tray::Tray::load(), minute: 0, week_card: None, auto: Default::default(), beat: None, plate: (Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, 0.0), switch: None, stage: None, mission: None, lights: Default::default(), welcome: None, change: None, light_texts: Default::default(), keys: Default::default(), folders: Default::default(), finder: None,
             calmed: false, last_minimize: None, next_check: now + Duration::from_secs(30), asked_update: false, cfg: Config::default(), cfg_file: shell::dir().join("config.ini"), cfg_time: None,
             items: vec![], icons: HashMap::new(), dressed: (Skin::Plain, false), wall_tint: Default::default(), icon_px: 0, names: HashMap::new(), targets: HashMap::new(), owners: HashMap::new(), active: HWND::default(),
             clock_text: Default::default(), clock_mask: Mask::default(), label: Default::default(),

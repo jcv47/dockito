@@ -839,6 +839,7 @@ impl App {
                 let k = if k == "grabar_sonido" { "grabar_sonido" } else { "grabar_microfono" };
                 return self.act(Act::Set(k, if l.next() == Some("si") { "si" } else { "no" }.into()));
             }
+            (Some("historial"), Some(on)) => return self.act(Act::Set("historial", on.into())),
             (Some("fija"), Some(path)) if is_app(path) => return self.toggle_pin(path),
             (Some("listo"), Some(path)) if std::path::Path::new(path).is_file() => {
                 self.tray_drop(vec![path.into()]);

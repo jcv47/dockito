@@ -879,10 +879,11 @@ impl Ui<'_> {
             let cy = self.row(tr("Lo demás de Finder", "The rest of Finder"));
             self.button(tr("Volver", "Back"), W - 40.0 - 80.0, cy, 80.0, self.fg, Do::Guide(Some(3)));
         } else if part == 2 {
-            self.card(7);
+            self.card(8);
             self.flag(tr("Configuración propia", "Own Settings"), tr("Mi PC, en esta ventana, se abre en vez de la de Windows.", "My PC, in this window, opens instead of the Windows one."), "configuracion");
             self.flag(tr("Ventana flotante", "Floating window"), tr("Clic derecho en una app del dock: su ventana en pequeño, viva y siempre encima.", "Right-click an app in the dock: its window, small, live and always on top."), "ventana_flotante");
             self.flag(tr("Tu semana en Dockito", "Your week in Dockito"), tr("Los domingos, una tarjeta con tu tiempo en pantalla y tus apps. No sale del PC.", "On Sundays, a card to share with your screen time and apps. It stays on this PC."), "resumen_semanal");
+            self.flag(tr("Historial del PC", "PC history"), tr("30 días de lo que gastó el PC y qué app fue. Se ve en el Administrador de tareas.", "30 days of what the PC used and which app it was. See it in the Task Manager."), "historial");
             self.flag(tr("Apps que te llaman", "Apps that need you"), tr("Su icono salta en el dock, y el punto queda rojo hasta que vayas.", "Their icon jumps in the dock, and the dot stays red until you go."), "atencion");
             self.segments(tr("En los demás monitores", "On the other monitors"), "monitores", &[("Dock", "seguir"), ("Windows", "windows"), (tr("Nada", "Nothing"), "no")]);
             self.flag(tr("Memorias USB", "USB drives"), tr("Al conectar una, lo que le queda y el botón para expulsarla.", "When you plug one in, its free space and a button to eject it."), "memorias");

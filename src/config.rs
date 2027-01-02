@@ -231,6 +231,8 @@ pub struct Config {
     pub finder_who: bool,
     /// Control + Mayús + Escape abre el Administrador de tareas de Dockito.
     pub tasks: bool,
+    /// Guarda treinta días de lo que gastó el PC (ver `history`).
+    pub history: bool,
     /// Finder también copia cuando son pocos archivos, con su avance (ver `swift`).
     pub finder_few: bool,
     pub reserve: bool,
@@ -458,6 +460,7 @@ impl Default for Config {
             finder_props: true,
             finder_who: true,
             tasks: true,
+            history: false,
             finder_few: false,
             reserve: true,
             hide_taskbar: true,
@@ -697,6 +700,7 @@ impl Config {
             "emojis" => flag(&mut self.emojis, v),
             "iconos_reloj" => flag(&mut self.clock_icons, v),
             "finder_propiedades" => flag(&mut self.finder_props, v),
+            "historial" => flag(&mut self.history, v),
             "tareas" => flag(&mut self.tasks, v),
             "finder_quien" => flag(&mut self.finder_who, v),
             "finder_copia_chica" => flag(&mut self.finder_few, v),
@@ -1060,6 +1064,7 @@ impl Config {
         s += &format!("# Propiedades propias en Finder\nfinder_propiedades = {}\n", b(self.finder_props));
         s += &format!("# El clic derecho dice que app esta usando un archivo\nfinder_quien = {}\n", b(self.finder_who));
         s += &format!("# Ctrl + Mayus + Esc abre el Administrador de tareas de Dockito\ntareas = {}\n", b(self.tasks));
+        s += &format!("# Guardar 30 dias de lo que gasto el PC, solo aqui\nhistorial = {}\n", b(self.history));
         s += &format!("# Copiar pocos archivos con el avance en Finder; Ctrl + Z no lo deshace, su boton si\nfinder_copia_chica = {}\n", b(self.finder_few));
         s += &format!("# La letra de la cancion como fondo de pantalla, mientras suena. Un estilo por monitor: {}\n# Detras: colores (de la caratula) | caratula | mio (el fondo de siempre)\nletra_fondo = {}\nletra_estilos = {}\nletra_detras = {}\n", crate::poster::LOOKS.join(" | "), b(self.words_wall), self.words_looks, self.words_back);
         for (m, app) in &self.shut {
@@ -1120,7 +1125,7 @@ mod tests {
         for (k, v) in [("posicion", "izquierda"), ("color", "#00ff10"), ("desenfoque", "si"), ("tamano", "48"), ("nada", "")] {
             assert_eq!(c.get(k), v);
         }
-        for (k, v) in [("cristal", "esmerilado"), ("panel_botones", "zona,wifi,nada"), ("menu_app", r"C:\x.lnk"), ("acento", "#ff0000"), ("acento", "rojo"), ("iconos", "tenido"), ("iconos_tinte", "#00ff00"), ("iconos_tinte", "azul"), ("widgets", "clima, nada,calendario,clima"), ("clima_lugar", "4.61,-74.08 Bogotá D.C."), ("clima_lugar", "x"), ("recorte", r"0.5 0.25 1, 2 1 1, 0.1 0.2 0 | C:\a.jpg"), ("escritorio_widgets", "reloj 40 60.5, nada 1 2, musica 3, reloj 1 1, disco 8 9"), ("calendario", "#ff0000 | Trabajo | https://x.com/a|b.ics"), ("calendario", "#ff0000 | Malo | file:///c:/x"), ("inicio_color", "rojo"), ("inicio_dibujo", "windows"), ("inicio_tono", "-40"), ("reloj_estilo", "alto"), ("isla", "si"), ("isla_camara", "no"), ("isla_llamadas", "no"), ("isla_carga", "no"), ("isla_avisos", "no"), ("isla_letras", "si"), ("modos_auto", "si"), ("latido", "si"), ("ventana_flotante", "no"), ("resumen_semanal", "no"), ("atencion", "no"), ("monitores", "windows"), ("monitores", "otro"), ("proyectar", "no"), ("acomodar", "no"), ("memorias", "no"), ("portapapeles_tecla", "no"), ("iconos_archivos", "si"), ("emojis", "no"), ("iconos_reloj", "no"), ("finder_propiedades", "no"), ("finder_quien", "no"), ("tareas", "no"), ("finder_copia_chica", "si"), ("resumen_visto", "20821")] {
+        for (k, v) in [("cristal", "esmerilado"), ("panel_botones", "zona,wifi,nada"), ("menu_app", r"C:\x.lnk"), ("acento", "#ff0000"), ("acento", "rojo"), ("iconos", "tenido"), ("iconos_tinte", "#00ff00"), ("iconos_tinte", "azul"), ("widgets", "clima, nada,calendario,clima"), ("clima_lugar", "4.61,-74.08 Bogotá D.C."), ("clima_lugar", "x"), ("recorte", r"0.5 0.25 1, 2 1 1, 0.1 0.2 0 | C:\a.jpg"), ("escritorio_widgets", "reloj 40 60.5, nada 1 2, musica 3, reloj 1 1, disco 8 9"), ("calendario", "#ff0000 | Trabajo | https://x.com/a|b.ics"), ("calendario", "#ff0000 | Malo | file:///c:/x"), ("inicio_color", "rojo"), ("inicio_dibujo", "windows"), ("inicio_tono", "-40"), ("reloj_estilo", "alto"), ("isla", "si"), ("isla_camara", "no"), ("isla_llamadas", "no"), ("isla_carga", "no"), ("isla_avisos", "no"), ("isla_letras", "si"), ("modos_auto", "si"), ("latido", "si"), ("ventana_flotante", "no"), ("resumen_semanal", "no"), ("atencion", "no"), ("monitores", "windows"), ("monitores", "otro"), ("proyectar", "no"), ("acomodar", "no"), ("memorias", "no"), ("portapapeles_tecla", "no"), ("iconos_archivos", "si"), ("emojis", "no"), ("iconos_reloj", "no"), ("finder_propiedades", "no"), ("finder_quien", "no"), ("tareas", "no"), ("historial", "si"), ("finder_copia_chica", "si"), ("resumen_visto", "20821")] {
             c.set(k, v);
         }
         assert_eq!((c.get("cristal").as_str(), c.get("cristal_desenfoque").as_str(), c.get("panel_botones").as_str(), c.accent), ("esmerilado", "40", "wifi,zona", 0xff0000));

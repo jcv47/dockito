@@ -23,6 +23,10 @@ usa el tiempo en pantalla que se cuenta en este PC; la tarjeta se guarda en tus 
 **Dockito-Z** lee qué componentes tiene el PC solo mientras miras esa página. No lee números de serie, no guarda nada ni lo envía:
 «Copiar todo» lo pone en tu portapapeles y tú decides dónde pegarlo.
 
+**El historial del PC** viene apagado. Si lo enciendes, anota cada minuto cuánto se usaron el procesador, la memoria, el disco, internet
+y la gráfica, y el nombre de las cinco apps que más gastaron. Ni títulos de ventanas, ni archivos, ni páginas. Queda 30 días en
+`%APPDATA%\Dockito\historial`, se borra solo, y no se envía. «Borrar todo», en el Administrador de tareas, lo borra ya.
+
 **Comunidad** no envía nada por su cuenta. Lo que escribes, la versión de Dockito y la de Windows se ponen en la dirección de un
 formulario de GitHub que se abre en tu navegador, y solo se publica si allí tocas enviar. Desde ese momento es público.
 
@@ -85,6 +89,10 @@ any iCal link you add, cdn.jsdelivr.net or currency-api.pages.dev (the daily exc
 every 12 hours and only if you convert currencies in the search; they do not receive what you convert), google.com in your own browser if you choose to search the web, and lrclib.net (the lyrics of the song that is playing, once per song and only if
 you turn on Song lyrics or the lyrics wallpaper; it only receives the title and artist). Each of them
 sees your IP address, like any page you visit.
+
+**The PC history** is off by default. If you turn it on, every minute it notes how much the processor, memory, disk, internet and
+graphics were used, and the names of the five apps that used most. No window titles, files or pages. It stays for 30 days in
+`%APPDATA%\Dockito\historial`, deletes itself, and is never sent. “Erase all”, in the Task Manager, deletes it right away.
 
 **Community** sends nothing by itself. What you type, the Dockito version and the Windows version go into the address of a GitHub form
 that opens in your browser, and it is only published if you submit it there. From then on it is public.

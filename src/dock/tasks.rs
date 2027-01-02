@@ -3,17 +3,18 @@
 //! siempre es un clic del usuario; el de Windows queda a un botón.
 
 use super::{own::{self, NEWS, Page, Shape, TOP, Win}, settings::*, *};
-use crate::{health::{self, State}, load::{App as Load, Meter, Pc}, query, tune::Tune};
+use crate::{health::{self, State}, history::{self, Mark, What}, load::{App as Load, Meter, Pc, called, file}, query, tune::Tune};
 use std::{cell::Cell, collections::VecDeque, sync::{Arc, Mutex}};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 
 const SIDE: f32 = 184.0;
 const LINE: f32 = 36.0;
-const PAGES: usize = 4;
+const PAGES: usize = 5;
 const APPS: usize = 0;
 const GRAPHS: usize = 1;
-const HEALTH: usize = 2;
-const BOOT: usize = 3;
+const PASTS: usize = 2;
+const HEALTH: usize = 3;
+const BOOT: usize = 4;
 /// Cuántas lecturas caben en las gráficas: una por segundo.
 const PAST: usize = 60;
 
@@ -29,6 +30,14 @@ const START: u8 = 7;
 const AGAIN: u8 = 8;
 const TEST: u8 = 9;
 const UNFIND: u8 = 10;
+// Del historial: cambiar de día, qué se mira, un momento del día, encenderlo y borrarlo.
+const DAY: u8 = 11;
+const LOOK: u8 = 12;
+const MOMENT: u8 = 13;
+const KEEP: u8 = 14;
+const WIPE: u8 = 15;
+/// En cuántas partes se puede tocar el día.
+const PARTS: usize = 288;
 
 const CPU: u32 = 0x0a84ff;
 const MEM: u32 = 0xbf5af2;
@@ -37,7 +46,7 @@ const NET: u32 = 0xff9f0a;
 const GPU: u32 = 0xff375f;
 
 fn pages() -> [(&'static str, &'static str, u32); PAGES] {
-    [(tr("Apps", "Apps"), "\u{e71d}", 0x0a84ff), (tr("Rendimiento", "Performance"), "\u{e9d9}", 0x30b158), (tr("Salud del PC", "PC Health"), "\u{e95e}", 0xff375f), (tr("Al iniciar", "Startup"), "\u{e768}", 0xff9f0a)]
+    [(tr("Apps", "Apps"), "\u{e71d}", 0x0a84ff), (tr("Rendimiento", "Performance"), "\u{e9d9}", 0x30b158), (tr("Historial", "History"), "\u{e81c}", 0x5e5ce6), (tr("Salud del PC", "PC Health"), "\u{e95e}", 0xff375f), (tr("Al iniciar", "Startup"), "\u{e768}", 0xff9f0a)]
 }
 
 #[derive(Default)]
@@ -65,26 +74,42 @@ struct Tasks {
     faces: Faces,
     health: Arc<Mutex<Option<Vec<health::Part>>>>,
     boot: RefCell<Option<Tune>>,
+    past: Past,
     at: isize,
 }
 
-/// Cómo se llama lo que no deja ver su .exe o no dice su nombre.
-fn plain(file: &str) -> Option<&'static str> {
-    Some(match file {
-        "svchost.exe" => tr("Servicios de Windows", "Windows services"),
-        "system" => tr("Sistema de Windows", "Windows system"),
-        "memory compression" => tr("Memoria comprimida", "Compressed memory"),
-        "registry" => tr("Registro de Windows", "Windows registry"),
-        "explorer.exe" => tr("Explorador de Windows", "Windows Explorer"),
-        "dwm.exe" => tr("Ventanas de Windows", "Windows window manager"),
-        "msmpeng.exe" => "Microsoft Defender",
-        "csrss.exe" | "wininit.exe" | "winlogon.exe" | "services.exe" | "lsass.exe" | "smss.exe" => tr("Núcleo de Windows", "Windows core"),
-        _ => return None,
-    })
+/// La página del historial: el día que se ve y el momento elegido.
+struct Past {
+    on: Cell<bool>,
+    days: RefCell<Vec<i64>>,
+    size: Cell<u64>,
+    day: Cell<i64>,
+    marks: RefCell<Vec<Mark>>,
+    what: Cell<What>,
+    at: Cell<Option<usize>>,
+    read: Cell<i64>,
 }
 
-fn file(path: &str) -> &str {
-    path.rsplit('\\').next().unwrap_or(path)
+const WHATS: [What; 5] = [What::Cpu, What::Mem, What::Disk, What::Net, What::Gpu];
+
+impl Past {
+    fn new(on: bool) -> Self {
+        Self { on: Cell::new(on), days: Default::default(), size: Cell::new(0), day: Cell::new(shell::minute().div_euclid(1440)), marks: Default::default(), what: Cell::new(What::Cpu), at: Cell::new(None), read: Cell::new(0) }
+    }
+
+    fn load(&self) {
+        let (days, size) = history::days(&history::folder());
+        self.days.replace(days);
+        self.size.set(size);
+        self.marks.replace(history::read(&history::folder(), self.day.get()));
+        self.read.set(shell::minute());
+    }
+
+    fn go(&self, day: i64) {
+        self.day.set(day);
+        self.at.set(None);
+        self.load();
+    }
 }
 
 /// Lo que se ve de la lista, en orden. Devuelve los sitios en `apps`.
@@ -128,11 +153,11 @@ pub fn run(page: Option<&str>) {
     }
     // Para los iconos.
     let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-    let page = match page { Some("salud") => HEALTH, Some("rendimiento") => GRAPHS, Some("inicio") => BOOT, _ => APPS };
+    let page = match page { Some("salud") => HEALTH, Some("rendimiento") => GRAPHS, Some("inicio") => BOOT, Some("historial") => PASTS, _ => APPS };
     own::run(Shape { class: CLASS, title: tr("Administrador de tareas", "Task Manager").into(), size: (920.0, 620.0), min: Some((760.0, 480.0)) }, 0, |hwnd| {
         let t = Rc::new(Tasks {
             page: Cell::new(page), find: Default::default(), sort: Cell::new((2, true)), only: Cell::new(0), chosen: Default::default(), first: Cell::new(0), reveal: Cell::new(false), asked: Default::default(),
-            data: Default::default(), faces: Default::default(), health: Default::default(), boot: Default::default(), at: hwnd.0 as isize,
+            data: Default::default(), faces: Default::default(), health: Default::default(), boot: Default::default(), past: Past::new(shell::config().history), at: hwnd.0 as isize,
         });
         measure(hwnd, Arc::downgrade(&t.data), t.faces.clone());
         t.turn(page);
@@ -152,7 +177,7 @@ fn measure(hwnd: HWND, data: std::sync::Weak<Mutex<Data>>, faces: Faces) {
         let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
         for path in rx {
             let whole = path.contains('\\');
-            let name = plain(file(&path)).map(String::from).or_else(|| whole.then(|| shell::name(&path))).filter(|n| !n.trim().is_empty()).unwrap_or_else(|| file(&path).trim_end_matches(".exe").into());
+            let name = called(&path);
             let icon = whole.then(|| shell::icon(&path, 48, false)).flatten();
             faces.lock().unwrap().insert(path, (name, icon));
             news(at);
@@ -196,6 +221,7 @@ impl Tasks {
         self.first.set(0);
         match page {
             HEALTH if self.health.lock().unwrap().is_none() => self.check(),
+            PASTS => self.past.load(),
             BOOT if self.boot.borrow().is_none() => _ = self.boot.replace(Some(Tune::new())),
             _ => {}
         }
@@ -279,6 +305,36 @@ impl Page for Tasks {
             }
             AGAIN => self.check(),
             TEST => shell::open("mdsched.exe", ""),
+            DAY => self.past.go(i as i64),
+            LOOK => {
+                self.past.what.set(WHATS[i]);
+                self.past.at.set(None);
+            }
+            MOMENT => {
+                // El punto más alto cerca de donde se tocó.
+                let (from, to) = ((i * 1440 / PARTS) as u32, ((i + 1) * 1440 / PARTS) as u32);
+                let m = self.past.marks.borrow();
+                let near = m.iter().enumerate().filter(|(_, m)| (from.saturating_sub(3)..to + 3).contains(&m.minute));
+                self.past.at.set(near.max_by(|a, b| a.1.value(self.past.what.get()).total_cmp(&b.1.value(self.past.what.get()))).map(|n| n.0));
+            }
+            KEEP => {
+                let on = !self.past.on.get();
+                shot::tell(&format!("historial\n{}", if on { "si" } else { "no" }));
+                // El dock lo hace en su turno. Si está cerrado, no hay quién lo anote.
+                let now = || shell::config().history;
+                (0..15).take_while(|_| now() != on).for_each(|_| std::thread::sleep(Duration::from_millis(100)));
+                let done = now();
+                self.past.on.set(done);
+                if done != on {
+                    win.tell(tr("No se pudo cambiar. ¿Dockito está abierto?", "It could not be changed. Is Dockito open?"));
+                }
+            }
+            WIPE => {
+                if win.sure(tr("¿Borrar todo el historial del PC?\n\nSe borran los días guardados. No se puede deshacer.", "Erase the whole PC history?\n\nThe saved days are erased. This cannot be undone.")) {
+                    history::tidy(&history::folder(), 0, true);
+                    self.past.go(shell::minute().div_euclid(1440));
+                }
+            }
             UNFIND => self.find.borrow_mut().clear(),
             _ => {}
         }
@@ -325,6 +381,10 @@ impl Page for Tasks {
     }
 
     fn news(&self, _win: &Win) {
+        let now = shell::minute();
+        if self.page.get() == PASTS && self.past.read.get() != now && self.past.day.get() == now.div_euclid(1440) {
+            self.past.load();
+        }
         let d = self.data.lock().unwrap();
         self.asked.borrow_mut().retain(|a| d.apps.iter().any(|x| x.path == a.0));
     }
@@ -348,6 +408,7 @@ impl Page for Tasks {
         match page {
             APPS => self.apps(ui, w, h),
             GRAPHS => self.graphs(ui, w, h),
+            PASTS => self.pasts(ui, w, h),
             HEALTH => self.sick(ui, w, h),
             _ => self.boots(ui, w, h),
         }
@@ -515,6 +576,141 @@ impl Tasks {
         }
     }
 
+    fn pasts(&self, ui: &mut Ui, w: f32, h: f32) {
+        let (x, p) = (SIDE + 16.0, &self.past);
+        let all_w = w - x - 16.0;
+        let (days, marks, what) = (p.days.borrow(), p.marks.borrow(), p.what.get());
+        if !p.on.get() && days.is_empty() {
+            let mid = x + all_w / 2.0;
+            ui.text("\u{e81c}", mid, h / 2.0 - 90.0, 0.5, 34.0, 400, ui.dim());
+            ui.text(tr("Una caja negra para tu PC", "A black box for your PC"), mid, h / 2.0 - 46.0, 0.5, 17.0, 600, ui.fg);
+            for (i, t) in [
+                tr("Guarda 30 días de lo que gastó el PC, minuto a minuto, y las cinco apps que más gastaron.", "Keeps 30 days of what the PC used, minute by minute, and the five apps that used most."),
+                tr("Así sabes qué lo puso lento el martes por la noche.", "So you know what slowed it down on Tuesday night."),
+                tr("Solo nombres de apps, solo en este PC. Lo apagas o lo borras cuando quieras.", "App names only, on this PC only. Turn it off or erase it whenever you like."),
+            ].into_iter().enumerate() {
+                ui.fit(t, mid, h / 2.0 - 16.0 + i as f32 * 20.0, 0.5, 13.0, 400, ui.dim(), all_w);
+            }
+            return ui.button(tr("Empezar a guardar", "Start keeping it"), mid - 80.0, h / 2.0 + 70.0, 160.0, ui.fg, Do::Own(KEEP, 0));
+        }
+        // El día, y qué se mira.
+        let (today, day, y) = (shell::minute().div_euclid(1440), p.day.get(), TOP + 16.0);
+        let (before, after) = (days.iter().rfind(|d| **d < day), days.iter().find(|d| **d > day).copied().or((day < today).then_some(today)));
+        for (i, to) in [before.copied(), after].into_iter().enumerate() {
+            let at = x + i as f32 * 226.0;
+            if let Some(to) = to {
+                let hot = ui.zone(at, y - 14.0, 28.0, 28.0, Do::Own(DAY, to as usize));
+                ui.fill(at, y - 14.0, 28.0, 28.0, 14.0, ui.fg, if hot { 0.2 } else { 0.1 });
+            }
+            ui.text(["\u{e76b}", "\u{e76c}"][i], at + 14.0, y, 0.5, 10.0, 400, if to.is_some() { ui.fg } else { ui.dim() });
+        }
+        let name = if day == today { tr("Hoy", "Today").into() } else { shell::day(query::date(day), w!("dddd d MMM")) };
+        ui.fit(&name, x + 127.0, y, 0.5, 14.0, 600, ui.fg, 190.0);
+        let kinds = [tr("Procesador", "Processor"), tr("Memoria", "Memory"), tr("Disco", "Disk"), "Internet", tr("Gráfica", "Graphics")];
+        let cell = 80.0;
+        let x0 = w - 16.0 - cell * 5.0;
+        ui.fill(x0, y - 14.0, cell * 5.0, 28.0, 14.0, ui.fg, 0.1);
+        for (i, t) in kinds.into_iter().enumerate() {
+            let at = x0 + i as f32 * cell;
+            ui.zone(at, y - 14.0, cell, 28.0, Do::Own(LOOK, i));
+            let on = WHATS[i] == what;
+            if on {
+                ui.fill(at + 2.0, y - 12.0, cell - 4.0, 24.0, 12.0, accent(), 1.0);
+            }
+            ui.text(t, at + cell / 2.0, y, 0.5, 12.0, 400, if on { 0xffffff } else { ui.fg });
+        }
+        // El día entero. Donde no hay nada, el PC estaba apagado o dormido.
+        let rgb = [CPU, MEM, DISK, NET, GPU][WHATS.iter().position(|k| *k == what).unwrap_or(0)];
+        let top = if what == What::Net { marks.iter().map(|m| m.value(what)).fold(128.0, f32::max) } else { 100.0 };
+        let (gy, gh) = (y + 24.0, (h - 330.0).clamp(130.0, 260.0));
+        ui.plate(x, gy, all_w, gh + 24.0);
+        let mut line = vec![-1f32; 1440];
+        for m in marks.iter() {
+            for at in (m.minute + 1).saturating_sub(m.span)..=m.minute {
+                line[at as usize] = (m.value(what) / top).clamp(0.0, 1.0);
+            }
+        }
+        let (gx, gw) = (x + 12.0, all_w - 24.0);
+        for q in 0..=4 {
+            let at = gx + gw * q as f32 / 4.0;
+            ui.fill(at, gy + 10.0, 1.0 / ui.s, gh - 10.0, 0.0, ui.fg, 0.12);
+            if q < 4 {
+                ui.text(&shell::hour(q * 360), at + 4.0, gy + gh + 11.0, 0.0, 10.5, 400, ui.dim());
+            }
+        }
+        let n = (gw * ui.s) as usize;
+        for i in 0..n {
+            let (a, b) = (i * 1440 / n, ((i + 1) * 1440 / n).max(i * 1440 / n + 1));
+            let v = line[a..b.min(1440)].iter().copied().fold(-1.0, f32::max);
+            if v >= 0.0 {
+                let (px, t) = (gx + i as f32 / ui.s, gy + 10.0 + (gh - 12.0) * (1.0 - v));
+                ui.fill(px, t, 1.0 / ui.s, gy + gh - t, 0.0, rgb, 0.25);
+                ui.fill(px, t, 1.0 / ui.s, 2.0, 0.0, rgb, 1.0);
+            }
+        }
+        for i in 0..PARTS {
+            let (at, step) = (gx + gw * i as f32 / PARTS as f32, gw / PARTS as f32);
+            if ui.zone(at, gy, step, gh + 24.0, Do::Own(MOMENT, i)) {
+                ui.fill(at + step / 2.0, gy + 6.0, 1.0 / ui.s, gh - 6.0, 0.0, ui.fg, 0.5);
+            }
+        }
+        let peaks = history::peaks(&marks, what, 5);
+        let at = p.at.get().filter(|i| *i < marks.len()).or(peaks.first().copied());
+        if let Some(m) = at.map(|i| &marks[i]) {
+            let px = gx + gw * m.minute as f32 / 1440.0;
+            ui.fill(px - 1.0, gy + 6.0, 2.0, gh - 6.0, 1.0, ui.fg, 0.9);
+        }
+        let amount = |m: &Mark| match what {
+            What::Net => speed((m.down + m.up) as f32 * 1024.0),
+            What::Gpu if m.gpu.is_none() => "—".into(),
+            _ => share(m.value(what)),
+        };
+        let part = |a: &history::Used| match what { What::Cpu => share(a.cpu), What::Disk => speed(a.disk as f32 * 1024.0), What::Gpu => share(a.gpu), _ => query::bytes((a.mem as u64) << 20) };
+        // Los momentos más altos, y a la derecha quién fue en el elegido.
+        let (ly, lw) = (gy + gh + 36.0, (all_w - 12.0) * 0.46);
+        let rx = x + lw + 12.0;
+        let lh = h - ly - 50.0;
+        ui.plate(x, ly, lw, lh);
+        ui.plate(rx, ly, all_w - lw - 12.0, lh);
+        ui.text(tr("Momentos más altos", "Highest moments"), x + 16.0, ly + 18.0, 0.0, 12.5, 600, ui.fg);
+        let row = ((lh - 32.0) / 5.0).min(28.0);
+        for (k, &i) in peaks.iter().enumerate() {
+            let (m, ry) = (&marks[i], ly + 32.0 + k as f32 * row);
+            let hot = ui.zone(x + 6.0, ry, lw - 12.0, row, Do::Own(MOMENT, m.minute as usize * PARTS / 1440));
+            if at == Some(i) || hot {
+                ui.fill(x + 6.0, ry + 1.0, lw - 12.0, row - 2.0, 8.0, if at == Some(i) { accent() } else { ui.fg }, if at == Some(i) { 0.35 } else { 0.08 });
+            }
+            let cy = ry + row / 2.0;
+            ui.text(&shell::hour(m.minute as i64), x + 16.0, cy, 0.0, 12.5, 400, ui.fg);
+            ui.text(&amount(m), x + 168.0, cy, 1.0, 12.5, 600, rgb);
+            if let Some(a) = m.culprit(what) {
+                ui.fit(&a.name, x + 180.0, cy, 0.0, 12.5, 400, ui.dim(), lw - 192.0);
+            }
+        }
+        match at.map(|i| &marks[i]) {
+            Some(m) => {
+                let rw = all_w - lw - 12.0;
+                ui.text(&format!("{} · {}", shell::hour(m.minute as i64), amount(m)), rx + 16.0, ly + 18.0, 0.0, 12.5, 600, ui.fg);
+                ui.text(&say!("Memoria {}", "Memory {}", query::bytes((m.used as u64) << 20)), rx + rw - 16.0, ly + 18.0, 1.0, 11.5, 400, ui.dim());
+                let mut apps: Vec<_> = m.apps.iter().collect();
+                apps.sort_by(|a, b| b.weight(what).total_cmp(&a.weight(what)).then(b.mem.cmp(&a.mem)));
+                for (k, a) in apps.into_iter().enumerate() {
+                    let cy = ly + 32.0 + (k as f32 + 0.5) * row;
+                    ui.fit(&a.name, rx + 16.0, cy, 0.0, 12.5, 400, ui.fg, rw - 190.0);
+                    ui.text(&part(a), rx + rw - 90.0, cy, 1.0, 12.5, 600, rgb);
+                    if !matches!(what, What::Mem | What::Net) {
+                        ui.text(&query::bytes((a.mem as u64) << 20), rx + rw - 16.0, cy, 1.0, 12.0, 400, ui.dim());
+                    }
+                }
+            }
+            None => ui.fit(if p.on.get() { tr("Todavía no hay nada de este día. Anota cada minuto.", "Nothing from this day yet. It writes every minute.") } else { tr("De este día no hay nada.", "There is nothing from this day.") }, rx + 16.0, ly + 50.0, 0.0, 12.5, 400, ui.dim(), all_w - lw - 44.0),
+        }
+        let foot = if what == What::Net { tr("Windows no dice cuánto internet usa cada app: se muestran las de más memoria.", "Windows does not say how much internet each app uses: the ones with most memory are shown.").into() } else { say!("{} guardados, {}. Solo en este PC.", "{} kept, {}. On this PC only.", if days.len() == 1 { tr("1 día", "1 day").into() } else { say!("{} días", "{} days", days.len()) }, query::bytes(p.size.get())) };
+        ui.fit(&foot, x + 4.0, h - 26.0, 0.0, 11.5, 400, ui.dim(), all_w - 290.0);
+        ui.button(tr("Borrar todo…", "Erase all…"), w - 16.0 - 110.0, h - 26.0, 110.0, 0xff453a, Do::Own(WIPE, 0));
+        ui.button(if p.on.get() { tr("Dejar de guardar", "Stop keeping") } else { tr("Volver a guardar", "Keep again") }, w - 16.0 - 110.0 - 146.0, h - 26.0, 138.0, ui.fg, Do::Own(KEEP, 0));
+    }
+
     fn sick(&self, ui: &mut Ui, w: f32, h: f32) {
         let x = SIDE + 16.0;
         let all_w = w - x - 24.0;
@@ -646,7 +842,7 @@ mod tests {
         own::run(Shape { class: CLASS, title: "Administrador de tareas".into(), size: (920.0, 620.0), min: Some((760.0, 480.0)) }, 0, |hwnd| {
             let names = [("Google Chrome", 12.4, 3200), ("Spotify", 0.8, 410), ("Discord", 2.1, 520), ("Visual Studio Code", 31.0, 1800), ("Steam", 0.0, 260), ("Servicios de Windows", 1.2, 900), ("Microsoft Defender", 3.3, 310), ("OneDrive", 0.0, 96)];
             let apps = names.iter().enumerate().map(|(i, (n, cpu, mb))| Load { pids: vec![i as u32 + 9000; 1 + i * 3 % 7], disk: cpu * 1e6, gpu: cpu / 2.0, links: i as u32 * 2, ..app(&format!(r"c:\{n}"), *cpu, mb << 20, i < 5, (5..7).contains(&i)) }).collect::<Vec<_>>();
-            let past = (0..60).map(|i| { let v = (i as f32 / 7.0).sin() * 20.0 + 35.0 + (i * 37 % 11) as f32; Pc { cpu: v, mem: (9 << 30) + (i << 24), all_mem: 16 << 30, disk: v / 3.0, read: 4e6, write: 1e6, down: v * 1e5, up: v * 2e4, gpu: Some(90.0 - v) } }).collect::<VecDeque<_>>();
+            let recent = (0..60).map(|i| { let v = (i as f32 / 7.0).sin() * 20.0 + 35.0 + (i * 37 % 11) as f32; Pc { cpu: v, mem: (9 << 30) + (i << 24), all_mem: 16 << 30, disk: v / 3.0, read: 4e6, write: 1e6, down: v * 1e5, up: v * 2e4, gpu: Some(90.0 - v) } }).collect::<VecDeque<_>>();
             let s = |n: &str, state, main: &str, more: &[&str]| health::Part { glyph: "\u{e950}", name: n.into(), state, main: main.into(), more: more.iter().map(|m| m.to_string()).collect() };
             let part = vec![
                 s("AMD Ryzen 7 5800H", State::Good, "Sin errores en 30 días", &["Temperatura y voltaje: Windows no los informa"]),
@@ -657,9 +853,19 @@ mod tests {
                 s("Dispositivos y controladores", State::Bad, "1 tiene problemas", &["Adaptador Bluetooth (código 43)"]),
                 s("Ventiladores y fuente de poder", State::Unknown, &health::untold(), &["Habría que instalar un controlador con permisos totales, y Dockito no lo hace."]),
             ];
+            let past_ = Past::new(true);
+            past_.days.replace((0..12).map(|i| past_.day.get() - 11 + i).collect());
+            past_.size.set(2_400_000);
+            past_.marks.replace((0..1220).filter(|m| !(200..430).contains(m)).map(|m| {
+                let v = (m as f32 / 90.0).sin() * 15.0 + 25.0 + (m * 37 % 13) as f32 + if (1180..1200).contains(&m) { 50.0 } else { 0.0 };
+                let pc = Pc { cpu: v.min(100.0), mem: (9 << 30) + (v as u64 * 60 << 20), all_mem: 16 << 30, disk: v / 2.0, down: v * 1e4, gpu: Some(v), ..Default::default() };
+                Mark::new(m, 1, &pc, &apps, |p| file(p).to_string())
+            }).collect());
+            past_.at.set(Some(960));
+            let past = past_;
             Rc::new(Tasks {
                 page: Cell::new(page), find: Default::default(), sort: Cell::new((2, true)), only: Cell::new(0), chosen: RefCell::new(r"c:\Discord".into()), first: Cell::new(0), reveal: Cell::new(false), asked: Default::default(),
-                data: Arc::new(Mutex::new(Data { pc: past[59], apps, past })), faces: Default::default(), health: Arc::new(Mutex::new(Some(part))), boot: RefCell::new(Some(Tune::new())), at: hwnd.0 as isize,
+                data: Arc::new(Mutex::new(Data { pc: recent[59], apps, past: recent })), faces: Default::default(), health: Arc::new(Mutex::new(Some(part))), boot: RefCell::new(Some(Tune::new())), past, at: hwnd.0 as isize,
             })
         });
     }

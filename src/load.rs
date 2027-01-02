@@ -55,6 +55,34 @@ pub struct App {
     pub links: u32,
 }
 
+use crate::lang::tr;
+
+/// Cómo se llama lo que no deja ver su .exe o no dice su nombre.
+fn plain(file: &str) -> Option<&'static str> {
+    Some(match file {
+        "svchost.exe" => tr("Servicios de Windows", "Windows services"),
+        "system" => tr("Sistema de Windows", "Windows system"),
+        "memory compression" => tr("Memoria comprimida", "Compressed memory"),
+        "registry" => tr("Registro de Windows", "Windows registry"),
+        "explorer.exe" => tr("Explorador de Windows", "Windows Explorer"),
+        "dwm.exe" => tr("Ventanas de Windows", "Windows window manager"),
+        "msmpeng.exe" => "Microsoft Defender",
+        "csrss.exe" | "wininit.exe" | "winlogon.exe" | "services.exe" | "lsass.exe" | "smss.exe" => tr("Núcleo de Windows", "Windows core"),
+        _ => return None,
+    })
+}
+
+pub fn file(path: &str) -> &str {
+    path.rsplit('\\').next().unwrap_or(path)
+}
+
+/// El nombre que se le muestra a la gente.
+#[cfg(windows)]
+pub fn called(path: &str) -> String {
+    let named = || path.contains('\\').then(|| crate::shell::name(path)).filter(|n| !n.trim().is_empty());
+    plain(file(path)).map(String::from).or_else(named).unwrap_or_else(|| file(path).trim_end_matches(".exe").into())
+}
+
 #[cfg(windows)]
 pub use live::Meter;
 

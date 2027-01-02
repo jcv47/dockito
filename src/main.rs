@@ -24,6 +24,8 @@ mod isle;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod health;
 #[cfg_attr(not(windows), allow(dead_code))]
+mod history;
+#[cfg_attr(not(windows), allow(dead_code))]
 mod load;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod lyrics;
