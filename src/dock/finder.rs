@@ -241,7 +241,7 @@ fn settings() -> Vec<u8> {
 
 /// Abre una ventana: la que ya espera, o una nueva. Devuelve si se pudo.
 pub fn spawn(args: &[&str]) -> bool {
-    !matches!(args.first(), Some(&("--vista" | "--propiedades"))) && hand(args) || start(args)
+    !matches!(args.first(), Some(&("--vista" | "--propiedades" | "--quien"))) && hand(args) || start(args)
 }
 
 /// Se lo pasa a la que espera.
@@ -719,7 +719,10 @@ impl Finder {
                 let folder = self.chosen_folder();
                 let app = chosen(&v).map(|i| called(&i, SIGDN_FILESYSPATH)).unwrap_or_default();
                 let extra = if folder.is_some() { Some(tr("Abrir en una pestaña nueva", "Open in new tab")) } else { pin_word(&app) };
-                shell::context_menu(&menu, self.hwnd, self.hwnd, if some { CMF_CANRENAME } else { CMF_NORMAL }, spot, extra, |verb| match verb {
+                let mut extras = shell::extras(extra);
+                extras.extend(held::word(&self.cfg, &app));
+                shell::context_menu(&menu, self.hwnd, self.hwnd, if some { CMF_CANRENAME } else { CMF_NORMAL }, spot, &extras, |verb| match verb {
+                    held::VERB => held::open(&app),
                     "rename" => v.DoRename().is_ok(),
                     "paste" => self.paste(),
                     "properties" => self.props(),
@@ -1915,7 +1918,7 @@ fn choose(kind: &str, over: &str) {
     listen();
 }
 
-/// `--finder [carpeta | --ver archivo | --de ventana | --vista ventana | --propiedades ruta]`
+/// `--finder [carpeta | --ver archivo | --de ventana | --vista ventana | --propiedades ruta | --quien ruta]`
 pub fn run() {
     let args: Vec<String> = std::env::args().skip(2).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -1925,6 +1928,9 @@ pub fn run() {
     }
     if let ["--propiedades", path] = args[..] {
         return props::run(path);
+    }
+    if let ["--quien", path] = args[..] {
+        return held::run(path);
     }
     if let ["--elegir", kind, over] = args[..] {
         return choose(kind, over);

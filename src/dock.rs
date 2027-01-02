@@ -38,6 +38,8 @@ mod toast;
 mod pets;
 mod pick;
 mod props;
+mod own;
+mod held;
 pub mod desktop;
 mod settings;
 mod notice;

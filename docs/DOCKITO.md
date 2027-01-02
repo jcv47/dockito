@@ -93,6 +93,7 @@ El número es la versión en la que llegó.
 | Panel de emojis con Windows + punto, que se buscan en español o en inglés | 0.61 |
 | Acomodar ventanas en mitades y cuartos, o dos y cuatro a la vez, con Windows + Z | 0.61 |
 | Finder: ventana de Propiedades propia, y copias pequeñas con su avance y deshacer | 0.61 |
+| «¿Qué app lo está usando?» en el clic derecho de un archivo o carpeta, con un botón para cerrarla | 0.62 |
 | Pilas en el escritorio, esquinas activas y gestos con tres dedos | 0.37 |
 | Clic derecho del escritorio, de cristal | 0.44 |
 
@@ -231,6 +232,8 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 | Barra superior y notch | `dock/top.rs`, `dock/tray.rs`, `src/jobs.rs`, `src/media.rs`; la forma de la isla, su latido y cómo leer quién usa la cámara, en `src/isle.rs`; las letras, en `src/lyrics.rs`; el borde que late, en `dock/beat.rs` |
 | Búsqueda | `dock/spot.rs`, `dock/orders.rs`, `src/find.rs`, `src/query.rs`, `src/units.rs` |
 | Finder y vista previa | `dock/finder.rs`, `src/swift.rs`, `dock/look.rs`; las Propiedades, en `dock/props.rs` |
+| Qué app usa un archivo | `dock/held.rs` |
+| La ventana que comparten las que viven en su propio proceso | `dock/own.rs` |
 | Dockito Drop | `src/beam.rs`, `src/beam.js` |
 | Control universal: el enlace cifrado y lo que se le pide a Windows | `src/link.rs`, `dock/hands.rs` |
 | Celular: el servidor, su página y lo que hace el dock | `src/phone.rs`, `src/phone.html`, `dock/phone.rs` |
@@ -376,6 +379,8 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
   entrar un poco antes o después de cantarse; el verso sí va a tiempo.
 - La letra como fondo lleva detrás los colores o la carátula. Con «Mi fondo» y un video puesto se ve su primer cuadro, no el video.
   El cristal de los paneles sigue mostrando el fondo quieto, no la letra.
+- Qué app usa un archivo lo dice Windows (el Administrador de reinicio). De una carpeta se miran los primeros 2.000 archivos, y no sale la
+  terminal que solo está parada en ella. A una app abierta como administrador Dockito no la puede cerrar.
 - El latido sigue cuánto suenan los altavoces, no el ritmo de la canción: brilla con cualquier golpe fuerte, también con un video.
   Mide todas las salidas a la vez. Una app que toma los audífonos solo para ella no deja medir: los ajustes lo dicen en vez de latir.
 - Los modos automáticos miran las apps con ventana cada dos segundos: Steam escondido junto al reloj no cuenta. Vuelven al modo de antes

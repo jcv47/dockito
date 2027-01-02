@@ -229,19 +229,66 @@ pub fn running() -> Vec<Group> {
     crate::back::groups(procs, &std::env::var("WINDIR").unwrap_or(r"C:\Windows".into()), &me.to_string_lossy())
 }
 
+/// Todas las ventanas de esos procesos, las escondidas también.
+fn every_window(pids: &[u32], mut f: impl FnMut(HWND)) {
+    unsafe extern "system" fn each(h: HWND, all: LPARAM) -> BOOL {
+        unsafe { (*(all.0 as *mut Vec<HWND>)).push(h) };
+        true.into()
+    }
+    let mut all: Vec<HWND> = vec![];
+    let _ = unsafe { EnumWindows(Some(each), LPARAM(&raw mut all as isize)) };
+    for h in all {
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+        if pids.contains(&pid) {
+            f(h);
+        }
+    }
+}
+
+/// Las que se ven y tienen título.
+pub fn windows_of(pids: &[u32]) -> Vec<HWND> {
+    let mut out = vec![];
+    every_window(pids, |h| if unsafe { IsWindowVisible(h).as_bool() && GetWindowTextLengthW(h) > 0 } { out.push(h) });
+    out
+}
+
+/// Como tocar la X de cada ventana: si hay algo sin guardar, la app pregunta. Devuelve si había a quién pedírselo.
+pub fn ask_to_close(pids: &[u32]) -> bool {
+    windows_of(pids).into_iter().filter(|&h| unsafe { PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0)) }.is_ok()).count() > 0
+}
+
+/// Las termina sin preguntar. Solo si se puede con todas.
+pub fn end(pids: &[u32]) -> bool {
+    unsafe {
+        let open: Vec<HANDLE> = pids.iter().filter(|&&p| !vital(p)).filter_map(|&p| OpenProcess(PROCESS_TERMINATE, false, p).ok()).collect();
+        let all = !open.is_empty() && open.len() == pids.len();
+        let done = all && open.iter().filter(|&&p| TerminateProcess(p, 1).is_ok()).count() > 0;
+        open.into_iter().for_each(|p| _ = CloseHandle(p));
+        done
+    }
+}
+
+/// Sin él Windows se cae o se queda sin sesión. Si no deja preguntarlo, también es de los suyos.
+pub fn vital(pid: u32) -> bool {
+    const CORE: [&str; 11] = ["csrss.exe", "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe", "smss.exe", "svchost.exe", "dwm.exe", "fontdrvhost.exe", "sihost.exe", "logonui.exe"];
+    unsafe {
+        let Ok(p) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return true };
+        let mut yes = BOOL(0);
+        let _ = IsProcessCritical(p, &mut yes);
+        let windir = std::env::var("WINDIR").unwrap_or(r"C:\Windows".into()).to_lowercase() + "\\";
+        let core = image(p).is_some_and(|i| {
+            let i = i.to_lowercase();
+            i.starts_with(&windir) && CORE.iter().any(|c| i.rsplit('\\').next() == Some(c))
+        });
+        let _ = CloseHandle(p);
+        pid < 8 || yes.as_bool() || core
+    }
+}
+
 /// Le pide a la app que se cierre y, si solo se esconde, la termina. Espera
 /// unos segundos: va en su propio hilo. Devuelve si ya no queda nada.
 pub fn quit(path: &str) -> bool {
-    unsafe extern "system" fn each(h: HWND, pids: LPARAM) -> BOOL {
-        unsafe {
-            let mut pid = 0;
-            GetWindowThreadProcessId(h, Some(&mut pid));
-            if (*(pids.0 as *const Vec<u32>)).contains(&pid) {
-                let _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0));
-            }
-        }
-        true.into()
-    }
     // Muchas apps son varios procesos que se cuidan entre sí, y el que queda vuelve a
     // abrir a los demás: se termina con todos de una vez, y se vuelve a mirar.
     let left = || background().into_iter().find(|g| g.path == path);
@@ -251,7 +298,7 @@ pub fn quit(path: &str) -> bool {
             // Con el proceso abierto, su número no se le puede dar a otro.
             let open: Vec<_> = g.pids.iter().filter_map(|&p| OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, p).ok()).collect();
             if turn == 0 {
-                let _ = EnumWindows(Some(each), LPARAM(&raw const g.pids as isize));
+                every_window(&g.pids, |h| _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0)));
                 let until = std::time::Instant::now() + std::time::Duration::from_millis(1500);
                 for p in &open {
                     WaitForSingleObject(*p, until.saturating_duration_since(std::time::Instant::now()).as_millis() as u32);
@@ -367,20 +414,28 @@ thread_local!(static MENU: RefCell<Option<IContextMenu2>> = const { RefCell::new
 /// eliminar, propiedades… Devuelve si se eligió algo.
 pub fn file_menu(owner: HWND, after: HWND, path: &str) -> bool {
     let menu = item(path).and_then(|i| unsafe { i.BindToHandler::<_, IContextMenu>(None, &BHID_SFUIObject) }.ok());
-    menu.is_some_and(|m| context_menu(&m, owner, after, CMF_NORMAL, None, crate::dock::pin_word(path), |verb| verb == "extra" && crate::dock::ask_pin(path)))
+    menu.is_some_and(|m| context_menu(&m, owner, after, CMF_NORMAL, None, &extras(crate::dock::pin_word(path)), |verb| verb == "extra" && crate::dock::ask_pin(path)))
+}
+
+/// Una sola entrada nuestra, si hay.
+pub fn extras(word: Option<&str>) -> Vec<(&'static str, &str)> {
+    word.map(|w| ("extra", w)).into_iter().collect()
 }
 
 /// Muestra un menú del Explorador. `own` recibe el nombre de lo elegido y dice
 /// si ya lo hizo.
-/// `extra`: una entrada nuestra, la segunda del menú; se elige con el nombre "extra".
-pub fn context_menu(menu: &IContextMenu, owner: HWND, after: HWND, flags: u32, spot: Option<crate::dock::pop::Spot>, extra: Option<&str>, own: impl FnOnce(&str) -> bool) -> bool {
+/// `extras`: entradas nuestras, desde la segunda del menú: cómo se eligen y lo que dicen.
+pub fn context_menu(menu: &IContextMenu, owner: HWND, after: HWND, flags: u32, spot: Option<crate::dock::pop::Spot>, extras: &[(&str, &str)], own: impl FnOnce(&str) -> bool) -> bool {
     unsafe {
         let Ok(m) = CreatePopupMenu() else { return false };
         let _ = menu.QueryContextMenu(m, 0, 1, 0x7fff, flags);
-        if let Some(e) = extra {
-            let _ = InsertMenuW(m, 1, MF_BYPOSITION | MF_STRING, 0x8000, PCWSTR(wide(e).as_ptr()));
+        for (i, e) in extras.iter().enumerate() {
+            let _ = InsertMenuW(m, 1 + i as u32, MF_BYPOSITION | MF_STRING, 0x8000 + i, PCWSTR(wide(e.1).as_ptr()));
         }
-        run_menu(menu, m, owner, after, spot, |id, verb| own(if id == 0x8000 { "extra" } else { verb }) || id == 0x8000)
+        run_menu(menu, m, owner, after, spot, |id, verb| {
+            let mine = id.checked_sub(0x8000).and_then(|i| extras.get(i as usize));
+            own(mine.map_or(verb, |e| e.0)) || mine.is_some()
+        })
     }
 }
 
@@ -1377,6 +1432,20 @@ pub fn text_of(s: &[u16]) -> String {
 pub fn function(dll: PCWSTR, name: PCSTR) -> Option<unsafe extern "system" fn() -> isize> {
     use windows::Win32::System::LibraryLoader::*;
     unsafe { GetProcAddress(LoadLibraryExW(dll, None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?, name) }
+}
+
+/// Funciones de una dll de Windows que solo se carga al usarlas: así el dock no lleva encima lo que otra ventana
+/// necesita. Devuelven `None` si este Windows no la tiene.
+#[macro_export]
+macro_rules! from_dll {
+    ($dll:literal, $(fn $name:ident($($arg:ident: $t:ty),* $(,)?) -> $r:ty;)*) => {$(
+        #[allow(non_snake_case, clippy::too_many_arguments)]
+        unsafe fn $name($($arg: $t),*) -> Option<$r> {
+            let f = $crate::shell::function(windows::core::w!($dll), windows::core::PCSTR(concat!(stringify!($name), "\0").as_ptr()))?;
+            let f: unsafe extern "system" fn($($t),*) -> $r = unsafe { std::mem::transmute(f) };
+            Some(unsafe { f($($arg),*) })
+        }
+    )*};
 }
 
 /// Permite que la ventana muestre desenfocado lo que tiene detrás.

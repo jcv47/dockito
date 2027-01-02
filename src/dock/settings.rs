@@ -840,7 +840,7 @@ impl Ui<'_> {
 
     fn elements(&mut self, part: usize) {
         self.title(tr("Elementos", "Items"));
-        self.pills(&[(tr("Dock y notch", "Dock & Notch"), 88.0), (tr("Notch e isla", "Notch & Island"), 94.0), ("Windows", 66.0), ("Finder", 54.0), (tr("Atajos", "Shortcuts"), 66.0)], part);
+        self.pills(&[(tr("Dock y notch", "Dock & Notch"), 88.0), (tr("Notch e isla", "Notch & Island"), 94.0), ("Windows", 66.0), ("Finder", 54.0), (tr("Atajos", "Shortcuts"), 66.0)], if part == 5 { 3 } else { part });
         if part == 1 {
             self.card(6);
             let beat = match beat::why() {
@@ -855,20 +855,27 @@ impl Ui<'_> {
             self.flag(tr("Carga", "Charging"), tr("Al conectar el cargador se estira un momento con el rayo y el porcentaje.", "When the charger connects, it stretches to show the percentage."), "isla_carga");
             self.flag(tr("Avisos en la isla", "Notifications on the island"), tr("Los avisos, las descargas listas y el temporizador saltan en ella.", "Notifications, finished downloads and the timer pop out of it."), "isla_avisos");
         } else if part == 3 {
-            self.card(11);
+            self.card(10);
             self.flag("Finder", tr("Las carpetas se abren en una ventana estilo macOS.", "Folders open in a macOS-style window."), "finder");
             self.flag(tr("Siempre listo", "Always ready"), tr("Una ventana espera de fondo. Usa unos 17 MB de RAM.", "A window waits in the background. It uses about 17 MB of RAM."), "finder_listo");
             self.flag(tr("Sin pasar por el Explorador", "Skip File Explorer"), tr("Las carpetas del escritorio abren directo. Al apagarlo, todo como estaba.", "Desktop folders open straight away. Turn it off and it all goes back."), "finder_directo");
             self.flag(tr("Barra de ruta", "Path bar"), tr("La ruta completa, arriba. Clic en una carpeta para ir a ella.", "The full path, at the top. Click a folder to go to it."), "finder_ruta");
             self.flag(tr("Copia rápida", "Fast copy"), tr("Al pegar 100 archivos o más, copia varios a la vez.", "When pasting 100 files or more, copies several at once."), "finder_copia");
-            self.flag(tr("Copias pequeñas aquí", "Small copies here"), tr("Con su avance en la ventana y un botón para deshacer, en vez de Ctrl + Z.", "With their progress in the window and an undo button, instead of Ctrl + Z."), "finder_copia_chica");
             self.flag(tr("Búsqueda rápida", "Fast search"), tr("Recorre las carpetas al momento, sin el índice de Windows.", "Goes through the folders right away, without the Windows index."), "finder_busca");
-            self.flag(tr("Propiedades propias", "Own Properties window"), tr("Clic derecho o Alt + Enter. Las de Windows quedan a un botón.", "Right-click or Alt + Enter. The Windows ones are one button away."), "finder_propiedades");
             self.segments(tr("Fondo", "Background"), "finder_fondo", &[(tr("Ninguno", "None"), ""), (tr("Escritorio", "Desktop"), "escritorio")]);
             let own = !["", "escritorio"].contains(&&*self.cfg.finder_wall);
             self.button(tr("Elegir foto…", "Choose Photo…"), W - 40.0 - 176.0 - 122.0, self.y - ROW / 2.0, 112.0, if own { accent() } else { self.fg }, Do::FinderWall);
             self.slider(tr("Cuánto se ve", "Visibility"), "finder_fondo_fuerza", (0.1, 0.8, 0.05), percent);
             self.slider(tr("Desenfoque del fondo", "Background blur"), "finder_fondo_desenfoque", (0.0, 60.0, 1.0), |v| if v < 1.0 { tr("No", "Off").into() } else { format!("{v:.0} px") });
+            let cy = self.row(tr("Más de Finder", "More about Finder"));
+            self.button(tr("Ver…", "See…"), W - 40.0 - 80.0, cy, 80.0, self.fg, Do::Guide(Some(5)));
+        } else if part == 5 {
+            self.card(4);
+            self.flag(tr("Copias pequeñas aquí", "Small copies here"), tr("Con su avance en la ventana y un botón para deshacer, en vez de Ctrl + Z.", "With their progress in the window and an undo button, instead of Ctrl + Z."), "finder_copia_chica");
+            self.flag(tr("Propiedades propias", "Own Properties window"), tr("Clic derecho o Alt + Enter. Las de Windows quedan a un botón.", "Right-click or Alt + Enter. The Windows ones are one button away."), "finder_propiedades");
+            self.flag(tr("Quién usa un archivo", "What is using a file"), tr("En el clic derecho. Cuando no te deja borrarlo ni moverlo.", "On right-click. For when it cannot be deleted or moved."), "finder_quien");
+            let cy = self.row(tr("Lo demás de Finder", "The rest of Finder"));
+            self.button(tr("Volver", "Back"), W - 40.0 - 80.0, cy, 80.0, self.fg, Do::Guide(Some(3)));
         } else if part == 2 {
             self.card(7);
             self.flag(tr("Configuración propia", "Own Settings"), tr("Mi PC, en esta ventana, se abre en vez de la de Windows.", "My PC, in this window, opens instead of the Windows one."), "configuracion");
