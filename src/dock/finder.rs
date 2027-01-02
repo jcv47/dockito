@@ -19,6 +19,8 @@ const SIDE: f32 = 200.0;
 const TOP: f32 = 52.0;
 /// La tira de pestañas, cuando hay más de una.
 const TABS: f32 = 30.0;
+/// El nombre de cada mitad, con la ventana partida en dos.
+const PANE: f32 = 26.0;
 /// La franja de la ruta.
 const BAR: f32 = 34.0;
 const FOOT: f32 = 28.0;
@@ -58,6 +60,10 @@ pub enum Cmd {
     Tab(usize),
     Shut(usize),
     NewTab,
+    /// Partir la ventana en dos o volver a una; pasar a una mitad, y quitarla. `true` es la de la derecha.
+    Split,
+    Half(bool),
+    Drop(bool),
     NewFolder,
     Find,
     Clear,
@@ -137,6 +143,27 @@ struct Model {
     asked: Vec<String>,
 }
 
+/// La mitad que no se está usando. La otra vive en los campos de siempre: al pasar de una a otra se intercambian, así
+/// que todo lo demás (atajos, pegar, buscar, clic derecho) trabaja siempre con la que se usa.
+struct Half {
+    id: u32,
+    browser: IExplorerBrowser,
+    classic: bool,
+    hung: HBITMAP,
+    title: String,
+    crumbs: Vec<(String, IShellItem)>,
+    trail: Vec<IShellItem>,
+    at: usize,
+    moving: bool,
+    asking: bool,
+    base: Option<IShellItem>,
+    hunt: Option<Hunt>,
+    count: (i32, i32),
+    free: String,
+    place: Option<usize>,
+    query: String,
+}
+
 /// Una búsqueda propia. Al soltarla, se detiene.
 struct Hunt {
     stop: Arc<AtomicBool>,
@@ -158,6 +185,11 @@ struct Finder {
     /// El campo de la ruta: solo se ve mientras se escribe en él.
     route: HWND,
     browser: RefCell<IExplorerBrowser>,
+    /// El número de ese visor: sus avisos dicen de cuál vienen.
+    id: Cell<u32>,
+    other: RefCell<Option<Half>>,
+    /// La que se usa es la mitad derecha.
+    right: Cell<bool>,
     cfg: Config,
     light: bool,
     /// Solo para elegir algo y decírselo a quien la abrió.
@@ -467,7 +499,7 @@ fn places() -> Vec<Place> {
 // ---------------------------------------------------------------- avisos de la vista
 
 #[windows::core::implement(IExplorerBrowserEvents)]
-struct Events;
+struct Events(u32);
 
 impl IExplorerBrowserEvents_Impl for Events_Impl {
     fn OnNavigationPending(&self, _: *const ITEMIDLIST) -> Result<()> {
@@ -484,14 +516,17 @@ impl IExplorerBrowserEvents_Impl for Events_Impl {
     fn OnNavigationComplete(&self, id: *const ITEMIDLIST) -> Result<()> {
         if let Some(f) = this() {
             // La lista de una búsqueda no es un lugar: Windows no le da nombre.
-            f.arrived(unsafe { SHCreateItemFromIDList(id) }.ok());
+            let item = unsafe { SHCreateItemFromIDList(id) }.ok();
+            f.by(self.0, || f.arrived(item.clone()));
         }
         Ok(())
     }
     fn OnNavigationFailed(&self, _: *const ITEMIDLIST) -> Result<()> {
         if let Some(f) = this() {
-            let mut m = f.m.borrow_mut();
-            (m.moving, m.asking) = (false, false);
+            f.by(self.0, || {
+                let mut m = f.m.borrow_mut();
+                (m.moving, m.asking) = (false, false);
+            });
         }
         Ok(())
     }
@@ -564,28 +599,138 @@ impl Finder {
         paper(self.light)
     }
 
-    /// Dónde va la lista.
+    /// Dónde va la lista que se usa.
     fn room(&self) -> (i32, i32, i32, i32) {
         let (w, h) = self.client();
-        let top = under(&self.cfg) + if self.m.borrow().tabs.len() > 1 { TABS } else { 0.0 };
+        let split = self.other.borrow().is_some();
+        let top = under(&self.cfg) + if self.m.borrow().tabs.len() > 1 { TABS } else { 0.0 } + if split { PANE } else { 0.0 };
         let foot = if self.picking.is_some() { FOOT + DECIDE } else { FOOT };
-        (self.px(SIDE), self.px(top), w, h - self.px(foot))
+        let (left, mid) = (self.px(SIDE), (self.px(SIDE) + w) / 2);
+        let (left, w) = match (split, self.right.get()) { (false, _) => (left, w), (_, false) => (left, mid), _ => (mid + self.px(1.0).max(1), w) };
+        (left, self.px(top), w, h - self.px(foot))
+    }
+
+    /// Cambia de mitad sin que se note: ni el teclado ni lo escrito se mueven.
+    fn flip(&self) {
+        let mut o = self.other.borrow_mut();
+        let Some(h) = o.as_mut() else { return };
+        use std::mem::swap;
+        h.id = self.id.replace(h.id);
+        h.classic = self.classic.replace(h.classic);
+        h.hung = self.hung.replace(h.hung);
+        swap(&mut *self.browser.borrow_mut(), &mut h.browser);
+        let m = &mut *self.m.borrow_mut();
+        swap(&mut m.title, &mut h.title);
+        swap(&mut m.crumbs, &mut h.crumbs);
+        swap(&mut m.trail, &mut h.trail);
+        swap(&mut m.at, &mut h.at);
+        swap(&mut m.moving, &mut h.moving);
+        swap(&mut m.asking, &mut h.asking);
+        swap(&mut m.base, &mut h.base);
+        swap(&mut m.hunt, &mut h.hunt);
+        swap(&mut m.count, &mut h.count);
+        swap(&mut m.free, &mut h.free);
+        swap(&mut m.place, &mut h.place);
+        self.right.set(!self.right.get());
+    }
+
+    /// Hace algo con la mitad de ese visor, aunque no sea la que se usa.
+    fn by(&self, id: u32, act: impl FnOnce()) {
+        let away = self.id.get() != id && self.other.borrow().as_ref().is_some_and(|h| h.id == id);
+        if away {
+            self.flip();
+        }
+        act();
+        if away {
+            self.flip();
+        }
+    }
+
+    /// Con las dos mitades, o con la única.
+    fn both(&self, act: impl Fn()) {
+        act();
+        let id = self.other.borrow().as_ref().map(|h| h.id);
+        if let Some(id) = id {
+            self.by(id, act);
+        }
+    }
+
+    /// Pasa a usar la otra mitad: el teclado, la ruta y lo que se busca son ahora los suyos.
+    fn turn(&self) {
+        look::close();
+        let query = self.asked();
+        let Some(next) = self.other.borrow_mut().as_mut().map(|h| std::mem::replace(&mut h.query, query)) else { return };
+        self.flip();
+        let title = self.m.borrow().title.clone();
+        unsafe {
+            let _ = SetWindowTextW(self.edit, PCWSTR(wide(&next).as_ptr()));
+            let _ = KillTimer(Some(self.hwnd), T_FIND);
+            let _ = ShowWindow(self.edit, if next.is_empty() { SW_HIDE } else { SW_SHOW });
+            let _ = SetWindowTextW(self.hwnd, PCWSTR(wide(&title).as_ptr()));
+            if self.m.borrow().hunt.as_ref().is_some_and(|h| !h.over) {
+                SetTimer(Some(self.hwnd), T_HUNT, 30, None);
+            }
+        }
+        self.count();
+        self.redraw();
+    }
+
+    /// El clic cayó en la otra mitad: es la que se usa desde ya, antes de que Windows lo atienda.
+    fn touch(&self, h: HWND) {
+        let view = self.other.borrow().as_ref().map(|o| o.browser.clone());
+        let Some(list) = view.and_then(|b| unsafe { b.GetCurrentView::<IShellView>().ok()?.GetWindow() }.ok()) else { return };
+        if h == list || unsafe { IsChild(list, h) }.as_bool() {
+            self.turn();
+        }
+    }
+
+    /// Parte la ventana en dos: la mitad nueva queda a la derecha, en la misma carpeta, y es la que se usa.
+    fn split(&self) {
+        if self.picking.is_some() || self.other.borrow().is_some() || !self.cfg.finder_double {
+            return;
+        }
+        let here = { let m = self.m.borrow(); m.base.clone().or_else(|| m.trail.get(m.at).cloned()) };
+        let (mode, classic) = (self.m.borrow().mode, classic(self.light));
+        let (Some(here), Ok((id, browser))) = (here, viewer(self.hwnd, mode, classic)) else { return };
+        let new = Half { id, browser, classic, hung: Default::default(), title: String::new(), crumbs: vec![], trail: vec![], at: 0, moving: false, asking: false, base: None, hunt: None, count: (-1, 0), free: String::new(), place: None, query: String::new() };
+        self.other.replace(Some(new));
+        self.right.set(false);
+        self.turn();
+        self.arrange();
+        self.go(&here);
+        self.focus_list();
+    }
+
+    /// Quita una mitad. La otra queda con toda la ventana.
+    fn drop_half(&self, right: bool) {
+        if self.right.get() == right {
+            self.turn();
+        }
+        let Some(old) = self.other.take() else { return };
+        self.right.set(false);
+        unsafe {
+            let _ = old.browser.Destroy();
+            let _ = DeleteObject(old.hung.into());
+        }
+        self.arrange();
+        self.focus_list();
     }
 
     fn arrange(&self) {
         let (w, h) = self.client();
-        let (left, top, right, bottom) = self.room();
-        let r = RECT { left, top, right, bottom };
+        self.both(|| {
+            let (left, top, right, bottom) = self.room();
+            let _ = unsafe { self.browser().SetRect(None, RECT { left, top, right, bottom }) };
+        });
         unsafe {
-            let _ = self.browser().SetRect(None, r);
             let tall = self.px(18.0);
             let _ = SetWindowPos(self.edit, None, w - self.px(FIND + 16.0 - 30.0), (self.px(TOP) - tall) / 2, self.px(FIND - 58.0), tall, SWP_NOZORDER | SWP_NOACTIVATE);
             let _ = SetWindowPos(self.route, None, self.px(SIDE + 40.0), self.px(TOP + BAR / 2.0 - 2.0) - tall / 2, w - self.px(SIDE + 64.0), tall, SWP_NOZORDER | SWP_NOACTIVATE);
         }
         // Al cambiar de tamaño se estira la que hay, y al rato se prepara otra.
         let size = self.back.borrow().as_ref().map(|p| p.grid()).map(|g| (g.1 as i32, g.2 as i32));
-        if size != Some((w, h)) {
-            self.lay();
+        if size != Some((w, h)) || self.other.borrow().is_some() {
+            self.both(|| self.lay());
             let _ = unsafe { SetTimer(Some(self.hwnd), T_BACK, if size.is_some() { 150 } else { 1 }, None) };
         }
         self.redraw();
@@ -594,11 +739,11 @@ impl Finder {
     /// Prepara la foto de fondo en otro hilo: abrir una carpeta no la espera.
     fn dress(&self) {
         let ((w, h), paper, to) = (self.client(), self.paper(), self.hwnd.0 as isize);
-        self.relist();
+        self.both(|| self.relist());
         let cfg = shell::config();
         if cfg.finder_wall.is_empty() {
             if self.back.take().is_some() {
-                self.lay();
+                self.both(|| self.lay());
                 self.redraw();
             }
             return;
@@ -669,10 +814,13 @@ impl Finder {
         self.go(&here);
     }
 
-    /// Cambia el color liso de la lista, ya pintada en `px`, por su pedazo de la foto. Solo en `r`.
-    fn reveal(&self, px: &mut [u32], w: i32, r: &RECT) {
+    /// Cambia el color liso de la lista `h`, ya pintada en `px`, por su pedazo de la foto. Solo en `r`.
+    fn reveal(&self, h: HWND, px: &mut [u32], w: i32, r: &RECT) {
         let (Some(p), Some(mut base)) = (&*self.back.borrow(), self.under.get()) else { return };
-        let (x, y, ..) = self.room();
+        // Dónde está de verdad: puede ser la de cualquiera de las dos mitades.
+        let mut at = [POINT::default()];
+        unsafe { MapWindowPoints(Some(h), Some(self.hwnd), &mut at) };
+        let (x, y) = (at[0].x, at[0].y);
         if base == UNSEEN {
             // La orilla izquierda nunca tiene nada encima.
             base = px.get(px.len().saturating_sub(w as usize)).map_or(0, |c| c & 0xffffff);
@@ -1029,7 +1177,9 @@ impl Finder {
     fn renew(&self) -> Option<IExplorerBrowser> {
         let mode = self.m.borrow().mode;
         let classic = classic(self.light);
-        let old = self.browser.replace(viewer(self.hwnd, mode, classic).ok()?);
+        let (id, new) = viewer(self.hwnd, mode, classic).ok()?;
+        self.id.set(id);
+        let old = self.browser.replace(new);
         self.classic.set(classic);
         self.arrange();
         Some(old)
@@ -1071,6 +1221,7 @@ impl Finder {
                 self.lay();
             } else {
                 self.m.borrow_mut().asking = false;
+                // Sus avisos ya no vienen de la que se quita: se queda con el número nuevo, que nadie más usa.
                 let _ = self.browser.replace(old).Destroy();
             }
             folder
@@ -1296,9 +1447,7 @@ impl Finder {
                 }
                 Cmd::Mode(i) => {
                     self.m.borrow_mut().mode = i;
-                    if let Some(v) = self.view() {
-                        self.shape(&v);
-                    }
+                    self.both(|| self.view().iter().for_each(|v| self.shape(v)));
                 }
                 Cmd::Tab(i) => {
                     if i != self.m.borrow().tab {
@@ -1313,6 +1462,17 @@ impl Finder {
                     drop(m);
                     here.iter().for_each(|i| self.open_tab(i));
                 }
+                Cmd::Split => {
+                    let split = self.other.borrow().is_some();
+                    if split { self.drop_half(!self.right.get()) } else { self.split() }
+                }
+                Cmd::Half(right) => {
+                    if right != self.right.get() {
+                        self.turn();
+                    }
+                    self.focus_list();
+                }
+                Cmd::Drop(right) => self.drop_half(right),
                 Cmd::NewFolder => self.new_folder(),
                 Cmd::Find => {
                     let _ = ShowWindow(self.edit, SW_SHOW);
@@ -1426,6 +1586,8 @@ impl Finder {
                 }
                 VK_V if ctrl && !shift && !alt && !naming && self.paste() => return true,
                 VK_RETURN if alt && !ctrl && !naming && self.props() => return true,
+                VK_D if ctrl && shift => Cmd::Split,
+                VK_F6 if self.other.borrow().is_some() => Cmd::Half(!self.right.get()),
                 VK_N if ctrl && shift => Cmd::NewFolder,
                 VK_N if ctrl && !alt && self.picking.is_none() => {
                     let here = self.m.borrow().crumbs.last().map(|c| called(&c.1, SIGDN_DESKTOPABSOLUTEPARSING));
@@ -1502,7 +1664,7 @@ impl Finder {
                 }
                 let fg = ink(self.paper());
                 let mut ui = Ui { c: Canvas { w, h, px }, s: self.s.get(), texts: &mut texts, zones: vec![], mouse: m.mouse, cfg: &self.cfg, fg, card: 0, veil: 1.0, y: 0.0, a: 1.0, press: None, deep: None };
-                let look = Look { active: GetForegroundWindow() == self.hwnd, zoomed: IsZoomed(self.hwnd).as_bool(), typing: IsWindowVisible(self.edit).as_bool(), routing: IsWindowVisible(self.route).as_bool(), picking: self.picking.map(|p| p.0), photo: self.back.borrow().is_some(), side: if self.light { 0xeaeaee } else { 0x2a2a2d } };
+                let look = Look { active: GetForegroundWindow() == self.hwnd, zoomed: IsZoomed(self.hwnd).as_bool(), typing: IsWindowVisible(self.edit).as_bool(), routing: IsWindowVisible(self.route).as_bool(), picking: self.picking.map(|p| p.0), photo: self.back.borrow().is_some(), split: self.other.borrow().as_ref().map(|o| (self.right.get(), o.title.clone())), side: if self.light { 0xeaeaee } else { 0x2a2a2d } };
                 ui.finder(&m, w as f32 / self.s.get(), h as f32 / self.s.get(), &look);
                 let zones = ui.zones;
                 m.zones = zones;
@@ -1532,7 +1694,7 @@ impl Finder {
                 WM_NCHITTEST => return Some(grip(self.hwnd, wp, lp, self.px(TOP), |p| self.hit(p).is_some())),
                 WM_GETMINMAXINFO => {
                     let i = &mut *(lp.0 as *mut MINMAXINFO);
-                    i.ptMinTrackSize = POINT { x: self.px(740.0), y: self.px(380.0) };
+                    i.ptMinTrackSize = POINT { x: self.px(if self.other.borrow().is_some() { 860.0 } else { 776.0 }), y: self.px(380.0) };
                 }
                 WM_ACTIVATE => {
                     self.redraw();
@@ -1597,7 +1759,7 @@ impl Finder {
                     if let Some(p) = READY.lock().unwrap().take() {
                         self.back.replace(Some(p));
                     }
-                    self.lay();
+                    self.both(|| self.lay());
                     self.redraw();
                 }
                 WM_TIMER => match wp.0 {
@@ -1657,7 +1819,7 @@ impl Finder {
                     self.redraw();
                 }
                 WM_CLOSE if self.m.borrow().waiting.is_some() => {
-                    let _ = self.browser().Destroy();
+                    self.both(|| _ = self.browser().Destroy());
                     PostQuitMessage(0);
                 }
                 WM_CLOSE if let Some((_, over)) = self.picking => {
@@ -1667,7 +1829,7 @@ impl Finder {
                         let _ = SetForegroundWindow(over);
                     }
                     let _ = ShowWindow(self.hwnd, SW_HIDE);
-                    let _ = self.browser().Destroy();
+                    self.both(|| _ = self.browser().Destroy());
                     PostQuitMessage(0);
                 }
                 WM_CLOSE => {
@@ -1681,7 +1843,7 @@ impl Finder {
                     }
                     // Una copia a medias termina antes, ya sin ventana.
                     if self.m.borrow().copy.is_none() {
-                        let _ = self.browser().Destroy();
+                        self.both(|| _ = self.browser().Destroy());
                         PostQuitMessage(0);
                     }
                 }
@@ -1816,7 +1978,7 @@ fn suits(i: &IShellItem, what: Pick) -> bool {
 fn saved() -> (usize, i32, i32) {
     let saved: Vec<i32> = fs::read_to_string(notes()).unwrap_or_default().split(' ').filter_map(|n| n.parse().ok()).collect();
     match saved[..] {
-        [m, w, h] => (m.clamp(0, 2) as usize, w.clamp(740, 4000), h.clamp(380, 3000)),
+        [m, w, h] => (m.clamp(0, 2) as usize, w.clamp(776, 4000), h.clamp(380, 3000)),
         _ => (0, 980, 620),
     }
 }
@@ -1860,7 +2022,7 @@ unsafe extern "system" fn behind(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: u
         }
         DefSubclassProc(h, WM_PRINTCLIENT, WPARAM(dc.0 as usize), LPARAM((PRF_CLIENT | PRF_ERASEBKGND) as isize));
         let _ = GdiFlush();
-        f.reveal(std::slice::from_raw_parts_mut(px, (c.right * c.bottom) as usize), c.right, &r);
+        f.reveal(h, std::slice::from_raw_parts_mut(px, (c.right * c.bottom) as usize), c.right, &r);
         let _ = BitBlt(to, r.left, r.top, r.right - r.left, r.bottom - r.top, Some(dc), r.left, r.top, SRCCOPY);
         let _ = EndPaint(h, &ps);
         let _ = DeleteDC(dc);
@@ -1870,7 +2032,9 @@ unsafe extern "system" fn behind(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: u
 }
 
 /// La lista de archivos de Windows, sin nada abierto todavía.
-fn viewer(hwnd: HWND, mode: usize, classic: bool) -> Result<IExplorerBrowser> {
+fn viewer(hwnd: HWND, mode: usize, classic: bool) -> Result<(u32, IExplorerBrowser)> {
+    static NEXT: AtomicU32 = AtomicU32::new(1);
+    let id = NEXT.fetch_add(1, Relaxed);
     unsafe {
         let b: IExplorerBrowser = CoCreateInstance(&ExplorerBrowser, None, CLSCTX_INPROC_SERVER)?;
         b.SetOptions(EBO_NOBORDER | EBO_NOTRAVELLOG)?;
@@ -1879,11 +2043,11 @@ fn viewer(hwnd: HWND, mode: usize, classic: bool) -> Result<IExplorerBrowser> {
         }
         let fs = FOLDERSETTINGS { ViewMode: MODES[mode].1.0 as u32, fFlags: (FWF_NOCLIENTEDGE.0 | FWF_SHOWSELALWAYS.0 | FWF_NOHEADERINALLVIEWS.0) as u32 };
         b.Initialize(hwnd, &RECT { right: 100, bottom: 100, ..Default::default() }, Some(&fs))?;
-        let events: IExplorerBrowserEvents = Events.into();
+        let events: IExplorerBrowserEvents = Events(id).into();
         b.Advise(&events)?;
         let site: IServiceProvider = Site.into();
         b.cast::<IObjectWithSite>()?.SetSite(&site)?;
-        Ok(b)
+        Ok((id, b))
     }
 }
 
@@ -1992,6 +2156,9 @@ fn listen() {
         // y se abre en otra pestaña.
         let wheel = [WM_MBUTTONDOWN, WM_MBUTTONUP].contains(&msg.message) && msg.hwnd != f.hwnd && !look::owns(msg.hwnd);
         let up = msg.message == WM_MBUTTONUP;
+        if [WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MBUTTONDOWN].contains(&msg.message) && msg.hwnd != f.hwnd {
+            f.touch(msg.hwnd);
+        }
         if wheel {
             (msg.message, msg.wParam) = if up { (WM_LBUTTONUP, WPARAM(0)) } else { (WM_LBUTTONDOWN, WPARAM(1)) };
         }
@@ -2047,10 +2214,11 @@ fn open_window(start: Option<IShellItem>, pick: Option<IShellItem>, from: Option
         let line = || CreateWindowExW(WINDOW_EX_STYLE(0), w!("EDIT"), None, WS_CHILD | WINDOW_STYLE(ES_AUTOHSCROLL as u32), 0, 0, 10, 10, Some(hwnd), None, None, None);
         let (edit, route) = (line()?, line()?);
         let is_classic = classic(light);
-        let browser = RefCell::new(viewer(hwnd, mode, is_classic)?);
+        let (id, first) = viewer(hwnd, mode, is_classic)?;
+        let browser = RefCell::new(first);
         let swap = |c: u32| COLORREF((c & 255) << 16 | c & 0xff00 | c >> 16 & 255);
         let f = Rc::new(Finder {
-            hwnd, edit, route, browser, light, picking, cfg, brush: CreateSolidBrush(swap(field(light))), font: Default::default(), back: Default::default(), under: Default::default(), classic: Cell::new(is_classic), hung: Default::default(), s: Cell::new(GetDpiForWindow(hwnd) as f32 / 96.0),
+            hwnd, edit, route, browser, id: Cell::new(id), other: Default::default(), right: Default::default(), light, picking, cfg, brush: CreateSolidBrush(swap(field(light))), font: Default::default(), back: Default::default(), under: Default::default(), classic: Cell::new(is_classic), hung: Default::default(), s: Cell::new(GetDpiForWindow(hwnd) as f32 / 96.0),
             m: RefCell::new(Model { mode, tabs: vec![Tab::default()], places: places(), pick, from: from.map(|h| (h, 0)), mouse: (-1.0, -1.0), waiting: wait.then_some(was), ..Default::default() }),
         });
         THIS.with(|t| _ = t.set(f.clone()));
@@ -2096,6 +2264,8 @@ struct Look {
     side: u32,
     /// Con una foto detrás, lo de los lados la deja ver.
     photo: bool,
+    /// Partida en dos: si se usa la derecha, y cómo se llama la otra.
+    split: Option<(bool, String)>,
 }
 
 impl Ui<'_> {
@@ -2156,7 +2326,9 @@ impl Ui<'_> {
             self.a = 1.0;
         }
         let right = w - 16.0 - FIND;
-        let tools = right - 16.0 - 68.0 - 12.0 - 102.0;
+        // Al elegir un archivo basta con una.
+        let double = self.cfg.finder_double && l.picking.is_none();
+        let tools = right - 16.0 - 68.0 - if double { 34.0 } else { 0.0 } - 12.0 - 102.0;
         self.fit(&m.title, SIDE + 80.0, cy, 0.0, 15.0, 700, self.fg, tools - SIDE - 96.0);
         self.fill(tools, cy - 14.0, 102.0, 28.0, 7.0, self.fg, 0.07);
         for (i, (sign, ..)) in MODES.into_iter().enumerate() {
@@ -2166,6 +2338,16 @@ impl Ui<'_> {
                 self.fill(x + 2.0, cy - 12.0, 30.0, 24.0, 5.0, self.fg, if m.mode == i { 0.16 } else { 0.06 });
             }
             self.text(sign, x + 17.0, cy, 0.5, 14.0, 400, self.fg);
+        }
+        if double {
+            let (x, on) = (right - 118.0, l.split.is_some());
+            let hot = self.zone(x, cy - 14.0, 34.0, 28.0, Do::Finder(Cmd::Split));
+            if hot || on {
+                self.fill(x, cy - 14.0, 34.0, 28.0, 7.0, self.fg, if on { 0.16 } else { 0.09 });
+            }
+            // Una ventana partida, dibujada: no depende de la letra de símbolos.
+            self.ring(x + 9.0, cy - 6.0, 16.0, 12.0, 2.5, self.fg, 1.0, 1.2);
+            self.fill(x + 16.4, cy - 6.0, 1.2, 12.0, 0.0, self.fg, 1.0);
         }
         for (x, sign, size, cmd) in [(right - 84.0, "\u{e710}", 14.0, Cmd::NewTab), (right - 50.0, "\u{e8f4}", 16.0, Cmd::NewFolder)] {
             if self.zone(x, cy - 14.0, 34.0, 28.0, Do::Finder(cmd)) {
@@ -2212,6 +2394,23 @@ impl Ui<'_> {
                 }
             }
             self.fill(SIDE, top + TABS - line, w - SIDE, line, 0.0, self.fg, 0.12);
+        }
+
+        if let Some((right, other)) = &l.split {
+            let top = top + if m.tabs.len() > 1 { TABS } else { 0.0 };
+            let mid = (SIDE + w) / 2.0;
+            for (i, x) in [SIDE, mid].into_iter().enumerate() {
+                let (on, each) = ((i == 1) == *right, (w - SIDE) / 2.0);
+                let hot = self.zone(x, top, each, PANE, Do::Finder(Cmd::Half(i == 1)));
+                self.fill(x, top, each, PANE, 0.0, if on { accent() } else { self.fg }, if on { 0.28 } else if hot { 0.1 } else { 0.05 });
+                let cy = top + PANE / 2.0;
+                self.fit(if on { &m.title } else { other }, x + each / 2.0, cy, 0.5, 12.0, if on { 600 } else { 400 }, if on { self.fg } else { self.dim() }, each - 60.0);
+                if self.zone(x + each - 26.0, cy - 9.0, 18.0, 18.0, Do::Finder(Cmd::Drop(i == 1))) {
+                    self.fill(x + each - 26.0, cy - 9.0, 18.0, 18.0, 5.0, self.fg, 0.14);
+                }
+                self.text("\u{e711}", x + each - 17.0, cy, 0.5, 8.0, 400, self.dim());
+            }
+            self.fill(mid, top, line.max(1.0), h - top - FOOT, 0.0, self.fg, 0.2);
         }
 
         let mut h = h;

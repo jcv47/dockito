@@ -93,6 +93,7 @@ El número es la versión en la que llegó.
 | Panel de emojis con Windows + punto, que se buscan en español o en inglés | 0.61 |
 | Acomodar ventanas en mitades y cuartos, o dos y cuatro a la vez, con Windows + Z | 0.61 |
 | Finder: ventana de Propiedades propia, y copias pequeñas con su avance y deshacer | 0.61 |
+| Finder partido en dos carpetas (Ctrl + Mayús + D), para arrastrar de un lado al otro | 0.62 |
 | «¿Qué app lo está usando?» en el clic derecho de un archivo o carpeta, con un botón para cerrarla | 0.62 |
 | Pilas en el escritorio, esquinas activas y gestos con tres dedos | 0.37 |
 | Clic derecho del escritorio, de cristal | 0.44 |
@@ -394,6 +395,7 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
   batería, el registro de eventos de 30 días y la última prueba de memoria. La temperatura del procesador, los ventiladores y la fuente no.
 - El historial guarda promedios de un minuto: un pico de dos segundos se ve más bajo. En un juego o con batería anota cada cinco minutos, y en
   los juegos sin la gráfica, para no estorbar. Una app que abrió y cerró entre dos anotaciones no sale.
+- Con Finder en dos, las pestañas son de toda la ventana: cambiar de pestaña cambia la mitad que se está usando.
 - Qué app usa un archivo lo dice Windows (el Administrador de reinicio). De una carpeta se miran los primeros 2.000 archivos, y no sale la
   terminal que solo está parada en ella. A una app abierta como administrador Dockito no la puede cerrar.
 - El latido sigue cuánto suenan los altavoces, no el ritmo de la canción: brilla con cualquier golpe fuerte, también con un video.

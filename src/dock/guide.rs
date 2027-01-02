@@ -122,6 +122,7 @@ const TOPICS: [Topic; 15] = [
             (["Buscar en la carpeta", "Search the folder"], ["Ctrl + F y escribe el nombre: aparecen al momento. Esc la borra.", "Ctrl + F and type the name: they show right away. Esc clears it."], Do::Nothing),
             (["Carpeta nueva", "New folder"], ["Ctrl + Shift + N, escribe el nombre y Enter.", "Ctrl + Shift + N, type the name and press Enter."], Do::Nothing),
             (["Pestañas", "Tabs"], ["Ctrl + T abre otra, Ctrl + W la cierra y Ctrl + Tab cambia.", "Ctrl + T opens one, Ctrl + W closes it, Ctrl + Tab switches."], Do::Nothing),
+            (["Dos carpetas a la vez", "Two folders at once"], ["Ctrl + Mayús + D o su botón parte la ventana. Arrastra de un lado al otro; F6 o un clic cambia de lado.", "Ctrl + Shift + D or its button splits the window. Drag from one side to the other; F6 or a click switches sides."], Do::Nothing),
             (["Carpeta en otra pestaña", "Folder in a new tab"], ["Clic con la rueda del mouse, o clic derecho. Ctrl + N: otra ventana.", "Click it with the mouse wheel, or right-click. Ctrl + N: new window."], Do::Nothing),
             (["Copiar, pegar y borrar", "Copy, paste and delete"], ["Como siempre: Ctrl + C, Ctrl + V, Supr o clic derecho.", "As always: Ctrl + C, Ctrl + V, Delete or right-click."], Do::Nothing),
             (["Más rápido", "Faster"], ["Se abre al instante y copia muchos archivos a la vez. En Elementos > Finder.", "It opens instantly and copies many files at once. In Items > Finder."], Do::Tab(ITEMS)),
