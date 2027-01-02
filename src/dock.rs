@@ -1987,7 +1987,7 @@ extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT
                 WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
                 _ => return DefWindowProcW(h, msg, wp, lp),
             }
-            push(Ev::Tip(h, msg));
+            push(if bridge { Ev::Bridge(h, msg) } else { Ev::Tip(h, msg) });
             return LRESULT(0);
         }
         if class[..n] == *w!("DockitoBarra").as_wide() {

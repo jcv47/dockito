@@ -13,7 +13,6 @@ pub const RECENT: usize = 36;
 pub struct Group {
     /// El que la representa.
     pub face: &'static str,
-    pub name: [&'static str; 2],
     /// Cada uno, y sus palabras en español y en inglés.
     pub all: Vec<(&'static str, [&'static str; 2])>,
 }
@@ -26,7 +25,7 @@ pub fn groups() -> Vec<Group> {
         let Some((face, words)) = title.unwrap_or(l).split_once(' ') else { continue };
         let Some((es, en)) = words.split_once('|') else { continue };
         if title.is_some() {
-            out.push(Group { face, name: [es, en], all: vec![] });
+            out.push(Group { face, all: vec![] });
         } else if let Some(g) = out.last_mut() {
             g.all.push((face, [es, en]));
         }
