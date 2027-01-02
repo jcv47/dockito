@@ -240,7 +240,8 @@ impl App {
         if card || ((graph || system && self.hide < 1.0) && !self.fullscreen && g.ticks % 2 == 0) {
             g.sample();
         }
-        if time {
+        // El resumen de la semana también cuenta, sin el widget a la vista.
+        if time || self.cfg.weekly {
             self.count();
         } else if self.gadgets.usage.is_some() {
             self.gadgets.save();
@@ -277,6 +278,44 @@ impl App {
         if g.saved.get_or_insert(now).elapsed() > Duration::from_secs(120) {
             g.save();
         }
+    }
+
+    /// Los domingos desde las seis de la tarde, una vez: la tarjeta de la semana, guardada en Capturas para compartirla.
+    /// Nunca con un juego o algo a pantalla completa delante, ni con menos de una hora que contar.
+    pub fn weekly(&mut self) {
+        let now = shell::minute();
+        let today = now.div_euclid(DAY);
+        if !self.cfg.weekly || self.cfg.week_seen == today || !widget::sunday(today) || now.rem_euclid(DAY) < 18 * 60 || self.fullscreen || self.game.is_some() {
+            return;
+        }
+        let Some(u) = &self.gadgets.usage else { return };
+        let (total, top, days) = u.week(today, 5);
+        if total < 3600 {
+            return;
+        }
+        let top: Vec<(String, u32)> = top.into_iter().map(|(a, n)| (a.to_string(), n)).collect();
+        let apps: Vec<(String, u32)> = top.into_iter().map(|(a, n)| (self.name_at(&a), n)).collect();
+        self.cfg.week_seen = today;
+        self.save_config();
+        let (px, w, h) = week_card(&self.cfg, total, &days, &apps, today);
+        let (y, m, d) = date(today);
+        let to = crate::reel::place(crate::reel::Kind::Photo).with_file_name(say!("Mi semana en Dockito {y}-{m:02}-{d:02}.png", "My week in Dockito {y}-{m:02}-{d:02}.png"));
+        if crate::reel::png(&to, &px, w, h).is_err() {
+            return;
+        }
+        let said = say!("{} en pantalla. Clic para verla.", "{} on screen. Click to see it.", span(total));
+        let title = tr("Tu semana en Dockito", "Your week in Dockito");
+        self.week_card = Some((to, Instant::now()));
+        if !self.isle_says("\u{e9d2}", self.cfg.accent, title, &said, true) {
+            shell::toast(self.hwnd, WM_NEWS, title, &said);
+        }
+    }
+
+    /// Se tocó el aviso de la semana: abre la tarjeta, si es reciente.
+    pub fn open_week(&mut self) -> bool {
+        let Some((path, _)) = self.week_card.take().filter(|w| w.1.elapsed() < Duration::from_secs(12 * 3600)) else { return false };
+        shell::open(&path.to_string_lossy(), "");
+        true
     }
 
     /// El clima viene de Open-Meteo: no pide cuenta y solo recibe unas coordenadas.
@@ -441,6 +480,47 @@ impl App {
         ui.fill(x, y + 1.0, w, TALL - 2.0, 12.0, fg, 0.1);
         ui.gadget(f, self, x, y, w > TALL + 1.0);
     }
+}
+
+/// La tarjeta de la semana, de 1080 × 1350 como una foto de Instagram: el total, cada día y las apps más usadas.
+fn week_card(cfg: &Config, total: u32, days: &[u32], apps: &[(String, u32)], today: i64) -> (Vec<u32>, i32, i32) {
+    let (w, h) = (1080, 1350);
+    let mut px = vec![0u32; (w * h) as usize];
+    let mut texts = Texts::new();
+    let mut ui = Ui { c: Canvas { w, h, px: &mut px }, s: 1.0, texts: &mut texts, zones: vec![], mouse: (-1.0, -1.0), cfg, fg: 0xffffff, card: 0, veil: 0.0, y: 0.0, a: 1.0, press: None, deep: None };
+    let (wf, hf, tint) = (w as f32, h as f32, cfg.accent);
+    ui.c.rrect(Rect { x: 0.0, y: 0.0, w: wf, h: hf }, 0.0, 0x0b0b12, 1.0, 0.0);
+    // Dos luces suaves: muchos círculos casi transparentes, uno dentro de otro.
+    for (cx, cy, r, rgb) in [(900.0, 180.0, 520.0, tint), (120.0, 1250.0, 480.0, 0x5e5ce6)] {
+        for i in 0..14 {
+            let rr = r * (1.0 - i as f32 / 14.0);
+            ui.c.rrect(Rect { x: cx - rr, y: cy - rr, w: 2.0 * rr, h: 2.0 * rr }, rr, rgb, 0.035, 0.0);
+        }
+    }
+    let day = |d: i64, f| shell::day(date(d), f);
+    ui.text(tr("Tu semana en Dockito", "Your week in Dockito"), 80.0, 120.0, 0.0, 44.0, 600, 0xffffff);
+    ui.text(&format!("{} – {}", day(today - 6, w!("d MMM")), day(today, w!("d MMM"))), 80.0, 172.0, 0.0, 28.0, 400, 0xb8b8c2);
+    ui.text(&span(total), 76.0, 300.0, 0.0, 118.0, 600, 0xffffff);
+    ui.text(&say!("en pantalla · {} al día", "on screen · {} a day", span(total / 7)), 80.0, 392.0, 0.0, 30.0, 400, 0xb8b8c2);
+    // Cada día, el más usado con el color de acento.
+    let (most, step) = (days.iter().copied().max().unwrap_or(1).max(1) as f32, (wf - 160.0) / 7.0);
+    for (i, n) in days.iter().enumerate() {
+        let (x, bh, top) = (80.0 + (i as f32 + 0.5) * step, (*n as f32 / most * 220.0).max(8.0), *n as f32 == most);
+        ui.c.rrect(Rect { x: x - 34.0, y: 700.0 - bh, w: 68.0, h: bh }, 14.0, if top { tint } else { 0xffffff }, if top { 1.0 } else { 0.22 }, 0.0);
+        let name: String = day(today - 6 + i as i64, w!("ddd")).chars().take(2).collect();
+        ui.text(&name, x, 736.0, 0.5, 24.0, if top { 600 } else { 400 }, 0xb8b8c2);
+    }
+    ui.text(tr("Lo que más usaste", "What you used most"), 80.0, 830.0, 0.0, 30.0, 600, 0xffffff);
+    let first = apps.first().map_or(1, |a| a.1.max(1)) as f32;
+    for (i, (name, n)) in apps.iter().enumerate() {
+        let y = 900.0 + i as f32 * 74.0;
+        ui.fit(name, 80.0, y, 0.0, 30.0, 400, 0xffffff, wf - 420.0);
+        ui.text(&span(*n), wf - 80.0, y, 1.0, 28.0, 400, 0xb8b8c2);
+        ui.c.rrect(Rect { x: 80.0, y: y + 24.0, w: ((wf - 160.0) * *n as f32 / first).max(8.0), h: 8.0 }, 4.0, tint, 0.85, 0.0);
+    }
+    ui.text("Dockito · github.com/jcv47/dockito", wf / 2.0, hf - 56.0, 0.5, 24.0, 400, 0x8e8e98);
+    px.iter_mut().for_each(|p| *p |= 0xff00_0000);
+    (px, w, h)
 }
 
 impl Ui<'_> {

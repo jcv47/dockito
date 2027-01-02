@@ -11,6 +11,9 @@ pub const PAD: f32 = 4.0;
 pub const SPLIT: f32 = 6.0;
 /// Redondeo de la tarjeta abierta.
 const CARD: f32 = 28.0;
+/// Ancho de lo que lleva la píldora en reposo, sin música ni nada en curso: con sus puntas queda de 80 × 22,
+/// tan chica como la del iPhone. Al llegar algo crece hasta lo que eso necesite, con el resorte que rebota.
+pub const IDLE: f32 = 72.0;
 /// Opacidad de la franja invisible que queda sobre la isla: lo transparente deja pasar el mouse,
 /// y esto no, así que llevarlo al borde de arriba la sigue abriendo.
 pub const HIT: f32 = 0.005;
@@ -63,6 +66,15 @@ pub fn spring(mut at: f32, mut speed: f32, goal: f32, dt: f32, (k, d): (f32, f32
         at += speed * dt;
     }
     (at, speed)
+}
+
+/// El latido con la música: cuánto brilla con lo que suena ahora (`peak`, de 0 a 1), y el promedio nuevo. Cada golpe
+/// se mide contra lo que venía sonando, así una canción fuerte no brilla todo el rato: sube al momento y se apaga en
+/// un tercio de segundo.
+pub fn pulse(glow: f32, avg: f32, peak: f32, dt: f32) -> (f32, f32) {
+    let avg = avg + (peak - avg) * (1.0 - (-dt / 0.6).exp());
+    let hit = ((peak - avg) * 5.0 + peak * 0.2).clamp(0.0, 1.0);
+    (hit.max(glow - dt * 3.0).max(0.0), avg)
 }
 
 /// Verde de la cámara y naranja del micrófono, como en el iPhone.
@@ -144,6 +156,9 @@ mod tests {
         // El notch de siempre no cambia: casi no se pasa, ni al abrir ni al cerrar.
         assert!(run(0.0, 1.0, NOTCH).0 < 1.01);
         assert!(run(1.0, 0.0, NOTCH).1 > -0.01);
+        // El mismo rebote sirve para el ancho: de la píldora en reposo a la de la música se pasa unos píxeles y vuelve.
+        let top = run(IDLE, 250.0, BOUNCE).0;
+        assert!((255.0..265.0).contains(&top), "se pasa a {top}");
     }
 
     #[test]
@@ -159,6 +174,9 @@ mod tests {
         // Con el rebote se pasa un poco, sin romperse.
         let over = shape(25.0, 410.0, 256.0, 1.05, bar);
         assert!(over.w > card.w && over.r == CARD && over.h > card.h);
+        // En reposo, chica y con la proporción de la del iPhone.
+        let idle = shape(100.0, IDLE, bar, 0.0, bar);
+        assert!((3.4..3.8).contains(&(idle.w / idle.h)) && idle.r == idle.h / 2.0, "{idle:?}");
         // Cerrando, si se pasa hacia dentro, no queda más fina que la píldora.
         assert!(shape(100.0, 148.0, 27.0, -0.01, bar).h >= 22.0);
     }
@@ -176,6 +194,23 @@ mod tests {
         // A medio salir es redonda, nunca más angosta que alta.
         let (_, b) = split(150.0, 0.3, 28.0, 30.0);
         assert!(b.w >= b.h && b.h > 0.0 && b.h < 22.0);
+    }
+
+    #[test]
+    fn beats() {
+        let dt = 1.0 / 30.0;
+        let play = |(mut glow, mut avg): (f32, f32), peak: f32, secs: f32| {
+            for _ in 0..(secs / dt) as usize {
+                (glow, avg) = pulse(glow, avg, peak, dt);
+            }
+            (glow, avg)
+        };
+        let steady = play((0.0, 0.0), 0.5, 4.0);
+        assert!(steady.0 < 0.15, "un sonido parejo casi no brilla: {steady:?}");
+        let hit = play(steady, 0.9, dt);
+        assert!(hit.0 > 0.9, "un golpe brilla entero: {hit:?}");
+        assert!(play(hit, 0.5, 0.35).0 < 0.2, "y se apaga rápido");
+        assert_eq!(play(hit, 0.0, 1.0).0, 0.0, "en silencio, nada");
     }
 
     #[test]

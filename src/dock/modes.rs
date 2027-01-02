@@ -98,6 +98,23 @@ impl App {
         }
     }
 
+    /// Modos automáticos, cada dos segundos: lo que piden las apps con ventana, y la hora. Con un juego delante
+    /// ni se miran las ventanas.
+    pub fn auto_mode(&mut self) {
+        if !self.cfg.auto_modes || self.auto.1.is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(1900)) {
+            return;
+        }
+        self.auto.1 = Some(std::time::Instant::now());
+        let exes: Vec<String> = if self.game.is_some() { vec![] } else { shell::windows().into_iter().filter_map(shell::exe_of).map(|e| e.rsplit('\\').next().unwrap_or_default().to_lowercase()).collect() };
+        let has = |e: &str| exes.iter().any(|x| x == e);
+        let now: Vec<&'static str> = [(self.game.is_some() || has("steam.exe"), MODES[3]), (has("winword.exe"), MODES[1])].into_iter().filter(|w| w.0).map(|w| w.1).collect();
+        let Some(mode) = self.auto.0.step(&self.cfg.mode.clone(), now, shell::minute().rem_euclid(1440)) else { return };
+        let i = index(&mode);
+        self.go_mode(i, vec![]);
+        // Con la isla, lo cuenta con un saltito.
+        self.isle_says(LOOKS[i].0, LOOKS[i].1, &say!("Modo {}", "{} mode", name(i)), tr("Cambió solo", "Switched by itself"), false);
+    }
+
     /// El menú de modos de la barra superior.
     pub fn modes_menu(&mut self) {
         let mut m = Menu { acts: vec![] };
@@ -154,7 +171,8 @@ impl Ui<'_> {
             self.text(l.2[en], x + w / 2.0, y + 72.0, 0.5, 13.5, 600, if on { 0xffffff } else { self.fg });
         }
         self.y += h + 16.0;
-        self.card(1);
+        self.card(2);
+        self.flag(tr("Cambiar solo", "Switch by itself"), tr("Juego al abrir Steam o un juego, Estudio con Word, y Normal a las 10 p. m.", "Gaming with Steam or a game, Study with Word, and Normal at 10 p.m."), "modos_auto");
         let calm = self.cfg.calm.contains(&self.cfg.mode);
         self.switch(tr("Sin avisos", "No notifications"), tr("No salen ni suenan; quedan en el panel. Los recordatorios de Dockito sí salen.", "They don't pop up or make sounds; they wait in the panel. Dockito's still show."), calm, Do::Calm);
         self.y += 14.0;

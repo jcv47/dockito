@@ -95,6 +95,51 @@ const BASE: &str = "base";
 
 pub const MODES: [&str; 5] = ["normal", "estudio", "trabajo", "juego", "stream"];
 
+/// Modos automáticos: a las diez de la noche se vuelve a Normal.
+pub const NIGHT: i64 = 22 * 60;
+
+/// Modos automáticos: lo que los pidió la última vez y, si Dockito cambió solo de modo, a cuál y desde cuál.
+#[derive(Default)]
+pub struct Auto {
+    had: Vec<&'static str>,
+    back: Option<(&'static str, String)>,
+    minute: Option<i64>,
+}
+
+impl Auto {
+    /// `now`: los modos que piden las apps abiertas, el primero el que manda; `minute`: del día.
+    /// Devuelve el modo al que pasar. Solo cuando algo aparece o se va, para no pisar un cambio a mano, y al
+    /// cerrarse lo que lo pidió vuelve al de antes.
+    pub fn step(&mut self, mode: &str, now: Vec<&'static str>, minute: i64) -> Option<String> {
+        let bell = self.minute.is_some_and(|m| m < NIGHT && minute >= NIGHT);
+        self.minute = Some(minute);
+        // Se cambió a mano: lo que había antes ya no cuenta.
+        if self.back.as_ref().is_some_and(|b| b.0 != mode) {
+            self.back = None;
+        }
+        let new = now.iter().find(|m| !self.had.contains(m)).copied();
+        self.had = now.clone();
+        if bell {
+            self.back = None;
+            return (mode != MODES[0]).then(|| MODES[0].into());
+        }
+        let go = new.or_else(|| {
+            let (m, _) = self.back.as_ref()?;
+            // Lo que lo pidió se cerró: a otro que siga pidiendo, o al de antes.
+            (!now.contains(m)).then(|| now.first().copied().unwrap_or(""))
+        })?;
+        if go == mode {
+            return None;
+        }
+        let before = self.back.take().map_or_else(|| mode.to_string(), |b| b.1);
+        if go.is_empty() {
+            return Some(before);
+        }
+        self.back = Some((go, before));
+        Some(go.into())
+    }
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct Config {
     /// El modo de ahora (ver `MODES`), y en cuáles no salen avisos.
@@ -135,6 +180,17 @@ pub struct Config {
     pub isle_charge: bool,
     /// Con la isla, un aviso, una descarga terminada o el temporizador saltan en ella en vez de en una tarjeta aparte.
     pub isle_pops: bool,
+    /// Con una canción sonando, el verso del momento en el notch. Las letras vienen de LRCLIB.
+    pub isle_lyrics: bool,
+    /// Cambia solo de modo: Juego con Steam o un juego, Estudio con Word, y Normal a las diez de la noche.
+    pub auto_modes: bool,
+    /// El dock y el notch laten con la música: un borde de luz que sube con cada golpe.
+    pub beat: bool,
+    /// En el clic derecho de una app del dock, sacar su ventana en pequeño y siempre encima.
+    pub float: bool,
+    /// Los domingos, la tarjeta de la semana: el tiempo en pantalla y las apps más usadas. Y el día en que salió la última.
+    pub weekly: bool,
+    pub week_seen: i64,
     pub reserve: bool,
     pub hide_taskbar: bool,
     pub labels: bool,
@@ -339,6 +395,12 @@ impl Default for Config {
             isle_calls: true,
             isle_charge: true,
             isle_pops: true,
+            isle_lyrics: false,
+            auto_modes: false,
+            beat: false,
+            float: true,
+            weekly: true,
+            week_seen: 0,
             reserve: true,
             hide_taskbar: true,
             labels: true,
@@ -558,6 +620,12 @@ impl Config {
             "isla_llamadas" => flag(&mut self.isle_calls, v),
             "isla_carga" => flag(&mut self.isle_charge, v),
             "isla_avisos" => flag(&mut self.isle_pops, v),
+            "isla_letras" => flag(&mut self.isle_lyrics, v),
+            "modos_auto" => flag(&mut self.auto_modes, v),
+            "latido" => flag(&mut self.beat, v),
+            "ventana_flotante" => flag(&mut self.float, v),
+            "resumen_semanal" => flag(&mut self.weekly, v),
+            "resumen_visto" => self.week_seen = v.parse().unwrap_or(0),
             "reservar_espacio" => flag(&mut self.reserve, v),
             "ocultar_barra_windows" => flag(&mut self.hide_taskbar, v),
             "etiquetas" => flag(&mut self.labels, v),
@@ -904,7 +972,7 @@ impl Config {
         s += &format!("# Modos: normal | estudio | trabajo | juego | stream. Cada uno recuerda su dock y su fondo\nmodo = {}\nmodo_sin_avisos = {}\n", self.mode, self.calm.join(","));
         s += &format!("# Esquinas: arriba izquierda, arriba derecha, abajo izquierda, abajo derecha. Gestos de tres dedos: arriba, abajo, izquierda, derecha, toque\n# {}\nesquinas = {}\ngestos = {}\n", MOVES.join(" | "), self.corners.join(","), self.swipes.join(","));
         s += &format!("# El mismo mouse y teclado para otro PC. otro_lado: derecha | izquierda\ncontrol_universal = {}\notro_lado = {}\notro_copia = {}\n# Control remoto desde el celular\ncelular = {}\ncelular_pantalla = {}\n", b(self.hands), self.hands_side, b(self.hands_copy), b(self.phone), b(self.phone_screen));
-        s += &format!("# Todo Windows según el estilo puesto, y la letra de sus menús y ventanas (windows = la suya)\ntema_windows = {}\nletra_windows = {}\n# Brillo y Bloq Mayús de cristal, y el clic derecho del escritorio\nindicadores = {}\nclic_escritorio = {}\n# Todas las ventanas a la vez con Windows + Tab\nventanas = {}\n# Los botones de las ventanas como los del Mac, y las apps que se quedan con los suyos, separadas por |\nsemaforo = {}\nsemaforo_no = {}\n# Un saludo al entrar y al desbloquear; clima, evento y batería en el salvapantallas\nbienvenida = {}\nsalvapantallas_widgets = {}\n# La barra de arriba sale al llevar el mouse al borde; el notch se queda siempre\nbarra_oculta = {}\n# El notch como una isla que flota, con rebote y dos burbujas\nisla = {}\n# Junto al notch: un punto verde con la cámara en uso y naranja con el micrófono\nisla_camara = {}\n# Las llamadas de Discord, Teams y WhatsApp en el notch: su tiempo, y silenciar el micrófono\nisla_llamadas = {}\n# Al conectar el cargador, el notch se estira un momento con el rayo y la carga\nisla_carga = {}\n# Con la isla, los avisos, las descargas terminadas y el temporizador saltan en ella\nisla_avisos = {}\n", b(self.full), self.font, b(self.hints), b(self.desk_menu), b(self.mission), b(self.lights), self.unlit.join("|"), b(self.welcome), b(self.saver_cards), b(self.top_hide), b(self.isle), b(self.isle_eyes), b(self.isle_calls), b(self.isle_charge), b(self.isle_pops));
+        s += &format!("# Todo Windows según el estilo puesto, y la letra de sus menús y ventanas (windows = la suya)\ntema_windows = {}\nletra_windows = {}\n# Brillo y Bloq Mayús de cristal, y el clic derecho del escritorio\nindicadores = {}\nclic_escritorio = {}\n# Todas las ventanas a la vez con Windows + Tab\nventanas = {}\n# Los botones de las ventanas como los del Mac, y las apps que se quedan con los suyos, separadas por |\nsemaforo = {}\nsemaforo_no = {}\n# Un saludo al entrar y al desbloquear; clima, evento y batería en el salvapantallas\nbienvenida = {}\nsalvapantallas_widgets = {}\n# La barra de arriba sale al llevar el mouse al borde; el notch se queda siempre\nbarra_oculta = {}\n# El notch como una isla que flota, con rebote y dos burbujas\nisla = {}\n# Junto al notch: un punto verde con la cámara en uso y naranja con el micrófono\nisla_camara = {}\n# Las llamadas de Discord, Teams y WhatsApp en el notch: su tiempo, y silenciar el micrófono\nisla_llamadas = {}\n# Al conectar el cargador, el notch se estira un momento con el rayo y la carga\nisla_carga = {}\n# Con la isla, los avisos, las descargas terminadas y el temporizador saltan en ella\nisla_avisos = {}\n# El verso de la canción en el notch, sincronizado; la letra la da LRCLIB, que solo recibe el título y el artista\nisla_letras = {}\n# Cambiar solo de modo: Juego al abrir Steam o un juego, Estudio con Word, y Normal a las diez de la noche\nmodos_auto = {}\n# El dock y el notch laten con la música que suena\nlatido = {}\n# En el clic derecho de una app del dock, «Ventana flotante»: en pequeño, viva y siempre encima\nventana_flotante = {}\n# Los domingos, la tarjeta de tu semana: tiempo en pantalla y apps más usadas; se queda en el PC\nresumen_semanal = {}\nresumen_visto = {}\n", b(self.full), self.font, b(self.hints), b(self.desk_menu), b(self.mission), b(self.lights), self.unlit.join("|"), b(self.welcome), b(self.saver_cards), b(self.top_hide), b(self.isle), b(self.isle_eyes), b(self.isle_calls), b(self.isle_charge), b(self.isle_pops), b(self.isle_lyrics), b(self.auto_modes), b(self.beat), b(self.float), b(self.weekly), self.week_seen);
         s += &format!("# Windows con su propia cara, y lo útil de Dockito. Al abrir un juego, dejarle libre la memoria\nwindows_base = {}\nram_juegos = {}\n", b(self.base), b(self.ram_games));
         for (m, app) in &self.shut {
             s += &format!("modo_cierra = {m} | {app}\n");
@@ -964,11 +1032,11 @@ mod tests {
         for (k, v) in [("posicion", "izquierda"), ("color", "#00ff10"), ("desenfoque", "si"), ("tamano", "48"), ("nada", "")] {
             assert_eq!(c.get(k), v);
         }
-        for (k, v) in [("cristal", "esmerilado"), ("panel_botones", "zona,wifi,nada"), ("menu_app", r"C:\x.lnk"), ("acento", "#ff0000"), ("acento", "rojo"), ("iconos", "tenido"), ("iconos_tinte", "#00ff00"), ("iconos_tinte", "azul"), ("widgets", "clima, nada,calendario,clima"), ("clima_lugar", "4.61,-74.08 Bogotá D.C."), ("clima_lugar", "x"), ("recorte", r"0.5 0.25 1, 2 1 1, 0.1 0.2 0 | C:\a.jpg"), ("escritorio_widgets", "reloj 40 60.5, nada 1 2, musica 3, reloj 1 1, disco 8 9"), ("calendario", "#ff0000 | Trabajo | https://x.com/a|b.ics"), ("calendario", "#ff0000 | Malo | file:///c:/x"), ("inicio_color", "rojo"), ("inicio_dibujo", "windows"), ("inicio_tono", "-40"), ("reloj_estilo", "alto"), ("isla", "si"), ("isla_camara", "no"), ("isla_llamadas", "no"), ("isla_carga", "no"), ("isla_avisos", "no")] {
+        for (k, v) in [("cristal", "esmerilado"), ("panel_botones", "zona,wifi,nada"), ("menu_app", r"C:\x.lnk"), ("acento", "#ff0000"), ("acento", "rojo"), ("iconos", "tenido"), ("iconos_tinte", "#00ff00"), ("iconos_tinte", "azul"), ("widgets", "clima, nada,calendario,clima"), ("clima_lugar", "4.61,-74.08 Bogotá D.C."), ("clima_lugar", "x"), ("recorte", r"0.5 0.25 1, 2 1 1, 0.1 0.2 0 | C:\a.jpg"), ("escritorio_widgets", "reloj 40 60.5, nada 1 2, musica 3, reloj 1 1, disco 8 9"), ("calendario", "#ff0000 | Trabajo | https://x.com/a|b.ics"), ("calendario", "#ff0000 | Malo | file:///c:/x"), ("inicio_color", "rojo"), ("inicio_dibujo", "windows"), ("inicio_tono", "-40"), ("reloj_estilo", "alto"), ("isla", "si"), ("isla_camara", "no"), ("isla_llamadas", "no"), ("isla_carga", "no"), ("isla_avisos", "no"), ("isla_letras", "si"), ("modos_auto", "si"), ("latido", "si"), ("ventana_flotante", "no"), ("resumen_semanal", "no"), ("resumen_visto", "20821")] {
             c.set(k, v);
         }
         assert_eq!((c.get("cristal").as_str(), c.get("cristal_desenfoque").as_str(), c.get("panel_botones").as_str(), c.accent), ("esmerilado", "40", "wifi,zona", 0xff0000));
-        assert!(c.isle && c.get("isla") == "si" && !c.isle_eyes && c.get("isla_camara") == "no" && !c.isle_calls && !c.isle_charge && !c.isle_pops);
+        assert!(c.isle && c.get("isla") == "si" && !c.isle_eyes && c.get("isla_camara") == "no" && !c.isle_calls && !c.isle_charge && !c.isle_pops && c.isle_lyrics && c.auto_modes && c.beat && !c.float && !c.weekly && c.week_seen == 20821);
         assert_eq!(Config::parse(&c.dump()), c);
         assert_eq!(c.cut, (vec![(0.5, 0.25, true), (0.1, 0.2, false)], r"C:\a.jpg".to_string()));
         assert_eq!(c.boards, [("reloj".to_string(), 40.0, 60.5), ("disco".into(), 8.0, 9.0)]);
@@ -988,6 +1056,34 @@ mod tests {
         c.set("cristal_color", "0.3");
         assert_eq!(c.get("cristal"), "");
         assert_eq!(c.pins[0].icon.as_deref(), Some(r"C:\i.png"));
+    }
+
+    #[test]
+    fn modes_by_themselves() {
+        let mut a = Auto::default();
+        let mut mode = "trabajo".to_string();
+        let go = |a: &mut Auto, mode: &mut String, now: &[&'static str], minute| {
+            let to = a.step(mode, now.to_vec(), minute);
+            if let Some(m) = &to {
+                *mode = m.clone();
+            }
+            to
+        };
+        assert_eq!(go(&mut a, &mut mode, &[], 600), None);
+        assert_eq!(go(&mut a, &mut mode, &["estudio"], 601).as_deref(), Some("estudio"), "abrió Word");
+        assert_eq!(go(&mut a, &mut mode, &["estudio"], 602), None, "sigue abierto: no insiste");
+        assert_eq!(go(&mut a, &mut mode, &["juego", "estudio"], 603).as_deref(), Some("juego"), "abrió Steam");
+        assert_eq!(go(&mut a, &mut mode, &["estudio"], 604).as_deref(), Some("estudio"), "cerró Steam, Word sigue");
+        assert_eq!(go(&mut a, &mut mode, &[], 605).as_deref(), Some("trabajo"), "vuelve al de antes");
+        // Un cambio a mano manda: al cerrarse Word no vuelve a nada.
+        go(&mut a, &mut mode, &["estudio"], 606);
+        mode = "stream".into();
+        assert_eq!(go(&mut a, &mut mode, &[], 607), None);
+        // Las diez de la noche: una vez, al llegar.
+        assert_eq!(go(&mut a, &mut mode, &[], NIGHT).as_deref(), Some("normal"));
+        mode = "juego".into();
+        assert_eq!(go(&mut a, &mut mode, &[], NIGHT + 1), None);
+        assert_eq!(go(&mut a, &mut mode, &[], 0), None, "y no a medianoche");
     }
 
     #[test]

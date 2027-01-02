@@ -351,7 +351,8 @@ pub fn open(target: &str, args: &str) {
         return;
     }
     let (t, a) = (wide(target), wide(args));
-    unsafe { ShellExecuteW(None, w!("open"), PCWSTR(t.as_ptr()), PCWSTR(a.as_ptr()), None, SW_SHOWNORMAL) };
+    // Sin pedir "open": como el doble clic del Explorador, lo que ese tipo de archivo tenga puesto.
+    unsafe { ShellExecuteW(None, PCWSTR::null(), PCWSTR(t.as_ptr()), PCWSTR(a.as_ptr()), None, SW_SHOWNORMAL) };
 }
 
 thread_local!(static MENU: RefCell<Option<IContextMenu2>> = const { RefCell::new(None) });
@@ -1134,6 +1135,17 @@ impl Mic {
         unsafe {
             let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
             let d = all.GetDefaultAudioEndpoint(eCapture, eCommunications).ok()?;
+            Some(Self { meter: d.Activate(CLSCTX_ALL, None).ok()?, volume: d.Activate(CLSCTX_ALL, None).ok()? })
+        }
+    }
+
+    /// Los altavoces (o audífonos) por donde suena todo: solo para saber cuánto suena, como el latido del dock.
+    /// Callarlos con `mute` callaría todo el PC.
+    pub fn speakers() -> Option<Self> {
+        use windows::Win32::Media::Audio::{IMMDeviceEnumerator, MMDeviceEnumerator, eConsole, eRender};
+        unsafe {
+            let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+            let d = all.GetDefaultAudioEndpoint(eRender, eConsole).ok()?;
             Some(Self { meter: d.Activate(CLSCTX_ALL, None).ok()?, volume: d.Activate(CLSCTX_ALL, None).ok()? })
         }
     }

@@ -14,6 +14,9 @@ solo en tus carpetas de Imágenes y Videos, y el micrófono solo se graba si lo 
 icono de privacidad. Durante una llamada de Discord, Teams o WhatsApp miran cuánto suena tu micrófono, nunca lo que dice. Nada de eso
 se guarda ni se envía, y se apaga en Ajustes > Elementos > Notch e isla.
 
+**El latido con la música** mira cuánto suenan tus altavoces, nunca lo que suena, y solo mientras hay música. **Tu semana en Dockito**
+usa el tiempo en pantalla que se cuenta en este PC; la tarjeta se guarda en tus Capturas de pantalla y solo sale si tú la compartes.
+
 **La transformación** toma dos fotos de tu escritorio, antes y después. Viven en la memoria y se borran al cerrarla. Solo si tocas
 «Compartir imagen» se guardan juntas en tus Capturas de pantalla y en el portapapeles; Dockito no las envía a nadie.
 
@@ -32,6 +35,7 @@ formulario de GitHub que se abre en tu navegador, y solo se publica si allí toc
 | La dirección de tu enlace iCal | Leer ese calendario | Si agregas un enlace |
 | cdn.jsdelivr.net o currency-api.pages.dev | La lista con el cambio del día. No reciben cuánto ni qué moneda conviertes | Si conviertes monedas en la lupa, una vez cada 12 horas |
 | google.com | Buscar en internet, en tu navegador | Si eliges esa opción en la lupa |
+| lrclib.net | La letra de la canción que suena. Recibe solo el título y el artista | Si enciendes «Letras de la canción», una vez por canción |
 
 Todas reciben tu dirección IP, como cualquier página que visitas.
 
@@ -72,10 +76,14 @@ with another design; they are not stored or sent.
 privacy icon. During a Discord, Teams or WhatsApp call they check how loud your microphone is, never what it says. None of that is
 stored or sent, and it can be turned off in Settings > Items > Notch & Island.
 
+**Pulsing with the music** checks how loud your speakers are, never what is playing, and only while music plays. **Your week in
+Dockito** uses the screen time counted on this PC; the card is saved in your Screenshots and only leaves if you share it.
+
 **Connections:** GitHub (updates every 6 hours if turned on, and the manual videos when you open them),
 open-meteo.com (weather widget, and the screen saver if you typed a city; it receives the city you typed and its coordinates), the address of
 any iCal link you add, cdn.jsdelivr.net or currency-api.pages.dev (the daily exchange rate list, at most
-every 12 hours and only if you convert currencies in the search; they do not receive what you convert), and google.com in your own browser if you choose to search the web. Each of them
+every 12 hours and only if you convert currencies in the search; they do not receive what you convert), google.com in your own browser if you choose to search the web, and lrclib.net (the lyrics of the song that is playing, once per song and only if
+you turn on Song lyrics; it only receives the title and artist). Each of them
 sees your IP address, like any page you visit.
 
 **Community** sends nothing by itself. What you type, the Dockito version and the Windows version go into the address of a GitHub form
