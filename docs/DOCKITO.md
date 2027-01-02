@@ -43,6 +43,7 @@ El número es la versión en la que llegó.
 | Iconos normales, oscuros, transparentes o teñidos | 0.15 |
 | Mascotas que pasean por el borde: seis, y doce desde la 0.51 | 0.18 |
 | Ver todas las ventanas de una app al dejar el mouse en su icono | 0.35 |
+| Ventana flotante: una ventana en pequeño, viva y siempre encima, desde el clic derecho del dock | 0.60 |
 
 ### Barra superior y notch
 
@@ -60,9 +61,13 @@ El número es la versión en la que llegó.
 | Llamadas de Discord, Teams y WhatsApp en el notch: su tiempo, verde al hablar, silenciarse e ir a la llamada | 0.57 |
 | Al conectar el cargador, el notch se estira un momento con el rayo y el porcentaje | 0.57 |
 | Avisos en la isla: un aviso, una descarga lista, un recordatorio o el temporizador saltan en ella, sin tarjeta aparte | 0.57 |
+| La isla en reposo es una píldora chica (80 × 22) que crece con rebote al llegar algo y se encoge al acabar | 0.60 |
+| Letras de la canción en el notch, verso a verso, de LRCLIB | 0.60 |
+| El dock y el notch laten con la música, del color de la carátula | 0.60 |
 | Dockito Drop: archivos entre el PC y el celular con un QR | 0.30 |
 | Actividades en vivo: copias, descargas e instalaciones | 0.31 |
 | Modos: Estudio, Trabajo, Juego y Stream | 0.33 |
+| Modos que cambian solos: Juego con Steam o un juego, Estudio con Word, Normal a las 10 p. m. | 0.60 |
 | Captura y grabación, con flechas, texto, GIF y sonido | 0.34 |
 | Volumen por app y tarjeta de audífonos con su batería | 0.36 |
 
@@ -125,6 +130,7 @@ El número es la versión en la que llegó.
 | Ver y tocar una pantalla o una ventana del PC en el celular o la tablet | 0.43 |
 | Dockito-Z: procesador, placa, memoria, gráfica y discos a detalle, con la velocidad de ahora | 0.48 |
 | Comunidad: contar un error o una idea, con el formulario de GitHub ya lleno | 0.49 |
+| Tu semana en Dockito: los domingos, una tarjeta para compartir con el tiempo en pantalla y las apps más usadas | 0.60 |
 
 ### Lo que ya cubre ideas que se volvieron a proponer
 
@@ -134,7 +140,7 @@ El número es la versión en la que llegó.
 | Centro de control de cristal | **Sí**, 0.12 | Es el panel de la hora: Wi-Fi, Bluetooth, volumen y brillo. La concentración está en los Modos |
 | Fondos dinámicos | **Casi todo** | En movimiento, y se cierran en los juegos (0.16). También cambian cada tantos minutos (0.15). No existe elegir uno según la hora |
 | Portapapeles universal | **Sí** | Entre dos PC viaja solo (0.40). Con el celular pasan archivos (0.30) y texto (0.42), con un toque |
-| Atajos automáticos por reglas | **No** | Los Modos se cambian a mano. Lo único automático por hora es el modo oscuro |
+| Atajos automáticos por reglas | **En parte**, 0.60 | Los Modos cambian solos con Steam o un juego, con Word y a las 10 p. m. Las reglas son fijas: no se eligen otras apps ni otras horas |
 
 ## 3. Historia por versiones
 
@@ -204,7 +210,7 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 |---|---|
 | Dock: estado, entrada, animación | `src/dock.rs`, `dock/motion.rs`, `dock/glance.rs`, `dock/pets.rs` |
 | Dibujo y cristal | `src/draw.rs`, `src/glass.rs`, `dock/liquid.rs` |
-| Barra superior y notch | `dock/top.rs`, `dock/tray.rs`, `src/jobs.rs`, `src/media.rs`; la forma de la isla y cómo leer quién usa la cámara, en `src/isle.rs` |
+| Barra superior y notch | `dock/top.rs`, `dock/tray.rs`, `src/jobs.rs`, `src/media.rs`; la forma de la isla, su latido y cómo leer quién usa la cámara, en `src/isle.rs`; las letras, en `src/lyrics.rs`; el borde que late, en `dock/beat.rs` |
 | Búsqueda | `dock/spot.rs`, `dock/orders.rs`, `src/find.rs`, `src/query.rs`, `src/units.rs` |
 | Finder y vista previa | `dock/finder.rs`, `src/swift.rs`, `dock/look.rs` |
 | Dockito Drop | `src/beam.rs`, `src/beam.js` |
@@ -212,8 +218,9 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 | Celular: el servidor, su página y lo que hace el dock | `src/phone.rs`, `src/phone.html`, `dock/phone.rs` |
 | La pantalla en el celular: imágenes y toques | `dock/cast.rs` |
 | Panel, avisos y calendario | `dock/panel.rs`, `src/quick.rs`, `dock/toast.rs`, `dock/calendar.rs`, `src/agenda.rs` |
-| Fondos y widgets | `dock/wall.rs`, `src/live.rs`, `src/cut.rs`, `dock/desktop.rs`, `dock/gadget.rs` |
-| Estilos y modos | `src/style.rs`, `dock/styles.rs`, `dock/modes.rs` |
+| Fondos, widgets y la tarjeta de la semana | `dock/wall.rs`, `src/live.rs`, `src/cut.rs`, `dock/desktop.rs`, `dock/gadget.rs` |
+| Estilos y modos; las reglas de los modos automáticos, en `Auto` | `src/style.rs`, `dock/styles.rs`, `dock/modes.rs`, `src/config.rs` |
+| Ventana flotante | `dock/float.rs` |
 | Windows: aspecto y limpieza | `src/theme.rs`, `src/icons.rs`, `src/cursor.rs`, `src/tune.rs`, `src/lean.rs`, `src/ram.rs`, `src/space.rs` |
 | Clic derecho del escritorio | `dock/deskmenu.rs`, `dock/pop.rs` |
 | Transformación en un minuto | `dock/change.rs` |
@@ -331,6 +338,14 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
   de una descarga; el nombre del archivo se ve al abrirla.
 - El cristal nítido se oscurece solo sobre fondos muy claros, para que la letra se lea, y se desenfoca si detrás hay una página con texto. El dock y la barra de arriba no llevan
   foto detrás: son transparentes con la misma línea de luz, sin doblar el fondo, para no gastar CPU todo el tiempo.
+- Las letras son las que tiene LRCLIB, que las escribe su comunidad: faltan en canciones poco conocidas, y si el título trae añadidos
+  («Remastered», «feat.») puede no encontrarlas. Sin duración (radios, directos, algunos navegadores) no hay sincronía, así que no salen.
+- El latido sigue cuánto suenan los altavoces, no el ritmo de la canción: brilla con cualquier golpe fuerte, también con un video.
+- Los modos automáticos miran las apps con ventana cada dos segundos: Steam escondido junto al reloj no cuenta. Vuelven al modo de antes
+  al cerrar la app, salvo que se haya cambiado a mano en medio.
+- La ventana flotante es una vista: para escribir o hacer clic en la app hay que ir a ella (doble clic). Windows no dibuja las ventanas
+  minimizadas, así que minimizada se queda en negro; y un video protegido (Netflix en algunos navegadores) puede verse negro.
+- La tarjeta de la semana cuenta desde que se enciende el tiempo en pantalla, y los días que Dockito estuvo cerrado no suman.
 - La transformación fotografía solo la pantalla principal.
 - La bienvenida sale solo en la pantalla principal, y no sale si al entrar ya hay una app abierta delante.
 - Dockito-Z no muestra voltaje ni temperatura del procesador, latencias de la RAM, multiplicador ni BCLK. CPU-Z los lee con un controlador
@@ -424,6 +439,7 @@ porque lo que falta depende de usarlo en PC reales. Propuesta:
 | 0.57 | Otro pedido: la isla cuenta más, como en el iPhone: cámara y micrófono, llamadas, carga y avisos |
 | 0.58 | Otro pedido: el cristal nítido, casi transparente y con una línea de luz en el borde |
 | 0.59 | Otro pedido: el menú Inicio en mosaico, con cada app en su ficha de cristal, que pasa a ser el de fábrica |
+| 0.60 | Otro pedido: la isla chica en reposo, letras en el notch, modos que cambian solos, el dock que late, ventana flotante y tu semana |
 | Después | Arreglos de lo que aparezca al usarlo, y detalles pequeños |
 | **1.0** | Cuando se cumpla la lista de abajo |
 
