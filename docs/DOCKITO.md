@@ -370,6 +370,7 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
 - Las letras son las que tiene LRCLIB, que las escribe su comunidad: faltan en canciones poco conocidas, y si el título trae añadidos
   («Remastered», «feat.») puede no encontrarlas. Sin duración (radios, directos, algunos navegadores) no hay sincronía, así que no salen.
 - El latido sigue cuánto suenan los altavoces, no el ritmo de la canción: brilla con cualquier golpe fuerte, también con un video.
+  Mide todas las salidas a la vez. Una app que toma los audífonos solo para ella no deja medir: los ajustes lo dicen en vez de latir.
 - Los modos automáticos miran las apps con ventana cada dos segundos: Steam escondido junto al reloj no cuenta. Vuelven al modo de antes
   al cerrar la app, salvo que se haya cambiado a mano en medio.
 - La ventana flotante es una vista: para escribir o hacer clic en la app hay que ir a ella (doble clic). Windows no dibuja las ventanas
