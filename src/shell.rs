@@ -186,8 +186,8 @@ pub fn background() -> Vec<Group> {
     running().into_iter().filter(|g| !g.shown).collect()
 }
 
-/// Todas las apps abiertas, con ventana o sin ella.
-pub fn running() -> Vec<Group> {
+/// Los procesos con ventana.
+pub fn with_window() -> Vec<u32> {
     let pid_of = |h| {
         let mut pid = 0;
         unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
@@ -195,7 +195,12 @@ pub fn running() -> Vec<Group> {
     };
     // En las UWP el marco es de Windows y la app está en la ventana de adentro.
     let inner = |h| unsafe { FindWindowExW(Some(h), None, w!("Windows.UI.Core.CoreWindow"), None) }.ok();
-    let shown: Vec<u32> = all_windows().into_iter().flat_map(|h| [Some(h), inner(h)]).flatten().map(pid_of).collect();
+    all_windows().into_iter().flat_map(|h| [Some(h), inner(h)]).flatten().map(pid_of).collect()
+}
+
+/// Todas las apps abiertas, con ventana o sin ella.
+pub fn running() -> Vec<Group> {
+    let shown = with_window();
     let mut procs = vec![];
     unsafe {
         let session = |pid| {

@@ -143,6 +143,8 @@ El número es la versión en la que llegó.
 | Memorias USB: una tarjeta al conectar, con lo que le queda y el botón para expulsarla | 0.61 |
 | Windows + P: elegir la pantalla en un panel de cristal | 0.61 |
 | Comunidad: contar un error o una idea, con el formulario de GitHub ya lleno | 0.49 |
+| Administrador de tareas propio (Ctrl + Mayús + Esc): qué gasta cada app, gráficas y apps de inicio | 0.62 |
+| Salud del PC: procesador, memoria, gráfica, discos, batería, placa, controladores y caídas, solo con lo que Windows lee | 0.62 |
 | Tu semana en Dockito: los domingos, una tarjeta para compartir con el tiempo en pantalla y las apps más usadas | 0.60 |
 
 ### Lo que ya cubre ideas que se volvieron a proponer
@@ -213,6 +215,7 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 | Dock | Dock, barra, notch, menús, búsqueda y ajustes | Siempre |
 | `--fondo` | Fondos en movimiento | Mientras haya uno puesto; se cierra en los juegos |
 | `--letras` | La letra de la canción como fondo | Desde que suena una canción hasta 30 s después de la última; se cierra en los juegos |
+| `--tareas` | Administrador de tareas | Hasta cerrarlo; minimizado no mide |
 | `--finder` | Ventanas del Finder y el selector de archivos | Hasta cerrarlas. Con «Siempre listo» queda una esperando |
 | `--video` | Reproductor | Mientras se ve el video |
 | `--captura` | Captura y grabación | Mientras se usa |
@@ -233,6 +236,7 @@ El mismo `dockito.exe` hace varios papeles. El dock siempre está; los demás na
 | Búsqueda | `dock/spot.rs`, `dock/orders.rs`, `src/find.rs`, `src/query.rs`, `src/units.rs` |
 | Finder y vista previa | `dock/finder.rs`, `src/swift.rs`, `dock/look.rs`; las Propiedades, en `dock/props.rs` |
 | Qué app usa un archivo | `dock/held.rs` |
+| Administrador de tareas: la ventana; lo que gasta cada app, en `src/load.rs`, y la salud, en `src/health.rs` | `dock/tasks.rs`, `src/load.rs`, `src/pdh.rs`, `src/health.rs`, `src/back.rs` |
 | La ventana que comparten las que viven en su propio proceso | `dock/own.rs` |
 | Dockito Drop | `src/beam.rs`, `src/beam.js` |
 | Control universal: el enlace cifrado y lo que se le pide a Windows | `src/link.rs`, `dock/hands.rs` |
@@ -379,6 +383,12 @@ En las máquinas de prueba (Windows Server 2022 y 2025). En un PC normal los nú
   entrar un poco antes o después de cantarse; el verso sí va a tiempo.
 - La letra como fondo lleva detrás los colores o la carátula. Con «Mi fondo» y un video puesto se ve su primer cuadro, no el video.
   El cristal de los paneles sigue mostrando el fondo quieto, no la letra.
+- El Administrador de tareas no dice cuánto internet gasta cada app: Windows solo se lo cuenta a un administrador. En su lugar va cuántas
+  conexiones tiene abiertas. El disco por app es lo que lee y escribe en archivos, que puede salir de la memoria sin tocar el disco.
+- No puede cerrar lo que se abrió como administrador: no pide ese permiso, y para eso queda el de Windows. En un juego a pantalla completa
+  Ctrl + Mayús + Esc también abre el de Windows.
+- La salud sale de lo que Windows lee sin permisos ni controladores propios: la hoja de los NVMe, el aviso SMART de los SATA, la capacidad de la
+  batería, el registro de eventos de 30 días y la última prueba de memoria. La temperatura del procesador, los ventiladores y la fuente no.
 - Qué app usa un archivo lo dice Windows (el Administrador de reinicio). De una carpeta se miran los primeros 2.000 archivos, y no sale la
   terminal que solo está parada en ella. A una app abierta como administrador Dockito no la puede cerrar.
 - El latido sigue cuánto suenan los altavoces, no el ritmo de la canción: brilla con cualquier golpe fuerte, también con un video.

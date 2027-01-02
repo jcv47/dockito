@@ -485,7 +485,7 @@ impl App {
             }
             Do::Tasks => {
                 self.panel = None;
-                shell::open("taskmgr.exe", "");
+                tasks::open(&self.cfg);
             }
             Do::Tile(i) => self.tile(i),
             _ => {}

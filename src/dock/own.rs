@@ -46,6 +46,10 @@ fn this() -> Option<Rc<Win>> {
     THIS.with_borrow(Clone::clone)
 }
 
+/// La que ya está abierta de esa clase, si hay.
+pub fn find(class: PCWSTR) -> Option<HWND> {
+    unsafe { FindWindowW(class, None) }.ok().filter(|h| !h.is_invalid())
+}
 
 pub struct Shape {
     pub class: PCWSTR,
@@ -272,12 +276,4 @@ impl Ui<'_> {
         self.fill(x, y, w, h, 14.0, self.card, 1.0);
     }
 
-    /// Texto en varios renglones; devuelve dónde termina.
-    pub fn wrapped(&mut self, t: &str, x: f32, y: f32, size: f32, rgb: u32, w: f32) -> f32 {
-        let lines = toast::wrap(t, w * self.s, 9, |t| shell::text(&[(t, size * self.s, 400)]).w as f32);
-        for (i, l) in lines.iter().enumerate() {
-            self.text(l, x, y + (i as f32 + 0.5) * (size + 4.5), 0.0, size, 400, rgb);
-        }
-        y + lines.len() as f32 * (size + 4.5)
-    }
 }

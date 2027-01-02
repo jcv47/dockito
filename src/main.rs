@@ -22,6 +22,10 @@ mod icons;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod isle;
 #[cfg_attr(not(windows), allow(dead_code))]
+mod health;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod load;
+#[cfg_attr(not(windows), allow(dead_code))]
 mod lyrics;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod poster;
@@ -65,6 +69,8 @@ mod query;
 mod units;
 #[cfg(windows)]
 mod pc;
+#[cfg(windows)]
+mod pdh;
 #[cfg(windows)]
 mod pods;
 #[cfg(windows)]

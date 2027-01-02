@@ -164,15 +164,20 @@ pub fn running(exe: &str) -> bool {
     procs().iter().any(|p| p.exe == exe)
 }
 
-struct Proc {
-    pid: u32,
-    parent: u32,
-    exe: String,
-    mem: u64,
+pub struct Proc {
+    pub pid: u32,
+    pub parent: u32,
+    pub exe: String,
+    pub mem: u64,
+    /// Cuándo nació, y el tiempo de procesador que lleva, en unidades de 100 ns.
+    pub born: u64,
+    pub cpu: u64,
+    /// Lo que ha leído y escrito, en bytes.
+    pub disk: u64,
 }
 
 /// Todos los procesos, también los de Windows: abrirlos uno por uno pediría ser administrador.
-fn procs() -> Vec<Proc> {
+pub fn procs() -> Vec<Proc> {
     let (mut b, mut n) = (vec![0u64; 1 << 16], 0u32);
     loop {
         let r = unsafe { NtQuerySystemInformation(SystemProcessInformation, b.as_mut_ptr().cast(), b.len() as u32 * 8, &mut n) };
@@ -187,12 +192,15 @@ fn procs() -> Vec<Proc> {
     }
     let (mut all, mut at) = (vec![], 0usize);
     loop {
-        let p = unsafe { &*b.as_ptr().cast::<u8>().add(at).cast::<SYSTEM_PROCESS_INFORMATION>() };
+        let p = unsafe { b.as_ptr().cast::<u8>().add(at).cast::<SYSTEM_PROCESS_INFORMATION>().read_unaligned() };
         let exe = if p.ImageName.Buffer.is_null() { String::new() } else { String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(p.ImageName.Buffer.0, p.ImageName.Length as usize / 2) }) };
+        // De lo reservado: la memoria que solo usa él, cuándo nació, y su tiempo en lo suyo y dentro de Windows.
+        let at8 = |i: usize| u64::from_ne_bytes(p.Reserved1[i..i + 8].try_into().unwrap());
         all.push(Proc {
+            born: at8(24), cpu: at8(32) + at8(40), disk: (p.Reserved7[3] + p.Reserved7[4]) as u64,
             pid: p.UniqueProcessId.0 as usize as u32, parent: p.Reserved2 as usize as u32, exe: exe.to_lowercase(),
-            // Lo primero de lo reservado es la memoria que solo usa él: la que enseña el Administrador de tareas.
-            mem: u64::from_ne_bytes(p.Reserved1[..8].try_into().unwrap()),
+            // La misma que enseña el Administrador de tareas.
+            mem: at8(0),
         });
         if p.NextEntryOffset == 0 {
             return all;

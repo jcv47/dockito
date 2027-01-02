@@ -207,7 +207,7 @@ mod tests {
 
     #[test]
     fn the_game_and_open_windows_are_safe() {
-        let g = |path: &str, pid, shown| Group { path: path.into(), pids: vec![pid], mem: 0, shown };
+        let g = |path: &str, pid, shown| Group { path: path.into(), pids: vec![pid], mem: 0, shown, system: false };
         let close = [r"c:\a.exe".to_string(), r"c:\b.exe".into(), r"d:\steamapps\common\j\j.exe".into()];
         let what = |g: Group| fate(&g, &close, 7);
         assert_eq!(what(g(r"c:\a.exe", 1, false)), Some(true));

@@ -35,6 +35,8 @@ const PLACES: usize = 31;
 const CLIPS: usize = 32;
 /// Windows + punto: los emojis.
 const EMOJIS: usize = 33;
+/// Control + Mayús + Escape: el Administrador de tareas.
+pub const TASKS: usize = 34;
 
 /// Windows no cede Alt + Tab como atajo normal: hay que tomar la tecla antes de
 /// que le llegue. Va en su propio hilo, que duerme: así escribir nunca espera
@@ -64,6 +66,7 @@ static WIN_P: AtomicBool = AtomicBool::new(false);
 static WIN_Z: AtomicBool = AtomicBool::new(false);
 static WIN_V: AtomicBool = AtomicBool::new(false);
 static WIN_DOT: AtomicBool = AtomicBool::new(false);
+static TASK_KEY: AtomicBool = AtomicBool::new(false);
 /// Cuándo se escribió la última letra.
 static WROTE: AtomicU32 = AtomicU32::new(0);
 /// Espacio sigue pulsado: repetirse no cuenta.
@@ -165,6 +168,13 @@ unsafe extern "system" fn pressed(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT 
                 if !CTRL_ESC.swap(true, Relaxed) {
                     let _ = PostMessageW(Some(HWND(DOCK.load(Relaxed) as *mut _)), WM_HOTKEY, WPARAM(START), LPARAM(0));
                 }
+                return LRESULT(1);
+            }
+        }
+        if code >= 0 && down && TASK_KEY.load(Relaxed) && k.vkCode == VK_ESCAPE.0 as u32 && k.dwExtraInfo != shell::OURS {
+            let held = |k: VIRTUAL_KEY| GetAsyncKeyState(k.0 as i32) < 0;
+            if held(VK_CONTROL) && held(VK_SHIFT) && !held(VK_MENU) {
+                let _ = PostMessageW(Some(HWND(DOCK.load(Relaxed) as *mut _)), WM_HOTKEY, WPARAM(TASKS), LPARAM(0));
                 return LRESULT(1);
             }
         }
@@ -285,6 +295,9 @@ impl App {
         WIN_V.store(clips, Relaxed);
         let emojis = free && self.cfg.emojis;
         WIN_DOT.store(emojis, Relaxed);
+        // En un juego queda el de Windows, que sabe ponerse encima.
+        let tasks = free && self.cfg.tasks;
+        TASK_KEY.store(tasks, Relaxed);
         WIN_N.store(notices, Relaxed);
         VOLUME.store(volume, Relaxed);
         let hints = free && self.cfg.hints;
@@ -294,7 +307,7 @@ impl App {
         LOOKS.store(look, Relaxed);
         TABS.store(tabs, Relaxed);
         WIN.store(win, Relaxed);
-        self.keys.set(self.hwnd, tabs || win || look || control || volume || notices || snap || files || hints || mission || project || arrange || clips || emojis);
+        self.keys.set(self.hwnd, tabs || win || look || control || volume || notices || snap || files || hints || mission || project || arrange || clips || emojis || tasks);
     }
 
     pub fn hotkey(&mut self, id: usize) {

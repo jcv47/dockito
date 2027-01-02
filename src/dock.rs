@@ -40,6 +40,7 @@ mod pick;
 mod props;
 mod own;
 mod held;
+mod tasks;
 pub mod desktop;
 mod settings;
 mod notice;
@@ -1308,6 +1309,7 @@ impl App {
             Ev::Hotkey(switch::LOOK) => _ = finder::spawn(&["--vista", &(unsafe { GetForegroundWindow() }.0 as isize).to_string()]),
             Ev::Hotkey(switch::SNAP) => self.shoot(crate::reel::Kind::Photo, false),
             Ev::Hotkey(switch::FILES) => _ = finder::spawn(&[]),
+            Ev::Hotkey(switch::TASKS) => tasks::show(),
             Ev::Hotkey(switch::START) => self.win_key(),
             Ev::Hotkey(deskmenu::DESK) => self.desk_menu(),
             Ev::Hotkey(mission::MISSION) => self.toggle_mission(),
@@ -2239,6 +2241,7 @@ pub fn run() {
             }
             Some("--fondo") => return crate::live::run(std::env::args().nth(2).as_deref()),
             Some("--letras") => return crate::verse::run(std::env::args().nth(2).as_deref()),
+            Some("--tareas") => return tasks::run(std::env::args().nth(2).as_deref()),
             Some("--sonido") => std::process::exit(crate::boost::run()),
             Some("--restaurar") => {
                 shell::desktop_icons(true);

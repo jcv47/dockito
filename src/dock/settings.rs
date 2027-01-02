@@ -181,6 +181,8 @@ pub enum Do {
     Undress,
     /// Quita los retoques.
     WallPlain,
+    /// De las ventanas con proceso propio (ver `own`): qué, y cuál.
+    Own(u8, usize),
     /// Botones de la ventana de archivos.
     Finder(super::finder::Cmd),
     Tab(usize),
@@ -886,7 +888,8 @@ impl Ui<'_> {
             self.flag(tr("Memorias USB", "USB drives"), tr("Al conectar una, lo que le queda y el botón para expulsarla.", "When you plug one in, its free space and a button to eject it."), "memorias");
             self.flag(tr("Iconos junto al reloj", "Icons next to the clock"), tr("Los de Steam, OneDrive y demás, con sus menús, en la barra superior.", "Steam, OneDrive and the rest, with their menus, on the top bar."), "iconos_reloj");
         } else if part == 4 {
-            self.card(8);
+            self.card(9);
+            self.flag(tr("Tareas con Ctrl + Mayús + Esc", "Tasks with Ctrl + Shift + Esc"), tr("El Administrador de tareas de Dockito, con la salud del PC. Apagado, el de Windows.", "The Dockito Task Manager, with PC health. When off, the Windows one."), "tareas");
             self.flag(tr("Capturar con Windows + Mayús + S", "Capture with Windows + Shift + S"), tr("Abre la captura de Dockito. Apagado, la de Windows.", "Opens the Dockito capture. When off, the Windows one."), "captura");
             self.flag(tr("Buscar con Alt + Espacio", "Search with Alt + Space"), tr("Abre la búsqueda desde cualquier app, sin usar la lupa.", "Opens the search from any app, without the magnifying glass."), "atajo_buscar");
             self.flag(tr("Cambiar de app como en Mac", "Switch apps like on a Mac"), tr("Alt + Tab muestra una fila con el icono de cada app.", "Alt + Tab shows a row with the icon of each app."), "cambiar_apps");
@@ -1137,7 +1140,7 @@ impl App {
             let mode = if users { "juego" } else { &self.cfg.mode };
             // Las elegidas para este modo salen aunque ahora no estén abiertas: si no, no se podrían quitar.
             let more: Vec<_> = self.cfg.shut.iter().filter(|c| c.0 == mode && !all.iter().any(|g| g.path == c.1)).map(|c| c.1.clone()).collect();
-            all.extend(more.into_iter().map(|path| crate::back::Group { path, pids: vec![], mem: 0, shown: false }));
+            all.extend(more.into_iter().map(|path| crate::back::Group { path, pids: vec![], mem: 0, shown: false, system: false }));
         }
         s.back = all.into_iter().map(|g| {
             // El nombre y el icono se leen del disco una sola vez.
@@ -1451,6 +1454,7 @@ impl App {
                 }
             }
             Do::Search => self.toggle_search(),
+            Do::Tasks => tasks::open(&self.cfg),
             Do::Files => {
                 if !(self.cfg.finder && finder::spawn(&[])) {
                     shell::open("explorer.exe", "");

@@ -5,7 +5,7 @@ use crate::{agenda, find::{Hit, Kind as What}, query::{self, score}, units::Rate
 use std::time::SystemTime;
 
 /// Nombre, otras formas de pedirlo, dibujo, color y clave.
-const ALL: [([&str; 2], &[&str], &str, u32, &str); 18] = [
+const ALL: [([&str; 2], &[&str], &str, u32, &str); 19] = [
     (["Bloquear el PC", "Lock the PC"], &["bloquear", "lock"], "\u{e72e}", 0x5e5ce6, "bloquear"),
     (["Suspender", "Sleep"], &["dormir", "suspend"], "\u{e708}", 0x5e5ce6, "suspender"),
     (["Apagar el PC", "Shut Down"], &["apagar", "shutdown", "power off"], "\u{e7e8}", 0xff453a, "apagar"),
@@ -23,6 +23,7 @@ const ALL: [([&str; 2], &[&str], &str, u32, &str); 18] = [
     (["Emojis", "Emoji"], &["emoticones", "caritas"], "\u{e76e}", 0xffb340, "emojis"),
     (["Notificaciones", "Notifications"], &["avisos"], "\u{e7ed}", 0xff453a, "avisos"),
     (["Calendario", "Calendar"], &["agenda"], "\u{e787}", 0xff453a, "calendario"),
+    (["Administrador de tareas", "Task Manager"], &["tareas", "procesos", "salud del pc", "processes", "pc health"], "\u{e9d9}", 0x30b158, "tareas"),
     (["Manual de Dockito", "Dockito User Guide"], &["ayuda", "help", "guia"], "\u{e897}", 0x0a84ff, "manual"),
 ];
 
@@ -136,6 +137,7 @@ impl App {
             "anterior" => shell::keys(&[VK_MEDIA_PREV_TRACK]),
             "avisos" => self.act(Act::Notices),
             "calendario" => self.act(Act::Calendar),
+            "tareas" => tasks::open(&self.cfg),
             "manual" => self.open_guide(None),
             _ => {}
         }

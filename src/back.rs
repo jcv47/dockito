@@ -19,6 +19,8 @@ pub struct Group {
     pub mem: u64,
     /// Alguno tiene una ventana abierta.
     pub shown: bool,
+    /// Es de Windows.
+    pub system: bool,
 }
 
 const WEBVIEW: &str = r"\msedgewebview2.exe";
@@ -41,14 +43,23 @@ fn system(path: &str) -> bool {
     path.contains(r"\windows defender\") || path.contains(r"\windowsapps\microsoftwindows.")
 }
 
-/// Las apps abiertas. Lo que vive en `windir` es de Windows y no sale.
-pub fn groups(mut procs: Vec<Proc>, windir: &str, me: &str) -> Vec<Group> {
+/// Las apps abiertas, sin lo que es de Windows ni el propio Dockito.
+pub fn groups(procs: Vec<Proc>, windir: &str, me: &str) -> Vec<Group> {
+    let me = me.to_lowercase();
+    families(procs, windir).into_iter().filter(|g| !g.system && !g.path.ends_with(WEBVIEW) && g.path != me).collect()
+}
+
+/// Todo lo que está abierto, junto por app. Lo que vive en `windir` es de Windows.
+pub fn families(mut procs: Vec<Proc>, windir: &str) -> Vec<Group> {
     procs.iter_mut().for_each(|p| p.path = p.path.to_lowercase());
     let windir = format!(r"{}\", windir.to_lowercase().trim_end_matches('\\'));
+    let spot: std::collections::HashMap<u32, usize> = procs.iter().enumerate().map(|(i, p)| (p.pid, i)).collect();
     let root = |mut i: usize| {
         // El número de un proceso muerto se reutiliza: un padre siempre es mayor que su hijo.
-        while let Some(p) = procs.iter().position(|p| p.pid == procs[i].parent && p.pid != procs[i].pid && p.born < procs[i].born) {
-            if !helper(&procs[i].path, &procs[p].path) {
+        while let Some(&p) = spot.get(&procs[i].parent).filter(|p| procs[**p].pid != procs[i].pid && procs[**p].born < procs[i].born) {
+            let (child, parent) = (&procs[i].path, &procs[p].path);
+            // Cada programa de Windows es una cosa distinta, aunque vivan en la misma carpeta.
+            if !helper(child, parent) || parent.starts_with(&windir) && child != parent && !child.ends_with(WEBVIEW) {
                 break;
             }
             i = p;
@@ -59,17 +70,20 @@ pub fn groups(mut procs: Vec<Proc>, windir: &str, me: &str) -> Vec<Group> {
     for (i, p) in procs.iter().enumerate() {
         let r = root(i);
         let path = &procs[r].path;
-        if path.starts_with(&windir) || system(path) || path.ends_with(WEBVIEW) || *path == me.to_lowercase() {
-            continue;
-        }
+        // Sin ruta, solo el nombre: de otro usuario, casi siempre Windows.
+        let of_windows = path.starts_with(&windir) || system(path) || !path.contains('\\');
+        let file = |p: &str| p.rsplit('\\').next().unwrap_or_default().to_string();
         let n = out.iter().position(|g| {
             // En una app de la Store, todo lo de su paquete es ella, lo haya abierto quien sea.
-            g.path == *path || (path.contains(r"\windowsapps\") && home(path) == home(&g.path))
+            g.path == *path || (path.contains(r"\windowsapps\") && home(path) == home(&g.path)) || of_windows && g.system && file(path) == file(&g.path)
         }).unwrap_or_else(|| {
-            out.push(Group { path: path.clone(), pids: vec![], mem: 0, shown: false });
+            out.push(Group { path: path.clone(), pids: vec![], mem: 0, shown: false, system: of_windows });
             out.len() - 1
         });
         let g = &mut out[n];
+        if path.len() > g.path.len() && g.system {
+            g.path = path.clone();
+        }
         g.pids.insert(if r == i { 0 } else { g.pids.len() }, p.pid);
         g.mem += p.mem;
         g.shown |= p.shown;
@@ -111,6 +125,9 @@ mod tests {
         let term = |exe: &str| format!(r"C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_1\{exe}");
         assert_eq!(list(vec![p(2, 1, &term("OpenConsole.exe"), false), p(3, 1, &term("WindowsTerminal.exe"), true)]), []);
         assert_eq!(list(vec![p(2, 1, r"C:\ProgramData\Microsoft\Windows Defender\Platform\4\MpDefenderSession.exe", false)]), []);
+        // Para el Administrador de tareas sí sale todo: cada programa de Windows aparte, y los servicios juntos.
+        let all = families(vec![p(1, 0, r"C:\Windows\explorer.exe", true), p(2, 1, r"C:\Windows\System32\notepad.exe", true), p(3, 0, "svchost.exe", false), p(4, 0, r"C:\Windows\System32\svchost.exe", false), p(5, 1, steam, false)], r"C:\Windows");
+        assert_eq!(all.iter().map(|g| (g.pids.len(), g.system)).collect::<Vec<_>>(), [(1, true), (1, true), (2, true), (1, false)]);
         // WebView2 va con quien lo abrió, y si es de Windows no se muestra.
         assert_eq!(list(vec![p(1, 0, r"C:\Windows\SystemApps\s\SearchHost.exe", false), p(2, 1, r"C:\Program Files (x86)\Microsoft\EdgeWebView\msedgewebview2.exe", false)]), []);
     }

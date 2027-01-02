@@ -550,7 +550,7 @@ impl App {
             Do::Month(n) => self.desktop.month += n,
             Do::Day(d) => self.toggle_calendar(Some(d)),
             Do::Tab(t) => self.open_settings(Some(t)),
-            Do::Tasks => shell::open("taskmgr.exe", ""),
+            Do::Tasks => tasks::open(&self.cfg),
             Do::Pile(i) => {
                 let at = self.desktop.list.iter().find(|b| BOARDS[b.kind] == "pilas").map(|b| super::piles::card(b.at, self.board_scale()));
                 at.into_iter().for_each(|r| self.open_pile(i, r));

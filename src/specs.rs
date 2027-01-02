@@ -231,19 +231,19 @@ pub fn titles() -> [&'static str; PAGES] {
 }
 
 #[cfg(windows)]
-pub use live::Specs;
+pub use live::{Specs, cards_heat};
 
 #[cfg(windows)]
 mod live {
     use super::*;
-    use crate::{pc, query, shell::{self, wide}};
+    use crate::{pc, pdh::Pdh, query, shell::{self, wide}};
     use std::{sync::{Arc, Mutex, atomic::{AtomicUsize, Ordering::Relaxed}}, time::Duration};
     use windows::{
         Wdk::Graphics::Direct3D::*,
         Win32::{
             Devices::Display::*, Foundation::*,
             Storage::FileSystem::*,
-            System::{IO::DeviceIoControl, Ioctl::*, LibraryLoader::*, Performance::*, Registry::*, SystemInformation::*, Threading::{IsProcessorFeaturePresent, PF_VIRT_FIRMWARE_ENABLED}},
+            System::{IO::DeviceIoControl, Ioctl::*, Registry::*, SystemInformation::*, Threading::{IsProcessorFeaturePresent, PF_VIRT_FIRMWARE_ENABLED}},
             UI::WindowsAndMessaging::{IsIconic, PostMessageW},
         },
         core::*,
@@ -389,63 +389,26 @@ mod live {
         out
     }
 
-    /// Velocidad y uso de cada hilo, con los contadores de Windows. Su biblioteca se carga aquí y se suelta
-    /// al salir: el dock no se queda con ella en memoria.
+    /// Velocidad y uso de cada hilo, con los contadores de Windows.
     struct Meter {
-        dll: HMODULE,
-        query: PDH_HQUERY,
-        speed: PDH_HCOUNTER,
-        used: PDH_HCOUNTER,
+        pdh: Pdh,
         base: Vec<f32>,
     }
 
-    type Open = unsafe extern "system" fn(PCWSTR, usize, *mut PDH_HQUERY) -> u32;
-    type Add = unsafe extern "system" fn(PDH_HQUERY, PCWSTR, usize, *mut PDH_HCOUNTER) -> u32;
-    type One = unsafe extern "system" fn(PDH_HQUERY) -> u32;
-    type Read = unsafe extern "system" fn(PDH_HCOUNTER, PDH_FMT, *mut u32, *mut u32, *mut PDH_FMT_COUNTERVALUE_ITEM_W) -> u32;
-    /// Con decimales y sin tope: a más de su velocidad base, un hilo pasa del 100 %.
-    const PLAIN: PDH_FMT = PDH_FMT(0x200 | 0x8000);
-
     impl Meter {
         fn new() -> Self {
-            let dll = unsafe { LoadLibraryExW(w!("pdh.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32) }.unwrap_or_default();
-            let mut m = Self { dll, query: Default::default(), speed: Default::default(), used: Default::default(), base: vec![] };
-            if let (Some(open), Some(add), Some(collect)) = (m.api::<Open>(s!("PdhOpenQueryW")), m.api::<Add>(s!("PdhAddEnglishCounterW")), m.api::<One>(s!("PdhCollectQueryData"))) {
-                unsafe {
-                    if open(PCWSTR::null(), 0, &mut m.query) == 0 {
-                        add(m.query, w!(r"\Processor Information(*)\% Processor Performance"), 0, &mut m.speed);
-                        add(m.query, w!(r"\Processor Information(*)\% Processor Time"), 0, &mut m.used);
-                        // Son promedios entre dos lecturas: esta es la primera.
-                        collect(m.query);
-                        std::thread::sleep(Duration::from_millis(200));
-                    }
-                }
-            }
-            m
-        }
-
-        fn api<T: Copy>(&self, name: PCSTR) -> Option<T> {
-            if self.dll.is_invalid() {
-                return None;
-            }
-            // `T` es siempre un puntero a función, del mismo tamaño.
-            unsafe { GetProcAddress(self.dll, name).map(|f| std::mem::transmute_copy(&f)) }
+            let pdh = Pdh::new(&[w!(r"\Processor Information(*)\% Processor Performance"), w!(r"\Processor Information(*)\% Processor Time")]);
+            // Son promedios entre dos lecturas: esta es la primera.
+            pdh.collect();
+            std::thread::sleep(Duration::from_millis(200));
+            Self { pdh, base: vec![] }
         }
 
         /// Solo los hilos, en orden: los nombres son "grupo,hilo" y hay además totales.
-        fn read(&self, c: PDH_HCOUNTER) -> Vec<f32> {
-            let Some(read) = self.api::<Read>(s!("PdhGetFormattedCounterArrayW")).filter(|_| !c.is_invalid()) else { return vec![] };
-            let (mut size, mut n) = (0, 0);
-            unsafe { read(c, PLAIN, &mut size, &mut n, std::ptr::null_mut()) };
-            let mut raw = vec![0u64; size as usize / 8 + 1];
-            if size == 0 || unsafe { read(c, PLAIN, &mut size, &mut n, raw.as_mut_ptr().cast()) } != 0 {
-                return vec![];
-            }
-            let all = unsafe { std::slice::from_raw_parts(raw.as_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>(), n as usize) };
-            let mut out: Vec<((u32, u32), f32)> = all.iter().filter_map(|i| {
-                let name = unsafe { i.szName.to_string() }.ok()?;
+        fn read(&self, i: usize) -> Vec<f32> {
+            let mut out: Vec<((u32, u32), f32)> = self.pdh.read(i).into_iter().filter_map(|(name, v)| {
                 let (g, t) = name.split_once(',')?;
-                Some(((g.parse().ok()?, t.parse().ok()?), unsafe { i.FmtValue.Anonymous.doubleValue } as f32))
+                Some(((g.parse().ok()?, t.parse().ok()?), v))
             }).collect();
             out.sort_by_key(|o| o.0);
             out.into_iter().map(|o| o.1).collect()
@@ -453,9 +416,8 @@ mod live {
 
         fn look(&mut self) -> (Vec<Line>, Vec<Line>) {
             let (mut top, mut cores) = (vec![], vec![]);
-            let Some(collect) = self.api::<One>(s!("PdhCollectQueryData")).filter(|_| !self.query.is_invalid()) else { return (top, cores) };
-            unsafe { collect(self.query) };
-            let (speed, used) = (self.read(self.speed), self.read(self.used));
+            self.pdh.collect();
+            let (speed, used) = (self.read(0), self.read(1));
             if self.base.len() != speed.len() {
                 self.base = (0..speed.len()).map(base).collect();
             }
@@ -471,17 +433,6 @@ mod live {
                 row(&mut cores, &format!("{} {i}{}", tr("Hilo", "Thread"), if i == best { " ★" } else { "" }), format!("{} · {}", ghz(*v), part(used.get(i).copied().unwrap_or(0.0))));
             }
             (top, cores)
-        }
-    }
-
-    impl Drop for Meter {
-        fn drop(&mut self) {
-            if let Some(close) = self.api::<One>(s!("PdhCloseQuery")).filter(|_| !self.query.is_invalid()) {
-                unsafe { close(self.query) };
-            }
-            if !self.dll.is_invalid() {
-                let _ = unsafe { FreeLibrary(self.dll) };
-            }
         }
     }
 
@@ -501,15 +452,15 @@ mod live {
         }).unwrap_or_default()
     }
 
-    fn graphics() -> Vec<Line> {
-        let mut out = vec![];
+    /// Las tarjetas gráficas, y las suelta al terminar.
+    fn adapters(mut each: impl FnMut(&D3DKMT_ADAPTERINFO)) {
         // Se le pregunta directo al núcleo de Windows: Direct3D cargaría en el dock el controlador entero.
         let mut q = D3DKMT_ENUMADAPTERS2::default();
         let _ = unsafe { D3DKMTEnumAdapters2(&mut q) };
         let mut all = vec![D3DKMT_ADAPTERINFO::default(); q.NumAdapters as usize];
         q.pAdapters = all.as_mut_ptr();
         if unsafe { D3DKMTEnumAdapters2(&mut q) }.is_err() {
-            return out;
+            return;
         }
         all.truncate(q.NumAdapters as usize);
         let fake = |a: &D3DKMT_ADAPTERINFO| ask::<D3DKMT_ADAPTERTYPE>(a.hAdapter, KMTQAITYPE_ADAPTERTYPE).is_some_and(|t| unsafe { t.Anonymous.Value } & 4 != 0);
@@ -517,49 +468,70 @@ mod live {
         let real = all.iter().any(|a| !fake(a));
         for a in &all {
             if !(real && fake(a)) {
-                let i = ask::<D3DKMT_ADAPTERREGISTRYINFO>(a.hAdapter, KMTQAITYPE_ADAPTERREGISTRYINFO).unwrap_or_default();
-                let mut name = ask::<D3DKMT_DRIVER_DESCRIPTION>(a.hAdapter, KMTQAITYPE_DRIVER_DESCRIPTION).map_or(String::new(), |d| shell::text_of(&d.DriverDescription));
-                if name.is_empty() {
-                    name = shell::text_of(&i.AdapterString);
-                }
-                out.push((if name.is_empty() { tr("Tarjeta gráfica", "Graphics card").into() } else { name.clone() }, String::new()));
-                let mhz = |hz: u64| format!("{} MHz", hz / 1_000_000);
-                if let Some(p) = ask::<D3DKMT_ADAPTER_PERFDATA>(a.hAdapter, KMTQAITYPE_ADAPTERPERFDATA) {
-                    // Las que no lo saben contestan cero.
-                    if p.Temperature > 0 {
-                        row(&mut out, tr("Temperatura", "Temperature"), format!("{} °C", p.Temperature / 10));
-                    }
-                    if p.FanRPM > 0 {
-                        row(&mut out, tr("Ventilador", "Fan"), format!("{} RPM", p.FanRPM));
-                    }
-                    if p.Power > 0 {
-                        row(&mut out, tr("Consumo", "Power"), say!("{} % de su límite", "{}% of its limit", p.Power / 10));
-                    }
-                    if p.MemoryFrequency > 0 {
-                        row(&mut out, tr("Velocidad de su memoria", "Memory clock"), mhz(p.MemoryFrequency));
-                    }
-                }
-                if let Some(n) = ask::<D3DKMT_NODE_PERFDATA>(a.hAdapter, KMTQAITYPE_NODEPERFDATA) {
-                    if n.Frequency > 0 {
-                        row(&mut out, tr("Velocidad", "Core clock"), if n.MaxFrequency > n.Frequency { say!("{} (hasta {})", "{} (up to {})", mhz(n.Frequency), mhz(n.MaxFrequency)) } else { mhz(n.Frequency) });
-                    }
-                    if n.Voltage > 0 {
-                        row(&mut out, tr("Voltaje", "Voltage"), crate::lang::decimals(format!("{:.3} V", n.Voltage as f32 / 1000.0)));
-                    }
-                }
-                if let Some(m) = ask::<D3DKMT_SEGMENTSIZEINFO>(a.hAdapter, KMTQAITYPE_GETSEGMENTSIZE) {
-                    if m.DedicatedVideoMemorySize > 0 {
-                        row(&mut out, tr("Memoria propia", "Dedicated memory"), query::bytes(m.DedicatedVideoMemorySize));
-                    }
-                    row(&mut out, tr("Memoria compartida", "Shared memory"), query::bytes(m.SharedSystemMemorySize));
-                }
-                row(&mut out, tr("BIOS de la tarjeta", "Card BIOS"), shell::text_of(&i.BiosString).trim());
-                let (version, date) = driver(&name);
-                row(&mut out, tr("Controlador", "Driver"), version);
-                row(&mut out, tr("Fecha del controlador", "Driver date"), date);
+                each(a);
             }
             let _ = unsafe { D3DKMTCloseAdapter(&D3DKMT_CLOSEADAPTER { hAdapter: a.hAdapter }) };
         }
+    }
+
+    fn called(a: &D3DKMT_ADAPTERINFO, i: &D3DKMT_ADAPTERREGISTRYINFO) -> String {
+        let name = ask::<D3DKMT_DRIVER_DESCRIPTION>(a.hAdapter, KMTQAITYPE_DRIVER_DESCRIPTION).map_or(String::new(), |d| shell::text_of(&d.DriverDescription));
+        if name.is_empty() { shell::text_of(&i.AdapterString) } else { name }
+    }
+
+    /// Cada gráfica con su temperatura y a cuál avisa, en grados; cero si su controlador no lo dice.
+    pub fn cards_heat() -> Vec<(String, u32, u32)> {
+        let mut out = vec![];
+        adapters(|a| {
+            let name = called(a, &ask(a.hAdapter, KMTQAITYPE_ADAPTERREGISTRYINFO).unwrap_or_default());
+            let now = ask::<D3DKMT_ADAPTER_PERFDATA>(a.hAdapter, KMTQAITYPE_ADAPTERPERFDATA).map_or(0, |p| p.Temperature / 10);
+            let warn = ask::<D3DKMT_ADAPTER_PERFDATACAPS>(a.hAdapter, KMTQAITYPE_ADAPTERPERFDATA_CAPS).map_or(0, |p| p.TemperatureWarning / 10);
+            out.push((if name.is_empty() { tr("Tarjeta gráfica", "Graphics card").into() } else { name }, now, warn));
+        });
+        out
+    }
+
+    fn graphics() -> Vec<Line> {
+        let mut out = vec![];
+        adapters(|a| {
+            let i = ask::<D3DKMT_ADAPTERREGISTRYINFO>(a.hAdapter, KMTQAITYPE_ADAPTERREGISTRYINFO).unwrap_or_default();
+            let name = called(a, &i);
+            out.push((if name.is_empty() { tr("Tarjeta gráfica", "Graphics card").into() } else { name.clone() }, String::new()));
+            let mhz = |hz: u64| format!("{} MHz", hz / 1_000_000);
+            if let Some(p) = ask::<D3DKMT_ADAPTER_PERFDATA>(a.hAdapter, KMTQAITYPE_ADAPTERPERFDATA) {
+                // Las que no lo saben contestan cero.
+                if p.Temperature > 0 {
+                    row(&mut out, tr("Temperatura", "Temperature"), format!("{} °C", p.Temperature / 10));
+                }
+                if p.FanRPM > 0 {
+                    row(&mut out, tr("Ventilador", "Fan"), format!("{} RPM", p.FanRPM));
+                }
+                if p.Power > 0 {
+                    row(&mut out, tr("Consumo", "Power"), say!("{} % de su límite", "{}% of its limit", p.Power / 10));
+                }
+                if p.MemoryFrequency > 0 {
+                    row(&mut out, tr("Velocidad de su memoria", "Memory clock"), mhz(p.MemoryFrequency));
+                }
+            }
+            if let Some(n) = ask::<D3DKMT_NODE_PERFDATA>(a.hAdapter, KMTQAITYPE_NODEPERFDATA) {
+                if n.Frequency > 0 {
+                    row(&mut out, tr("Velocidad", "Core clock"), if n.MaxFrequency > n.Frequency { say!("{} (hasta {})", "{} (up to {})", mhz(n.Frequency), mhz(n.MaxFrequency)) } else { mhz(n.Frequency) });
+                }
+                if n.Voltage > 0 {
+                    row(&mut out, tr("Voltaje", "Voltage"), crate::lang::decimals(format!("{:.3} V", n.Voltage as f32 / 1000.0)));
+                }
+            }
+            if let Some(m) = ask::<D3DKMT_SEGMENTSIZEINFO>(a.hAdapter, KMTQAITYPE_GETSEGMENTSIZE) {
+                if m.DedicatedVideoMemorySize > 0 {
+                    row(&mut out, tr("Memoria propia", "Dedicated memory"), query::bytes(m.DedicatedVideoMemorySize));
+                }
+                row(&mut out, tr("Memoria compartida", "Shared memory"), query::bytes(m.SharedSystemMemorySize));
+            }
+            row(&mut out, tr("BIOS de la tarjeta", "Card BIOS"), shell::text_of(&i.BiosString).trim());
+            let (version, date) = driver(&name);
+            row(&mut out, tr("Controlador", "Driver"), version);
+            row(&mut out, tr("Fecha del controlador", "Driver date"), date);
+        });
         out
     }
 
