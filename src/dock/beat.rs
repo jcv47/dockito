@@ -62,7 +62,7 @@ impl Beat {
         for i in (0..8).rev() {
             let d = (i as f32 + 1.0) * 2.0 * dpi;
             let k = 1.0 - i as f32 / 8.0;
-            c.rrect(Rect { x: g - d, y: g - d, w: plate.w + 2.0 * d, h: plate.h + 2.0 * d }, radius + d, rgb, 0.45 * k * k, 2.0 * dpi);
+            c.rrect(Rect { x: g - d, y: g - d, w: plate.w + 2.0 * d, h: plate.h + 2.0 * d }, radius + d, rgb, 0.7 * k * k, 2.0 * dpi);
         }
         c.rrect(Rect { x: g, y: g, w: plate.w, h: plate.h }, radius, rgb, 0.9, 1.5 * dpi);
         let at = POINT { x: (plate.x - g).round() as i32, y: (plate.y - g).round() as i32 };
@@ -96,7 +96,13 @@ impl App {
         } else if !want && self.beat.take().is_some() {
             self.touch_island();
         }
+        let dock = self.hwnd;
         let deaf = self.beat.as_mut().is_some_and(|b| {
+            // Justo encima del dock: si él sube, el borde de luz quedaría tapado.
+            let above = unsafe { GetWindow(dock, GW_HWNDPREV) }.unwrap_or(HWND_TOPMOST);
+            if above != b.ring {
+                let _ = unsafe { SetWindowPos(b.ring, Some(above), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
+            }
             let deaf = b.heard.elapsed() > DEAF;
             if deaf {
                 b.meters = shell::outputs();

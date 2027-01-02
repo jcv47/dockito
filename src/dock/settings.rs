@@ -838,7 +838,7 @@ impl Ui<'_> {
 
     fn elements(&mut self, part: usize) {
         self.title(tr("Elementos", "Items"));
-        self.pills(&[(tr("Dock y notch", "Dock & Notch"), 106.0), (tr("Notch e isla", "Notch & Island"), 112.0), ("Windows", 84.0), ("Finder", 76.0), (tr("Atajos", "Shortcuts"), 84.0)], part);
+        self.pills(&[(tr("Dock y notch", "Dock & Notch"), 88.0), (tr("Notch e isla", "Notch & Island"), 94.0), ("Windows", 66.0), ("Finder", 54.0), (tr("Atajos", "Shortcuts"), 66.0)], part);
         if part == 1 {
             self.card(6);
             let beat = match beat::why() {
