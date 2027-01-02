@@ -244,72 +244,50 @@ $con = { Set-Content "$cfg\cancion.txt" x }
 $dep = { param($q_) & $log "ri depura: $((Get-Content $cfg\depura.txt -ea 0 | ? { $_ -match $q_ }) -join ' / ')" }
 $app = { param($exe_, $t_) Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -OutputType WindowsApplication -OutputAssembly $exe_ -TypeDefinition ('using System.Windows.Forms; static class P { [System.STAThread] static void Main() { var f = new Form { Text = "' + $t_ + '", Width = 700, Height = 420, StartPosition = FormStartPosition.Manual, Left = 600, Top = 300 }; Application.Run(f); } }') }
 
+# ---------- 0.57: camara, llamadas, carga y avisos ----------
+$rk = 'HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore'
+$usa = { param($q_, $app_, $on_, $hace_ = 75) $k_ = "$rk\$q_\$app_"; if ($on_) { [Microsoft.Win32.Registry]::SetValue($k_, 'LastUsedTimeStart', [long](Get-Date).AddSeconds(-$hace_).ToFileTime(), 'QWord') }; [Microsoft.Win32.Registry]::SetValue($k_, 'LastUsedTimeStop', $(if ($on_) { [long]0 } else { [long](Get-Date).ToFileTime() }), 'QWord') }
+$dd = "$env:USERPROFILE\Discord"; [void](New-Item $dd -ItemType Directory -Force)
+Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -OutputType WindowsApplication -OutputAssembly "$dd\Discord.exe" -TypeDefinition 'using System.Windows.Forms; static class P { [System.STAThread] static void Main() { var f = new Form { Text = "Discord", Width = 900, Height = 560, StartPosition = FormStartPosition.Manual, Left = 500, Top = 300, BackColor = System.Drawing.Color.FromArgb(49, 51, 56) }; Application.Run(f); } }'
+$disc = 'NonPackaged\' + ("$dd\Discord.exe" -replace '\\', '#'); $camara = 'Microsoft.WindowsCamera_8wekyb3d8bbwe'
+& $usa 'microphone' 'NonPackaged\C:#viejo#ms-teams.exe' $true 864000
+$voz = { param($v_) Set-Content "$cfg\mic.txt" $v_ }; & $voz 0
+# Busca el punto verde o naranja a la derecha del notch.
+$punto = { $b_ = New-Object Drawing.Bitmap 400, 1; $g_ = [Drawing.Graphics]::FromImage($b_); $g_.CopyFromScreen(960, 14, 0, 0, $b_.Size); $x_ = -1; for ($i_ = 399; $i_ -ge 0; $i_--) { $p_ = $b_.GetPixel($i_, 0); if (($p_.R -lt 90 -and $p_.G -gt 180 -and $p_.B -lt 130) -or ($p_.R -gt 220 -and $p_.G -gt 130 -and $p_.G -lt 180 -and $p_.B -lt 50)) { $x_ = 957 + $i_; break } }; $g_.Dispose(); $b_.Dispose(); $x_ }
+$lejos = { [T]::Move(960, 620); W8 900 }
+$nada = { & $usa 'microphone' $disc $false; & $usa 'webcam' $camara $false; & $voz 0; W8 1600 }
+$avisa = { param($a_, $b_) & $xml ('<toast launch="abre"><visual><binding template="ToastGeneric"><text>' + $a_ + '</text><text>' + $b_ + '</text></binding></visual></toast>') }
+$rsp = '<toast launch="abre"><visual><binding template="ToastGeneric"><text>Mariana</text><text>' + (L '¿Vamos al cine esta noche?' 'Movies tonight?') + '</text></binding></visual><actions><input id="r" type="text" placeHolderContent="' + (L 'Responder' 'Reply') + '"/><action content="' + (L 'Enviar' 'Send') + '" arguments="enviar" hint-inputId="r"/></actions></toast>'
+$despierta = { & $conf 'panel = no'; [X.K]::Down(0x5B); [X.K]::Tap(0x4E); [X.K]::Up(0x5B); Start-Sleep 3
+  foreach ($h in [X.N]::Core()) { if ([X.N]::One($h) -match 'ShellExperience.*cloak 0') { foreach ($i in [System.Windows.Automation.AutomationElement]::FromHandle($h).FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)) { if ($i.Current.AutomationId -eq 'DoNotDisturbButton') { $pt = $i.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern); if ($pt.Current.ToggleState -eq 'On') { $pt.Toggle() }; Start-Sleep 1; break } } } }
+  [X.K]::Tap(27); Start-Sleep 1; Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings' NOC_GLOBAL_SETTING_TOASTS_ENABLED 1 -Type DWord
+  & $conf ''; & $xml ($rsp -replace 'Mariana', 'Hola'); Start-Sleep 9 }
+$bajas = "$env:USERPROFILE\Downloads"; [void](New-Item $bajas -ItemType Directory -Force)
+$baja = { param($n_) $f_ = "$bajas\$n_.crdownload"; [IO.File]::WriteAllBytes($f_, (New-Object byte[] 200000)); W8 1500; [IO.File]::WriteAllBytes($f_, (New-Object byte[] 900000)); W8 2000; Move-Item $f_ "$bajas\$n_" -Force }
+
+
 if ([int]$env:PARTE -eq 0) {
-  & $sin; & $conf 'isla = si'; & $lejos; & $log "ri reposo $(& $ancho)"; [T]::Save('p-01reposo'); & $cpu 'isla en reposo'
-  [T]::Move(960, 2); W8 1400; [T]::Save('p-02abre'); & $lejos; & $log "ri tras abrir $(& $ancho)"
-  & $con; & $serie 'llega musica' 2200; [T]::Save('p-03musica'); & $cpu 'isla con musica'
-  Set-Content "$cfg\pausa.txt" x; & $serie 'pausa' 2200; [T]::Save('p-04pausa'); Remove-Item "$cfg\pausa.txt"; & $serie 'sigue' 1200; & $sin
-  $ck = 'HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam\Microsoft.WindowsCamera_8wekyb3d8bbwe'
-  [Microsoft.Win32.Registry]::SetValue($ck, 'LastUsedTimeStart', [long](Get-Date).ToFileTime(), 'QWord'); [Microsoft.Win32.Registry]::SetValue($ck, 'LastUsedTimeStop', [long]0, 'QWord'); W8 2500; [T]::Save('p-05camara'); [Microsoft.Win32.Registry]::SetValue($ck, 'LastUsedTimeStop', [long](Get-Date).ToFileTime(), 'QWord'); W8 1800
-  $bj = "$env:USERPROFILE\Downloads"; [IO.File]::WriteAllBytes("$bj\x.pdf.crdownload", (New-Object byte[] 200000)); W8 1500; [IO.File]::WriteAllBytes("$bj\x.pdf.crdownload", (New-Object byte[] 900000)); W8 1500; [T]::Save('p-06baja'); & $log "ri bajando $(& $ancho)"; Move-Item "$bj\x.pdf.crdownload" "$bj\x.pdf" -Force; W8 1200; [T]::Save('p-07bajo'); W8 8000; & $log "ri tras bajar $(& $ancho)"
-  Isla 4; Go 1023 84 200; Cl 700; & $lejos; [T]::Save('p-08tiempo'); & $log "ri temporizador $(& $ancho)"; W8 62000; [T]::Save('p-09suena'); W8 9000; & $log "ri tras temporizador $(& $ancho)"; [T]::Save('p-10vuelve')
-  & $conf; & $lejos; & $log "ri notch de siempre $(& $ancho)"; [T]::Save('p-11notch'); & $con; W8 1800; & $log "ri notch con musica $(& $ancho)"; [T]::Save('p-12notchmusica'); & $cpu 'notch con musica'
+  & $sin; & $conf 'isla = si'; & $lejos; & $baja 'informe.pdf'; foreach ($i in 1..4) { W8 400; [T]::Save("q-1baja$i") }; W8 8000; & $log "ri tras bajar $(& $ancho)"
+  [IO.File]::WriteAllBytes("$bajas\otro.zip.crdownload", (New-Object byte[] 200000)); W8 1500; [IO.File]::WriteAllBytes("$bajas\otro.zip.crdownload", (New-Object byte[] 900000)); W8 1300; & $log "ri bajando $(& $ancho)"; [T]::Save('q-2bajando'); Remove-Item "$bajas\otro.zip.crdownload"; W8 5000; & $log "ri tras cancelar $(& $ancho)"
+  Set-Content "$cfg\sin-enchufe.txt" x; W8 2200; Remove-Item "$cfg\sin-enchufe.txt"; foreach ($i in 1..5) { W8 400; [T]::Save("q-3carga$i") }; W8 5000; & $log "ri tras cargador $(& $ancho)"
+  Start-Process "$dd\Discord.exe"; W8 1500; & $usa 'microphone' $disc $true; W8 2500; & $lejos; & $log "ri en llamada $(& $ancho)"; [T]::Save('q-4llamada'); & $voz 0.25; W8 500; [T]::Save('q-4habla'); & $nada; W8 2500; & $log "ri tras llamada $(& $ancho)"; Get-Process Discord -ea 0 | Stop-Process
+  [T]::Move(960, 12); W8 1400; [T]::Move(973, 111); W8 300; [T]::Click(); W8 900; [T]::Save('q-5panel'); [T]::Move(1023, 84); W8 300; [T]::Click(); W8 800; [T]::Save('q-5puesto'); & $lejos; W8 1500; & $log "ri temporizador $(& $ancho)"; [T]::Save('q-6cuenta'); foreach ($i in 1..70) { W8 1000; if ((& $ancho) -gt 250) { break } }; [T]::Save('q-7suena'); W8 9000; & $log "ri tras temporizador $(& $ancho)"; [T]::Save('q-8vuelve')
 }
 if ([int]$env:PARTE -eq 1) {
-  & $conf 'isla = si'; PonAj 10; foreach ($i in 1, 2) { En (411, 520, 618)[$i] 37 900; [T]::Save("a-1elementos$i") }; & $tab 9; W8 900; [T]::Save('a-2modos'); & $cierraV 'DockitoAjustes'; W8 500
-  # Modos
-  $w = "$env:TEMP\WINWORD.EXE"; $st = "$env:TEMP\steam.exe"; & $app $w 'Word'; & $app $st 'Steam'
-  $modo = { param($n_) & $log "ri modo $n_ : $((Get-Content $cfg\config.ini | ? { $_ -match '^modo =' }) -join '')" }
-  & $sin; & $conf "isla = si`nmodos_auto = si"; W8 2500; & $modo 'al empezar'
-  $pw = Start-Process $w -PassThru; W8 3200; & $modo 'abre Word'; [T]::Save('a-3word'); W8 4000
-  $ps = Start-Process $st -PassThru; W8 4500; & $modo 'abre Steam'; [T]::Save('a-4steam'); Stop-Process $ps; W8 4500; & $modo 'cierra Steam'; Stop-Process $pw; W8 4500; & $modo 'cierra Word'
-  $pw = Start-Process $w -PassThru; W8 4500; $t_ = (Get-Content "$cfg\config.ini") -replace '^modo = .*', 'modo = stream'; Set-Content "$cfg\config.ini" $t_ -Encoding utf8; W8 3000; & $modo 'a mano'; Stop-Process $pw; W8 4500; & $modo 'cierra Word tras cambio a mano'
-  Set-Content "$cfg\reloj.txt" (20820 * 1440 + 1319); W8 4500; & $modo '21:59'; Set-Content "$cfg\reloj.txt" (20820 * 1440 + 1320); W8 4500; & $modo '22:00'; Remove-Item "$cfg\reloj.txt"
-  # Tu semana
-  $caps = "$([Environment]::GetFolderPath('MyPictures'))\Screenshots"; & $conf "isla = si`nresumen_semanal = no"; W8 2500
-  $ch = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"; $ls = @(); $k = 0; foreach ($d_ in 20815..20821) { $k++; $ls += "$d_ $(3000 + 1700 * ($k % 4)) $ch"; $ls += "$d_ $(1200 * $k) $env:WINDIR\System32\notepad.exe"; $ls += "$d_ 2400 $env:ProgramFiles\Mozilla Firefox\firefox.exe"; $ls += "$d_ 900 $env:WINDIR\System32\mspaint.exe"; $ls += "$d_ 700 $env:WINDIR\explorer.exe"; $ls += "$d_ 100 $env:WINDIR\System32\cmd.exe" }
-  [IO.File]::WriteAllLines("$cfg\uso.txt", $ls); & $conf 'isla = si'; W8 2500; Set-Content "$cfg\reloj.txt" (20821 * 1440 + 1079); W8 3000; & $log "ri semana 17:59: $(@(Get-ChildItem $caps -Filter '*Dockito*' -ea 0).Count)"
-  Set-Content "$cfg\reloj.txt" (20821 * 1440 + 1080); foreach ($i in 1..6) { W8 700; [T]::Save("s-semana$i") }; $f_ = @(Get-ChildItem $caps -Filter '*Dockito*' -ea 0); & $log "ri semana 18:00: $($f_.Count) $($f_.Name) $((Get-Content $cfg\config.ini | ? { $_ -match 'resumen' }) -join ', ')"
-  if ($f_) { Copy-Item $f_[0].FullName "out\z-tarjeta.png"; Remove-Item $f_[0].FullName }; [T]::Move(960, 30); W8 700; [T]::Click(); W8 4000; [T]::Save('s-abierta'); & $log "ri tocar el aviso: $([X.K]::Fg())"
-  Set-Content "$cfg\reloj.txt" (20821 * 1440 + 1085); W8 4000; & $log "ri semana repetida: $(@(Get-ChildItem $caps -Filter '*Dockito*' -ea 0).Count)"
-  & $conf "isla = no`nresumen_visto = 0"; W8 2000; Set-Content "$cfg\reloj.txt" (20821 * 1440 + 1090); W8 4500; [T]::Save('s-globo'); $f_ = @(Get-ChildItem $caps -Filter '*Dockito*' -ea 0); & $log "ri semana sin isla: $($f_.Count)"; $f_ | Remove-Item; Remove-Item "$cfg\reloj.txt"
-  # Escala 150 y 200
-  foreach ($e in 2, 4) { & $conf 'isla = si'; [void][X.Q]::SystemParametersInfo(0x9F, $e, $z, 1); W8 5000; $v = [X.Q]::SetThreadDpiAwarenessContext([IntPtr](-4)); & $log "ri escala $e : $([X.Q]::GetDpiForWindow([T]::FindWindow('Dockito', 'Dockito')))"; [T]::Save("e-$e-reposo"); & $con; W8 2000; [T]::Save("e-$e-musica"); & $sin }
-  [void][X.Q]::SystemParametersInfo(0x9F, 0, $z, 1); W8 3000
+  & $sin; $caps = "$([Environment]::GetFolderPath('MyPictures'))\Screenshots"; $ch = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+  $pone = { param($c_) Remove-Item "$cfg\reloj.txt" -ea 0; & $conf "$c_`nresumen_semanal = no"; W8 2500; Set-Content "$cfg\uso.txt" ((20815..20821 | % { "$_ 4000 $ch" }) -join "`n") -Encoding ascii; & $conf $c_; W8 2500 }
+  & $pone 'isla = si'; & $lejos; Set-Content "$cfg\reloj.txt" (20821 * 1440 + 1080); foreach ($i in 1..30) { W8 200; if ((& $ancho) -gt 250) { break } }; W8 600; [T]::Move(960, 30); W8 600; [T]::Save('w-1encima'); [T]::Click(); W8 6000; [T]::Save('w-2abre'); & $log "ri tocar: $([X.K]::Fg())"; Get-Process mspaint, chrome -ea 0 | Stop-Process -Force
+  Remove-Item "$caps\*Dockito*" -ea 0; & $pone 'isla = no'; & $lejos; Set-Content "$cfg\reloj.txt" (20821 * 1440 + 1080); foreach ($i in 1..12) { W8 600; [T]::Save("w-3sinisla$('{0:d2}' -f $i)") }; & $log "ri sin isla: $(@(Get-ChildItem $caps -Filter '*Dockito*' -ea 0).Count), aviso propio $(& $hay 'DockitoAviso')"; Remove-Item "$caps\*Dockito*", "$cfg\reloj.txt" -ea 0
+  # A pantalla completa no sale ni pide letras
+  $j = "$env:TEMP\llena.exe"; Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -OutputType WindowsApplication -OutputAssembly $j -TypeDefinition 'using System.Windows.Forms; static class P { [System.STAThread] static void Main() { Application.Run(new Form { Text = "Llena", FormBorderStyle = FormBorderStyle.None, WindowState = FormWindowState.Maximized, TopMost = true, BackColor = System.Drawing.Color.DarkGreen }); } }'
+  & $pone 'isla = si'; $pj = Start-Process $j -PassThru; W8 3000; Set-Content "$cfg\reloj.txt" (20821 * 1440 + 1080); W8 5000; & $log "ri semana a pantalla completa: $(@(Get-ChildItem $caps -Filter '*Dockito*' -ea 0).Count)"; Stop-Process $pj; Remove-Item "$cfg\reloj.txt" -ea 0; W8 1500
+  & $conf "isla = si`nisla_letras = si"; $pj = Start-Process $j -PassThru; W8 3000; Set-Content "$cfg\letra.txt" 'Yesterday|The Beatles|125|10' -Encoding ascii; W8 7000; & $dep '^letras'; Stop-Process $pj; W8 7000; & $dep '^letras'; & $sin
 }
 if ([int]$env:PARTE -eq 2) {
-  # Latido
-  $anillo = { "$(& $hay 'DockitoLatido')" }
-  & $con; & $conf 'isla = si'; & $lejos; & $cpu 'musica sin latido'; Set-Content "$cfg\golpe.txt" x; & $conf "isla = si`nlatido = si"; & $lejos; & $log "ri latido, borde: $(& $anillo)"; foreach ($i in 1..8) { [T]::Save("l-1abajo$i"); W8 40 }; & $cpu 'con latido'
-  $r = & $rect 'DockitoLatido'; $q = @{}; foreach ($y_ in $r.T..($r.B - 1)) { $a_ = [T]::At(960, $y_); $q[$a_] = 1 + $q[$a_] }; & $log "ri bajo el mouse en el dock: $(($q.GetEnumerator() | % { "$($_.Key) $($_.Value)" }) -join ', ')"
-  Set-Content "$cfg\pausa.txt" x; W8 2500; & $log "ri en pausa, borde: $(& $anillo)"; Remove-Item "$cfg\pausa.txt"
-  foreach ($l in 'izquierda', 'derecha') { & $conf "isla = si`nlatido = si`nposicion = $l"; W8 1500; foreach ($i in 1..4) { [T]::Save("l-2$l$i"); W8 50 } }
-  & $conf "isla = si`nlatido = si`nauto_ocultar = si"; & $lejos; W8 2000; foreach ($i in 1..3) { [T]::Save("l-3escondido$i"); W8 50 }; [T]::Move(960, 1079); W8 1500; foreach ($i in 1..3) { [T]::Save("l-4sale$i"); W8 50 }; & $lejos
-  & $conf 'latido = si'; W8 1500; foreach ($i in 1..4) { [T]::Save("l-5notch$i"); W8 50 }
-  $j = "$env:TEMP\llena.exe"; Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -OutputType WindowsApplication -OutputAssembly $j -TypeDefinition 'using System.Windows.Forms; static class P { [System.STAThread] static void Main() { Application.Run(new Form { Text = "Llena", FormBorderStyle = FormBorderStyle.None, WindowState = FormWindowState.Maximized, TopMost = true, BackColor = System.Drawing.Color.DarkGreen }); } }'
-  $pj = Start-Process $j -PassThru; W8 4000; & $log "ri a pantalla completa, borde: $(& $anillo)"; [T]::Save('l-6llena'); Stop-Process $pj; W8 2500; & $log "ri al salir, borde: $(& $anillo)"; & $dep 'altavoces'; Remove-Item "$cfg\golpe.txt"
-  # Letras
-  $pista = { param($t_) Set-Content "$cfg\letra.txt" $t_ -Encoding ascii }
-  & $pista 'Bohemian Rhapsody|Queen|354|50'; & $conf "isla = si`nisla_letras = si"; & $lejos; foreach ($i in 1..30) { W8 500; if ((Get-Content "$cfg\depura.txt" -ea 0) -match '^letras Boh') { & $log "ri letras en $($i * 500) ms"; break } }
-  & $dep '^letras'; foreach ($i in 1..8) { W8 900; [T]::Save("t-1verso$i"); & $log "ri verso $i ancho $(& $ancho)" }; & $cpu 'con letras'; & $pista 'Bohemian Rhapsody|Queen|354|200'; W8 900; [T]::Save('t-2salta'); W8 1500; [T]::Save('t-2salta2')
-  & $conf 'isla_letras = si'; W8 9000; foreach ($i in 1..3) { [T]::Save("t-3notch$i"); W8 1200 }
-  & $pista 'Zzqx no existe 991|Nadie Zzqx|200|20'; W8 14000; [T]::Save('t-4sinletra'); & $pista 'Radio en vivo|Emisora|0|0'; W8 5000; [T]::Save('t-5radio'); & $dep '^letras'; & $sin; & $con
-  # Ventana flotante
-  Set-Content "$env:TEMP\vivo.html" '<body style="margin:0;background:#123"><h1 id=a style="font:160px sans-serif;color:#fff;text-align:center"></h1><script>setInterval(()=>{a.textContent=Math.floor(performance.now()/100);document.body.style.background="hsl("+performance.now()/20%360+",60%,40%)"},50)</script>'
-  & $conf 'isla = si'; Start-Process "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" "--no-first-run --no-default-browser-check --user-data-dir=$env:TEMP\chr --window-position=200,120 --window-size=1000,640 file:///$($env:TEMP -replace '\\', '/')/vivo.html"; W8 7000
-  [T]::Move((D 5), 1038); W8 900; [G]::Bt(8, 16, 'r'); W8 1300; [T]::Save('f-1menu'); [X.K]::Tap(0x28); W8 200; [X.K]::Tap(0x28); W8 400; [T]::Save('f-1menub'); [X.K]::Tap(0x0D); W8 2000; & $lejos; [T]::Save('f-2sale')
-  $fl = [T]::FindWindow('DockitoFlotante', $null_); $mide = { $r = & $rect 'DockitoFlotante'; "$($r.L),$($r.T) $($r.Rr - $r.L)x$($r.B - $r.T)" }; & $log "ri flotante $(& $hay 'DockitoFlotante') $(& $mide) estilo $('{0:x}' -f [X.Q]::GetWindowLong($fl, -20))"
-  $huella = { $r = & $rect 'DockitoFlotante'; $b_ = New-Object Drawing.Bitmap 60, 60; $g_ = [Drawing.Graphics]::FromImage($b_); $g_.CopyFromScreen($r.L + 100, $r.T + 60, 0, 0, $b_.Size); $p_ = $b_.GetPixel(5, 5); $g_.Dispose(); "$($p_.R),$($p_.G),$($p_.B)" }
-  & $log "ri viva: $((1..5 | % { & $huella; W8 300 }) -join ' | ')"; & $cpu 'con flotante'
-  if (& $hay 'DockitoFlotante') {
-    $r = & $rect 'DockitoFlotante'; [T]::Move($r.L + 150, $r.T + 90); W8 300; [T]::Drag(-500, -300); W8 700; & $log "ri arrastrada $(& $mide)"; [T]::Save('f-3arrastra')
-    $r = & $rect 'DockitoFlotante'; [T]::Move($r.L + 150, $r.T + 90); W8 300; foreach ($i in 1..4) { [T]::Wheel(120); W8 150 }; W8 400; & $log "ri rueda arriba $(& $mide)"; [T]::Save('f-4grande'); foreach ($i in 1..14) { [T]::Wheel(-120); W8 100 }; W8 400; & $log "ri rueda abajo $(& $mide)"
-    Start-Process notepad; W8 2000; & $log "ri delante $([X.K]::Fg())"; $r = & $rect 'DockitoFlotante'; [T]::Move($r.L + 60, $r.T + 40); W8 300; [T]::Click(); W8 60; [T]::Click(); W8 1500; & $log "ri doble clic $([X.K]::Fg())"
-    $r = & $rect 'DockitoFlotante'; [T]::Move($r.L + 60, $r.T + 40); W8 300; [G]::Bt(8, 16, 'r'); W8 1200; & $log "ri tras clic derecho, sigue: $(& $hay 'DockitoFlotante')"; [T]::Save('f-5cierra')
-    if (-not (& $hay 'DockitoFlotante')) { [T]::Move((D 5), 1038); W8 900; [G]::Bt(8, 16, 'r'); W8 1300; [X.K]::Tap(0x28); W8 200; [X.K]::Tap(0x28); W8 300; [X.K]::Tap(0x0D); W8 1800 }
-    & $log "ri otra vez $(& $hay 'DockitoFlotante')"; Get-Process chrome -ea 0 | ? { $_.MainWindowHandle -ne 0 } | % { [void]$_.CloseMainWindow() }; W8 3500; & $log "ri tras cerrar Chrome, sigue: $(& $hay 'DockitoFlotante')"; [T]::Save('f-6fin')
-  }
-  & $conf 'ventana_flotante = no'; Start-Process notepad; W8 2000; [T]::Move((D 2), 1038); W8 900; [G]::Bt(8, 16, 'r'); W8 1300; [T]::Save('f-7apagada'); [X.K]::Tap(27); Get-Process notepad -ea 0 | Stop-Process
+  foreach ($e in '1.5', '2') { & $sin; Set-Content "$cfg\escala.txt" $e; & $conf "isla = si`nposicion = izquierda"; W8 800; & $conf 'isla = si'; & $lejos; & $log "ri escala $e reposo $(& $ancho)"; [T]::Save("x-$e-1reposo"); & $con; W8 2500; & $log "ri escala $e musica $(& $ancho)"; [T]::Save("x-$e-2musica"); Set-Content "$cfg\golpe.txt" x; & $conf "isla = si`nlatido = si"; W8 1500; foreach ($i in 1..3) { [T]::Save("x-$e-3late$i"); W8 60 }; Remove-Item "$cfg\golpe.txt"
+    & $conf 'isla = si'; $n = Start-Process notepad -PassThru; W8 2500; [void][T]::MoveWindow($n.MainWindowHandle, 200, 120, 900, 500, $true); $x = 0; foreach ($q in 300..1500) { if ($q % 20 -eq 0) { [T]::Move($q, 1010); W8 60; [T]::Save('x-tmp') ; break } }
+    [T]::Move([int](960 + (596 + 112 - 960) * [double]::Parse($e, [Globalization.CultureInfo]::InvariantCulture)), 1020); W8 1000; [T]::Save("x-$e-4dock"); [G]::Bt(8, 16, 'r'); W8 1300; [T]::Save("x-$e-5menu"); [X.K]::Tap(0x28); W8 200; [X.K]::Tap(0x28); W8 300; [X.K]::Tap(0x0D); W8 2000; & $lejos; [T]::Save("x-$e-6flota"); $r = & $rect 'DockitoFlotante'; & $log "ri escala $e flotante $(& $hay 'DockitoFlotante') $($r.Rr - $r.L)x$($r.B - $r.T)"; Stop-Process $n; W8 2500 }
+  Remove-Item "$cfg\escala.txt"
 }
 
 
