@@ -266,19 +266,16 @@ $bajas = "$env:USERPROFILE\Downloads"; [void](New-Item $bajas -ItemType Director
 $baja = { param($n_) $f_ = "$bajas\$n_.crdownload"; [IO.File]::WriteAllBytes($f_, (New-Object byte[] 200000)); W8 1500; [IO.File]::WriteAllBytes($f_, (New-Object byte[] 900000)); W8 2000; Move-Item $f_ "$bajas\$n_" -Force }
 
 
-if ([int]$env:PARTE -eq 0) {
-  & $sin; & $conf 'isla = si'; & $lejos; [T]::Move(960, 12); W8 1400; [T]::Move(1029, 111); W8 300; [T]::Click(); W8 900; [T]::Save('q-5panel'); [T]::Move(1023, 84); W8 300; [T]::Click(); W8 800; [T]::Save('q-5puesto'); & $lejos; W8 1500; & $log "ri temporizador $(& $ancho)"; [T]::Save('q-6cuenta'); foreach ($i in 1..75) { W8 1000; if ((& $ancho) -gt 250) { break } }; W8 600; [T]::Save('q-7suena'); W8 9000; & $log "ri tras temporizador $(& $ancho)"; [T]::Save('q-8vuelve')
-  & $con; W8 2500; Set-Content "$cfg\sin-enchufe.txt" x; W8 2500; Remove-Item "$cfg\sin-enchufe.txt"; foreach ($i in 1..8) { W8 250; [T]::Save("q-9carga$i") }; W8 5000; & $log "ri tras cargador $(& $ancho)"
-}
 if ([int]$env:PARTE -eq 1) {
   & $sin; $caps = "$([Environment]::GetFolderPath('MyPictures'))\Screenshots"; $ch = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
   $vent = { (Get-Process | ? { $_.MainWindowHandle -ne 0 } | % { "$($_.Name)=$($_.MainWindowTitle)" }) -join '; ' }
-  & $conf "isla = si`nresumen_semanal = no"; W8 2500; Set-Content "$cfg\uso.txt" ((20815..20821 | % { "$_ 4000 $ch" }) -join "`n") -Encoding ascii; & $conf 'isla = si'; W8 2500; & $lejos; & $log "ri ventanas antes: $(& $vent)"
-  Set-Content "$cfg\reloj.txt" (20821 * 1440 + 1080); foreach ($i in 1..30) { W8 200; if ((& $ancho) -gt 250) { break } }; W8 600; [T]::Move(960, 30); W8 600; [T]::Click(); foreach ($i in 1..4) { W8 1500; [T]::Save("w-2abre$i") }; & $log "ri ventanas tras tocar: $(& $vent)"
-  $f_ = (Get-ChildItem $caps -Filter '*Dockito*')[0].FullName; & $log "ri tarjeta $f_, tipo png: $(cmd /c assoc .png 2>&1)"; try { Start-Process $f_ } catch { & $log "ri abrirla a mano falla: $_" }; W8 5000; [T]::Save('w-3amano'); & $log "ri ventanas a mano: $(& $vent)"; Remove-Item $f_, "$cfg\reloj.txt" -ea 0
-  Get-Process OpenWith, mspaint -ea 0 | Stop-Process -Force
-  $j = "$env:TEMP\llena.exe"; Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -OutputType WindowsApplication -OutputAssembly $j -TypeDefinition 'using System.Windows.Forms; static class P { [System.STAThread] static void Main() { Application.Run(new Form { Text = "Llena", FormBorderStyle = FormBorderStyle.None, WindowState = FormWindowState.Maximized, TopMost = true, BackColor = System.Drawing.Color.DarkGreen }); } }'
-  & $conf "isla = si`nisla_letras = si"; $pj = Start-Process $j -PassThru; W8 3000; Set-Content "$cfg\letra.txt" 'Yesterday|The Beatles|125|10' -Encoding ascii; & $con; W8 7000; & $dep '^letras'; Stop-Process $pj; W8 7000; & $dep '^letras'; [T]::Save('w-4letra'); & $sin
+  $muestra = "$env:TEMP\m.png"; (New-Object Drawing.Bitmap 50, 50).Save($muestra); & $log "ri verbos png: $((New-Object Diagnostics.ProcessStartInfo $muestra).Verbs -join ',')"
+  try { Start-Process $muestra -Verb open -ErrorAction Stop; W8 3000; & $log "ri con el verbo open: $(& $vent)" } catch { & $log "ri el verbo open falla: $_" }; Get-Process mspaint, OpenWith -ea 0 | Stop-Process -Force
+  foreach ($v in 1, 2) {
+    if ($v -eq 2) { $k_ = 'HKCU:\Software\Classes\pngfile\shell\open\command'; New-Item $k_ -Force | Out-Null; Set-ItemProperty $k_ '(default)' "`"$env:WINDIR\System32\mspaint.exe`" `"%1`""; [X.S2]::SHChangeNotify(0x8000000, 0, [IntPtr]::Zero, [IntPtr]::Zero); W8 1500 }
+    Remove-Item "$cfg\reloj.txt" -ea 0; & $conf "isla = si`nresumen_semanal = no"; W8 2500; Set-Content "$cfg\uso.txt" ((20815..20821 | % { "$_ 4000 $ch" }) -join "`n") -Encoding ascii; & $conf 'isla = si'; W8 2500; & $lejos
+    Set-Content "$cfg\reloj.txt" (20821 * 1440 + 1080); foreach ($i in 1..30) { W8 200; if ((& $ancho) -gt 250) { break } }; W8 600; [T]::Move(960, 30); W8 600; [T]::Click(); W8 5000; & $log "ri tocar $v : $(& $vent)"; [T]::Save("w-toca$v"); Get-Process mspaint, OpenWith -ea 0 | Stop-Process -Force; Remove-Item "$caps\*Dockito*" -ea 0
+  }
 }
 
 
