@@ -30,6 +30,13 @@ fn ratio(thumb: isize) -> f32 {
     if s.cx > 0 && s.cy > 0 { (s.cy as f32 / s.cx as f32).clamp(0.2, 4.0) } else { 9.0 / 16.0 }
 }
 
+/// Lo que Windows deja libre en la pantalla de esa ventana.
+fn work(h: HWND) -> RECT {
+    let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let _ = unsafe { GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut mi) };
+    mi.rcWork
+}
+
 /// La miniatura llena la flotante.
 fn fill(thumb: isize, me: HWND) {
     let mut r = RECT::default();
@@ -50,11 +57,7 @@ pub fn open(src: HWND, dpi: f32) {
         return;
     };
     let ratio = ratio(thumb);
-    let work = unsafe {
-        let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-        let _ = GetMonitorInfoW(MonitorFromWindow(src, MONITOR_DEFAULTTONEAREST), &mut mi);
-        mi.rcWork
-    };
+    let work = work(src);
     let (w, h) = ((WIDE * dpi) as i32, (WIDE * dpi * ratio) as i32);
     // Sobre el dock, que no es parte de lo que Windows deja libre.
     let (x, y) = (work.right - w - (24.0 * dpi) as i32, work.bottom - h - (110.0 * dpi) as i32);
@@ -93,8 +96,10 @@ pub fn event(me: HWND, msg: u32, wp: WPARAM) -> Option<LRESULT> {
             let k = if (wp.0 >> 16) as i16 > 0 { 1.1 } else { 1.0 / 1.1 };
             let w = ((r.right - r.left) as f32 * k).clamp(LEAST * dpi, MOST * dpi);
             let h = w * ratio;
-            // Crece desde la esquina de abajo a la derecha hacia arriba y a la izquierda, que es donde suele haber sitio.
-            let _ = unsafe { SetWindowPos(me, None, r.right - w as i32, r.bottom - h as i32, w as i32, h as i32, SWP_NOZORDER | SWP_NOACTIVATE) };
+            // Crece desde la esquina de abajo a la derecha hacia arriba y a la izquierda, que es donde suele haber sitio,
+            // sin pasarse del borde de la pantalla.
+            let work = work(me);
+            let _ = unsafe { SetWindowPos(me, None, (r.right - w as i32).max(work.left), (r.bottom - h as i32).max(work.top), w as i32, h as i32, SWP_NOZORDER | SWP_NOACTIVATE) };
             fill(thumb, me);
             Some(LRESULT(0))
         }

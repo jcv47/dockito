@@ -351,7 +351,8 @@ pub fn open(target: &str, args: &str) {
         return;
     }
     let (t, a) = (wide(target), wide(args));
-    unsafe { ShellExecuteW(None, w!("open"), PCWSTR(t.as_ptr()), PCWSTR(a.as_ptr()), None, SW_SHOWNORMAL) };
+    // Sin pedir "open": como el doble clic del Explorador, lo que ese tipo de archivo tenga puesto.
+    unsafe { ShellExecuteW(None, PCWSTR::null(), PCWSTR(t.as_ptr()), PCWSTR(a.as_ptr()), None, SW_SHOWNORMAL) };
 }
 
 thread_local!(static MENU: RefCell<Option<IContextMenu2>> = const { RefCell::new(None) });

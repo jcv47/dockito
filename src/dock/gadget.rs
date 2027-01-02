@@ -303,11 +303,11 @@ impl App {
         if crate::reel::png(&to, &px, w, h).is_err() {
             return;
         }
-        let said = say!("{} en pantalla. La tarjeta quedó en Capturas de pantalla.", "{} on screen. The card is in Screenshots.", span(total));
+        let said = say!("{} en pantalla. Clic para verla.", "{} on screen. Click to see it.", span(total));
         let title = tr("Tu semana en Dockito", "Your week in Dockito");
         self.week_card = Some((to, Instant::now()));
         if !self.isle_says("\u{e9d2}", self.cfg.accent, title, &said, true) {
-            shell::toast(self.hwnd, WM_NEWS, title, &say!("{said} Clic para verla.", "{said} Click to see it."));
+            shell::toast(self.hwnd, WM_NEWS, title, &said);
         }
     }
 

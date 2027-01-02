@@ -151,11 +151,13 @@ struct Loads {
     /// La carpeta solo se vuelve a leer si algo entró, salió o cambió de nombre.
     stamp: Option<SystemTime>,
     all: HashMap<PathBuf, Load>,
+    /// Las que ya se contaron, con su fecha: cancelar otra no las vuelve a contar.
+    told: HashSet<(PathBuf, Option<SystemTime>)>,
 }
 
 impl Loads {
     fn new(dir: Option<PathBuf>) -> Self {
-        Self { dir, stamp: None, all: HashMap::new() }
+        Self { dir, stamp: None, all: HashMap::new(), told: HashSet::new() }
     }
 
     fn look(&mut self, ended: &mut Vec<Job>) -> Vec<Job> {
@@ -203,8 +205,10 @@ impl Loads {
             } else if l.grew.is_some() {
                 let fresh = |p: &&PathBuf| fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() >= l.size && [m.modified(), m.created()].into_iter().flatten().any(|t| t.elapsed().is_ok_and(|e| e < Duration::from_secs(20))));
                 let stem = old.file_name().and_then(|n| n.to_str()).and_then(partial).unwrap_or_default();
+                let dated = |p: &PathBuf| (p.clone(), fs::metadata(p).and_then(|m| m.modified()).ok());
                 // Si no está el archivo entero, se canceló.
-                if let Some(p) = whole.iter().filter(fresh).max_by_key(|p| p.file_name().is_some_and(|n| n == stem)) {
+                if let Some(p) = whole.iter().filter(fresh).filter(|p| !self.told.contains(&dated(p))).max_by_key(|p| p.file_name().is_some_and(|n| n == stem)) {
+                    self.told.insert(dated(p));
                     ended.push(Self::job(p, &say!("Descargado, {}", "Downloaded, {}", query::bytes(len(p)))));
                 }
             }
@@ -311,6 +315,13 @@ mod tests {
         assert_eq!(step(&mut l, &mut ended).len(), 1);
         fs::remove_file(&first).unwrap();
         assert!(step(&mut l, &mut ended).is_empty() && ended.len() == 1);
+        // Tampoco si es más chica que la que acaba de terminar, que ya se contó.
+        fs::write(&first, [0; 10]).unwrap();
+        step(&mut l, &mut ended);
+        fs::write(&first, [0; 200]).unwrap();
+        assert_eq!(step(&mut l, &mut ended).len(), 1);
+        fs::remove_file(&first).unwrap();
+        assert!(step(&mut l, &mut ended).is_empty() && ended.len() == 1, "la de antes no vuelve a salir");
         let _ = fs::remove_dir_all(&dir);
     }
 }

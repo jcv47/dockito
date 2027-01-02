@@ -1,6 +1,6 @@
 # Dockito: lo que hay y lo que viene
 
-Estado a la versión **0.59.0** (1 de enero de 2027). Para aprender a usarlo está el manual dentro de la app;
+Estado a la versión **0.60.0** (2 de enero de 2027). Para aprender a usarlo está el manual dentro de la app;
 este documento cuenta qué existe, cómo está hecho, qué se descartó y qué sigue.
 
 1. [Qué es](#1-qué-es)
