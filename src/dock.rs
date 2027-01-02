@@ -822,7 +822,7 @@ impl App {
     /// sitio para el zoom y la etiqueta, y lo transparente deja pasar los clics.
     fn relayout(&mut self) {
         let scr = Self::screen();
-        self.dpi = unsafe { GetDpiForSystem() } as f32 / 96.0;
+        self.dpi = std::fs::read_to_string(shell::dir().join("escala.txt")).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(unsafe { GetDpiForSystem() } as f32 / 96.0);
         let screen_len = if self.vertical() { scr.bottom - scr.top } else { scr.right - scr.left } as f32;
         let before = self.icon;
         // Si no caben, los iconos se encogen (mínimo 16 px).
