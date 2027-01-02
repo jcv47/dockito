@@ -54,7 +54,7 @@ $hd = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons
 foreach ($g in '{20D04FE0-3AEA-1069-A2D8-08002B30309D}','{59031a47-3f72-44a7-89c5-5595fe6b30ee}','{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}','{645FF040-5081-101B-9F08-00AA002F954E}') { Set-ItemProperty $hd $g 0 -Type DWord }
 mkdir "$([Environment]::GetFolderPath('Desktop'))\Mi carpeta" -Force | Out-Null
 Add-Type -MemberDefinition '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e,uint f,IntPtr a,IntPtr b);' -Name S2 -Namespace X; [X.S2]::SHChangeNotify(0x8000000,0,[IntPtr]::Zero,[IntPtr]::Zero); Start-Sleep 3
-Add-Content "$cfg\config.ini" 'novedades = 0.59.0'
+Add-Content "$cfg\config.ini" 'novedades = 0.60.0'
 $in = 'HKCU:\Control Panel\International'; Set-ItemProperty $in sShortTime 'hh:mm tt'; Set-ItemProperty $in s1159 'a. m.'; Set-ItemProperty $in s2359 'p. m.'
 $p = Start-Process ./target/release/dockito.exe '--inicio' -PassThru; Start-Sleep 5
 & $mem 'inicio'
@@ -130,7 +130,7 @@ Add-Type -Namespace X -Name Sh -MemberDefinition '[DllImport("shell32.dll")] pub
 public static IntPtr Isla(){ IntPtr h=IntPtr.Zero; while((h=FindWindowEx(IntPtr.Zero,h,"DockitoBarra",null))!=IntPtr.Zero){ R r; GetWindowRect(h,out r); if(r.Ri-r.L<900) return h; } return h; }
 public static void Suelta(IntPtr w,string[] f){ string s=string.Join("\0",f)+"\0\0"; byte[] b=System.Text.Encoding.Unicode.GetBytes(s); IntPtr g=GlobalAlloc(0x42,(UIntPtr)(uint)(20+b.Length)); IntPtr p=GlobalLock(g); Marshal.WriteInt32(p,0,20); Marshal.WriteInt32(p,16,1); Marshal.Copy(b,0,(IntPtr)(p.ToInt64()+20),b.Length); GlobalUnlock(g); PostMessage(w,0x233,g,IntPtr.Zero); }'
 $tab2 = { param($i) & $clic (960 + [int](($i - 2.5) * 46)) $script:ty 700 }
-& $conf "novedades = 0.59.0"
+& $conf "novedades = 0.60.0"
 
 
 Add-Type -Namespace X -Name V -MemberDefinition '[DllImport("user32.dll")] static extern void mouse_event(uint f,uint x,uint y,uint d,IntPtr e); public static void B(uint f){ mouse_event(f,0,0,0,IntPtr.Zero); } public static void Rueda(int d){ mouse_event(0x800,0,0,(uint)d,IntPtr.Zero); }'
@@ -156,7 +156,7 @@ $calc = "$env:WINDIR\System32\win32calc.exe"; $paint = "$env:WINDIR\System32\msp
 $apps = @("$env:WINDIR\explorer.exe","$env:WINDIR\System32\notepad.exe",$calc,$paint,$wp,"$env:ProgramFiles\Google\Chrome\Application\chrome.exe","$env:ProgramFiles\Mozilla Firefox\firefox.exe") | ? { Test-Path $_ }
 & $log "apps $($apps -join ' | ')"
 $base = ($apps | % { "app = $_" }) -join "`n"
-$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.59.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
+$conf = { param($t = '') Set-Content "$cfg\config.ini" ("$base`ntema = oscuro`nnovedades = 0.60.0`nfinder_listo = no`nidioma = $(L 'es' 'en')`n" + $t) -Encoding utf8; Start-Sleep 2 }
 & $sim 3; & $conf
 
 # ---------- grabar ----------
@@ -266,17 +266,28 @@ $bajas = "$env:USERPROFILE\Downloads"; [void](New-Item $bajas -ItemType Director
 $baja = { param($n_) $f_ = "$bajas\$n_.crdownload"; [IO.File]::WriteAllBytes($f_, (New-Object byte[] 200000)); W8 1500; [IO.File]::WriteAllBytes($f_, (New-Object byte[] 900000)); W8 2000; Move-Item $f_ "$bajas\$n_" -Force }
 
 
-if ([int]$env:PARTE -eq 1) {
-  & $sin; $caps = "$([Environment]::GetFolderPath('MyPictures'))\Screenshots"; $ch = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
-  $vent = { (Get-Process | ? { $_.MainWindowHandle -ne 0 } | % { "$($_.Name)=$($_.MainWindowTitle)" }) -join '; ' }
-  $muestra = "$env:TEMP\m.png"; (New-Object Drawing.Bitmap 50, 50).Save($muestra); & $log "ri verbos png: $((New-Object Diagnostics.ProcessStartInfo $muestra).Verbs -join ',')"
-  try { Start-Process $muestra -Verb open -ErrorAction Stop; W8 3000; & $log "ri con el verbo open: $(& $vent)" } catch { & $log "ri el verbo open falla: $_" }; Get-Process mspaint, OpenWith -ea 0 | Stop-Process -Force
-  foreach ($v in 1, 2) {
-    if ($v -eq 2) { $k_ = 'HKCU:\Software\Classes\pngfile\shell\open\command'; New-Item $k_ -Force | Out-Null; Set-ItemProperty $k_ '(default)' "`"$env:WINDIR\System32\mspaint.exe`" `"%1`""; [X.S2]::SHChangeNotify(0x8000000, 0, [IntPtr]::Zero, [IntPtr]::Zero); W8 1500 }
-    Remove-Item "$cfg\reloj.txt" -ea 0; & $conf "isla = si`nresumen_semanal = no"; W8 2500; Set-Content "$cfg\uso.txt" ((20815..20821 | % { "$_ 4000 $ch" }) -join "`n") -Encoding ascii; & $conf 'isla = si'; W8 2500; & $lejos
-    Set-Content "$cfg\reloj.txt" (20821 * 1440 + 1080); foreach ($i in 1..30) { W8 200; if ((& $ancho) -gt 250) { break } }; W8 600; [T]::Move(960, 30); W8 600; [T]::Click(); W8 5000; & $log "ri tocar $v : $(& $vent)"; [T]::Save("w-toca$v"); Get-Process mspaint, OpenWith -ea 0 | Stop-Process -Force; Remove-Item "$caps\*Dockito*" -ea 0
-  }
+$chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+$caps = "$([Environment]::GetFolderPath('MyPictures'))\Screenshots"
+# Las imagenes, en una ventana limpia
+foreach ($p_ in @('.png', 'fotopng'), @('fotopng\shell\open\command', "`"$chrome`" --no-first-run --no-default-browser-check --user-data-dir=`"$env:TEMP\chr2`" --window-position=620,120 --window-size=680,850 --app=`"file:///%1`"")) { New-Item "HKCU:\Software\Classes\$($p_[0])" -Force | Out-Null; Set-ItemProperty "HKCU:\Software\Classes\$($p_[0])" '(default)' $p_[1] }; [X.S2]::SHChangeNotify(0x8000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)
+$semana = { param($c_ = 'isla = si') & $sin; Remove-Item "$cfg\reloj.txt", "$caps\*Dockito*" -ea 0; & $conf "$c_`nresumen_semanal = no"; W8 2500; $ls = @(); $k = 0; foreach ($d_ in 20815..20821) { $k++; $ls += "$d_ $(3000 + 1700 * ($k % 4)) $chrome"; $ls += "$d_ $(900 * $k) $env:WINDIR\System32\notepad.exe"; $ls += "$d_ 2400 $env:ProgramFiles\Mozilla Firefox\firefox.exe"; $ls += "$d_ 900 $env:WINDIR\System32\mspaint.exe"; $ls += "$d_ 700 $env:WINDIR\explorer.exe" }; [IO.File]::WriteAllLines("$cfg\uso.txt", $ls); & $conf $c_; W8 2500 }
+$hora = { Set-Content "$cfg\reloj.txt" (20821 * 1440 + 1080); foreach ($i in 1..30) { W8 200; if ((& $ancho) -gt 250) { break } } }
+$vivo = "$env:TEMP\vivo.html"; Set-Content $vivo '<title>Olas</title><body style="margin:0;overflow:hidden;background:linear-gradient(#fdba74,#7c3aed)"><canvas id=a></canvas><script>const c=a.getContext("2d");a.width=1400;a.height=900;setInterval(()=>{const t=performance.now()/900;c.clearRect(0,0,1400,900);c.fillStyle="#fff3c4";c.beginPath();c.arc(700,260,90,0,7);c.fill();["#4338ca","#3730a3","#1e1b4b"].forEach((f,i)=>{c.fillStyle=f;c.beginPath();c.moveTo(0,900);for(let x=0;x<=1400;x+=10)c.lineTo(x,380+i*80+30*Math.sin(x/130+t*(1+i/3)+i));c.lineTo(1400,900);c.fill()})},33)</script>' -Encoding ascii
+$olas = { Start-Process $chrome "--no-first-run --no-default-browser-check --user-data-dir=$env:TEMP\chr --window-position=260,110 --window-size=1100,680 file:///$($vivo -replace '\\', '/')"; W8 6000 }
+if ([int]$env:PARTE -eq 0) {
+  & $conf 'isla = si'; PonAj 10; foreach ($i in 1, 2) { En (411, 520, 618)[$i] 37 900; [T]::Save("a-1elementos$i") }; & $cierraV 'DockitoAjustes'
+  & $con; Set-Content "$cfg\golpe.txt" x; foreach ($c_ in 'isla = si', '') { & $conf "$c_`nlatido = si"; W8 2000; & $lejos; foreach ($i in 1..5) { [T]::Save("l-$($c_.Length)late$i"); W8 50 } }; Remove-Item "$cfg\golpe.txt"
+  & $semana; & $lejos; & $hora; W8 600; [T]::Move(960, 30); W8 500; [T]::Save('s-aviso'); [T]::Click(); W8 5000; [T]::Save('s-abre'); & $log "ri al tocar: $((Get-Process | ? { $_.MainWindowHandle -ne 0 } | % { $_.MainWindowTitle }) -join '; ')"; Get-Process chrome -ea 0 | Stop-Process -Force
+  Remove-Item "$cfg\reloj.txt" -ea 0; & $conf 'isla = si'; $n = Start-Process notepad -PassThru; W8 2500; [T]::Move((D 2), 1038); W8 900; [G]::Bt(8, 16, 'r'); W8 1300; [X.K]::Tap(0x28); W8 200; [X.K]::Tap(0x28); W8 300; [X.K]::Tap(0x0D); W8 1800; $r = & $rect 'DockitoFlotante'; [T]::Move($r.L + 150, $r.T + 90); W8 300; foreach ($q in 1..3) { [T]::Drag(-430, -260); W8 500; $r = & $rect 'DockitoFlotante'; [T]::Move($r.L + 150, [math]::Max(40, $r.T + 90)); W8 300 }; foreach ($i in 1..12) { [T]::Wheel(120); W8 120 }; W8 500; $r = & $rect 'DockitoFlotante'; & $log "ri flotante grande en el borde $($r.L),$($r.T) $($r.Rr - $r.L)x$($r.B - $r.T)"; [T]::Save('f-borde'); Stop-Process $n
+  foreach ($q in "$env:WINDIR\System32\notepad.exe", $docs, 'https://example.com') { $l_ = (Get-Process).Count }; & $con; Set-Content "$cfg\config.ini" ((Get-Content "$cfg\config.ini") -replace '^novedades = .*', 'novedades = 0.59.0') -Encoding utf8; W8 5000; [T]::Save('n-novedades'); & $conf; W8 1000
+  Fin; Rel 'DockitoFinder' 290 200; [T]::Click(); W8 80; [T]::Click(); W8 3000; [T]::Save('o-finderabre'); & $log "ri doble clic en Finder: $([X.K]::Fg())"; [T]::Move((D 3), 1038); W8 700; [T]::Click(); W8 2500; & $log "ri abrir del dock: $([X.K]::Fg())"; Get-Process win32calc -ea 0 | Stop-Process
+  & $conf 'isla = si'; & $lejos; & $cpu 'reposo final'
 }
+Clip '1.10' { Cam 960 620 1500; W8 700; Go (D 5) 1038; Rc 1200; Go 860 622; Cl 1800; Cam 1500 700 1000; W8 1800; $r = & $rect 'DockitoFlotante'; Go ($r.L + 180) ($r.T + 110); Drag ($r.L - 60) ($r.T - 140); W8 700; foreach ($i in 1..4) { [G]::Wheel(120); W8 220 }; W8 1500; Mini f110; Rc 1200 } 'isla = si' { & $olas }
+Clip '1.11' { Cam 960 200 1000; & $hora; W8 2200; Go 960 30; W8 500; Cl 2200; Cam 960 540 1500; W8 3500; Mini f111 } $null { Remove-Item "$env:TEMP\chr2" -Recurse -Force -ea 0; & $semana }
+Clip '2.14' { PonAj 10; Cam 960 300 1200; En 520 37 900; En 700 140 900; & $cierraV 'DockitoAjustes'; Cam 960 0 620; Go 1180 420; $v_ = L @('El sol se va quedando en la arena', 'y el mar repite tu nombre', 'Baila la luz sobre las olas', 'hasta que llegue la noche') @('The sun is resting on the sand', 'the sea keeps calling your name', 'Light goes dancing on the waves', 'until the night comes again'); $s_ = ((0..3 | % { "[01:$('{0:d2}' -f (2 + 3 * $_)).00] $($v_[$_])" }) -join '\n'); Set-Content "$cfg\versos.json" "[{`"duration`":200,`"syncedLyrics`":`"$s_`"}]" -Encoding ascii; Set-Content "$cfg\letra.txt" "$(L 'Atardecer en el mar' 'Sunset by the Sea')|$(L 'Las Olas' 'The Waves')|200|60" -Encoding ascii; W8 3500; Mini f214; W8 11000; Remove-Item "$cfg\letra.txt", "$cfg\versos.json" } 'isla = si'
+Clip '2.15' { PonAj 10; Cam 960 300 1200; En 520 37 900; En 700 92 1200; & $cierraV 'DockitoAjustes'; Go 1180 620; Cam 960 1000 1100; W8 4200; Mini f215; Cam 960 0 620; W8 3500 } 'isla = si' { & $con; Set-Content "$cfg\golpe.txt" x }
+Clip '2.17' { PonAj 9; Cam 960 400 1200; W8 600; En 700 198 1200; & $cierraV 'DockitoAjustes'; Go 1250 800; Cam 960 200 1100; $w_ = Start-Process "$env:TEMP\WINWORD.EXE" -PassThru; W8 5200; Mini f217; Go 1287 313; Cl 400; W8 5000; if (-not $w_.HasExited) { Stop-Process $w_ } } 'isla = si' { & $con; Remove-Item "$cfg\golpe.txt" -ea 0; Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -OutputType WindowsApplication -OutputAssembly "$env:TEMP\WINWORD.EXE" -TypeDefinition ('using System.Windows.Forms; using System.Drawing; static class P { [System.STAThread] static void Main() { var f = new Form { Text = "' + (L 'Ensayo - Word' 'Essay - Word') + '", Width = 700, Height = 460, StartPosition = FormStartPosition.Manual, Left = 610, Top = 300, BackColor = Color.White }; f.Controls.Add(new Label { Text = "' + (L 'El mar en la literatura' 'The sea in literature') + '", Font = new Font("Georgia", 22), Left = 60, Top = 50, Width = 560, Height = 50 }); Application.Run(f); } }') }
 
 
 $g.StandardInput.Write('q'); $g.StandardInput.Flush(); [void]$g.WaitForExit(20000)
