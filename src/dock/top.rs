@@ -808,6 +808,11 @@ impl Ui<'_> {
         x -= 40.0;
         hover(self, x, 36.0, Do::Tab(BACK));
         self.text("\u{e9d9}", x + 18.0, cy, 0.5, 14.0, 400, self.fg);
+        if self.cfg.clock_icons && self.cfg.hide_taskbar {
+            x -= 40.0;
+            hover(self, x, 36.0, Do::Near);
+            self.text("\u{e70d}", x + 18.0, cy, 0.5, 11.0, 400, self.fg);
+        }
         x -= 40.0;
         hover(self, x, 36.0, Do::Settings);
         self.text("\u{e713}", x + 18.0, cy, 0.5, 14.0, 400, self.fg);
@@ -1451,6 +1456,10 @@ impl App {
                 Some((_, Do::Sound)) => self.open_panel(Some(Part::Sound)),
                 Some((_, Do::Search)) => self.toggle_search(),
                 Some((_, Do::Network)) => self.open_panel(Some(Part::Wifi)),
+                Some((r, Do::Near)) => {
+                    let scr = Self::screen();
+                    self.clock_icons(POINT { x: scr.left + (r.x + r.w / 2.0) as i32, y: scr.top + (BAR * self.dpi) as i32 });
+                }
                 _ => {}
             },
             WM_MEDIA => self.panel.iter_mut().for_each(|p| p.pane.dirty = true),

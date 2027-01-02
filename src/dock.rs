@@ -46,6 +46,7 @@ mod slide;
 mod spot;
 mod start;
 mod mission;
+mod near;
 mod stage;
 mod styles;
 mod switch;
@@ -224,6 +225,8 @@ enum Act {
     Float(HWND),
     /// Expulsar la memoria con esa letra.
     Eject(char),
+    /// Los iconos junto al reloj.
+    ClockIcons,
     /// Poner esa ventana en una parte de la pantalla (ver `tile::PLACES`).
     Place(HWND, usize),
     Launch(String),
@@ -1548,6 +1551,11 @@ impl App {
             Act::Focus(h) => self.focus(h),
             Act::Float(h) => float::open(h, self.dpi),
             Act::Eject(l) => self.eject_usb(l),
+            Act::ClockIcons => {
+                let mut p = POINT::default();
+                let _ = unsafe { GetCursorPos(&mut p) };
+                self.clock_icons(p);
+            }
             Act::Place(h, i) => self.place_window(h, i),
             Act::Launch(path) => {
                 if !(self.cfg.finder && is_explorer(&shell::target(&path)) && finder::spawn(&[])) {
@@ -1730,6 +1738,9 @@ impl App {
         m.add(root, tr("Notificaciones", "Notifications"), false, Act::Notices);
         m.add(root, tr("Calendario", "Calendar"), false, Act::Calendar);
         m.add(root, tr("Apps en segundo plano…", "Background Apps…"), false, Act::Background);
+        if self.cfg.clock_icons && self.cfg.hide_taskbar {
+            m.add(root, tr("Iconos junto al reloj", "Icons next to the clock"), false, Act::ClockIcons);
+        }
         m.sep(root);
 
         m.add(root, tr("Ajustes…", "Settings…"), false, Act::Settings);

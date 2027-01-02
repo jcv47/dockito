@@ -76,6 +76,7 @@ const TOPICS: [Topic; 15] = [
             (["Modos que cambian solos", "Modes that switch by themselves"], ["En Modos, Cambiar solo: Juego al abrir Steam o un juego, Estudio al abrir Word, y Normal a las 10 p. m. Al cerrar la app vuelve al de antes.", "In Modes, Switch by itself: Gaming when Steam or a game opens, Study when Word opens, and Normal at 10 p.m. Closing the app goes back to the one before."], Do::Tab(super::settings::MODE)),
             (["Brillo y mayúsculas", "Brightness and Caps Lock"], ["Un aviso de cristal al cambiarlos, igual al del volumen.", "A glass hint when they change, just like the volume one."], Do::Tab(super::control::STYLE)),
             (["Audífonos que se conectan", "Headphones that connect"], ["Una tarjeta con su nombre y su batería. En los AirPods, cada uno y el estuche.", "A card with their name and battery. For AirPods, each one and the case."], Do::Tab(ITEMS)),
+            (["Iconos junto al reloj", "Icons next to the clock"], ["La flechita abre los de Windows: clic, o clic derecho para el menú de cada app. Sin barra superior, están en el clic derecho del dock.", "The small arrow opens the Windows ones: click, or right-click for each app's menu. Without the top bar, they are in the dock's right-click menu."], Do::Tab(ITEMS)),
         ],
     },
     Topic {

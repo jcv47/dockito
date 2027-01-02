@@ -16,6 +16,7 @@ const COLORS: &str = r"Control Panel\Colors";
 const DESKTOP: &str = r"Control Panel\Desktop";
 const NOTICES: &str = r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
 const METRICS: &str = r"Control Panel\Desktop\WindowMetrics";
+const NEAR: &str = r"Control Panel\NotifyIconSettings";
 const PERSONALIZE: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 const EXPLORER: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
 
@@ -204,7 +205,8 @@ pub fn undress(dir: &Path) {
     let dir = dir.to_path_buf();
     let _ = std::thread::spawn(move || {
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-        wear(&Config::default(), &dir);
+        // De fábrica esos iconos se juntan, y aquí vuelven a su sitio.
+        wear(&Config { clock_icons: false, ..Config::default() }, &dir);
         shared(everywhere().then_some(false), arrowless().then_some(false), &dir);
         crate::lean::back(crate::ram::remove());
     }).join();
@@ -335,6 +337,17 @@ fn wear(c: &Config, dir: &Path) {
     dress_font(&mut o, if c.font == "windows" { "" } else { &c.font });
     dress_icons(&mut o, c, dir);
     dress_files(&mut o, c, dir);
+
+    // Los iconos junto al reloj que estaban fijos en la barra pasan con los demás: con ella escondida no se ven.
+    // Solo en Windows 11; en el 10 esa lista no está.
+    o.wear("iconos-reloj", if c.clock_icons && c.hide_taskbar { "si" } else { "" }, |o| {
+        for id in inside(NEAR) {
+            let key = format!(r"{NEAR}\{id}");
+            if read(&key, "IsPromoted").is_some_and(|(_, b)| b == 1u32.to_le_bytes()) {
+                o.number("iconos-reloj", &key, "IsPromoted", 0);
+            }
+        }
+    });
     dress_details(&mut o, c);
 
     o.wear("sonidos", if c.sounds == "windows" { "" } else { &c.sounds }, |o| {
@@ -700,7 +713,12 @@ fn locked() -> Result<String> {
 
 /// Los sucesos que Windows puede hacer sonar.
 fn events() -> Vec<String> {
-    let (path, mut key, mut all) = (wide(EVENTS), HKEY::default(), vec![]);
+    inside(EVENTS)
+}
+
+/// Las claves que hay dentro de esa.
+fn inside(path: &str) -> Vec<String> {
+    let (path, mut key, mut all) = (wide(path), HKEY::default(), vec![]);
     unsafe {
         if RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(path.as_ptr()), None, KEY_READ, &mut key).is_err() {
             return all;

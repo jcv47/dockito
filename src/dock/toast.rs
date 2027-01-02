@@ -137,7 +137,7 @@ fn back(h: HWND, home: RECT) {
     }
 }
 
-fn cloaked(h: HWND) -> bool {
+pub fn cloaked(h: HWND) -> bool {
     let mut v = 0u32;
     let ok = unsafe { DwmGetWindowAttribute(h, DWMWA_CLOAKED, (&raw mut v).cast(), 4) };
     ok.is_err() || v != 0

@@ -72,6 +72,8 @@ pub enum Do {
     Search,
     /// Redes Wi-Fi.
     Network,
+    /// Los iconos junto al reloj (ver `near`).
+    Near,
     /// Una de ellas: abrirla para escribir la contraseña, y entrar o salir.
     Net(String),
     Join,
@@ -860,13 +862,14 @@ impl Ui<'_> {
             self.slider(tr("Cuánto se ve", "Visibility"), "finder_fondo_fuerza", (0.1, 0.8, 0.05), percent);
             self.slider(tr("Desenfoque del fondo", "Background blur"), "finder_fondo_desenfoque", (0.0, 60.0, 1.0), |v| if v < 1.0 { tr("No", "Off").into() } else { format!("{v:.0} px") });
         } else if part == 2 {
-            self.card(6);
+            self.card(7);
             self.flag(tr("Configuración propia", "Own Settings"), tr("Mi PC, en esta ventana, se abre en vez de la de Windows.", "My PC, in this window, opens instead of the Windows one."), "configuracion");
             self.flag(tr("Ventana flotante", "Floating window"), tr("Clic derecho en una app del dock: su ventana en pequeño, viva y siempre encima.", "Right-click an app in the dock: its window, small, live and always on top."), "ventana_flotante");
             self.flag(tr("Tu semana en Dockito", "Your week in Dockito"), tr("Los domingos, una tarjeta con tu tiempo en pantalla y tus apps. No sale del PC.", "On Sundays, a card to share with your screen time and apps. It stays on this PC."), "resumen_semanal");
             self.flag(tr("Apps que te llaman", "Apps that need you"), tr("Su icono salta en el dock, y el punto queda rojo hasta que vayas.", "Their icon jumps in the dock, and the dot stays red until you go."), "atencion");
             self.segments(tr("En los demás monitores", "On the other monitors"), "monitores", &[("Dock", "seguir"), ("Windows", "windows"), (tr("Nada", "Nothing"), "no")]);
             self.flag(tr("Memorias USB", "USB drives"), tr("Al conectar una, lo que le queda y el botón para expulsarla.", "When you plug one in, its free space and a button to eject it."), "memorias");
+            self.flag(tr("Iconos junto al reloj", "Icons next to the clock"), tr("Los de Steam, OneDrive y demás, con sus menús, en la barra superior.", "Steam, OneDrive and the rest, with their menus, on the top bar."), "iconos_reloj");
         } else if part == 4 {
             self.card(7);
             self.flag(tr("Capturar con Windows + Mayús + S", "Capture with Windows + Shift + S"), tr("Abre la captura de Dockito. Apagado, la de Windows.", "Opens the Dockito capture. When off, the Windows one."), "captura");
