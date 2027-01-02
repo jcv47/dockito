@@ -55,7 +55,8 @@ El número es la versión en la que llegó.
 | El portapapeles se une con el de Windows + V | 0.27 |
 | La barra se esconde sola y sale con el mouse; el notch se queda | 0.50 |
 | El notch se aparta con el mouse cuando tapa una ventana, y los clics son de ella | 0.54 |
-| El notch tiene su franja: las ventanas empiezan debajo, también con la barra escondida o con el notch solo | 0.56 |
+| El notch tiene su franja: las ventanas empiezan debajo, también con el notch solo | 0.56 |
+| Con la barra escondida no hay franja: las ventanas usan toda la pantalla y el notch flota encima | 0.61 |
 | Isla: el notch como una píldora que flota, crece con rebote y se parte en dos burbujas (música y otra cosa) | 0.56 |
 | Punto verde junto al notch con la cámara en uso, naranja con el micrófono, y cuál app al pasar el mouse | 0.57 |
 | Llamadas de Discord, Teams y WhatsApp en el notch: su tiempo, verde al hablar, silenciarse e ir a la llamada | 0.57 |

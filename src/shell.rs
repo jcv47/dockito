@@ -84,6 +84,12 @@ pub fn exe_of_pid(pid: u32) -> Option<String> {
     }
 }
 
+/// Se le puede cambiar el tamaño. Algunas apps que dibujan su barra de título se quedan sin la de Windows, y
+/// maximizadas sin nada reservado arriba miden lo mismo que un video a pantalla completa.
+fn sized(h: HWND) -> bool {
+    framed(h) || WINDOW_STYLE(unsafe { GetWindowLongPtrW(h, GWL_STYLE) } as u32).contains(WS_THICKFRAME)
+}
+
 /// Con marco normal de ventana (barra de título), aunque la dibuje la app.
 fn framed(h: HWND) -> bool {
     WINDOW_STYLE(unsafe { GetWindowLongPtrW(h, GWL_STYLE) } as u32).contains(WS_CAPTION)
@@ -94,7 +100,7 @@ fn framed(h: HWND) -> bool {
 pub fn covers(h: HWND, scr: RECT) -> bool {
     let mut r = RECT::default();
     unsafe {
-        if !IsWindowVisible(h).as_bool() || GetWindowRect(h, &mut r).is_err() || (framed(h) && IsZoomed(h).as_bool()) {
+        if !IsWindowVisible(h).as_bool() || GetWindowRect(h, &mut r).is_err() || (sized(h) && IsZoomed(h).as_bool()) {
             return false;
         }
     }

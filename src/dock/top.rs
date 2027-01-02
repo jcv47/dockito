@@ -845,12 +845,15 @@ impl App {
         // Después de la franja: entre ventanas siempre visibles, la última queda encima.
         let Some(mut island) = Pane::new(w!("DockitoBarra"), AREA.0 * s, AREA.1 * s) else { return };
         bar.iter_mut().chain([&mut island]).for_each(|p| p.fades = true);
-        // También escondida, o con el notch solo: las ventanas empiezan debajo y él no les tapa nada.
-        let rc = RECT { bottom: scr.top + (BAR * s) as i32, ..scr };
-        let mut d = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: bar.as_ref().unwrap_or(&island).hwnd, uEdge: ABE_TOP, rc, ..Default::default() };
-        unsafe {
-            SHAppBarMessage(ABM_NEW, &mut d);
-            SHAppBarMessage(ABM_SETPOS, &mut d);
+        // Con la barra a la vista, o con el notch solo, las ventanas empiezan debajo. Escondida no se guarda sitio: quedaría
+        // una franja vacía de lado a lado. Ahí el notch flota sobre la ventana y se aparta con el mouse (ver `dodge`).
+        if !self.cfg.top_hide {
+            let rc = RECT { bottom: scr.top + (BAR * s) as i32, ..scr };
+            let mut d = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: bar.as_ref().unwrap_or(&island).hwnd, uEdge: ABE_TOP, rc, ..Default::default() };
+            unsafe {
+                SHAppBarMessage(ABM_NEW, &mut d);
+                SHAppBarMessage(ABM_SETPOS, &mut d);
+            }
         }
         let glass = if bar.is_some() && self.cfg.blur { Glass::new().ok() } else { None };
         // Múltiplo de 4: la versión pequeña es un cuarto.
@@ -1069,7 +1072,8 @@ impl App {
     /// La barra que se esconde: sale si el mouse se queda en el borde de arriba, y no se va mientras se use lo que abrió.
     fn step_strip(&mut self, dt: f32) -> bool {
         const STAY: f32 = 0.35;
-        const DWELL: f32 = 0.18;
+        // Las ventanas llegan hasta arriba: quien lanza el mouse a una pestaña o a la equis alcanza a hacer clic antes.
+        const DWELL: f32 = 0.35;
         // Escondida deja dos filas que no se ven, solo para enterarse del mouse.
         const EDGE: i32 = 2;
         let used = self.panel.is_some() || self.cal.is_some() || self.spot.is_some() || self.change.is_some();
@@ -1147,7 +1151,8 @@ impl App {
         self.step_strip(dt) | self.step_aside(dt) | self.step_notch(dt)
     }
 
-    /// Las ventanas empiezan debajo del notch. Si alguna se sube igual a su franja, al tocarlo se aparta y los clics son de ella.
+    /// Con la barra escondida el notch queda encima de las ventanas maximizadas, y con el notch solo alguna se sube a su
+    /// franja: al tocarlo se aparta, y los clics son de ella.
     fn dodge(&mut self) -> bool {
         let floats = self.cfg.top_hide || self.cfg.top == "notch";
         let (scr, d, pinned) = (Self::screen(), self.dpi, self.tray.pinned());
